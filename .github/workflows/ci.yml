@@ -1,0 +1,228 @@
+# 검사(CI)와 배포(CD).
+# - 모든 PR·push: 바뀐 폴더만 시험한다. 이 단계에는 비밀값이 하나도 없다 (남이 보낸 PR도 안전).
+# - main push: 바뀐 서비스만 ARM 이미지로 빌드 → 1Password 에서 운영 env 를 채워 → 서버로 보낸다.
+name: ci
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+    inputs:
+      all:
+        description: "모든 서비스를 다시 배포"
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  changes:
+    runs-on: ubuntu-latest
+    outputs:
+      server: ${{ steps.f.outputs.server == 'true' || inputs.all == true }}
+      memory: ${{ steps.f.outputs.memory == 'true' || inputs.all == true }}
+      web: ${{ steps.f.outputs.web == 'true' || inputs.all == true }}
+      db: ${{ steps.f.outputs.db == 'true' || inputs.all == true }}
+      env: ${{ steps.f.outputs.env == 'true' || inputs.all == true }}
+      plugins: ${{ steps.f.outputs.plugins }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: {persist-credentials: false}
+      - id: f
+        uses: dorny/paths-filter@ceb8a2b8f2d89434be7ff52d3de7ec3738c5cc9d # v4.0.3
+        with:
+          filters: |
+            server: ['server/**', 'memory/sdk/**']
+            memory: ['memory/**', '!memory/docker/**', '!memory/**/*.md']
+            web: ['web/**']
+            webenv: ['env/prod/web.env.op']
+            db: ['memory/docker/postgres/**']
+            env: ['env/prod/**', 'deploy/compose/**']
+            plugins: ['plugins/**', 'memory/sdk/**']
+
+  public-check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: {persist-credentials: false, fetch-depth: 0}
+      - name: 공개 저장소 검사 (IP·이메일·비밀값)
+        run: python3 scripts/check_public.py
+      - name: gitleaks (기록 전체)
+        run: docker run --rm -v "$PWD:/repo" ghcr.io/gitleaks/gitleaks:v8.30.1 git /repo --redact --no-banner
+      - name: 커밋 작성자 이메일은 GitHub 가림 주소만
+        if: github.event_name == 'pull_request'
+        run: |
+          bad=$(git log --format='%ae%n%ce' "origin/${{ github.base_ref }}..HEAD" | grep -v -E '(@users\.noreply\.github\.com|^noreply@github\.com)$' || true)
+          if [ -n "$bad" ]; then echo "실제 이메일이 담긴 커밋이 있습니다"; exit 1; fi
+      - name: 배포 스크립트 문법
+        run: |
+          python3 -c "import ast; ast.parse(open('deploy/folio-deploy').read())"
+          bash -n deploy/install.sh deploy/db/init.sh
+          python3 -m unittest discover -s deploy/tests -v
+
+  memory:
+    needs: changes
+    if: needs.changes.outputs.memory == 'true' || needs.changes.outputs.db == 'true' || needs.changes.outputs.plugins == 'true'
+    runs-on: ubuntu-latest
+    defaults: {run: {working-directory: memory}}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: {persist-credentials: false}
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+      - run: docker build -q -t folio-memory-postgres:0.8.7-bigm docker/postgres
+      - run: uv sync --frozen
+      - run: uv run ruff check src sdk tests
+      - run: uv run pyright
+      - run: uv run pytest -q
+      - run: uv run pytest -q tests/integration
+      - name: 플러그인 lib 가 SDK 와 같은지
+        working-directory: .
+        run: python3 plugins/sync.py --check
+
+  server:
+    needs: changes
+    if: needs.changes.outputs.server == 'true'
+    runs-on: ubuntu-latest
+    defaults: {run: {working-directory: server}}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: {persist-credentials: false}
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+      - run: docker build -q -t folio-memory-postgres:0.8.7-bigm ../memory/docker/postgres
+      - run: uv sync --frozen
+      - run: uv run ruff check .
+      - run: uv run pyright
+      - run: uv run pytest -q
+
+  web:
+    needs: changes
+    if: needs.changes.outputs.web == 'true'
+    runs-on: ubuntu-latest
+    defaults: {run: {working-directory: web}}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: {persist-credentials: false}
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+        with: {package_json_file: web/package.json}
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with: {node-version: 22, cache: pnpm, cache-dependency-path: web/pnpm-lock.yaml}
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm lint
+      - run: pnpm typecheck
+      - run: pnpm test
+      - run: pnpm build
+
+  api-types:
+    needs: changes
+    if: needs.changes.outputs.server == 'true' || needs.changes.outputs.memory == 'true' || needs.changes.outputs.web == 'true'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: {persist-credentials: false}
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+        with: {package_json_file: web/package.json}
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with: {node-version: 22, cache: pnpm, cache-dependency-path: web/pnpm-lock.yaml}
+      - run: (cd server && uv sync --frozen) && (cd memory && uv sync --frozen) && (cd web && pnpm install --frozen-lockfile)
+      - name: web API 타입이 server·memory OpenAPI 와 같은지
+        run: make check-api-types
+
+  build:
+    needs: [changes, public-check, memory, server, web, api-types]
+    if: >-
+      always() && github.ref == 'refs/heads/main' && github.event_name != 'pull_request' &&
+      !contains(needs.*.result, 'failure') && !contains(needs.*.result, 'cancelled')
+    runs-on: ubuntu-24.04-arm
+    strategy:
+      fail-fast: true
+      matrix:
+        include:
+          - {name: server, context: ., dockerfile: server/Dockerfile}
+          - {name: memory, context: memory, dockerfile: memory/Dockerfile}
+          - {name: web, context: web, dockerfile: web/Dockerfile}
+          - {name: db, context: memory/docker/postgres, dockerfile: memory/docker/postgres/Dockerfile}
+    steps:
+      - name: 바뀌었는지
+        id: on
+        run: echo "go=${{ needs.changes.outputs[matrix.name] }}" >> "$GITHUB_OUTPUT"
+      - if: steps.on.outputs.go == 'true'
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: {persist-credentials: false}
+      - if: steps.on.outputs.go == 'true'
+        uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+      - if: steps.on.outputs.go == 'true'
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        with:
+          context: ${{ matrix.context }}
+          file: ${{ matrix.dockerfile }}
+          platforms: linux/arm64
+          tags: folio-${{ matrix.name }}:${{ github.sha }}
+          outputs: type=docker,dest=/tmp/${{ matrix.name }}.tar
+          cache-from: type=gha,scope=${{ matrix.name }}
+          cache-to: type=gha,mode=max,scope=${{ matrix.name }}
+          provenance: false
+      - if: steps.on.outputs.go == 'true'
+        run: zstd -q -T0 -10 /tmp/${{ matrix.name }}.tar -o /tmp/${{ matrix.name }}.tar.zst
+      - if: steps.on.outputs.go == 'true'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: image-${{ matrix.name }}
+          path: /tmp/${{ matrix.name }}.tar.zst
+          retention-days: 1
+          compression-level: 0
+
+  deploy:
+    needs: [changes, build]
+    if: >-
+      always() && needs.build.result == 'success' &&
+      (needs.changes.outputs.server == 'true' || needs.changes.outputs.memory == 'true' || needs.changes.outputs.web == 'true' ||
+       needs.changes.outputs.db == 'true' || needs.changes.outputs.env == 'true')
+    runs-on: ubuntu-latest
+    environment: production
+    concurrency:
+      group: deploy-production
+      cancel-in-progress: false
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: {persist-credentials: false}
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with: {path: /tmp/images, pattern: image-*, merge-multiple: true}
+      - uses: 1Password/install-cli-action@1a3160d5e9de1ae0803eaa08a88746f5ae3daa50 # v4.1.0
+      - name: 1Password 에서 운영 env 채우기 · 서버로 보내기
+        env:
+          OP_SERVICE_ACCOUNT_TOKEN: ${{ secrets.OP_SERVICE_ACCOUNT_TOKEN }}
+          SHA: ${{ github.sha }}
+        run: |
+          set -euo pipefail
+          umask 077
+          rel=$(mktemp -d); mkdir -p "$rel/env" "$rel/images" "$rel/config"
+          for f in env/prod/*.env.op; do n=$(basename "$f" .env.op); op inject -i "$f" -o "$rel/env/$n.env" >/dev/null; done
+          op read "op://ai/folio-prod/FOLIO_JOBS_TOML" > "$rel/config/jobs.toml"
+          imgs="{}"
+          for f in /tmp/images/*.tar.zst; do
+            [ -e "$f" ] || continue
+            n=$(basename "$f" .tar.zst); mv "$f" "$rel/images/$n.tar.zst"
+            imgs=$(python3 -c 'import json,sys; d=json.loads(sys.argv[1]); d[sys.argv[2]]=f"folio-{sys.argv[2]}:{sys.argv[3]}"; print(json.dumps(d))' "$imgs" "$n" "$SHA")
+          done
+          python3 -c 'import json,sys; print(json.dumps({"sha": sys.argv[1], "images": json.loads(sys.argv[2])}))' "$SHA" "$imgs" > "$rel/manifest.json"
+          cat "$rel/manifest.json"
+          install -m 700 -d ~/.ssh
+          op read "op://ai/folio-prod/DEPLOY_SSH_KEY" > ~/.ssh/deploy_key
+          op read "op://ai/folio-prod/DEPLOY_KNOWN_HOSTS" > ~/.ssh/known_hosts
+          host=$(op read "op://ai/folio-prod/DEPLOY_HOST")
+          echo "::add-mask::$host"
+          tar -C "$rel" -cf - manifest.json env config images | ssh -i ~/.ssh/deploy_key -o IdentitiesOnly=yes -o StrictHostKeyChecking=yes "ubuntu@$host" deploy
+          rm -rf "$rel" ~/.ssh/deploy_key
+      - name: 바깥에서 확인
+        run: |
+          for i in 1 2 3 4 5; do
+            curl -fsS --max-time 10 https://folio.ai.kr/api/health && curl -fsS -o /dev/null --max-time 10 https://folio.ai.kr/login && exit 0
+            sleep 5
+          done
+          exit 1

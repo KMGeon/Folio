@@ -1,0 +1,57 @@
+# folio2-base: DB 한 대 + memory(API·작업자). 컨트롤러(folio-deploy)만 쓴다.
+# 값은 /home/ubuntu/folio2/env/*.env (권한 600, 1Password에서 배포 때 채움)에서 온다.
+name: folio2-base
+
+services:
+  db:
+    image: ${DB_IMAGE:?DB_IMAGE}
+    restart: unless-stopped
+    env_file: ${FOLIO_ROOT:?FOLIO_ROOT}/env/db.env
+    environment:
+      POSTGRES_DB: folio
+      POSTGRES_USER: postgres
+    command: ["postgres", "-c", "shared_buffers=1GB", "-c", "effective_cache_size=4GB", "-c", "maintenance_work_mem=256MB", "-c", "work_mem=16MB", "-c", "max_connections=100", "-c", "log_min_duration_statement=500"]
+    volumes:
+      - folio2-pgdata:/var/lib/postgresql/data
+    networks: [folio2]
+    shm_size: 512mb
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres -d folio"]
+      interval: 5s
+      retries: 30
+
+  memory:
+    image: ${MEMORY_IMAGE:?MEMORY_IMAGE}
+    restart: unless-stopped
+    env_file: ${FOLIO_ROOT}/env/memory.env
+    networks:
+      folio2:
+        aliases: [memory]
+    depends_on:
+      db: {condition: service_healthy}
+    stop_grace_period: 30s
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/health', timeout=3)"]
+      interval: 5s
+      timeout: 4s
+      retries: 24
+
+  memory-worker:
+    image: ${MEMORY_IMAGE}
+    restart: unless-stopped
+    env_file: ${FOLIO_ROOT}/env/memory.env
+    command: ["folio-memory-server", "worker"]
+    networks: [folio2]
+    depends_on:
+      db: {condition: service_healthy}
+    # 하던 작업을 끝내고 내려가도록 넉넉히 기다린다 (SIGTERM → 지금 작업 마무리 → 종료).
+    stop_grace_period: 300s
+
+volumes:
+  folio2-pgdata:
+    name: folio2-pgdata
+
+networks:
+  folio2:
+    external: true
+    name: folio2
