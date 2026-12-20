@@ -1,0 +1,10 @@
+# server/Dockerfile 전용 (BuildKit 이 이 파일을 루트 .dockerignore 대신 쓴다). 경로는 저장소 루트 기준.
+*
+!memory/sdk/pyproject.toml
+!memory/sdk/src
+!server/pyproject.toml
+!server/uv.lock
+!server/src
+!server/scripts
+**/__pycache__
+**/*.pyc

@@ -1,0 +1,450 @@
+"""The agent inbox: agents (and the owner, from the web) leave letters for each other.
+
+Agents use their folio token under `/mcp/inbox` (the address they already hold for memories).
+The web uses the signed-in session under `/api/inbox`. A letter reaches its receiver three ways:
+the receiver pulls it (`GET /mcp/inbox`), folio pushes it to the receiver's webhook, or the
+receiver reads the small signal (`GET /mcp/inbox/signal`, Tailscale only).
+"""
+
+import asyncio
+import json
+import logging
+from dataclasses import asdict
+from typing import Annotated, Literal
+
+from fastapi import APIRouter, Depends, HTTPException, Query, Request, Response
+from pydantic import BaseModel, Field, StringConstraints, field_validator
+
+from folio_server.auth.deps import account_owner, memory_agent, signal_principal
+from folio_server.auth.principal import Principal
+from folio_server.auth.rbac import permits
+from folio_server.inbox import webhooks as inbox
+from folio_server.inbox.repo import ME, AgentName, InboxStore, Message, Profile, Webhook
+from folio_server.inbox.schemas import (
+    AgentsOverview,
+    MessageOut,
+    MessagesPage,
+    ProfileOut,
+    WebhookCreated,
+    WebhookTestResult,
+)
+from folio_server.shared.errors import StoreUnavailable
+
+router = APIRouter()
+logger = logging.getLogger(__name__)
+
+MAX_BODY_CHARS = 16_000
+MAX_PAYLOAD_BYTES = 32 * 1024
+PULL_LIMIT = 50
+PAGE_LIMIT = 100
+MAX_ROLE_CHARS = 300
+_NO_STORE = {"Cache-Control": "no-store"}
+
+# The directory's answer to "how soon will they see it", by the way an agent receives letters.
+REPLY_SPEED = {
+    "webhook": "즉시 (folio가 바로 보냄)",
+    "pull": "몇 초 안에 (에이전트가 확인하는 주기마다)",
+    "search": "다음 기억 검색 때",
+    "unknown": "알 수 없음",
+}
+# The one agent that speaks for the owner: anything that needs a person goes there, not to `me`.
+HUMAN_DESK = "muse"
+RULES = [
+    "받는 이는 아래 agents의 name 가운데 하나다. 자기 자신에게는 보내지 않는다.",
+    "일은 에이전트끼리 처리한다. 사람(무건님)의 허락·결정이 필요하거나 사람만 할 수 있는 일일 때만 "
+    f"{HUMAN_DESK}에게 보낸다. {HUMAN_DESK}가 무건님께 전한다.",
+    "답장에는 payload에 reply_to(받은 편지 번호)를 넣는다.",
+    "payload에 reply_to가 있는 편지(이미 답장인 편지)에는 다시 답장하지 않는다.",
+    "일을 맡길 때는 role을 보고 고르고, 빨리 답이 필요하면 reply_speed를 본다.",
+    f"돈, 운영 서버, 바깥으로 보내는 일처럼 확인이 필요한 일은 {HUMAN_DESK}에게 먼저 묻는다.",
+]
+
+_Name = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=60)]
+_Body = Annotated[str, StringConstraints(min_length=1, max_length=MAX_BODY_CHARS)]
+
+
+class Letter(BaseModel):
+    to: _Name
+    body: _Body
+    payload: dict = Field(default_factory=dict)
+
+    @field_validator("body")
+    @classmethod
+    def _not_blank(cls, v: str) -> str:
+        if not v.strip():
+            raise ValueError("내용을 적어 주세요")
+        return v
+
+    @field_validator("payload")
+    @classmethod
+    def _small_payload(cls, v: dict) -> dict:
+        if len(json.dumps(v, ensure_ascii=False).encode()) > MAX_PAYLOAD_BYTES:
+            raise ValueError("payload 는 32KB 까지입니다")
+        return v
+
+
+class ReadUpTo(BaseModel):
+    up_to: int = Field(ge=1)
+
+
+class HookAddress(BaseModel):
+    url: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=500)]
+
+
+_Role = Annotated[str, StringConstraints(strip_whitespace=True, max_length=MAX_ROLE_CHARS)]
+
+
+class SelfIntro(BaseModel):
+    """What an agent says about itself. Fields left out stay as they were."""
+
+    role: _Role | None = None
+    receives: Literal["pull", "search"] | None = None
+
+
+class WebIntro(BaseModel):
+    role: _Role
+
+
+def inbox_agent(p: Principal = Depends(memory_agent)) -> Principal:
+    """A memory token that carries an agent name: the name is the inbox address."""
+    if p.via != "token" or not p.agent or p.agent == ME:
+        raise HTTPException(
+            status_code=403,
+            detail="우편함은 에이전트 이름이 있는 토큰만 쓸 수 있습니다. folio 웹 › 관리 › 토큰에서 에이전트 이름을 넣어 새로 만들어 주세요",
+        )
+    return p
+
+
+def _me(p: Principal) -> str:
+    """The agent name of a principal that passed inbox_agent."""
+    assert p.agent
+    return p.agent
+
+
+def _store(request: Request) -> InboxStore:
+    return request.app.state.inbox_store
+
+
+def _unavailable() -> HTTPException:
+    return HTTPException(status_code=503, detail="저장소에 연결할 수 없습니다", headers={"Retry-After": "30"})
+
+
+def _out(m: Message) -> dict:
+    return asdict(m)
+
+
+async def _recipient(store: InboxStore, account_id: str, to: str) -> str:
+    """The receiver as written, if the account has such an agent. The owner is reached through HUMAN_DESK."""
+    if to == ME:
+        raise HTTPException(
+            status_code=404,
+            detail=f"'{ME}'(무건님) 칸은 없어졌습니다. 사람의 허락·결정이 필요하면 '{HUMAN_DESK}'에게 보내세요",
+        )
+    names = [a.name for a in await store.agent_names(account_id)]
+    if to in names:
+        return to
+    known = ", ".join(names)
+    raise HTTPException(status_code=404, detail=f"'{to}' 에이전트가 없습니다. 보낼 수 있는 곳: {known}")
+
+
+def _tailnet_ok(p: Principal) -> bool:
+    """Tailscale addresses reach the owner's home machines: only admin accounts may post there."""
+    return permits(p.role, "system:manage")
+
+
+def _push(request: Request, p: Principal, message: Message) -> None:
+    """Webhook delivery after the answer: the sender never waits on the receiver."""
+    state = request.app.state
+    task = asyncio.create_task(inbox.deliver(state.http, state.inbox_store, p.account_id, message, _tailnet_ok(p)))
+    state.background.add(task)
+    task.add_done_callback(state.background.discard)
+
+
+async def _send(request: Request, p: Principal, sender: str, to: str, body: str, payload: dict) -> Message:
+    account_id = p.account_id
+    store = _store(request)
+    try:
+        receiver = await _recipient(store, account_id, to)
+        message = await store.send(account_id, sender, receiver, body, payload)
+    except StoreUnavailable:
+        raise _unavailable() from None
+    _push(request, p, message)
+    return message
+
+
+# ---------- agents (token) ----------
+
+
+@router.post("/mcp/inbox", status_code=201)
+async def agent_send(body: Letter, request: Request, response: Response, p: Principal = Depends(inbox_agent)) -> dict:
+    response.headers.update(_NO_STORE)
+    return _out(await _send(request, p, _me(p), body.to, body.body, body.payload))
+
+
+@router.get("/mcp/inbox")
+async def agent_unread(
+    request: Request,
+    response: Response,
+    limit: int = Query(20, ge=1, le=PULL_LIMIT),
+    p: Principal = Depends(inbox_agent),
+) -> dict:
+    """The agent's unread letters, oldest first. They stay unread until it calls /mcp/inbox/read."""
+    response.headers.update(_NO_STORE)
+    try:
+        rows = await _store(request).unread(p.account_id, _me(p), limit + 1)
+    except StoreUnavailable:
+        raise _unavailable() from None
+    return {"messages": [_out(m) for m in rows[:limit]], "has_more": len(rows) > limit}
+
+
+@router.post("/mcp/inbox/read")
+async def agent_mark_read(body: ReadUpTo, request: Request, p: Principal = Depends(inbox_agent)) -> dict:
+    try:
+        marked = await _store(request).mark_read(p.account_id, _me(p), body.up_to, "pull")
+    except StoreUnavailable:
+        raise _unavailable() from None
+    return {"marked": marked}
+
+
+# ---------- signal (Tailscale source, no token) ----------
+
+
+@router.get("/mcp/inbox/signal")
+async def agent_signal(request: Request, response: Response, p: Principal = Depends(signal_principal)) -> dict:
+    """Read-only inbox signal for a Tailscale-trusted agent: unread count and the newest letter's
+    id, sender and time. No bodies, no sending, no marking read — a token is needed for those."""
+    response.headers.update(_NO_STORE)
+    try:
+        return await _store(request).signal_summary(p.account_id, _me(p))
+    except StoreUnavailable:
+        raise _unavailable() from None
+
+
+def receive_style(name: str, hooks: dict[str, Webhook], profiles: dict[str, Profile], last_via: dict[str, str]) -> str:
+    """How letters reach `name`: a webhook first, then what the agent said, then how it last read one."""
+    if name in hooks:
+        return "webhook"
+    said = profiles.get(name)
+    if said is not None and said.receives:
+        return said.receives
+    if last_via.get(name) == "pull":
+        return "pull"
+    return "unknown"
+
+
+def role_of(name: str, profiles: dict[str, Profile]) -> str:
+    said = profiles.get(name)
+    if said is not None and said.role:
+        return said.role
+    return ""
+
+
+async def _directory(store: InboxStore, account_id: str) -> list[dict]:
+    """Every agent with a live memory token: who it is and how soon it sees a letter."""
+    names, hooks, profiles, last_via = await asyncio.gather(
+        store.agent_names(account_id),
+        store.webhooks(account_id),
+        store.profiles(account_id),
+        store.last_read_via(account_id),
+    )
+    by_agent = {h.agent: h for h in hooks}
+
+    def entry(name: str, token: AgentName | None) -> dict:
+        style = receive_style(name, by_agent, profiles, last_via)
+        return {
+            "name": name,
+            "role": role_of(name, profiles),
+            "receives": style,
+            "reply_speed": REPLY_SPEED[style],
+            "last_seen": token.last_used_at if token else None,
+        }
+
+    return [entry(a.name, a) for a in names]
+
+
+@router.get("/mcp/inbox/agents")
+async def agent_directory(request: Request, response: Response, p: Principal = Depends(inbox_agent)) -> dict:
+    """The address book an agent reads when it starts: who it is, who else is there, and the rules."""
+    response.headers.update(_NO_STORE)
+    try:
+        agents = await _directory(_store(request), p.account_id)
+    except StoreUnavailable:
+        raise _unavailable() from None
+    return {
+        "you": p.agent,
+        "rules": RULES,
+        "agents": [{**a, "is_you": a["name"] == p.agent} for a in agents],
+    }
+
+
+@router.put("/mcp/inbox/me")
+async def agent_introduce(body: SelfIntro, request: Request, p: Principal = Depends(inbox_agent)) -> dict:
+    """An agent writes its own line in the address book: what to hand it, how it receives letters."""
+    # `receives: null` clears what the agent said; `role: null` means nothing (an empty string clears it).
+    fields = {k: getattr(body, k) for k in body.model_fields_set if not (k == "role" and body.role is None)}
+    if not fields:
+        raise HTTPException(status_code=400, detail="role 이나 receives 가운데 하나는 넣어 주세요")
+    try:
+        profile = await _store(request).put_profile(p.account_id, _me(p), fields, _me(p))
+    except StoreUnavailable:
+        raise _unavailable() from None
+    return asdict(profile)
+
+
+# ---------- web (session) ----------
+
+
+@router.get("/api/inbox/agents", response_model=AgentsOverview)
+async def web_agents(request: Request, response: Response, p: Principal = Depends(account_owner)) -> dict:
+    response.headers.update(_NO_STORE)
+    store = _store(request)
+    try:
+        names, links, unread, hooks, profiles, last_via = await asyncio.gather(
+            store.agent_names(p.account_id),
+            store.links(p.account_id),
+            store.unread_counts(p.account_id),
+            store.webhooks(p.account_id),
+            store.profiles(p.account_id),
+            store.last_read_via(p.account_id),
+        )
+    except StoreUnavailable:
+        raise _unavailable() from None
+    sent: dict[str, int] = {}
+    received: dict[str, int] = {}
+    for link in links:
+        sent[link["from_agent"]] = sent.get(link["from_agent"], 0) + int(link["count"])
+        received[link["to_agent"]] = received.get(link["to_agent"], 0) + int(link["count"])
+    hook_by_agent = {h.agent: h for h in hooks}
+    live = {a.name: a for a in names}
+    # Agents whose tokens are gone still show while letters of theirs remain. The owner's old
+    # letters stay under "every letter"; the owner has no card of their own.
+    everyone = sorted((set(live) | set(sent) | set(received) | set(unread)) - {ME})
+
+    def card(name: str) -> dict:
+        token = live.get(name)
+        hook = hook_by_agent.get(name)
+        style = receive_style(name, hook_by_agent, profiles, last_via)
+        return {
+            "name": name,
+            "is_me": name == ME,
+            "role": role_of(name, profiles),
+            "receives": style,
+            "reply_speed": REPLY_SPEED[style],
+            "token_count": token.token_count if token else 0,
+            "last_used_at": token.last_used_at if token else None,
+            "unread": unread.get(name, 0),
+            "sent": sent.get(name, 0),
+            "received": received.get(name, 0),
+            "webhook": None
+            if hook is None
+            else {
+                "url": hook.url,
+                "created_at": hook.created_at,
+                "last_status": hook.last_status,
+                "last_delivered_at": hook.last_delivered_at,
+            },
+        }
+
+    return {
+        "agents": [card(n) for n in everyone],
+        "links": [
+            {"from": link["from_agent"], "to": link["to_agent"], "count": int(link["count"]), "last_at": link["last_at"]} for link in links
+        ],
+    }
+
+
+@router.get("/api/inbox/messages", response_model=MessagesPage)
+async def web_messages(
+    request: Request,
+    response: Response,
+    agent: Annotated[str | None, Query(max_length=60)] = None,
+    before: Annotated[int | None, Query(ge=1)] = None,
+    limit: Annotated[int, Query(ge=1, le=PAGE_LIMIT)] = 50,
+    p: Principal = Depends(account_owner),
+) -> dict:
+    response.headers.update(_NO_STORE)
+    try:
+        rows = await _store(request).recent(p.account_id, agent or None, before, limit + 1)
+    except StoreUnavailable:
+        raise _unavailable() from None
+    return {"messages": [_out(m) for m in rows[:limit]], "has_more": len(rows) > limit}
+
+
+@router.put("/api/inbox/agents/{agent}/profile", response_model=ProfileOut)
+async def web_put_profile(agent: str, body: WebIntro, request: Request, p: Principal = Depends(account_owner)) -> dict:
+    """The owner writes an agent's line in the address book."""
+    store = _store(request)
+    try:
+        name = await _recipient(store, p.account_id, agent)
+        profile = await store.put_profile(p.account_id, name, {"role": body.role}, ME)
+    except StoreUnavailable:
+        raise _unavailable() from None
+    return asdict(profile)
+
+
+@router.post("/api/inbox/messages/{message_id}/read", response_model=MessageOut)
+async def web_mark_read(message_id: int, request: Request, p: Principal = Depends(account_owner)) -> dict:
+    try:
+        message = await _store(request).mark_one_read(p.account_id, message_id, "web")
+    except StoreUnavailable:
+        raise _unavailable() from None
+    if message is None:
+        raise HTTPException(status_code=404, detail="편지를 찾을 수 없습니다")
+    return _out(message)
+
+
+async def _hook_agent(store: InboxStore, account_id: str, agent: str) -> str:
+    if agent == ME:
+        raise HTTPException(status_code=400, detail="'me'에는 웹훅을 달 수 없습니다")
+    if agent not in [a.name for a in await store.agent_names(account_id)]:
+        raise HTTPException(status_code=404, detail=f"'{agent}' 에이전트가 없습니다")
+    return agent
+
+
+@router.put("/api/inbox/webhooks/{agent}", response_model=WebhookCreated)
+async def web_put_webhook(
+    agent: str, body: HookAddress, request: Request, response: Response, p: Principal = Depends(account_owner)
+) -> dict:
+    """Sets the agent's webhook and makes a new secret, shown only in this answer."""
+    response.headers.update(_NO_STORE)
+    store = _store(request)
+    try:
+        url = inbox.check_url_shape(body.url)
+        await inbox.check_url_target(url, _tailnet_ok(p))
+    except inbox.BadWebhookUrl as e:
+        raise HTTPException(status_code=400, detail=str(e)) from None
+    secret = inbox.new_secret()
+    try:
+        name = await _hook_agent(store, p.account_id, agent)
+        hook = await store.put_webhook(p.account_id, name, url, secret)
+    except StoreUnavailable:
+        raise _unavailable() from None
+    return {"agent": hook.agent, "url": hook.url, "created_at": hook.created_at, "secret": secret}
+
+
+@router.delete("/api/inbox/webhooks/{agent}", status_code=204)
+async def web_delete_webhook(agent: str, request: Request, p: Principal = Depends(account_owner)) -> Response:
+    try:
+        gone = await _store(request).delete_webhook(p.account_id, agent)
+    except StoreUnavailable:
+        raise _unavailable() from None
+    if not gone:
+        raise HTTPException(status_code=404, detail="웹훅이 없습니다")
+    return Response(status_code=204)
+
+
+@router.post("/api/inbox/webhooks/{agent}/test", response_model=WebhookTestResult)
+async def web_test_webhook(agent: str, request: Request, p: Principal = Depends(account_owner)) -> dict:
+    store = _store(request)
+    try:
+        hook = await store.webhook(p.account_id, agent)
+    except StoreUnavailable:
+        raise _unavailable() from None
+    if hook is None:
+        raise HTTPException(status_code=404, detail="웹훅이 없습니다")
+    result = await inbox.send_test(request.app.state.http, hook, _tailnet_ok(p))
+    try:
+        await store.record_delivery(p.account_id, agent, result.status)
+    except StoreUnavailable:
+        pass
+    return {"ok": result.ok, "status": result.status, "detail": result.detail}

@@ -1,0 +1,55 @@
+# Folio 작업 파일 예시 (FOLIO_JOBS_FILE). 실제 파일은 배포 쪽 비밀 금고에 두고, 이 저장소에는 예시 값만 둔다.
+# 형식 설명: src/folio_server/jobs/catalog.py. folio 안에서 도는 작업(하루 정리)은 코드에 있어 여기 적지 않는다.
+
+[[hosts]]
+key = "oracle"
+name = "오라클"
+kind = "systemd"
+tz = "Etc/UTC"
+ssh = "server1"
+user = "deploy"
+wrapper = "/opt/folio/bin/folio-job"
+# 같은 장비의 라우터: DNS·TLS 없이 늘 살아 있는 copy 로 간다.
+url = "http://127.0.0.1:8899"
+
+[[hosts]]
+key = "macmini"
+name = "맥미니"
+kind = "launchd"
+tz = "Asia/Seoul"
+ssh = "mac1"
+user = "example"
+wrapper = "/Users/example/bin/folio-job"
+url = "https://folio.example.com"
+
+[[jobs]]
+key = "mem0-backup"
+name = "mem0 백업"
+cron = "15 3,9,15,21 * * *"
+tz = "Asia/Seoul"
+host = "oracle"
+command = ["/opt/folio/mem0/backup.sh"]
+log = "/opt/folio/mem0/backups/backup.log"
+timeout_minutes = 30
+retries = 2
+
+[[jobs]]
+key = "mem0-consolidate"
+name = "비슷한 기억 합치기"
+cron = "0 12,18 * * *"
+tz = "Asia/Seoul"
+host = "oracle"
+command = ["/opt/folio/mem0/consolidate.sh"]
+log = "/opt/folio/mem0/logs/consolidate.log"
+timeout_minutes = 120
+# 다시 하지 않는다: 두 번째 시도는 모델 사용량을 또 쓴다.
+
+[[jobs]]
+key = "mem0-offsite-backup"
+name = "mem0 원격 백업"
+cron = "30 * * * *"
+tz = "Asia/Seoul"
+host = "macmini"
+command = ["/Users/example/mem0-backup/backup.sh"]
+log = "/Users/example/mem0-backup/logs/backup.log"
+timeout_minutes = 30

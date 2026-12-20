@@ -1,0 +1,47 @@
+[project]
+name = "folio-server"
+version = "0.2.0"
+description = "Folio 바깥 문: 로그인·토큰·우편함·작업·서재, /memory/* 를 memory 서비스로 넘긴다"
+requires-python = ">=3.12"
+dependencies = [
+    "fastapi",
+    "uvicorn[standard]",
+    "httpx",
+    "pydantic-settings",
+    "sqlalchemy[asyncio]>=2.0.36",
+    "psycopg[binary]>=3.2",
+    "alembic>=1.14",
+    "pyjwt[crypto]>=2.10",
+    "cronsim>=2.8",
+    "tzdata>=2026.6",
+    "folio-memory",  # memory의 약속(SDK): 가리기 규칙 folio_memory.redaction 을 함께 쓴다
+]
+
+[project.scripts]
+folio-server = "folio_server.cli:main"
+
+[tool.uv.sources]
+folio-memory = { path = "../memory/sdk" }
+
+[dependency-groups]
+dev = ["pytest", "pytest-asyncio", "respx", "pyright", "ruff"]
+
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/folio_server"]
+
+[tool.pytest.ini_options]
+asyncio_mode = "auto"
+asyncio_default_fixture_loop_scope = "session"
+asyncio_default_test_loop_scope = "session"
+testpaths = ["tests"]
+pythonpath = ["."]
+
+[tool.pyright]
+include = ["src", "scripts"]
+pythonVersion = "3.12"
+venvPath = "."
+venv = ".venv"
