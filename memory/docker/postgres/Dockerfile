@@ -1,6 +1,6 @@
 # vector 0.8.7(pg17)에 고정하고 한국어 키워드 검색용 pg_bigm을 태그로 고정해 올린다. linux/amd64·arm64 둘 다 빌드된다.
 # 배포 이름: folio-db:<tag> (deploy). 시험 이름: folio-memory-postgres:0.8.7-bigm.
-FROM pgvector/pgvector:0.8.7-pg17
+FROM pgvector/pgvector:1.0.0-pg17
 ARG PG_BIGM_REF=v1.2-20250903
 RUN apt-get update \
  && apt-get install -y --no-install-recommends build-essential postgresql-server-dev-17 git ca-certificates libicu-dev \
