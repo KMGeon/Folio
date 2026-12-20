@@ -1,0 +1,45 @@
+# Folio 개발 명령 (폴더마다 따로 설치·시험한다)
+.PHONY: setup hooks check check-memory check-server check-web api-types check-api-types public sync test-integration
+
+setup:            ## 세 폴더 설치 + git 훅
+	cd memory && uv sync
+	cd server && uv sync
+	cd web && pnpm install
+	$(MAKE) hooks
+
+hooks:
+	memory/.venv/bin/pre-commit install
+
+public:           ## 공개 저장소 검사
+	python3 scripts/check_public.py
+
+check-memory:
+	cd memory && uv run ruff check src sdk tests && uv run pyright && uv run pytest -q
+
+check-server:
+	cd server && uv run ruff check . && uv run pyright && uv run pytest -q
+
+check-web: check-api-types
+	cd web && pnpm lint && pnpm typecheck && pnpm test
+
+api-types:        ## server·memory OpenAPI → web/src/lib/api/*.gen.ts
+	scripts/gen_api_types.sh
+
+API_TYPES := web/src/lib/api/schema.gen.ts web/src/lib/api/memory-schema.gen.ts
+
+check-api-types: api-types  ## 다시 만든 web API 타입이 커밋된 것과 같은지 (다르면 make api-types 뒤 커밋)
+	@if [ -n "$$(git status --porcelain -- $(API_TYPES))" ]; then \
+		git --no-pager diff -- $(API_TYPES); \
+		echo "web API 타입이 server·memory OpenAPI와 다릅니다 (또는 커밋 전입니다). make api-types 뒤 커밋하세요."; \
+		exit 1; \
+	fi
+
+check: public check-memory check-server check-web   ## 커밋 전 전체 검사
+	python3 plugins/sync.py --check
+	python3 -m unittest discover -s deploy/tests
+
+sync:             ## memory/sdk → 플러그인 lib 복사
+	python3 plugins/sync.py
+
+test-integration: ## memory 통합 시험 (docker compose)
+	cd memory && uv run pytest -q tests/integration

@@ -1,0 +1,11 @@
+# Folio 전체 검사 규칙 (server · memory · plugins 공통)
+line-length = 140
+target-version = "py312"
+extend-exclude = ["plugins/*/lib", "memory/eval", "web", "server/legacy-supabase"]
+
+[lint]
+select = ["E", "F", "I", "B", "UP"]
+ignore = ["E501", "B008"]
+
+[lint.isort]
+known-first-party = ["folio_memory", "folio_memory_server", "folio_server"]
