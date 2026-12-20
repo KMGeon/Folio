@@ -1,0 +1,40 @@
+# folio-memory — Antigravity 플러그인
+
+Antigravity에서 folio-memory(개인 기억 서버)를 쓰게 해 주는 플러그인이다.
+
+## 하는 일
+
+| 때 | 하는 일 |
+|---|---|
+| 세션 시작 | 1계층 USER·MEMORY를 대화에 넣는다 |
+| 프롬프트마다 | 관련 기억을 검색해 넣는다 (점수 0.5 이상 상위 5개, 날짜·출처 표시, 세션 안에서 같은 기억은 한 번만) |
+| 대답이 끝날 때 | 대화 기록 파일에서 새 줄만 서버로 올린다. 비밀값은 올리기 전에 가린다 |
+| 프롬프트마다 (우편함) | 안 읽은 편지가 늘었으면 한 줄 알림 |
+| MCP 도구 | `memory_search` · `memory_page` · `memory_remember` · `memory_history` · `inbox_send` · `inbox_read` · `inbox_reply` · `inbox_done` · `inbox_agents` |
+
+Antigravity에는 쉬는 대화를 깨우는 훅(Claude Code의 `asyncRewake`)이 없다. 그래서 새 편지는 다음 질문 때 알린다 (옛 folio 플러그인과 같다).
+
+기억 정리(노트 추출, 페이지 드림)는 서버 작업자가 한다. 플러그인은 올리고, 읽기만 한다.
+서버가 꺼져 있거나 키가 없어도 대화를 막지 않는다. 오류는 `~/.local/state/folio-memory/hook.log`에만 남는다.
+
+## 설치
+
+```
+./install.sh   # agy plugin validate → agy plugin install
+```
+프롬프트 검색은 `PreInvocation` 훅의 턴 첫 호출에서만 한다. 하위 대화(하위 에이전트)에서는 하지 않는다.
+
+## 키 설정 (한 번, 모든 에이전트 공통)
+
+```
+python3 bin/folio-memory login --server https://<도메인>
+```
+
+`server_url = https://<도메인>`(우편함), `url = https://<도메인>/memory`(기억) 둘 다 저장한다.
+키는 화면에 안 보이게 입력되고 `~/.config/folio-memory/config.json`(권한 600)에 저장된다.
+환경 변수 `FOLIO_MEMORY_URL` · `FOLIO_MEMORY_SERVER_URL` · `FOLIO_MEMORY_API_KEY`로도 줄 수 있다.
+
+## 고치는 법
+
+`lib/folio_memory`는 `memory/sdk/src/folio_memory`의 복사본이다. 원본을 고친 뒤 `python3 plugins/sync.py`를 돌린다.
+훅 에이전트 이름은 `--agent antigravity`.

@@ -1,0 +1,9 @@
+---
+name: remember
+description: 무건님이 "기억해", "틀렸어, 이제 X야", "앞으로는 Y로 해"라고 하면 folio-memory에 기록한다. 몇 분 뒤 서버 드림이 주제 페이지에 반영한다.
+---
+
+1. 기억할 사실을 한 문장으로 정리한다. 저장소 이름과 날짜(YYYY-MM-DD 기준)를 넣는다. 비밀값은 넣지 않는다.
+2. MCP 도구 `memory_remember`를 `text`(그리고 알면 `repo`)로 부른다.
+3. MCP를 못 쓰면 `python3 "${CLAUDE_PLUGIN_ROOT}/bin/folio-memory" remember "<문장>" --repo <저장소>`.
+4. "저장함" 또는 "이미 있음"을 한 줄로 알린다.

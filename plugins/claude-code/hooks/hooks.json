@@ -1,0 +1,67 @@
+{
+  "description": "folio-memory 훅: 실패해도 대화를 막지 않는다 (오류는 ~/.local/state/folio-memory/hook.log). Stop의 inbox-watch는 뒤에서 돌며(asyncRewake) 새 편지가 오면 대화를 깨운다.",
+  "hooks": {
+    "SessionStart": [
+      {
+        "matcher": "startup|resume|clear|compact",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "python3 \"${CLAUDE_PLUGIN_ROOT}/bin/folio-memory\" hook session-start --agent claude-code",
+            "timeout": 5
+          }
+        ]
+      }
+    ],
+    "UserPromptSubmit": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "python3 \"${CLAUDE_PLUGIN_ROOT}/bin/folio-memory\" hook user-prompt --agent claude-code",
+            "timeout": 6
+          }
+        ]
+      }
+    ],
+    "Stop": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "python3 \"${CLAUDE_PLUGIN_ROOT}/bin/folio-memory\" hook stop --agent claude-code",
+            "timeout": 10
+          },
+          {
+            "type": "command",
+            "command": "python3 \"${CLAUDE_PLUGIN_ROOT}/bin/folio-memory\" hook inbox-watch --agent claude-code",
+            "asyncRewake": true,
+            "timeout": 21900
+          }
+        ]
+      }
+    ],
+    "PreCompact": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "python3 \"${CLAUDE_PLUGIN_ROOT}/bin/folio-memory\" hook stop --agent claude-code",
+            "timeout": 10
+          }
+        ]
+      }
+    ],
+    "SessionEnd": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "python3 \"${CLAUDE_PLUGIN_ROOT}/bin/folio-memory\" hook stop --agent claude-code",
+            "timeout": 10
+          }
+        ]
+      }
+    ]
+  }
+}
