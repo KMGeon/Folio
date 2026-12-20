@@ -1,0 +1,318 @@
+"use client";
+
+import { keepPreviousData, useInfiniteQuery, useQuery } from "@tanstack/react-query";
+
+import { apiFetch, buildQuery, json, pathSegment } from "./client";
+import type { components, paths } from "./memory-schema.gen";
+
+/**
+ * The memory API (docs/CONTRACTS.md §3, §4). The server mounts the memory service at
+ * `/memory` and forwards `/memory/<path>` to memory `/<path>` unchanged, after checking the
+ * session cookie. Memory's own read/write routes live under `/api/memory`.
+ */
+const BASE = "/memory/api/memory";
+
+// ---------- shapes ----------
+//
+// Paths, query parameters and request bodies come from memory's OpenAPI document
+// (`memory-schema.gen.ts`, made by `make api-types`). Memory's routes declare no response
+// models yet, so the answer shapes below are still written by hand from its routes; the
+// screen tests check them against what each route returns.
+
+type MemorySchemas = components["schemas"];
+type QueryOf<P extends keyof paths> = paths[P] extends { get: { parameters: { query?: infer Q } } } ? NonNullable<Q> : never;
+
+type EpisodesQuery = QueryOf<"/api/memory/episodes">;
+/** `note` written by a person or agent, `event` from a session, `legacy` imported from mem0. */
+export type EpisodeKind = NonNullable<EpisodesQuery["kind"]>;
+/** In filter order. The `Record` in the labels keeps it complete. */
+export const EPISODE_KINDS = ["note", "event", "legacy"] as const satisfies readonly EpisodeKind[];
+
+/** A kind from the address bar or a select, or undefined when it is not one memory knows. */
+export function episodeKindFrom(value: string | null | undefined): EpisodeKind | undefined {
+  return EPISODE_KINDS.find((k) => k === value);
+}
+
+export interface Episode {
+  id: number;
+  profile: string;
+  kind: EpisodeKind | string;
+  body: string;
+  repo: string | null;
+  agent: string | null;
+  source: string | null;
+  created_at: string;
+}
+
+export interface EpisodeDetail extends Episode {
+  redacted: boolean;
+}
+
+export interface EpisodesPage {
+  episodes: Episode[];
+  /** Pass as `before_id` for the next, older page; null when there is none. */
+  next_before_id: number | null;
+}
+
+export type EpisodeFilter = { [K in "profile" | "kind" | "q"]?: NonNullable<EpisodesQuery[K]> };
+
+export interface MemoryStats {
+  episodes: number;
+  pages: number;
+  by_profile: Record<string, number>;
+  by_kind: Record<string, number>;
+  pending_cards: number;
+  last_dream_at: string | null;
+}
+
+export interface ProfileInfo {
+  name: string;
+  episodes: number;
+  pages: number;
+}
+
+export type RecallBody = MemorySchemas["RecallIn"];
+
+export interface RecallResult {
+  /** `page:12` or `episode:345`. */
+  id: string;
+  source_type: "page" | "episode" | string;
+  source_id: number;
+  text: string;
+  /** `type/slug` for a page result. */
+  page: string | null;
+  title: string | null;
+  episode_kind: string | null;
+  kept: boolean | null;
+  profile: string | null;
+  repo: string | null;
+  agent: string | null;
+  date: string | null;
+  age_days: number | null;
+  score: number;
+}
+
+export interface RecallResponse {
+  results: RecallResult[];
+  profile: string;
+  reranked?: boolean;
+  timing_ms?: { embed: number; db: number; total: number };
+}
+
+export interface PageSummary {
+  id: number;
+  profile: string | null;
+  type: string;
+  slug: string;
+  repo: string | null;
+  title: string;
+  summary: string;
+  status: string;
+  version: number;
+  updated_at: string;
+}
+
+export interface Page extends PageSummary {
+  current: string;
+  merged_into: number | null;
+  created_at: string;
+}
+
+export interface PageVersion {
+  version: number;
+  change: string;
+  created_at: string;
+}
+
+export interface PageEvidence {
+  id: number;
+  kind: string;
+  body: string;
+  at: string;
+}
+
+export interface PageDetail {
+  page: Page;
+  history: PageVersion[];
+  evidence: PageEvidence[];
+}
+
+export interface PageHistoryEntry extends PageVersion {
+  previous_current: string | null;
+  fact_changed_at: string | null;
+  run_id: string | null;
+  card_id: string | null;
+}
+
+export interface PageHistory {
+  page: Page;
+  history: PageHistoryEntry[];
+}
+
+export type PageFilter = { [K in "profile" | "type" | "status"]?: NonNullable<QueryOf<"/api/memory/pages">[K]> };
+
+/** The two always-on notes: about the person (`USER`) and the working memory (`MEMORY`). */
+export type BriefKind = "USER" | "MEMORY";
+export type Brief = Record<BriefKind, string>;
+/** USER and MEMORY together stay under this many characters (the memory server checks it). */
+export const BRIEF_LIMIT = 4000;
+
+export type CardKind = "brief_edit" | "page_split" | "page_merge";
+export type CardStatus = "pending" | "applied" | "rejected" | "stale";
+
+export interface Card {
+  id: string;
+  profile: string | null;
+  run_id: string | null;
+  kind: CardKind | string;
+  title: string;
+  reason: string;
+  payload: Record<string, unknown>;
+  base_version: number | null;
+  status: CardStatus | string;
+  created_at: string;
+  decided_at: string | null;
+}
+
+/** One row of `GET /api/usage`: AI calls of one day, provider, model and purpose. */
+export interface UsageRow {
+  day: string;
+  provider: string;
+  model: string;
+  purpose: string;
+  calls: number;
+  input_tokens: number | null;
+  output_tokens: number | null;
+  rate_limited: number | null;
+  avg_latency_ms: number | null;
+}
+
+export interface Usage {
+  usage: UsageRow[];
+  jobs: { kind: string; status: string; n: number }[];
+}
+
+// ---------- keys ----------
+
+export const memoryKeys = {
+  all: ["memory"] as const,
+  episodes: (f: EpisodeFilter) => ["memory", "episodes", f] as const,
+  episode: (id: number) => ["memory", "episode", id] as const,
+  stats: ["memory", "stats"] as const,
+  profiles: ["memory", "profiles"] as const,
+  pages: (f: PageFilter) => ["memory", "pages", f] as const,
+  page: (type: string, slug: string) => ["memory", "page", type, slug] as const,
+  pageHistory: (id: number) => ["memory", "page-history", id] as const,
+  brief: ["memory", "brief"] as const,
+  cards: (status: string) => ["memory", "cards", status] as const,
+};
+
+// ---------- reads ----------
+
+export const EPISODE_PAGE_SIZE = 50;
+
+/** Newest first, 50 at a time; `fetchNextPage` asks for the ones before the oldest shown. */
+export function useEpisodes(filter: EpisodeFilter) {
+  return useInfiniteQuery({
+    queryKey: memoryKeys.episodes(filter),
+    initialPageParam: null as number | null,
+    queryFn: ({ pageParam, signal }) =>
+      apiFetch<EpisodesPage>(
+        `${BASE}/episodes${buildQuery({ ...filter, before_id: pageParam, limit: EPISODE_PAGE_SIZE })}`,
+        { signal },
+      ),
+    getNextPageParam: (last) => last.next_before_id ?? undefined,
+    placeholderData: keepPreviousData,
+  });
+}
+
+export function useEpisode(id: number | null) {
+  return useQuery({
+    queryKey: memoryKeys.episode(id ?? 0),
+    queryFn: ({ signal }) => apiFetch<EpisodeDetail>(`${BASE}/episodes/${id}`, { signal }),
+    enabled: id != null,
+  });
+}
+
+export function useMemoryStats(enabled = true) {
+  return useQuery({
+    queryKey: memoryKeys.stats,
+    queryFn: ({ signal }) => apiFetch<MemoryStats>(`${BASE}/stats`, { signal }),
+    enabled,
+  });
+}
+
+export function useProfiles() {
+  return useQuery({
+    queryKey: memoryKeys.profiles,
+    queryFn: ({ signal }) => apiFetch<{ profiles: ProfileInfo[] }>(`${BASE}/profiles`, { signal }),
+    select: (d) => d.profiles,
+    staleTime: 5 * 60_000,
+  });
+}
+
+export function usePages(filter: PageFilter) {
+  return useQuery({
+    queryKey: memoryKeys.pages(filter),
+    queryFn: ({ signal }) =>
+      apiFetch<{ profile: string; pages: PageSummary[] }>(`${BASE}/pages${buildQuery({ ...filter })}`, { signal }),
+    placeholderData: keepPreviousData,
+  });
+}
+
+export function usePage(type: string, slug: string, profile?: string) {
+  return useQuery({
+    queryKey: [...memoryKeys.page(type, slug), profile ?? null],
+    queryFn: ({ signal }) =>
+      apiFetch<PageDetail>(`${BASE}/pages/${pathSegment(type)}/${pathSegment(slug)}${buildQuery({ profile })}`, {
+        signal,
+      }),
+  });
+}
+
+export function usePageHistory(id: number | null) {
+  return useQuery({
+    queryKey: memoryKeys.pageHistory(id ?? 0),
+    queryFn: ({ signal }) => apiFetch<PageHistory>(`${BASE}/pages/${id}/history`, { signal }),
+    enabled: id != null,
+  });
+}
+
+export function useBrief() {
+  return useQuery({
+    queryKey: memoryKeys.brief,
+    queryFn: ({ signal }) => apiFetch<Brief>(`${BASE}/brief`, { signal }),
+  });
+}
+
+export function useCards(status: CardStatus = "pending", enabled = true) {
+  return useQuery({
+    queryKey: memoryKeys.cards(status),
+    queryFn: ({ signal }) => apiFetch<{ cards: Card[] }>(`${BASE}/cards${buildQuery({ status })}`, { signal }),
+    select: (d) => d.cards,
+    enabled,
+  });
+}
+
+/** AI calls and background jobs of the last `days` days (`GET /api/usage`, memory's `/usage`). */
+export function useUsage(days = 30) {
+  return useQuery({
+    queryKey: ["usage", days],
+    queryFn: ({ signal }) => apiFetch<Usage>(`/api/usage${buildQuery({ days })}`, { signal }),
+  });
+}
+
+// ---------- writes ----------
+
+export function recall(body: RecallBody, signal?: AbortSignal) {
+  return apiFetch<RecallResponse>(`${BASE}/recall`, { ...json("POST", body), signal });
+}
+
+export function saveBrief(kind: BriefKind, body: string) {
+  const request: MemorySchemas["BriefIn"] = { kind, body };
+  return apiFetch<{ status: string; brief_version?: number }>(`${BASE}/brief`, json("PUT", request));
+}
+
+export function decideCard(id: string, decision: "approve" | "reject") {
+  return apiFetch<{ status: string }>(`${BASE}/cards/${pathSegment(id)}/${decision}`, { method: "POST" });
+}

@@ -1,0 +1,413 @@
+/**
+ * The public agent API, described once. The API docs screen and /llms.txt both
+ * read from here, so they never drift apart.
+ *
+ * The server mounts the memory service at `/memory` and forwards `/memory/<path>` to
+ * memory `/<path>` 1:1 (docs/CONTRACTS.md §3, §4), so memory's own routes
+ * (`/api/memory/*`, `/api/sessions/*`, `/mcp`, `/health`) appear here under `/memory`.
+ * The inbox stays at `/mcp/inbox*` on the server. Paths are full paths from the site root.
+ */
+
+/**
+ * Every address is built from `origin`: the site the docs are read on (the browser's
+ * origin on the screen, the request's origin for /llms.txt). The same image runs on any
+ * domain, so no domain is written here.
+ */
+
+/** What a plugin or SDK puts in its `url` setting. */
+export function memoryBaseUrl(origin: string): string {
+  return `${origin}/memory`;
+}
+
+export type HttpMethod = "GET" | "POST" | "PUT" | "PATCH" | "DELETE";
+
+export type ApiParam = {
+  name: string;
+  type: string;
+  required?: boolean;
+  description: string;
+};
+
+export type ApiEndpoint = {
+  id: string;
+  method: HttpMethod;
+  /** From the site root, e.g. `/memory/api/memory/recall`. */
+  path: string;
+  summary: string;
+  description?: string;
+  /** Only master and admin accounts may call it; members get 403. */
+  adminOnly?: boolean;
+  query?: ApiParam[];
+  body?: ApiParam[];
+  /** A request body to show, as JSON text. */
+  example?: string;
+};
+
+export type ApiSection = { id: string; title: string; endpoints: ApiEndpoint[] };
+
+const SCOPE_PARAMS: ApiParam[] = [
+  { name: "profile", type: "string", description: "기억 칸(예: personal, work). 비우면 토큰·저장소에 맞는 칸이 정해집니다." },
+  { name: "repo", type: "string", description: "저장소 이름. 칸을 고르고 결과를 좁히는 데 씁니다." },
+];
+
+export const API_SECTIONS: ApiSection[] = [
+  {
+    id: "basics",
+    title: "연결 확인",
+    endpoints: [
+      {
+        id: "health",
+        method: "GET",
+        path: "/memory/health",
+        summary: "기억 엔진이 살아 있는지 확인합니다.",
+      },
+    ],
+  },
+  {
+    id: "write",
+    title: "기억 넣기",
+    endpoints: [
+      {
+        id: "episode-add",
+        method: "POST",
+        path: "/memory/api/memory/episodes",
+        summary: "메모(note)나 사건(event) 하나를 덧붙입니다. 지우거나 고치는 주소는 없습니다.",
+        description:
+          "같은 idempotency_key로 다시 보내면 새로 만들지 않고 created=false를 돌려줍니다. event를 넣으면 몇 분 뒤 드림이 주제 페이지를 고칩니다.",
+        body: [
+          { name: "body", type: "string", required: true, description: "내용. 20,000자까지. 비밀값처럼 보이는 글은 가려서 저장합니다." },
+          { name: "idempotency_key", type: "string", required: true, description: "중복을 막는 고유 키. 300자까지." },
+          { name: "kind", type: "string", description: "event(기본) · note · legacy." },
+          { name: "occurred_at", type: "string", description: "일이 있었던 때(ISO 8601)." },
+          { name: "session_id", type: "string", description: "묶을 세션 ID." },
+          { name: "agent", type: "string", description: "남긴 에이전트 이름. 비우면 토큰의 이름." },
+          ...SCOPE_PARAMS,
+        ],
+        example: `{
+  "body": "배포는 main에 머지하면 GitHub Actions가 한다",
+  "idempotency_key": "note-2026-12-21-deploy",
+  "kind": "note"
+}`,
+      },
+      {
+        id: "session-lines",
+        method: "POST",
+        path: "/memory/api/sessions/{session_id}/lines",
+        summary: "세션 대화 줄을 올립니다. 기억 엔진이 이 줄에서 기억할 것을 뽑습니다.",
+        description: "같은 uuid의 줄은 한 번만 저장합니다. 한 번에 2,000줄까지.",
+        body: [
+          { name: "lines", type: "array", required: true, description: "줄 목록: uuid, role(user·assistant), text, ts." },
+          { name: "agent", type: "string", description: "에이전트 이름." },
+          ...SCOPE_PARAMS,
+        ],
+        example: `{
+  "lines": [
+    { "uuid": "line-1", "role": "user", "text": "앞으로 커밋 제목은 한국어로", "ts": "2026-12-21T09:00:00Z" }
+  ]
+}`,
+      },
+    ],
+  },
+  {
+    id: "read",
+    title: "기억 찾기",
+    endpoints: [
+      {
+        id: "recall",
+        method: "POST",
+        path: "/memory/api/memory/recall",
+        summary: "뜻으로 찾습니다. 벡터 + 키워드 검색을 섞고 다시 순위를 매겨 페이지와 메모를 돌려줍니다.",
+        body: [
+          { name: "query", type: "string", required: true, description: "찾을 말. 4,000자까지." },
+          { name: "top_k", type: "number", description: "결과 수(기본 5, 1~20)." },
+          { name: "min_score", type: "number", description: "이 점수(0~1)보다 낮은 결과는 뺍니다." },
+          { name: "type", type: "string", description: "페이지 종류로 좁힙니다." },
+          { name: "include_evidence", type: "boolean", description: "페이지의 근거 메모도 함께 받습니다." },
+          ...SCOPE_PARAMS,
+        ],
+        example: `{
+  "query": "배포는 어떻게 하지",
+  "top_k": 5
+}`,
+      },
+      {
+        id: "brief",
+        method: "GET",
+        path: "/memory/api/memory/brief",
+        summary: "세션을 시작할 때 읽는 두 메모(USER: 나에 대해, MEMORY: 지금 기억할 것)를 받습니다.",
+      },
+      {
+        id: "pages",
+        method: "GET",
+        path: "/memory/api/memory/pages",
+        summary: "드림이 정리한 주제 페이지 목록입니다. 최근에 바뀐 순.",
+        query: [
+          { name: "type", type: "string", description: "페이지 종류로 좁힙니다." },
+          { name: "status", type: "string", description: "active · merged 등 상태로 좁힙니다." },
+          ...SCOPE_PARAMS,
+        ],
+      },
+      {
+        id: "page",
+        method: "GET",
+        path: "/memory/api/memory/pages/{type}/{slug}",
+        summary: "페이지 하나의 지금 내용, 최근 버전 10개, 근거 메모 20개.",
+        query: SCOPE_PARAMS,
+      },
+      {
+        id: "page-history",
+        method: "GET",
+        path: "/memory/api/memory/pages/{id}/history",
+        summary: "페이지의 모든 버전과 그때의 이전 내용.",
+        query: [{ name: "version", type: "number", description: "한 버전만 봅니다." }],
+      },
+      {
+        id: "episodes",
+        method: "GET",
+        path: "/memory/api/memory/episodes",
+        summary: "넣은 메모·사건을 최신순으로 50개씩 봅니다.",
+        description: "다음 쪽은 응답의 next_before_id를 before_id로 넘깁니다.",
+        query: [
+          { name: "profile", type: "string", description: "기억 칸으로 좁힙니다." },
+          { name: "kind", type: "string", description: "event · note · legacy." },
+          { name: "q", type: "string", description: "내용에 이 글자가 든 것만." },
+          { name: "before_id", type: "number", description: "이 번호보다 오래된 것부터." },
+          { name: "limit", type: "number", description: "한 번에 받을 개수(기본 50)." },
+        ],
+      },
+      {
+        id: "episode",
+        method: "GET",
+        path: "/memory/api/memory/episodes/{id}",
+        summary: "메모·사건 하나. 가려졌는지(redacted)도 알려 줍니다.",
+      },
+      {
+        id: "stats",
+        method: "GET",
+        path: "/memory/api/memory/stats",
+        summary: "메모·페이지 수, 칸·종류별 수, 검토할 카드 수, 마지막 드림 시각.",
+      },
+      {
+        id: "profiles",
+        method: "GET",
+        path: "/memory/api/memory/profiles",
+        summary: "기억 칸 목록과 칸마다 메모·페이지 수.",
+      },
+      {
+        id: "usage",
+        method: "GET",
+        path: "/memory/api/memory/usage",
+        summary: "최근 AI 호출(날짜·제공자·모델·용도별)과 작업 큐 상태.",
+        query: [{ name: "days", type: "number", description: "며칠 치를 볼지(기본 30)." }],
+      },
+      {
+        id: "mcp",
+        method: "POST",
+        path: "/memory/mcp",
+        summary: "MCP(JSON-RPC over HTTP) 입구. memory_search · memory_page · memory_history · memory_remember 도구를 줍니다.",
+      },
+    ],
+  },
+  {
+    id: "inbox",
+    title: "우편함",
+    endpoints: [
+      {
+        id: "inbox-send",
+        method: "POST",
+        path: "/mcp/inbox",
+        summary: "다른 에이전트(또는 me = 계정 주인)에게 편지를 넣습니다. 보낸 이는 토큰의 에이전트 이름입니다.",
+        description: "에이전트 이름이 있는 토큰이 필요합니다. 받는 쪽에 웹훅이 있으면 folio가 바로 보냅니다.",
+        body: [
+          { name: "to", type: "string", required: true, description: "받는 에이전트 이름. me는 계정 주인." },
+          { name: "body", type: "string", required: true, description: "내용. 16,000자까지." },
+          { name: "payload", type: "object", description: "덧붙일 자료(JSON). 32KB까지." },
+        ],
+        example: `{
+  "to": "muse",
+  "body": "folio 배포가 끝났어. 확인 부탁해."
+}`,
+      },
+      {
+        id: "inbox-unread",
+        method: "GET",
+        path: "/mcp/inbox",
+        summary: "내 앞으로 온 안 읽은 편지를 오래된 순으로 가져옵니다. 읽음 표시 전까지 계속 옵니다.",
+        query: [{ name: "limit", type: "number", description: "가져올 최대 개수(기본 20, 최대 50)." }],
+      },
+      {
+        id: "inbox-read",
+        method: "POST",
+        path: "/mcp/inbox/read",
+        summary: "이 번호까지 내 편지를 읽음으로 표시합니다.",
+        body: [{ name: "up_to", type: "number", required: true, description: "마지막으로 처리한 편지 번호(id)." }],
+        example: `{
+  "up_to": 12
+}`,
+      },
+      {
+        id: "inbox-agents",
+        method: "GET",
+        path: "/mcp/inbox/agents",
+        summary: "우편함 주소록입니다. 시작할 때 한 번 불러 누구에게 무엇을 맡길지 고릅니다.",
+        description:
+          "you(나의 이름), rules(지킬 규칙), agents(name, role 하는 일, receives 받는 방식, reply_speed 얼마나 빨리 보는지, last_seen, is_you)를 돌려줍니다. 계정 주인은 me입니다.",
+      },
+      {
+        id: "inbox-me",
+        method: "PUT",
+        path: "/mcp/inbox/me",
+        summary: "주소록의 내 소개를 고칩니다. 넣지 않은 칸은 그대로 둡니다.",
+        body: [
+          { name: "role", type: "string", description: "하는 일 한 줄. 300자까지. 빈 문자열이면 지웁니다." },
+          { name: "receives", type: "string", description: "편지를 받는 방식: pull(몇 초마다 확인). null이면 지웁니다." },
+        ],
+        example: `{
+  "role": "맥북 코딩 세션. 저장소 작업과 PR",
+  "receives": "pull"
+}`,
+      },
+    ],
+  },
+  {
+    id: "admin",
+    title: "관리자 전용",
+    endpoints: [
+      {
+        id: "cards",
+        method: "GET",
+        path: "/memory/api/memory/cards",
+        summary: "드림이 낸 승인 카드(브리프 고치기 · 페이지 나누기 · 페이지 합치기).",
+        adminOnly: true,
+        query: [{ name: "status", type: "string", description: "pending(기본) · applied · rejected · stale." }],
+      },
+      {
+        id: "card-decide",
+        method: "POST",
+        path: "/memory/api/memory/cards/{id}/{decision}",
+        summary: "카드를 승인(approve)하거나 거절(reject)합니다.",
+        adminOnly: true,
+      },
+      {
+        id: "brief-edit",
+        method: "PUT",
+        path: "/memory/api/memory/brief",
+        summary: "브리프 하나(USER 또는 MEMORY)를 직접 고칩니다. 둘을 합쳐 4,000자까지.",
+        adminOnly: true,
+        body: [
+          { name: "kind", type: "string", required: true, description: "USER 또는 MEMORY." },
+          { name: "body", type: "string", required: true, description: "새 내용." },
+        ],
+        example: `{
+  "kind": "USER",
+  "body": "한국어로 답한다. 표와 그림을 좋아한다."
+}`,
+      },
+      {
+        id: "episode-redact",
+        method: "POST",
+        path: "/memory/api/memory/episodes/{id}/redact",
+        summary: "메모 하나에서 문구를 가립니다. 원문은 지우지 않고 가린 기록을 남깁니다.",
+        adminOnly: true,
+        body: [
+          { name: "phrases", type: "array", description: "가릴 문구 목록." },
+          { name: "reason", type: "string", required: true, description: "가리는 까닭." },
+        ],
+        example: `{
+  "phrases": ["잘못 적은 비밀번호"],
+  "reason": "비밀값이 들어감"
+}`,
+      },
+    ],
+  },
+];
+
+export const ERROR_CODES: { status: number; meaning: string }[] = [
+  { status: 401, meaning: "토큰이 없거나, 틀렸거나, 폐기되었습니다." },
+  { status: 403, meaning: "관리자 전용 주소이거나, 토큰이 잠긴 칸 밖을 읽으려 했습니다." },
+  { status: 404, meaning: "없는 주소이거나 내 기억이 아닙니다." },
+  { status: 409, meaning: "카드가 이미 처리되었거나 페이지가 그 사이 바뀌었습니다." },
+  { status: 422, meaning: "본문 모양이 틀렸습니다(빠진 칸, 너무 긴 글, 모르는 칸 이름)." },
+  { status: 502, meaning: "기억 엔진에 연결할 수 없습니다. 잠시 뒤 다시 시도하세요." },
+];
+
+export const authRules = (origin: string) => [
+  `토큰은 folio 웹의 토큰 화면(${origin}/tokens)에서 만듭니다. 만들 때 한 번만 보여 줍니다.`,
+  "헤더에 `Authorization: Bearer <토큰>` 또는 `X-API-Key: <토큰>`을 붙입니다.",
+  "토큰은 내 계정의 기억만 봅니다. 칸(profile)을 잠근 토큰은 그 칸만 읽고 씁니다.",
+  "관리자(master·admin) 계정의 토큰만 관리자 전용 주소를 부를 수 있습니다.",
+  "기억 주소는 모두 /memory 아래, 우편함은 /mcp/inbox 아래에 있습니다. 끝에 /를 붙이지 않습니다.",
+];
+
+/** A ready-to-run curl line for one endpoint. `<토큰>` marks where the token goes. */
+export function curlFor(endpoint: ApiEndpoint, origin: string): string {
+  const lines = [`curl -X ${endpoint.method} ${origin}${endpoint.path}`, `  -H "Authorization: Bearer <토큰>"`];
+  if (endpoint.example) {
+    const compact = JSON.stringify(JSON.parse(endpoint.example));
+    lines.push(`  -H "Content-Type: application/json"`, `  -d '${compact}'`);
+  }
+  return lines.join(" \\\n");
+}
+
+function paramLines(title: string, params: ApiParam[] | undefined): string[] {
+  if (!params?.length) return [];
+  return [
+    `${title}:`,
+    ...params.map((p) => `  - ${p.name} (${p.type}${p.required ? ", 필수" : ""}): ${p.description}`),
+  ];
+}
+
+/** The text served at /llms.txt: everything an agent needs, in plain markdown. */
+export function buildLlmsTxt(origin: string): string {
+  const base = memoryBaseUrl(origin);
+  const out: string[] = [
+    "# folio",
+    "> 여러 AI 에이전트가 함께 쓰는 개인 기억 저장소. 메모를 덧붙이면 드림이 주제 페이지로 정리합니다.",
+    "",
+    "## For AI agents",
+    "",
+    "사용자가 \"기억해 둬\", \"저번에 뭐라고 했지?\" 처럼 말하면 아래 API로 folio에 넣고 찾으세요.",
+    "",
+    "### Response rules (MUST follow)",
+    "- 사용자에게 토큰, profile, 엔드포인트 같은 기술 용어를 보여 주지 말고 결과만 짧게 말하세요.",
+    "- 넣기 전에 이미 같은 기억이 있는지 /memory/api/memory/recall로 먼저 확인하세요.",
+    "- 기억 목록을 보여 줄 때는 번호(1, 2, 3...)를 붙여 사용자가 번호로 고를 수 있게 하세요.",
+    "- 토큰은 절대 응답, 로그, 커밋에 남기지 마세요.",
+    "",
+    "## Base URL",
+    base,
+    "",
+    "## Authentication",
+    ...authRules(origin).map((r) => `- ${r}`),
+    "",
+    "## Quick start",
+    "",
+    "연결 확인:",
+    curlFor(API_SECTIONS[0].endpoints[0], origin),
+    "",
+  ];
+
+  for (const section of API_SECTIONS) {
+    out.push(`## ${section.title}`, "");
+    for (const ep of section.endpoints) {
+      out.push(`### ${ep.method} ${ep.path}${ep.adminOnly ? " (관리자 전용)" : ""}`, ep.summary);
+      if (ep.description) out.push(ep.description);
+      out.push(...paramLines("Query", ep.query), ...paramLines("Body (JSON)", ep.body));
+      if (ep.example) out.push("", curlFor(ep, origin));
+      out.push("");
+    }
+  }
+
+  out.push(
+    "## Errors",
+    "오류는 `{\"detail\": \"설명\"}` 형태의 JSON으로 옵니다.",
+    ...ERROR_CODES.map((e) => `- ${e.status}: ${e.meaning}`),
+    "",
+    "## Other ways to connect",
+    `- Claude Code 플러그인(folio-memory): url에 ${base}, api_key에 토큰을 넣습니다.`,
+    `- MCP 서버: ${base}/mcp 에 Authorization: Bearer <토큰>.`,
+    `- 사람이 읽는 문서: ${origin}/api-docs`,
+    "",
+  );
+  return out.join("\n");
+}

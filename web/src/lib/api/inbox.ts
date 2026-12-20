@@ -1,0 +1,165 @@
+"use client";
+
+import { useInfiniteQuery, useQuery } from "@tanstack/react-query";
+
+import { apiFetch, buildQuery, pathSegment } from "./client";
+import type { ServerSchemas } from "./schemas";
+
+/** The user in the inbox: letters written from the web go out as this agent. */
+export const ME = "me";
+/** The longest letter the server takes, in characters. */
+/** How often the inbox is read again while the tab is in front. */
+export const INBOX_POLL_MS = 5_000;
+/** Letters per page of the list. */
+export const PAGE_SIZE = 50;
+/** Letters read for the picture and the summary (the picture flies the newest 12). */
+export const RECENT_SIZE = 50;
+
+export type InboxMessage = ServerSchemas["MessageOut"];
+export type ReadVia = NonNullable<InboxMessage["read_via"]>;
+export type InboxWebhook = ServerSchemas["WebhookOut"];
+/** One agent in the address book. `receives`: how letters reach it, as the server tells it. */
+export type InboxAgent = ServerSchemas["AgentCard"];
+export type Receives = InboxAgent["receives"];
+
+/** The longest role line the server takes, in characters. */
+export const ROLE_MAX = 300;
+
+/** Letters sent one way between two agents, all time. */
+export type InboxLink = ServerSchemas["Link"];
+export type InboxAgents = ServerSchemas["AgentsOverview"];
+export type InboxPage = ServerSchemas["MessagesPage"];
+/** What registering a webhook answers. `secret` is shown once and never again. */
+export type WebhookCreated = ServerSchemas["WebhookCreated"];
+export type WebhookTest = ServerSchemas["WebhookTestResult"];
+
+const BASE = "/api/inbox";
+
+/** Every inbox key starts with this one, so one invalidation refreshes the whole screen. */
+export const inboxQueryKey = ["inbox"] as const;
+export const inboxAgentsKey = ["inbox", "agents"] as const;
+export const inboxRecentKey = ["inbox", "recent"] as const;
+/** Start of every list key: `["inbox", "messages", agent]`. */
+export const inboxMessagesQueryKey = ["inbox", "messages"] as const;
+export const inboxMessagesKey = (agent: string | null) => [...inboxMessagesQueryKey, agent ?? ""] as const;
+
+/** `/api/inbox/messages?...`: letters from or to `agent` (all without it), older than `before`. */
+export function messagesPath(agent: string | null, before?: number, limit = PAGE_SIZE): string {
+  return `${BASE}/messages${buildQuery({ agent: agent ?? undefined, before, limit })}`;
+}
+
+/** Where the next page starts: the oldest letter shown, while the server says there are more. */
+export function nextBefore(page: InboxPage): number | undefined {
+  if (!page.has_more || page.messages.length === 0) return undefined;
+  return page.messages[page.messages.length - 1].id;
+}
+
+/** Pages put together, newest first, each letter once (a letter can move between pages while new ones arrive). */
+export function flattenPages(pages: InboxPage[] | undefined): InboxMessage[] {
+  if (!pages) return [];
+  const seen = new Set<number>();
+  const out: InboxMessage[] = [];
+  for (const page of pages) {
+    for (const m of page.messages) {
+      if (seen.has(m.id)) continue;
+      seen.add(m.id);
+      out.push(m);
+    }
+  }
+  return out.sort((a, b) => b.id - a.id);
+}
+
+// ---------- hooks ----------
+
+/** The agents and who wrote to whom. Read again every few seconds while the tab is in front. */
+export function useInboxAgents() {
+  return useQuery({
+    queryKey: inboxAgentsKey,
+    queryFn: ({ signal }) => apiFetch<InboxAgents>(`${BASE}/agents`, { signal }),
+    refetchInterval: INBOX_POLL_MS,
+    refetchIntervalInBackground: false,
+  });
+}
+
+/** How often the menu reads the unread count again: a quiet badge, not the live inbox. */
+export const UNREAD_POLL_MS = 60_000;
+
+/**
+ * Letters nobody has read yet, across every agent, for the badge on the menu's 우편함.
+ * Shares the agents query, so the inbox screen's own polling keeps it fresh while it is open.
+ */
+export function useInboxUnread() {
+  return useQuery({
+    queryKey: inboxAgentsKey,
+    queryFn: ({ signal }) => apiFetch<InboxAgents>(`${BASE}/agents`, { signal }),
+    refetchInterval: UNREAD_POLL_MS,
+    refetchIntervalInBackground: false,
+    select: (data) => data.agents.reduce((n, a) => n + a.unread, 0),
+  });
+}
+
+/** The newest letters of every agent, for the picture and the summary. Polled like the agents. */
+export function useInboxRecent() {
+  return useQuery({
+    queryKey: inboxRecentKey,
+    queryFn: ({ signal }) => apiFetch<InboxPage>(messagesPath(null, undefined, RECENT_SIZE), { signal }),
+    refetchInterval: INBOX_POLL_MS,
+    refetchIntervalInBackground: false,
+  });
+}
+
+/**
+ * The letter list, one agent's or everyone's, a page at a time. Polled while only the
+ * first page is open; with more pages open the screen refreshes it when the agents change
+ * (see `inboxSignature`), so "더 보기" does not multiply the polling.
+ */
+export function useInboxMessages(agent: string | null) {
+  return useInfiniteQuery({
+    queryKey: inboxMessagesKey(agent),
+    queryFn: ({ pageParam, signal }) => apiFetch<InboxPage>(messagesPath(agent, pageParam), { signal }),
+    initialPageParam: undefined as number | undefined,
+    getNextPageParam: nextBefore,
+    refetchInterval: (query) => ((query.state.data?.pages.length ?? 1) <= 1 ? INBOX_POLL_MS : false),
+    refetchIntervalInBackground: false,
+  });
+}
+
+/**
+ * Changes whenever a letter is written or read anywhere: the newest letter and every
+ * agent's unread count. The screen refreshes the list when it changes.
+ */
+export function inboxSignature(data: InboxAgents | undefined, newestId: number | undefined): string {
+  if (!data) return "";
+  const unread = data.agents.map((a) => `${a.name}:${a.unread}:${a.sent}:${a.received}`).join(",");
+  return `${newestId ?? 0}|${unread}`;
+}
+
+// ---------- changes ----------
+
+export function markLetterRead(id: number) {
+  return apiFetch<InboxMessage>(`${BASE}/messages/${id}/read`, { method: "POST" });
+}
+
+/** Registers (or replaces) an agent's webhook. The answer holds the signing secret, once. */
+export function saveWebhook(agent: string, url: string) {
+  return apiFetch<WebhookCreated>(`${BASE}/webhooks/${pathSegment(agent)}`, {
+    method: "PUT",
+    body: JSON.stringify({ url }),
+  });
+}
+
+export function deleteWebhook(agent: string) {
+  return apiFetch<void>(`${BASE}/webhooks/${pathSegment(agent)}`, { method: "DELETE" });
+}
+
+export function testWebhook(agent: string) {
+  return apiFetch<WebhookTest>(`${BASE}/webhooks/${pathSegment(agent)}/test`, { method: "POST" });
+}
+
+/** Writes an agent's (or the user's own, `me`) line in the address book. */
+export function saveAgentRole(agent: string, role: string) {
+  return apiFetch<{ agent: string; role: string }>(`${BASE}/agents/${pathSegment(agent)}/profile`, {
+    method: "PUT",
+    body: JSON.stringify({ role }),
+  });
+}

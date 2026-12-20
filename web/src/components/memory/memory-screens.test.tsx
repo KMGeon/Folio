@@ -1,0 +1,402 @@
+import { InternationalizationProvider } from "@astryxdesign/core/i18n";
+import koKR from "@astryxdesign/core/locales/ko-KR.generated.js";
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { render, screen, waitFor, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import type { ReactNode } from "react";
+import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
+
+import type { Card, Episode, PageDetail } from "@/lib/api/memory";
+
+const mocks = vi.hoisted(() => ({
+  role: "admin" as "admin" | "member",
+  replace: vi.fn(),
+  search: new URLSearchParams(),
+  notify: { success: vi.fn(), error: vi.fn() },
+}));
+
+vi.mock("next/navigation", () => ({
+  useRouter: () => ({ replace: mocks.replace, push: vi.fn() }),
+  usePathname: () => "/memories",
+  useSearchParams: () => mocks.search,
+}));
+vi.mock("@/lib/api/me", () => ({ useMe: () => ({ account_id: "a1", handle: "geon", role: mocks.role, email: null }) }));
+vi.mock("@/components/app/notify", () => ({ notify: mocks.notify }));
+
+import { BriefView } from "./brief-view";
+import { CardsView } from "./cards-view";
+import { EpisodesView, type EpisodeParams } from "./episodes-view";
+import { PageView } from "./page-view";
+import { PagesView } from "./pages-view";
+import { RecallSearch } from "./recall-search";
+import { UsageView, callsByDay, totalsByModel } from "./usage-view";
+
+type Route = (url: URL, init: RequestInit) => unknown;
+let routes: Record<string, Route> = {};
+const fetchMock = vi.fn<typeof fetch>();
+
+/** Answers `METHOD /path` from `routes`; anything else is a 404. Every call is kept for checks. */
+function serve(next: Record<string, Route>) {
+  routes = next;
+  fetchMock.mockImplementation(async (input, init = {}) => {
+    const url = new URL(String(input), "https://folio.test");
+    const route = routes[`${init.method ?? "GET"} ${url.pathname}`];
+    if (!route) return new Response(JSON.stringify({ detail: "없음" }), { status: 404 });
+    const body = route(url, init);
+    if (body instanceof Response) return body;
+    return new Response(JSON.stringify(body), { status: 200, headers: { "Content-Type": "application/json" } });
+  });
+}
+
+const calls = (method: string, path: string) =>
+  fetchMock.mock.calls
+    .map(([input, init]) => ({ url: new URL(String(input), "https://folio.test"), init: init ?? {} }))
+    .filter((c) => (c.init.method ?? "GET") === method && c.url.pathname === path);
+
+function wrap(ui: ReactNode) {
+  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  return render(
+    <InternationalizationProvider locale="ko-KR" messages={{ "ko-KR": koKR }}>
+      <QueryClientProvider client={client}>{ui}</QueryClientProvider>
+    </InternationalizationProvider>,
+  );
+}
+
+function episode(id: number, over: Partial<Episode> = {}): Episode {
+  return {
+    id,
+    profile: "personal",
+    kind: "note",
+    body: `메모 ${id}`,
+    repo: null,
+    agent: "claude-code",
+    source: null,
+    created_at: "2026-12-20T01:00:00Z",
+    ...over,
+  };
+}
+
+const PROFILES = { profiles: [{ name: "personal", episodes: 120, pages: 4 }, { name: "work", episodes: 30, pages: 2 }] };
+
+beforeEach(() => {
+  vi.stubGlobal("fetch", fetchMock);
+  mocks.role = "admin";
+  mocks.search = new URLSearchParams();
+});
+
+afterEach(() => {
+  vi.unstubAllGlobals();
+  vi.resetAllMocks();
+});
+
+describe("EpisodesView", () => {
+  function show(params: EpisodeParams = {}) {
+    const onChange = vi.fn();
+    wrap(<EpisodesView params={params} onChange={onChange} />);
+    return onChange;
+  }
+
+  test("lists the newest first and loads the older ones with before_id", async () => {
+    serve({
+      "GET /memory/api/memory/profiles": () => PROFILES,
+      "GET /memory/api/memory/episodes": (url) =>
+        url.searchParams.get("before_id") === "3"
+          ? { episodes: [episode(2), episode(1)], next_before_id: null }
+          : { episodes: [episode(4), episode(3)], next_before_id: 3 },
+    });
+    show({ profile: "work", kind: "note", q: "배포" });
+
+    const list = await screen.findByRole("region", { name: "기억 목록" });
+    expect(await within(list).findByText("메모 4")).toBeInTheDocument();
+    const first = calls("GET", "/memory/api/memory/episodes")[0].url.searchParams;
+    expect(Object.fromEntries(first)).toEqual({ profile: "work", kind: "note", q: "배포", limit: "50" });
+    expect(calls("GET", "/memory/api/memory/episodes")[0].init.credentials).toBe("include");
+
+    await userEvent.click(within(list).getByRole("button", { name: "더 보기" }));
+    expect(await within(list).findByText("메모 1")).toBeInTheDocument();
+    expect(calls("GET", "/memory/api/memory/episodes")[1].url.searchParams.get("before_id")).toBe("3");
+    expect(within(list).getByText("마지막 기억입니다")).toBeInTheDocument();
+    expect(within(list).queryByRole("button", { name: "더 보기" })).not.toBeInTheDocument();
+  });
+
+  test("filters go back through onChange, and typing waits for Enter", async () => {
+    serve({ "GET /memory/api/memory/profiles": () => PROFILES, "GET /memory/api/memory/episodes": () => ({ episodes: [], next_before_id: null }) });
+    const onChange = show({ id: 9 });
+    expect(await screen.findByText("아직 기억이 없습니다")).toBeInTheDocument();
+
+    await screen.findByRole("option", { name: "work (30)" });
+    await userEvent.selectOptions(screen.getByRole("combobox", { name: "칸" }), "work");
+    expect(onChange).toHaveBeenLastCalledWith({ profile: "work", kind: undefined, q: undefined, id: undefined });
+
+    await userEvent.selectOptions(screen.getByRole("combobox", { name: "종류" }), "event");
+    expect(onChange).toHaveBeenLastCalledWith({ profile: undefined, kind: "event", q: undefined, id: undefined });
+
+    onChange.mockClear();
+    await userEvent.type(screen.getByRole("searchbox", { name: "내용에 든 글자" }), "토큰");
+    expect(onChange).not.toHaveBeenCalled();
+    await userEvent.keyboard("{Enter}");
+    expect(onChange).toHaveBeenLastCalledWith({ profile: undefined, kind: undefined, q: "토큰", id: undefined });
+  });
+
+  test("picking one opens it beside the list, with whether it was redacted", async () => {
+    serve({
+      "GET /memory/api/memory/profiles": () => PROFILES,
+      "GET /memory/api/memory/episodes": () => ({ episodes: [episode(7, { body: "비밀 메모" })], next_before_id: null }),
+      "GET /memory/api/memory/episodes/7": () => ({ ...episode(7, { body: "비밀 [가림]", repo: "folio" }), redacted: true }),
+    });
+    const onChange = show();
+    await userEvent.click(await screen.findByRole("button", { name: /비밀 메모/ }));
+    expect(onChange).toHaveBeenLastCalledWith({ id: 7 });
+
+    wrap(<EpisodesView params={{ id: 7 }} onChange={vi.fn()} />);
+    const detail = await screen.findByRole("complementary", { name: "기억 자세히" });
+    expect(await within(detail).findByText("비밀 [가림]")).toBeInTheDocument();
+    expect(within(detail).getByText("가려짐")).toBeInTheDocument();
+    expect(within(detail).getByText("folio")).toBeInTheDocument();
+  });
+
+  test("a failed list says why and can retry", async () => {
+    serve({
+      "GET /memory/api/memory/profiles": () => PROFILES,
+      "GET /memory/api/memory/episodes": () => new Response(JSON.stringify({ detail: "기억 엔진이 응답하지 않습니다" }), { status: 502 }),
+    });
+    show();
+    expect(await screen.findByText("기억 엔진이 응답하지 않습니다")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "다시 시도" })).toBeInTheDocument();
+  });
+});
+
+describe("RecallSearch", () => {
+  test("posts the query and shows pages and notes with their scores", async () => {
+    serve({
+      "GET /memory/api/memory/profiles": () => PROFILES,
+      "POST /memory/api/memory/recall": () => ({
+        profile: "personal",
+        timing_ms: { embed: 10, db: 5, total: 42.4 },
+        results: [
+          { id: "page:1", source_type: "page", source_id: 1, text: "main에 머지하면 배포", page: "topic/deploy", title: "배포", episode_kind: null, kept: null, profile: "personal", repo: null, agent: null, date: null, age_days: null, score: 0.91 },
+          { id: "episode:5", source_type: "episode", source_id: 5, text: "배포 키는 1Password", page: null, title: null, episode_kind: "note", kept: true, profile: "personal", repo: "folio", agent: "claude-code", date: null, age_days: null, score: 0.5 },
+        ],
+      }),
+    });
+    const open = vi.fn();
+    wrap(<RecallSearch onOpenEpisode={open} />);
+    await userEvent.type(screen.getByRole("textbox", { name: "찾을 말" }), "배포 어떻게 해");
+    await userEvent.selectOptions(screen.getByRole("combobox", { name: "개수" }), "5");
+    await userEvent.click(screen.getByRole("button", { name: "찾기" }));
+
+    const found = await screen.findByRole("region", { name: "찾은 기억" });
+    expect(JSON.parse(String(calls("POST", "/memory/api/memory/recall")[0].init.body))).toEqual({ query: "배포 어떻게 해", top_k: 5 });
+    expect(within(found).getByText("personal 칸에서 2개를 찾았습니다 · 42ms")).toBeInTheDocument();
+    expect(within(found).getByRole("link", { name: "배포" })).toHaveAttribute("href", "/pages/topic/deploy?profile=personal");
+    expect(within(found).getByLabelText("점수 91%")).toBeInTheDocument();
+    await userEvent.click(within(found).getByRole("button", { name: "기억 #5" }));
+    expect(open).toHaveBeenCalledWith(5);
+  });
+
+  test("an empty answer and an error both say so", async () => {
+    serve({ "GET /memory/api/memory/profiles": () => PROFILES, "POST /memory/api/memory/recall": () => ({ profile: "personal", results: [] }) });
+    wrap(<RecallSearch />);
+    await userEvent.type(screen.getByRole("textbox", { name: "찾을 말" }), "없는 말");
+    await userEvent.click(screen.getByRole("button", { name: "찾기" }));
+    expect(await screen.findByText("맞는 기억이 없습니다")).toBeInTheDocument();
+
+    routes["POST /memory/api/memory/recall"] = () => new Response(JSON.stringify({ detail: "검색이 잠시 막혔습니다" }), { status: 503 });
+    await userEvent.click(screen.getByRole("button", { name: "찾기" }));
+    expect(await screen.findByText("검색이 잠시 막혔습니다")).toHaveAttribute("role", "alert");
+  });
+});
+
+describe("pages", () => {
+  test("the list links each page by type and slug", async () => {
+    serve({
+      "GET /memory/api/memory/profiles": () => PROFILES,
+      "GET /memory/api/memory/pages": () => ({
+        profile: "personal",
+        pages: [
+          { id: 1, profile: "personal", type: "topic", slug: "deploy", repo: null, title: "배포", summary: "main 푸시", status: "active", version: 3, updated_at: "2026-12-20T00:00:00Z" },
+          { id: 2, profile: null, type: "person", slug: "geon", repo: null, title: "무건", summary: "", status: "active", version: 1, updated_at: "2026-12-19T00:00:00Z" },
+        ],
+      }),
+    });
+    wrap(<PagesView />);
+    const list = await screen.findByRole("list", { name: "페이지 목록" });
+    expect(within(list).getByRole("link", { name: /배포/ })).toHaveAttribute("href", "/pages/topic/deploy?profile=personal");
+    expect(within(list).getByRole("link", { name: /무건/ })).toHaveAttribute("href", "/pages/person/geon");
+    expect(within(list).getByText(/공용/)).toBeInTheDocument();
+
+    await userEvent.selectOptions(screen.getByRole("combobox", { name: "종류" }), "person");
+    expect(within(list).queryByRole("link", { name: /배포/ })).not.toBeInTheDocument();
+  });
+
+  test("one page shows its text, versions and evidence, and loads the full history on demand", async () => {
+    const detail: PageDetail = {
+      page: { id: 1, profile: "personal", type: "topic", slug: "deploy", repo: null, title: "배포", summary: "main 푸시", status: "active", version: 2, updated_at: "2026-12-20T00:00:00Z", current: "main에 머지하면 Actions가 배포한다", merged_into: null, created_at: "2026-12-01T00:00:00Z" },
+      history: [
+        { version: 2, change: "Actions 추가", created_at: "2026-12-20T00:00:00Z" },
+        { version: 1, change: "처음", created_at: "2026-12-01T00:00:00Z" },
+      ],
+      evidence: [{ id: 5, kind: "note", body: "배포는 Actions로 바꿈", at: "2026-12-19T00:00:00Z" }],
+    };
+    serve({
+      "GET /memory/api/memory/pages/topic/deploy": () => detail,
+      "GET /memory/api/memory/pages/1/history": () => ({
+        page: detail.page,
+        history: [{ version: 2, change: "Actions 추가", previous_current: "손으로 배포한다", fact_changed_at: null, run_id: null, card_id: null, created_at: "2026-12-20T00:00:00Z" }],
+      }),
+    });
+    wrap(<PageView type="topic" slug="deploy" profile="personal" />);
+    expect(await screen.findByRole("heading", { level: 1, name: "배포" })).toBeInTheDocument();
+    expect(calls("GET", "/memory/api/memory/pages/topic/deploy")[0].url.search).toBe("?profile=personal");
+    expect(screen.getByText("main에 머지하면 Actions가 배포한다")).toBeInTheDocument();
+    expect(within(screen.getByRole("region", { name: "근거 메모" })).getByRole("link")).toHaveAttribute("href", "/memories?id=5");
+
+    await userEvent.click(screen.getByRole("button", { name: "모든 버전" }));
+    const all = await screen.findByRole("list", { name: "모든 버전" });
+    expect(within(all).getByText("손으로 배포한다")).toBeInTheDocument();
+  });
+
+  test("a missing page says so", async () => {
+    serve({ "GET /memory/api/memory/pages/topic/nope": () => new Response(JSON.stringify({ detail: "page not found" }), { status: 404 }) });
+    wrap(<PageView type="topic" slug="nope" />);
+    expect(await screen.findByText("page not found")).toBeInTheDocument();
+  });
+});
+
+describe("BriefView", () => {
+  test("shows both notes and lets an admin edit one within the 4,000 limit", async () => {
+    serve({
+      "GET /memory/api/memory/brief": () => ({ USER: "한국어로 답한다", MEMORY: "folio 합치는 중" }),
+      "PUT /memory/api/memory/brief": () => ({ status: "applied", brief_version: 2 }),
+    });
+    wrap(<BriefView />);
+    const user = await screen.findByRole("region", { name: "USER · 나에 대해" });
+    expect(within(user).getByText("한국어로 답한다")).toBeInTheDocument();
+    expect(screen.getByText("folio 합치는 중")).toBeInTheDocument();
+
+    await userEvent.click(within(user).getByRole("button", { name: "고치기" }));
+    const box = within(user).getByRole("textbox", { name: "USER 내용" });
+    await userEvent.clear(box);
+    await userEvent.type(box, "표로 보여 준다");
+    expect(within(user).getByText(`두 메모 합계 ${"folio 합치는 중".length + "표로 보여 준다".length} / 4,000자`)).toBeInTheDocument();
+    await userEvent.click(within(user).getByRole("button", { name: "저장" }));
+
+    await waitFor(() => expect(calls("PUT", "/memory/api/memory/brief")).toHaveLength(1));
+    expect(JSON.parse(String(calls("PUT", "/memory/api/memory/brief")[0].init.body))).toEqual({ kind: "USER", body: "표로 보여 준다" });
+    expect(mocks.notify.success).toHaveBeenCalledWith("USER를 저장했습니다");
+  });
+
+  test("too long cannot be saved", async () => {
+    serve({ "GET /memory/api/memory/brief": () => ({ USER: "", MEMORY: "x".repeat(3995) }) });
+    wrap(<BriefView />);
+    const user = await screen.findByRole("region", { name: "USER · 나에 대해" });
+    await userEvent.click(within(user).getByRole("button", { name: "고치기" }));
+    await userEvent.type(within(user).getByRole("textbox", { name: "USER 내용" }), "123456");
+    expect(within(user).getByText("두 메모 합계 4,001 / 4,000자")).toBeInTheDocument();
+    expect(within(user).getByRole("button", { name: "저장" })).toHaveAttribute("aria-disabled", "true");
+  });
+
+  test("a member reads but has no edit button", async () => {
+    mocks.role = "member";
+    serve({ "GET /memory/api/memory/brief": () => ({ USER: "a", MEMORY: "" }) });
+    wrap(<BriefView />);
+    expect(await screen.findByText("비어 있습니다")).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "고치기" })).not.toBeInTheDocument();
+  });
+});
+
+describe("CardsView", () => {
+  const card = (over: Partial<Card>): Card => ({
+    id: "c1",
+    profile: "personal",
+    run_id: null,
+    kind: "brief_edit",
+    title: "MEMORY 정리",
+    reason: "지난 프로젝트가 끝남",
+    payload: { kind: "MEMORY", body: "새 MEMORY" },
+    base_version: null,
+    status: "pending",
+    created_at: "2026-12-20T00:00:00Z",
+    decided_at: null,
+    ...over,
+  });
+
+  test("pending cards can be approved or rejected", async () => {
+    serve({
+      "GET /memory/api/memory/stats": () => ({ episodes: 1, pages: 1, by_profile: {}, by_kind: {}, pending_cards: 2, last_dream_at: null }),
+      "GET /memory/api/memory/cards": (url) =>
+        url.searchParams.get("status") === "pending"
+          ? { cards: [card({}), card({ id: "c2", kind: "page_merge", title: "합치기", payload: { source: "topic/a", target: "topic/b" } })] }
+          : { cards: [] },
+      "POST /memory/api/memory/cards/c1/approve": () => ({ status: "applied" }),
+      "POST /memory/api/memory/cards/c2/reject": () => ({ status: "rejected" }),
+    });
+    wrap(<CardsView />);
+    const list = await screen.findByRole("list", { name: "카드" });
+    const [first, second] = within(list).getAllByRole("listitem");
+    expect(within(first).getByText("MEMORY를 이렇게 바꿉니다")).toBeInTheDocument();
+    expect(within(first).getByText("새 MEMORY")).toBeInTheDocument();
+    expect(within(second).getByText("topic/a를 topic/b에 합칩니다")).toBeInTheDocument();
+    expect(screen.getByText(/마지막 드림: 아직 없음/)).toBeInTheDocument();
+
+    await userEvent.click(within(first).getByRole("button", { name: "승인" }));
+    await waitFor(() => expect(calls("POST", "/memory/api/memory/cards/c1/approve")).toHaveLength(1));
+    expect(mocks.notify.success).toHaveBeenCalledWith("승인했습니다");
+
+    await userEvent.click(within(second).getByRole("button", { name: "거절" }));
+    await waitFor(() => expect(calls("POST", "/memory/api/memory/cards/c2/reject")).toHaveLength(1));
+  });
+
+  test("other statuses are read only", async () => {
+    serve({
+      "GET /memory/api/memory/stats": () => ({ episodes: 0, pages: 0, by_profile: {}, by_kind: {}, pending_cards: 0, last_dream_at: null }),
+      "GET /memory/api/memory/cards": (url) =>
+        url.searchParams.get("status") === "applied" ? { cards: [card({ status: "applied" })] } : { cards: [] },
+    });
+    wrap(<CardsView />);
+    expect(await screen.findByText("검토할 카드가 없습니다")).toBeInTheDocument();
+    await userEvent.click(screen.getByRole("radio", { name: "반영됨" }));
+    const list = await screen.findByRole("list", { name: "카드" });
+    expect(within(list).queryByRole("button", { name: "승인" })).not.toBeInTheDocument();
+  });
+
+  test("a stale card says the page moved on", async () => {
+    serve({
+      "GET /memory/api/memory/stats": () => ({ episodes: 0, pages: 0, by_profile: {}, by_kind: {}, pending_cards: 1, last_dream_at: null }),
+      "GET /memory/api/memory/cards": () => ({ cards: [card({})] }),
+      "POST /memory/api/memory/cards/c1/approve": () => ({ status: "stale" }),
+    });
+    wrap(<CardsView />);
+    await userEvent.click(await screen.findByRole("button", { name: "승인" }));
+    await waitFor(() => expect(mocks.notify.error).toHaveBeenCalledWith("페이지가 그 사이 바뀌어 이 카드는 지난 제안이 되었습니다"));
+  });
+});
+
+describe("usage", () => {
+  const rows = [
+    { day: "2026-12-19", provider: "voyage", model: "voyage-3", purpose: "embed", calls: 10, input_tokens: 1000, output_tokens: null, rate_limited: 0, avg_latency_ms: 80 },
+    { day: "2026-12-20", provider: "voyage", model: "voyage-3", purpose: "embed", calls: 5, input_tokens: 500, output_tokens: null, rate_limited: 1, avg_latency_ms: 90 },
+    { day: "2026-12-20", provider: "anthropic", model: "claude", purpose: "dream", calls: 2, input_tokens: 300, output_tokens: 100, rate_limited: 0, avg_latency_ms: 900 },
+  ];
+
+  test("sums by model and by day", () => {
+    expect(totalsByModel(rows).map((t) => [t.provider, t.calls, t.input, t.limited])).toEqual([
+      ["voyage", 15, 1500, 1],
+      ["anthropic", 2, 300, 0],
+    ]);
+    expect(callsByDay(rows)).toEqual([
+      { day: "2026-12-19", calls: 10 },
+      { day: "2026-12-20", calls: 7 },
+    ]);
+  });
+
+  test("the screen reads /api/usage for the picked span", async () => {
+    serve({ "GET /api/usage": () => ({ usage: rows, jobs: [{ kind: "dream", status: "failed", n: 1 }] }) });
+    wrap(<UsageView />);
+    expect(await screen.findByText("17번")).toBeInTheDocument();
+    expect(calls("GET", "/api/usage")[0].url.search).toBe("?days=30");
+    expect(screen.getByText(/dream · failed/)).toBeInTheDocument();
+    await userEvent.click(screen.getByRole("radio", { name: "7일" }));
+    await waitFor(() => expect(calls("GET", "/api/usage").at(-1)?.url.search).toBe("?days=7"));
+  });
+});

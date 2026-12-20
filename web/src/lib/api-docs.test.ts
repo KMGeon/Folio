@@ -1,0 +1,81 @@
+import { describe, expect, test } from "vitest";
+
+import { API_SECTIONS, buildLlmsTxt, curlFor, memoryBaseUrl } from "./api-docs";
+
+const ORIGIN = "https://folio.example.com";
+
+const endpoints = API_SECTIONS.flatMap((s) => s.endpoints);
+
+describe("API docs", () => {
+  test("every address is the memory API through the server, or the inbox", () => {
+    for (const ep of endpoints) {
+      expect(ep.path.startsWith("/memory/") || ep.path.startsWith("/mcp/inbox")).toBe(true);
+    }
+  });
+
+  test("memory addresses are memory's own routes under /memory, with nothing rewritten", () => {
+    const memory = endpoints.filter((e) => e.path.startsWith("/memory/")).map((e) => e.path.slice("/memory".length));
+    for (const path of memory) {
+      expect(/^\/(api\/memory\/|api\/sessions\/|mcp$|health$)/.test(path)).toBe(true);
+    }
+  });
+
+  test("no mem0-shaped or removed address is left", () => {
+    const paths = endpoints.map((e) => e.path).join("\n");
+    for (const gone of ["/v1/", "/v2/", "/v3/", "/memories", "/entities", "/categories", "/topics", "/api/dream", "/api/mem0"]) {
+      expect(paths).not.toContain(gone);
+    }
+  });
+
+  test("the plugin base is the given site's /memory", () => {
+    expect(memoryBaseUrl(ORIGIN)).toBe("https://folio.example.com/memory");
+  });
+
+  test("ids are unique, so anchors work", () => {
+    expect(new Set(endpoints.map((e) => e.id)).size).toBe(endpoints.length);
+  });
+
+  test("examples are valid JSON and become curl bodies", () => {
+    for (const ep of endpoints.filter((e) => e.example)) {
+      expect(() => JSON.parse(ep.example!)).not.toThrow();
+      expect(curlFor(ep, ORIGIN)).toContain(`-d '${JSON.stringify(JSON.parse(ep.example!))}'`);
+    }
+  });
+
+  test("curl goes to the full address with the token placeholder", () => {
+    const recall = endpoints.find((e) => e.id === "recall")!;
+    expect(curlFor(recall, ORIGIN)).toContain(`curl -X POST ${ORIGIN}/memory/api/memory/recall`);
+    expect(curlFor(recall, ORIGIN)).toContain(`-H "Authorization: Bearer <토큰>"`);
+  });
+
+  test("admin-only addresses are the ones the memory service guards", () => {
+    expect(endpoints.filter((e) => e.adminOnly).map((e) => `${e.method} ${e.path}`)).toEqual([
+      "GET /memory/api/memory/cards",
+      "POST /memory/api/memory/cards/{id}/{decision}",
+      "PUT /memory/api/memory/brief",
+      "POST /memory/api/memory/episodes/{id}/redact",
+    ]);
+  });
+});
+
+describe("buildLlmsTxt", () => {
+  const text = buildLlmsTxt(ORIGIN);
+
+  test("starts like an llms.txt and names the base URL", () => {
+    expect(text.startsWith("# folio\n> ")).toBe(true);
+    expect(text).toContain(memoryBaseUrl(ORIGIN));
+  });
+
+  test("mentions every endpoint", () => {
+    for (const ep of endpoints) expect(text).toContain(`### ${ep.method} ${ep.path}`);
+  });
+
+  test("only ever holds the token placeholder, and no address but the given site", () => {
+    expect(text).toContain("<토큰>");
+    expect(text).not.toMatch(/folio_[A-Za-z0-9]{8,}/);
+    expect(text).not.toMatch(/\b\d{1,3}\.\d{1,3}\.\d{1,3}\.\d{1,3}\b/);
+    const hosts = new Set([...text.matchAll(/https?:\/\/([^/\s"'`]+)/g)].map((m) => m[1]));
+    expect([...hosts]).toEqual([new URL(ORIGIN).host]);
+    expect(buildLlmsTxt("https://other.example.org")).not.toContain(ORIGIN);
+  });
+});
