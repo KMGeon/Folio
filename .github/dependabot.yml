@@ -1,0 +1,21 @@
+version: 2
+updates:
+  - package-ecosystem: github-actions
+    directory: /
+    schedule: {interval: weekly}
+    groups: {actions: {patterns: ["*"]}}
+  - package-ecosystem: uv
+    directory: /server
+    schedule: {interval: weekly}
+    groups: {server: {patterns: ["*"]}}
+  - package-ecosystem: uv
+    directory: /memory
+    schedule: {interval: weekly}
+    groups: {memory: {patterns: ["*"]}}
+  - package-ecosystem: npm
+    directory: /web
+    schedule: {interval: weekly}
+    groups: {web: {patterns: ["*"]}}
+  - package-ecosystem: docker
+    directories: [/server, /memory, /web, /memory/docker/postgres]
+    schedule: {interval: weekly}

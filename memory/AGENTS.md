@@ -1,0 +1,59 @@
+# memory — 작업 안내
+
+패키지 `folio-memory-server` (`src/folio_memory_server`). 바깥 포트 없이 compose 내부망에서만 돈다. 바깥 문은 server(`/memory/*` → 여기).
+약속은 `docs/CONTRACTS.md` §1~§3. 경로는 `/api/memory/...` (예외 `/api/sessions/{id}/lines`, `/mcp`, `/health`).
+
+## 폴더 (기능별, DESIGN §2.4)
+
+| 폴더 | 하는 일 | 주요 파일 |
+|---|---|---|
+| `main.py` | 앱 조립 (기능마다 router 하나). `api/app.py`는 예전 경로 호환 | |
+| `config.py` · `container.py` · `cli.py` | 환경 변수 · 실행 묶음(DB+모델) · 명령 | |
+| `db/` | 엔진·세션(`pool.py`), 표 모델(`models.py`), Alembic, `move_to_schema.sql` | |
+| `shared/` | 인증 의존성(`deps.py`), 실행 묶음 보관(`state.py`) | |
+| `ingest/` | 세션 원문 줄·에피소드 쓰기(덧붙이기만), 에피소드 목록·하나 읽기, 색인 조각, mem0 가져오기 | `router.py` `episodes.py` `chunks.py` `importer.py` |
+| `extract/` | 조용해진 세션 원문 → 노트 | `service.py` |
+| `search/` | 벡터 + pg_bigm + RRF + 재정렬, 색인 다시 만들기 | `router.py` `service.py` `reindex.py` |
+| `pages/` | 주제 페이지·브리프·승인 카드, 드림, profile 결정 | `router.py` `dream.py` `cards.py` `profile.py` |
+| `privacy/` | 가리기·지우기 (**purge는 `privacy/service.py`가 유일한 경로**) | `router.py` `service.py` |
+| `worker/` | 작업 큐 넣기(`queue.py`)와 작업자(`runner.py`: SKIP LOCKED, 임대·심장박동, SIGTERM) | |
+| `admin/` | 인증·키(`auth.py`), 사용량 기록(`metering.py`), 점검(`doctor.py`), `/health` `/usage` `/stats` `/profiles` | |
+| `mcp/` | MCP 입구 (`/mcp`, 도구 4개) | |
+| `providers/` | Voyage · Anthropic · 가짜 모델 | |
+
+층: `router → service(·기능 모듈) → db`. 다른 기능의 router는 부르지 않는다 (MCP만 예외로 기능 router 함수를 다시 쓴다).
+
+## DB (CONTRACTS §1)
+
+- 스키마 `MEMORY_DB_SCHEMA`(기본 `memory`). 연결은 `search_path=memory,public`, Alembic 기록표도 `memory`. 빈 값이면 예전처럼 public.
+- 확장(vector·pg_bigm)은 public에 미리(운영은 `deploy/db/init.sql`). 이미 있으면 마이그레이션이 건드리지 않아 일반 계정으로도 `migrate`가 된다.
+- 예전 배치(public.memory_*)는 `folio-memory-server move-to-schema`로 `MEMORY_DB_SCHEMA`에 한 번 옮긴다 (표·시퀀스·함수·도메인·트리거·기록표, 다시 실행해도 안전). public에 예전 표가 남아 있으면 `migrate`가 멈추고 이 명령을 알려 준다.
+- 표를 바꾸면: `db/models.py` 고침 → `db/alembic/versions/`에 새 마이그레이션 → `tests/test_models.py`(모델 = DB) 통과 확인.
+- 트리거·도메인·검사 규칙(덧붙이기만, R1 등)은 마이그레이션 SQL에 둔다. 모델로 옮기지 않는다. 트리거 함수는 search_path를 고정해 둔다(0002).
+- SQL 문자열은 마이그레이션, `admin/doctor.py`, `db/move_to_schema.sql`에만. 나머지는 모델 + `select()`.
+
+## 인증 (CONTRACTS §2)
+
+- 기존: `X-API-Key` / `Authorization: Bearer` = `memory_keys` 또는 `MEMORY_ADMIN_KEY`.
+- 서비스: `X-Folio-Service-Key` = `MEMORY_SERVICE_KEY` (상수 시간 비교)일 때만 `X-Folio-Account` 등으로 Principal. 틀리거나 계정이 없으면 401. 서비스 키 없이 온 `X-Folio-*`는 무시.
+
+## 작업자
+
+- `folio-memory-server worker`: 여러 개 띄워도 된다. 임대 `MEMORY_JOB_LEASE_SECONDS`(기본 900) 안에 심장박동이 없으면 다른 작업자가 다시 가져간다.
+- SIGTERM이면 지금 작업을 끝내고 0으로 끝난다. `MEMORY_WORKER_STOP_TIMEOUT_SECONDS`(기본 240) 안에 안 끝나면 작업을 바로 대기로 되돌리고 끝낸다 → compose `stop_grace_period`(300초)보다 작게 둔다. compose에서는 `exec`로 띄운다.
+- 배포 전 한 번: `folio-memory-server migrate` (여러 번 돌려도 같음, `MEMORY_DB_SCHEMA` 사용). API는 `uvicorn folio_memory_server.api.app:app` 8000번, `GET /health`.
+
+## 명령 (memory/ 에서)
+
+```
+uv sync
+uv run ruff check --config ../ruff.toml . && uv run ruff format --config ../ruff.toml --check src tests scripts
+uv run pyright
+uv run pytest -q                     # 실제 Postgres 컨테이너 (이미지 folio-memory-postgres:0.8.7-bigm), 가짜 모델
+uv run pytest tests/integration      # docker compose 스택 (약 2분)
+uv run python scripts/bench.py       # 2만 건 넣고 0001(before)·최신(after) 지연 비교 → docs/PERFORMANCE.md
+```
+
+- 이미지가 없으면: `docker build -t folio-memory-postgres:0.8.7-bigm docker/postgres`.
+- SDK(`sdk/`)를 고쳤으면 저장소 루트에서 `python plugins/sync.py`.
+- 검색 순위(`search/service.py`)나 지시문(`providers/llm/prompts.py`)을 바꾸면 실제 데이터로 다시 재고 PR에 숫자를 적는다.

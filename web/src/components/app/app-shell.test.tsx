@@ -1,0 +1,387 @@
+import { InternationalizationProvider } from "@astryxdesign/core/i18n";
+import koKR from "@astryxdesign/core/locales/ko-KR.generated.js";
+import { render, screen, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
+
+import { ApiError } from "@/lib/api/client";
+import type { LibraryCounts } from "@/lib/api/library";
+import type { Me } from "@/lib/api/me";
+
+const COUNTS: LibraryCounts = { skill: 5, guide: 1, note: 0, book: 12, principle: 1234 };
+
+const state = vi.hoisted(() => ({
+  me: undefined as Me | undefined,
+  meError: null as Error | null,
+  pathname: "/memories",
+  total: 7366 as number | null,
+  counts: undefined as Record<string, number> | undefined,
+  unread: undefined as number | undefined,
+}));
+
+const spies = vi.hoisted(() => ({
+  logout: vi.fn(),
+  replace: vi.fn(),
+  refresh: vi.fn(),
+  clear: vi.fn(),
+  notifyError: vi.fn(),
+  notifySuccess: vi.fn(),
+  summary: vi.fn(),
+}));
+
+vi.mock("@/lib/api/me", () => ({
+  useMe: () => state.me,
+  useMeQuery: () => ({ data: state.me, isError: !!state.meError, error: state.meError, refetch: vi.fn() }),
+  logout: spies.logout,
+}));
+
+vi.mock("@/lib/api/memory", () => ({
+  useMemoryStats: () => {
+    spies.summary();
+    return { data: state.total === null ? undefined : { episodes: state.total } };
+  },
+}));
+
+vi.mock("@/lib/api/library", () => ({
+  useLibraryCounts: () => ({ data: state.counts }),
+}));
+
+vi.mock("@/lib/api/inbox", () => ({
+  useInboxUnread: () => ({ data: state.unread }),
+}));
+
+vi.mock("next/navigation", () => ({
+  usePathname: () => state.pathname,
+  useRouter: () => ({ replace: spies.replace, refresh: spies.refresh }),
+}));
+
+vi.mock("@/lib/api/client", async (orig) => ({
+  ...(await orig<typeof import("@/lib/api/client")>()),
+}));
+
+vi.mock("@tanstack/react-query", () => ({
+  useQueryClient: () => ({ clear: spies.clear }),
+}));
+
+vi.mock("@/components/app/notify", () => ({
+  notify: { error: spies.notifyError, success: spies.notifySuccess },
+}));
+
+import { AppShell } from "./app-shell";
+
+function renderShell() {
+  return render(
+    <InternationalizationProvider locale="ko-KR" messages={{ "ko-KR": koKR }}>
+      <AppShell>
+        <p>화면 내용</p>
+      </AppShell>
+    </InternationalizationProvider>,
+  );
+}
+
+function rail() {
+  return within(screen.getByRole("navigation", { name: "주 메뉴" }));
+}
+
+/** The rail buttons, by name, without the folio mark at the top. */
+function railNames(): string[] {
+  return rail()
+    .getAllByRole("link")
+    .map((link) => link.textContent?.trim() ?? "")
+    .filter((name) => name !== "");
+}
+
+function panel(name: string) {
+  return within(screen.getByRole("navigation", { name: `${name} 메뉴` }));
+}
+
+const names = (list: HTMLElement) => within(list).getAllByRole("link").map((a) => a.textContent?.trim());
+
+beforeEach(() => {
+  state.pathname = "/memories";
+  state.total = 7366;
+  state.counts = undefined;
+  state.unread = undefined;
+});
+
+afterEach(() => {
+  state.me = undefined;
+  state.meError = null;
+  vi.resetAllMocks();
+});
+
+describe("AppShell", () => {
+  test("renders the screen inside the main landmark", () => {
+    state.me = { account_id: "a1", handle: "friend", role: "member", email: null };
+    renderShell();
+    expect(within(screen.getByRole("main")).getByText("화면 내용")).toBeInTheDocument();
+  });
+
+  test("the rail holds the five areas, each going to its first screen", () => {
+    state.me = { account_id: "a1", handle: "friend", role: "member", email: null };
+    renderShell();
+    expect(railNames()).toEqual(["홈", "에이전트", "우편함", "배움", "관리"]);
+    expect(rail().getByRole("link", { name: "에이전트" })).toHaveAttribute("href", "/memories");
+    expect(rail().getByRole("link", { name: "배움" })).toHaveAttribute("href", "/books");
+    expect(rail().getByRole("link", { name: "관리" })).toHaveAttribute("href", "/start");
+  });
+
+  test("the folio mark goes home", () => {
+    renderShell();
+    const home = rail().getByRole("link", { name: "folio 홈" });
+    expect(home).toHaveAttribute("href", "/home");
+    expect(home.querySelector('img[src*="folio-mark"]')).not.toBeNull();
+  });
+
+  test("on a memory screen 에이전트 is marked and its panel shows 기억 and 자료", () => {
+    state.me = { account_id: "a1", handle: "friend", role: "member", email: null };
+    renderShell();
+
+    expect(rail().getByRole("link", { name: "에이전트" })).toHaveAttribute("aria-current", "page");
+    expect(rail().getByRole("link", { name: "홈" })).not.toHaveAttribute("aria-current");
+    const agent = panel("에이전트");
+    expect(agent.getByText("에이전트가 읽고 쓰는 것")).toBeInTheDocument();
+    expect(names(agent.getByRole("list", { name: "기억" })).map((n) => n?.replace(/[\d,\s]+개?/g, ""))).toEqual([
+      "기억",
+      "페이지",
+      "브리프",
+    ]);
+    expect(names(agent.getByRole("list", { name: "자료" }))).toEqual(["스킬", "지침", "메모"]);
+    expect(agent.getByRole("link", { name: "기억, 7,366개" })).toHaveAttribute("aria-current", "page");
+    expect(agent.getByRole("link", { name: "스킬" })).toHaveAttribute("href", "/skills");
+  });
+
+  test("an admin also finds the memory tools in the panel", () => {
+    state.me = { account_id: "a1", handle: "geon", role: "admin", email: null };
+    renderShell();
+    const list = panel("에이전트").getByRole("list", { name: "기억" });
+    expect(names(list).map((n) => n?.replace(/[\d,\s]+개?/g, ""))).toEqual(["기억", "페이지", "브리프", "드림"]);
+  });
+
+  test("an admin screen opened before the account has loaded still opens its area", () => {
+    state.me = undefined;
+    state.pathname = "/dream";
+    renderShell();
+    expect(rail().getByRole("link", { name: "에이전트" })).toHaveAttribute("aria-current", "true");
+    expect(panel("에이전트").getByRole("link", { name: "기억, 7,366개" })).toBeInTheDocument();
+  });
+
+  test("a phone gets the same screens as a row under the top bar", () => {
+    state.me = { account_id: "a1", handle: "friend", role: "member", email: null };
+    state.pathname = "/pages/topic/deploy";
+    state.total = null;
+    renderShell();
+    const row = within(screen.getByRole("navigation", { name: "에이전트 화면" }));
+    expect(row.getAllByRole("link").map((a) => a.textContent)).toEqual(["기억", "페이지", "브리프", "스킬", "지침", "메모"]);
+    expect(row.getByRole("link", { name: "페이지" })).toHaveAttribute("aria-current", "page");
+  });
+
+  test("a skip link leads past the menus to the screen", () => {
+    renderShell();
+    const skip = screen.getByRole("link", { name: "본문으로 건너뛰기" });
+    expect(skip).toHaveAttribute("href", "#app-main");
+    expect(screen.getByRole("main")).toHaveAttribute("id", "app-main");
+  });
+
+  test("hides admin rows while the account is loading", () => {
+    state.me = undefined;
+    renderShell();
+    expect(panel("에이전트").queryByRole("link", { name: "드림" })).not.toBeInTheDocument();
+  });
+
+  test("홈 and 우편함 have one screen each, so they open no panel", () => {
+    state.me = { account_id: "a1", handle: "friend", role: "member", email: null };
+    for (const [path, area] of [
+      ["/home", "홈"],
+      ["/inbox", "우편함"],
+    ]) {
+      state.pathname = path;
+      const { unmount } = renderShell();
+      expect(rail().getByRole("link", { name: area })).toHaveAttribute("aria-current", "page");
+      expect(screen.queryByRole("navigation", { name: `${area} 메뉴` })).not.toBeInTheDocument();
+      expect(screen.queryByRole("navigation", { name: `${area} 화면` })).not.toBeInTheDocument();
+      expect(screen.queryByRole("button", { name: "옆 메뉴 접기" })).not.toBeInTheDocument();
+      unmount();
+    }
+  });
+
+  test("each shelf shows how many docs it holds, and the memory count from the stats", () => {
+    state.me = { account_id: "a1", handle: "geon", role: "admin", email: null };
+    state.counts = COUNTS;
+    renderShell();
+    const agent = panel("에이전트");
+    expect(agent.getByRole("link", { name: "기억, 7,366개" })).toHaveAttribute("href", "/memories");
+    expect(agent.getByRole("link", { name: "스킬, 5개" })).toBeInTheDocument();
+    expect(agent.getByRole("link", { name: "메모, 0개" })).toBeInTheDocument();
+    // No count for a screen that is not a pile of things.
+    expect(agent.getByRole("link", { name: "드림" })).toBeInTheDocument();
+  });
+
+  test("a member sees shelf counts too", () => {
+    state.me = { account_id: "a1", handle: "friend", role: "member", email: null };
+    state.counts = COUNTS;
+    state.pathname = "/books";
+    renderShell();
+    expect(panel("배움").getByRole("link", { name: "책, 12개" })).toBeInTheDocument();
+    expect(panel("배움").getByRole("link", { name: "원칙, 1,234개" })).toBeInTheDocument();
+  });
+
+  test("the 우편함 button says how many letters wait to be read", () => {
+    state.me = { account_id: "a1", handle: "friend", role: "member", email: null };
+    state.unread = 3;
+    renderShell();
+    expect(rail().getByRole("link", { name: /^우편함,? ?안 읽은 편지 3통$/ })).toHaveAttribute("href", "/inbox");
+  });
+
+  test("no badge while every letter has been read", () => {
+    state.me = { account_id: "a1", handle: "friend", role: "member", email: null };
+    state.unread = 0;
+    renderShell();
+    expect(rail().getByRole("link", { name: "우편함" })).toBeInTheDocument();
+  });
+
+  test("marks the shelf of the doc being read and names the area in the top bar", () => {
+    state.me = { account_id: "a1", handle: "geon", role: "admin", email: null };
+    state.pathname = "/books/abc/edit";
+    renderShell();
+
+    // The area is marked, but only the panel row is the current page.
+    expect(rail().getByRole("link", { name: "배움" })).toHaveAttribute("aria-current", "true");
+    expect(panel("배움").getByRole("link", { name: "책" })).toHaveAttribute("aria-current", "page");
+    expect(panel("배움").getByRole("link", { name: "원칙" })).not.toHaveAttribute("aria-current");
+    const where = within(screen.getByRole("group", { name: "현재 위치" }));
+    expect(where.getByText("배움")).toBeInTheDocument();
+    expect(where.getByText("책")).toBeInTheDocument();
+  });
+
+  test("관리 sits at the foot; its panel splits connecting from running screens", () => {
+    state.me = { account_id: "a1", handle: "geon", role: "admin", email: null };
+    state.pathname = "/settings";
+    renderShell();
+
+    expect(rail().getByRole("link", { name: "관리" })).toHaveAttribute("aria-current", "true");
+    expect(names(panel("관리").getByRole("list", { name: "연결" }))).toEqual(["시작하기", "토큰", "API 문서"]);
+    expect(names(panel("관리").getByRole("list", { name: "운영" }))).toEqual(["사용량", "예약 작업", "설정"]);
+    expect(panel("관리").getByRole("link", { name: "설정" })).toHaveAttribute("aria-current", "page");
+    const where = within(screen.getByRole("group", { name: "현재 위치" }));
+    expect(where.getByText("관리")).toBeInTheDocument();
+    expect(where.getByText("설정")).toBeInTheDocument();
+  });
+
+  test("a member's 관리 has only the connecting screens", () => {
+    state.me = { account_id: "a1", handle: "friend", role: "member", email: null };
+    state.pathname = "/tokens";
+    renderShell();
+    expect(panel("관리").getAllByRole("link").map((a) => a.textContent)).toEqual(["시작하기", "토큰", "API 문서"]);
+  });
+
+  test("the panel folds away and comes back from the top bar", async () => {
+    state.me = { account_id: "a1", handle: "friend", role: "member", email: null };
+    renderShell();
+    const user = userEvent.setup();
+
+    await user.click(screen.getByRole("button", { name: "옆 메뉴 접기" }));
+    expect(screen.queryByRole("navigation", { name: "에이전트 메뉴" })).not.toBeInTheDocument();
+    // The rail stays.
+    expect(rail().getByRole("link", { name: "에이전트" })).toBeInTheDocument();
+
+    await user.click(screen.getByRole("button", { name: "옆 메뉴 펼치기" }));
+    expect(screen.getByRole("navigation", { name: "에이전트 메뉴" })).toBeInTheDocument();
+  });
+
+  test("the top bar has no 넣기 menu; each shelf has its own new button", () => {
+    state.me = { account_id: "a1", handle: "friend", role: "member", email: null };
+    renderShell();
+    expect(screen.queryByRole("button", { name: "넣기" })).not.toBeInTheDocument();
+  });
+
+  test("the top bar shows the area's icon before where you are", () => {
+    state.me = { account_id: "a1", handle: "friend", role: "member", email: null };
+    state.pathname = "/memories";
+    renderShell();
+    const where = screen.getByRole("group", { name: "현재 위치" });
+    expect(where.querySelector("svg")).not.toBeNull();
+    expect(within(where).getByText("에이전트")).toBeInTheDocument();
+    expect(within(where).getByText("기억")).toBeInTheDocument();
+  });
+
+  test("unread letters show as a link to the inbox in the top bar, only when there are some", () => {
+    state.me = { account_id: "a1", handle: "friend", role: "member", email: null };
+    state.unread = 0;
+    renderShell();
+    expect(screen.queryByRole("link", { name: /^안 읽은 편지/ })).not.toBeInTheDocument();
+  });
+
+  test("with unread letters the top-bar pill says how many and goes to the inbox", () => {
+    state.me = { account_id: "a1", handle: "friend", role: "member", email: null };
+    state.unread = 2;
+    renderShell();
+    expect(screen.getByRole("link", { name: "안 읽은 편지 2" })).toHaveAttribute("href", "/inbox");
+  });
+
+  test("the top-bar account menu names the account and logs out", async () => {
+    state.me = { account_id: "a1", handle: "geon", role: "admin", email: null };
+    spies.logout.mockResolvedValueOnce(undefined);
+
+    renderShell();
+    const user = userEvent.setup();
+    const account = screen.getByRole("button", { name: "계정 geon" });
+    expect(account).toHaveTextContent("관리자");
+    await user.click(account);
+    expect(await screen.findByRole("menuitem", { name: "geon · 관리자" })).toBeInTheDocument();
+    await user.click(screen.getByRole("menuitem", { name: "로그아웃" }));
+
+    expect(spies.logout).toHaveBeenCalledTimes(1);
+    expect(spies.clear).toHaveBeenCalledTimes(1);
+    expect(spies.replace).toHaveBeenCalledWith("/login");
+    expect(spies.notifyError).not.toHaveBeenCalled();
+  });
+
+  test("logout failure shows a message and lets the user try again", async () => {
+    state.me = { account_id: "a1", handle: "geon", role: "admin", email: null };
+    spies.logout.mockRejectedValueOnce(new ApiError(500, "x")).mockResolvedValueOnce(undefined);
+
+    renderShell();
+    const user = userEvent.setup();
+    await user.click(screen.getByRole("button", { name: "계정 geon" }));
+    await user.click(await screen.findByRole("menuitem", { name: "로그아웃" }));
+
+    expect(spies.notifyError).toHaveBeenCalledWith("로그아웃하지 못했습니다. 다시 시도해 주세요");
+    expect(spies.replace).not.toHaveBeenCalled();
+    expect(spies.clear).not.toHaveBeenCalled();
+
+    await user.click(screen.getByRole("button", { name: "계정 geon" }));
+    await user.click(await screen.findByRole("menuitem", { name: "로그아웃" }));
+    expect(spies.replace).toHaveBeenCalledWith("/login");
+  });
+
+  test("a 401 on the account shows the sign-in panel instead of the screen", async () => {
+    state.meError = new ApiError(401, "로그인이 필요합니다");
+    state.pathname = "/pages";
+    const assign = vi.fn();
+    vi.stubGlobal("location", { ...window.location, search: "", assign });
+    renderShell();
+    expect(screen.queryByText("화면 내용")).not.toBeInTheDocument();
+    expect(screen.queryByRole("navigation", { name: "주 메뉴" })).not.toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "로그인이 필요합니다" })).toBeInTheDocument();
+    await userEvent.click(screen.getByRole("button", { name: "Google로 로그인" }));
+    expect(assign).toHaveBeenCalledWith("/api/auth/google/start?next=%2Fpages");
+    vi.unstubAllGlobals();
+  });
+
+  test("a logout that finds the session already gone still leaves", async () => {
+    state.me = { account_id: "a1", handle: "geon", role: "admin", email: null };
+    spies.logout.mockRejectedValueOnce(new ApiError(401, "x"));
+    renderShell();
+    const user = userEvent.setup();
+    await user.click(screen.getByRole("button", { name: "계정 geon" }));
+    await user.click(await screen.findByRole("menuitem", { name: "로그아웃" }));
+    expect(spies.replace).toHaveBeenCalledWith("/login");
+  });
+
+  test("a failed account load shows a notice above the screen", () => {
+    state.meError = new Error("x");
+    renderShell();
+    expect(within(screen.getByRole("main")).getByText("계정 정보를 불러오지 못했습니다")).toBeInTheDocument();
+  });
+});

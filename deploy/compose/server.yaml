@@ -1,0 +1,26 @@
+# server 한 칸(blue 또는 green). 프로젝트 이름 folio2-server-<slot>.
+services:
+  server:
+    image: ${SERVER_IMAGE:?SERVER_IMAGE}
+    restart: unless-stopped
+    env_file: ${FOLIO_ROOT:?FOLIO_ROOT}/env/server.env
+    environment:
+      FOLIO_SLOT: ${SLOT:?SLOT}
+      FOLIO_ROUTER_MAP: /router/active.map
+    ports:
+      - "127.0.0.1:${PORT:?PORT}:8000"
+    volumes:
+      # 파일이 아니라 폴더를 건다: 컨트롤러가 새 파일을 이름 바꾸기로 덮어쓴다.
+      - ${FOLIO_ROOT}/router:/router:ro
+      - ${FOLIO_ROOT}/config:/config:ro
+    networks: [folio2]
+    stop_grace_period: 60s
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/api/health', timeout=3)"]
+      interval: 5s
+      timeout: 4s
+      retries: 24
+networks:
+  folio2:
+    external: true
+    name: folio2

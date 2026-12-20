@@ -1,0 +1,395 @@
+#!/usr/bin/env python3
+"""Folio 배포 컨트롤러. 서버의 /home/ubuntu/folio2/bin/folio-deploy 에 설치한다.
+
+배포 전용 SSH 키의 command= 로만 실행된다. 요청은 SSH_ORIGINAL_COMMAND(또는 인자)로 온다.
+
+    deploy               stdin 으로 tar 하나: manifest.json + env/*.env + images/<서비스>.tar.zst
+    rollback server|web  직전 칸으로 되돌린다 (그 칸이 아직 살아 있을 때만)
+    status               지금 상태(JSON)
+
+바뀐 서비스만 손댄다. server·web 은 blue/green 두 칸 중 쉬는 칸에 띄우고 확인한 뒤
+HAProxy 표 한 줄만 바꾼다. memory 는 마이그레이션 → 그 자리 교체(작업자는 하던 일 끝내고 내려감).
+"""
+
+from __future__ import annotations
+
+import fcntl
+import json
+import os
+import re
+import shutil
+import socket
+import subprocess
+import sys
+import tarfile
+import tempfile
+import time
+import urllib.request
+from pathlib import Path
+
+ROOT = Path(os.environ.get("FOLIO_ROOT", "/home/ubuntu/folio2"))
+BIN = ROOT / "bin"
+ENV_DIR = ROOT / "env"
+CONFIG_DIR = ROOT / "config"
+# 실행 설정 파일 (비밀값 아님, 컨테이너가 읽기 전용으로 건다): 이름 → 그 파일을 쓰는 서비스
+CONFIG_FILES = {"jobs.toml": "server"}
+ROUTER = ROOT / "router"
+MAPFILE = ROUTER / "active.map"
+SOCK = ROOT / "router-run" / "admin.sock"
+STATE = ROOT / "state" / "current.json"
+STATIC = Path("/var/lib/folio2/static")
+# 컨트롤러 설정 (서버마다 다를 수 있는 운영 값). 없으면 기본값.
+CONTROLLER_CONF = ROOT / "controller.json"
+MAP_IN_CONTAINER = "/usr/local/etc/haproxy/router/active.map"
+PUBLIC_HOST = os.environ.get("FOLIO_PUBLIC_HOST", "folio.ai.kr")
+SLOTS = ("blue", "green")
+PORTS = {"server": {"blue": 8920, "green": 8921}, "web": {"blue": 3120, "green": 3121}}
+ROUTER_PORT = {"server": 8898, "web": 3098}
+HEALTH = {"server": "/api/health", "web": "/login"}
+MIGRATE = {"memory": ["folio-memory-server", "migrate"], "server": ["folio-server", "migrate"]}
+ENV_NAMES = ("db", "memory", "server", "web")
+SERVICES = ("memory", "server", "web")
+KEEP_IMAGES = 3
+SHA_RE = re.compile(r"^[0-9a-f]{40}$")
+IMAGE_RE = re.compile(r"^folio-(memory|server|web|db):[0-9a-z._-]{1,64}$")
+
+
+def log(msg: str) -> None:
+    print(f"[folio-deploy] {msg}", flush=True)
+
+
+def run(cmd: list[str], **kw) -> subprocess.CompletedProcess:
+    kw.setdefault("check", True)
+    return subprocess.run(cmd, **kw)
+
+
+def compose(project: str, file: str, env: dict[str, str], *args: str, check: bool = True) -> subprocess.CompletedProcess:
+    e = {**os.environ, "FOLIO_ROOT": str(ROOT), **env}
+    return run(["docker", "compose", "-p", project, "-f", str(BIN / "compose" / file), *args], env=e, check=check)
+
+
+def load_state() -> dict:
+    if STATE.exists():
+        return json.loads(STATE.read_text())
+    return {"server": {}, "web": {}, "memory": {}, "db": {}, "history": []}
+
+
+def save_state(st: dict) -> None:
+    STATE.parent.mkdir(parents=True, exist_ok=True)
+    tmp = STATE.with_suffix(".tmp")
+    tmp.write_text(json.dumps(st, indent=2))
+    os.replace(tmp, STATE)
+
+
+# ---------- router ----------
+
+def haproxy(cmd: str) -> str:
+    with socket.socket(socket.AF_UNIX, socket.SOCK_STREAM) as c:
+        c.settimeout(5)
+        c.connect(str(SOCK))
+        c.sendall((cmd + "\n").encode())
+        out = []
+        while chunk := c.recv(65536):
+            out.append(chunk)
+    return b"".join(out).decode()
+
+
+def read_map() -> dict[str, str]:
+    m = {}
+    for line in MAPFILE.read_text().splitlines():
+        p = line.split()
+        if len(p) == 2 and not line.startswith("#"):
+            m[p[0]] = p[1]
+    return m
+
+
+def live_slot(service: str) -> str | None:
+    for line in haproxy(f"show map {MAP_IN_CONTAINER}").splitlines():
+        p = line.split()
+        if len(p) == 3 and p[1] == service and p[2] in SLOTS:
+            return p[2]
+    return None
+
+
+def switch(service: str, slot: str) -> None:
+    m = read_map()
+    m[service] = slot
+    tmp = MAPFILE.with_name("active.map.next")
+    tmp.write_text("".join(f"{k} {v}\n" for k, v in sorted(m.items())))
+    os.chmod(tmp, 0o644)
+    os.replace(tmp, MAPFILE)  # 재시작 뒤에도 같은 값
+    resp = haproxy(f"set map {MAP_IN_CONTAINER} {service} {slot}").strip()
+    if resp:
+        raise RuntimeError(f"haproxy: {resp}")
+    if live_slot(service) != slot:
+        raise RuntimeError(f"router did not switch {service} to {slot}")
+
+
+# ---------- health ----------
+
+def http_ok(url: str, host: str | None = None, timeout: float = 5) -> bool:
+    req = urllib.request.Request(url, headers={"Host": host} if host else {})
+    try:
+        with urllib.request.urlopen(req, timeout=timeout) as r:
+            return r.status == 200
+    except Exception:
+        return False
+
+
+def wait(fn, tries: int = 60, delay: float = 2) -> bool:
+    for _ in range(tries):
+        if fn():
+            return True
+        time.sleep(delay)
+    return False
+
+
+def controller_conf() -> dict:
+    """public_check: 바깥 주소(Caddy)가 이 스택을 가리킬 때만 true. 전환 전 리허설에서는 false."""
+    conf = {"public_check": True}
+    if CONTROLLER_CONF.exists():
+        conf.update(json.loads(CONTROLLER_CONF.read_text()))
+    return conf
+
+
+def public_ok(service: str) -> bool:
+    url = f"https://{PUBLIC_HOST}{HEALTH[service]}"
+    r = run(["curl", "-fsS", "-o", "/dev/null", "--max-time", "8", "--resolve", f"{PUBLIC_HOST}:443:127.0.0.1", url], check=False)
+    return r.returncode == 0
+
+
+# ---------- steps ----------
+
+def install_env(work: Path) -> set[str]:
+    changed = set()
+    ENV_DIR.mkdir(mode=0o700, exist_ok=True)
+    for name in ENV_NAMES:
+        src = work / "env" / f"{name}.env"
+        if not src.exists():
+            continue
+        dst = ENV_DIR / f"{name}.env"
+        new = src.read_bytes()
+        if not dst.exists() or dst.read_bytes() != new:
+            tmp = dst.with_suffix(".tmp")
+            tmp.write_bytes(new)
+            os.chmod(tmp, 0o600)
+            os.replace(tmp, dst)
+            changed.add(name)
+        src.unlink()
+    return changed
+
+
+def install_config(work: Path) -> set[str]:
+    """config/ 의 허락된 파일만 설치한다. 바뀐 파일을 쓰는 서비스 이름을 돌려준다."""
+    changed = set()
+    CONFIG_DIR.mkdir(mode=0o755, exist_ok=True)
+    src_dir = work / "config"
+    if not src_dir.exists():
+        return changed
+    for src in src_dir.iterdir():
+        if src.name not in CONFIG_FILES:
+            raise RuntimeError(f"unexpected config file: {src.name}")
+        dst = CONFIG_DIR / src.name
+        new = src.read_bytes()
+        if not dst.exists() or dst.read_bytes() != new:
+            tmp = dst.with_suffix(".tmp")
+            tmp.write_bytes(new)
+            os.chmod(tmp, 0o644)
+            os.replace(tmp, dst)
+            changed.add(CONFIG_FILES[src.name])
+    return changed
+
+
+def load_image(work: Path, service: str, image: str) -> None:
+    f = work / "images" / f"{service}.tar.zst"
+    if not f.exists():
+        raise RuntimeError(f"image file missing for {service}")
+    log(f"load {image}")
+    zstd = subprocess.Popen(["zstd", "-dc", str(f)], stdout=subprocess.PIPE)
+    run(["docker", "load", "-q"], stdin=zstd.stdout, stdout=subprocess.DEVNULL)
+    if zstd.wait() != 0:
+        raise RuntimeError("zstd failed")
+    f.unlink()
+
+
+def env_file_vars(name: str) -> dict[str, str]:
+    out = {}
+    for line in (ENV_DIR / f"{name}.env").read_text().splitlines():
+        if "=" in line and not line.lstrip().startswith("#"):
+            k, v = line.split("=", 1)
+            out[k.strip()] = v
+    return out
+
+
+def ensure_base(st: dict, db_image: str | None) -> None:
+    if run(["docker", "network", "inspect", "folio2"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, check=False).returncode:
+        run(["docker", "network", "create", "folio2"], stdout=subprocess.DEVNULL)
+    img = db_image or st["db"].get("image")
+    if not img:
+        raise RuntimeError("no db image yet")
+    mem = st["memory"].get("image") or img  # 첫 배포 전에는 아무 값 (db 만 띄운다)
+    compose("folio2-base", "base.yaml", {"DB_IMAGE": img, "MEMORY_IMAGE": mem}, "up", "-d", "--wait", "db")
+    st["db"]["image"] = img
+    v = env_file_vars("db")
+    e = {**os.environ, "SERVER_DB_PASSWORD": v["SERVER_DB_PASSWORD"], "MEMORY_DB_PASSWORD": v["MEMORY_DB_PASSWORD"]}
+    run(["docker", "exec", "-i", "-e", "SERVER_DB_PASSWORD", "-e", "MEMORY_DB_PASSWORD", "folio2-base-db-1", "bash", "-s"],
+        stdin=open(BIN / "db" / "init.sh", "rb"), env=e, stdout=subprocess.DEVNULL)
+
+
+def migrate(service: str, image: str) -> None:
+    log(f"migrate {service}")
+    run(["docker", "run", "--rm", "--network", "folio2", "--env-file", str(ENV_DIR / f"{service}.env"), image, *MIGRATE[service]])
+
+
+def deploy_memory(st: dict, image: str) -> None:
+    migrate("memory", image)
+    compose("folio2-base", "base.yaml", {"DB_IMAGE": st["db"]["image"], "MEMORY_IMAGE": image}, "up", "-d", "--wait", "memory", "memory-worker")
+    st["memory"] = {"image": image, "previous": st["memory"].get("image"), "at": int(time.time())}
+
+
+def publish_static(image: str) -> None:
+    STATIC.mkdir(parents=True, exist_ok=True)
+    cid = run(["docker", "create", image], capture_output=True, text=True).stdout.strip()
+    try:
+        with tempfile.TemporaryDirectory() as d:
+            run(["docker", "cp", f"{cid}:/app/.next/static", d], stdout=subprocess.DEVNULL)
+            src = Path(d) / "static"
+            for f in src.rglob("*"):
+                if f.is_file():
+                    dst = STATIC / f.relative_to(src)
+                    if not dst.exists():
+                        dst.parent.mkdir(parents=True, exist_ok=True)
+                        tmp = dst.with_name(".folio-" + dst.name)
+                        shutil.copyfile(f, tmp)
+                        os.chmod(tmp, 0o644)
+                        os.replace(tmp, dst)
+    finally:
+        run(["docker", "rm", cid], stdout=subprocess.DEVNULL, check=False)
+
+
+def deploy_slot(st: dict, service: str, image: str) -> None:
+    if service == "server":
+        migrate("server", image)
+    if service == "web":
+        publish_static(image)
+    live = live_slot(service) or "green"
+    target = "green" if live == "blue" else "blue"
+    port = PORTS[service][target]
+    env = {f"{service.upper()}_IMAGE": image, "SLOT": target, "PORT": str(port)}
+    project = f"folio2-{service}-{target}"
+    log(f"{service}: start {target} ({image}); {live} keeps serving")
+    compose(project, f"{service}.yaml", env, "up", "-d", "--wait", "--remove-orphans")
+    if not wait(lambda: http_ok(f"http://127.0.0.1:{port}{HEALTH[service]}"), 30):
+        raise RuntimeError(f"{service} {target} not healthy")
+    prev = st[service].get("slot")
+    switch(service, target)
+    if not wait(lambda: http_ok(f"http://127.0.0.1:{ROUTER_PORT[service]}{HEALTH[service]}"), 10, 1) or \
+            (controller_conf()["public_check"] and not wait(lambda: public_ok(service), 5, 2)):
+        log(f"{service}: check after switch failed; switching back to {live}")
+        switch(service, live)
+        raise RuntimeError(f"{service} failed after switch")
+    st[service] = {"slot": target, "image": image, "previous_slot": live if prev or live else None,
+                   "previous_image": st[service].get("image"), "at": int(time.time())}
+    log(f"{service}: live on {target}")
+
+
+def restart_slot_env(st: dict, service: str) -> None:
+    """env 만 바뀐 경우: 지금 이미지로 쉬는 칸에 다시 띄우고 전환."""
+    image = st[service].get("image")
+    if image:
+        deploy_slot(st, service, image)
+
+
+def prune_images() -> None:
+    for repo in ("folio-memory", "folio-server", "folio-web"):
+        out = run(["docker", "image", "ls", repo, "--format", "{{.Tag}}"], capture_output=True, text=True).stdout.split()
+        used = run(["docker", "ps", "-a", "--format", "{{.Image}}"], capture_output=True, text=True).stdout.split()
+        for tag in out[KEEP_IMAGES:]:
+            if f"{repo}:{tag}" not in used:
+                run(["docker", "image", "rm", f"{repo}:{tag}"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, check=False)
+
+
+def cmd_deploy() -> None:
+    st = load_state()
+    with tempfile.TemporaryDirectory(dir=ROOT / "work") as d:
+        work = Path(d)
+        with tarfile.open(fileobj=sys.stdin.buffer, mode="r|*") as tar:
+            for m in tar:
+                p = Path(m.name)
+                if p.is_absolute() or ".." in p.parts or not (m.isfile() or m.isdir()):
+                    raise RuntimeError(f"bad tar member: {m.name}")
+                tar.extract(m, work, filter="data")
+        man = json.loads((work / "manifest.json").read_text())
+        sha = man.get("sha", "")
+        if not SHA_RE.match(sha):
+            raise RuntimeError("manifest sha missing")
+        images = man.get("images", {})
+        for svc, img in images.items():
+            if svc not in (*SERVICES, "db") or not IMAGE_RE.match(img):
+                raise RuntimeError(f"bad image entry: {svc}")
+        env_changed = install_env(work) | install_config(work)
+        for svc, img in images.items():
+            load_image(work, svc, img)
+        log(f"release {sha[:12]}: images={sorted(images)} env={sorted(env_changed)}")
+        ensure_base(st, images.get("db"))
+        save_state(st)
+        if "memory" in images:
+            deploy_memory(st, images["memory"])
+        elif "memory" in env_changed and st["memory"].get("image"):
+            deploy_memory(st, st["memory"]["image"])
+        save_state(st)
+        for svc in ("server", "web"):
+            if svc in images:
+                deploy_slot(st, svc, images[svc])
+            elif svc in env_changed:
+                restart_slot_env(st, svc)
+            save_state(st)
+        st["history"] = ([{"sha": sha, "images": images, "env": sorted(env_changed), "at": int(time.time())}] + st.get("history", []))[:20]
+        save_state(st)
+    prune_images()
+    log("done")
+
+
+def cmd_rollback(service: str) -> None:
+    st = load_state()
+    cur = live_slot(service)
+    other = "green" if cur == "blue" else "blue"
+    port = PORTS[service][other]
+    if not http_ok(f"http://127.0.0.1:{port}{HEALTH[service]}"):
+        raise RuntimeError(f"{service} {other} is not running; cannot roll back")
+    switch(service, other)
+    st[service]["slot"], st[service]["previous_slot"] = other, cur
+    st[service]["image"], st[service]["previous_image"] = st[service].get("previous_image"), st[service].get("image")
+    save_state(st)
+    log(f"{service}: rolled back to {other}")
+
+
+def main() -> int:
+    req = (os.environ.get("SSH_ORIGINAL_COMMAND") or " ".join(sys.argv[1:])).split()
+    (ROOT / "work").mkdir(exist_ok=True)
+    with open(ROOT / ".deploy.lock", "w") as lock:
+        try:
+            fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        except BlockingIOError:
+            log("another deploy is running")
+            return 3
+        try:
+            if req == ["deploy"]:
+                cmd_deploy()
+            elif len(req) == 2 and req[0] == "rollback" and req[1] in ("server", "web"):
+                cmd_rollback(req[1])
+            elif req == ["status"]:
+                st = load_state()
+                st.pop("history", None)
+                print(json.dumps({"state": st, "router": {s: live_slot(s) for s in ("server", "web")}}, indent=2))
+            else:
+                log("usage: deploy | rollback server|web | status")
+                return 2
+        except Exception as e:  # noqa: BLE001
+            log(f"FAILED: {e}")
+            return 1
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

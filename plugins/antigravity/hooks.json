@@ -1,0 +1,25 @@
+{
+  "folio-memory": {
+    "SessionStart": [
+      {
+        "type": "command",
+        "command": "python3 ./bin/folio-memory hook session-start --agent antigravity",
+        "timeout": 5
+      }
+    ],
+    "PreInvocation": [
+      {
+        "type": "command",
+        "command": "python3 ./bin/folio-memory hook pre-invocation --agent antigravity",
+        "timeout": 8
+      }
+    ],
+    "Stop": [
+      {
+        "type": "command",
+        "command": "python3 ./bin/folio-memory hook stop --agent antigravity",
+        "timeout": 10
+      }
+    ]
+  }
+}

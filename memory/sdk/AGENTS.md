@@ -1,0 +1,11 @@
+# memory/sdk — 작업 안내
+
+- 표준 라이브러리만 쓴다 (플러그인 lib/에 그대로 복사되기 때문). 새 의존성 금지.
+- 에이전트별 차이는 `hooks.py`의 `normalize`·`emit`과 `transcripts.py`의 파서에만 둔다.
+- 가리기 규칙(`redaction.py`)은 서버도 쓴다. 바꾸면 서버 테스트도 돌린다.
+- 주소 두 개: `url` = memory(`https://<도메인>/memory`), `server_url` = server 뿌리(`https://<도메인>`, 우편함).
+  `url`에서 `server_url`을 짐작해 만들지 않는다. 합칠 때는 `config.memory_url_of`(CONTRACTS 4장의 `/memory`)만 쓴다.
+- 우편함(`inbox.py`·`inbox_watch.py`)은 server `inbox/router.py`의 모양을 따른다. 시험의 가짜 서버는 `tests/fake_folio.py`.
+- 판 번호는 `_version.py` 한 곳 (+ `pyproject.toml`). 플러그인 `plugin.json` 판도 같이 올린다.
+- 고친 뒤 (memory 폴더에서): `uv run ruff check sdk && uv run pyright && uv run pytest -q sdk/tests`
+  → 루트에서 `python3 plugins/sync.py` → `uv run pytest -q tests/integration` (docker).

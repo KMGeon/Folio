@@ -1,0 +1,19 @@
+[project]
+name = "folio-memory"
+version = "0.3.0"
+description = "folio-memory 파이썬 SDK + CLI + stdio MCP 다리. 표준 라이브러리만 쓴다 (플러그인에 그대로 넣기 위해)."
+requires-python = ">=3.10"
+dependencies = []
+
+[project.scripts]
+folio-memory = "folio_memory.cli:main"
+
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/folio_memory"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]

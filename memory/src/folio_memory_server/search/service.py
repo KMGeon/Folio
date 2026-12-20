@@ -1,0 +1,189 @@
+"""검색: 벡터(HNSW) + 글자조각(pg_bigm) → RRF → repo 가점·kept 감점 → 리랭커."""
+
+from __future__ import annotations
+
+import re
+import time
+from datetime import UTC, datetime
+
+from sqlalchemy import ColumnElement, Integer, and_, cast, desc, exists, func, or_, select, text
+
+from folio_memory_server.admin import metering
+from folio_memory_server.db.models import Chunk, Episode, EpisodeMark, Page
+
+RRF_K = 60
+CANDIDATES = 40
+REPO_BOOST = 1.2
+KEPT_PENALTY = 0.8
+
+
+def _terms(query: str) -> list[str]:
+    seen, out = set(), []
+    for w in re.findall(r"[\w.\-/]+", query.lower()):
+        if len(w) >= 2 and w not in seen:
+            seen.add(w)
+            out.append(w)
+    return out[:8]
+
+
+def search(
+    app,
+    *,
+    account: str,
+    profiles: list[str],
+    include_shared: bool,
+    query: str,
+    top_k: int = 5,
+    repo: str | None = None,
+    types: list[str] | None = None,
+    include_evidence: bool = False,
+    rerank: bool = True,
+    trace: bool = False,
+) -> dict:
+    t0 = time.perf_counter()
+    qvec = metering.embed(app, [query], "query", account, profiles[0] if profiles else None)[0]
+    t_embed = time.perf_counter()
+    C, M = Chunk, EpisodeMark
+    scope = C.profile.in_(profiles)
+    if include_shared:
+        scope = or_(scope, C.profile.is_(None))
+    vis: list[ColumnElement[bool]] = [C.account == account, scope]
+    if not include_evidence:
+        used = exists().where(M.episode_id == C.source_id, M.outcome == "used")
+        vis.append(or_(C.source_type == "page", ~used))
+    if types:
+        vis.append(and_(C.source_type == "page", exists().where(Page.id == C.source_id, Page.type.in_(types))))
+    terms = _terms(query)
+    with app.db.tx() as s:
+        s.execute(text("set local hnsw.iterative_scan = relaxed_order"))
+        s.execute(text("set local hnsw.ef_search = 100"))
+        s.execute(text("set local plan_cache_mode = force_custom_plan"))  # 낱말마다 LIKE 선택도가 달라 일반 계획이 맞지 않는다
+        vec_rows = s.execute(select(C.id).where(*vis).order_by(C.embedding.cosine_distance(qvec)).limit(CANDIDATES)).mappings().all()
+        kw_rows: list = []
+        if terms:
+            matches = [C.text.like(func.likequery(t)) for t in terms]
+            hits = sum((cast(m, Integer) for m in matches[1:]), cast(matches[0], Integer))
+            kw_rows = list(
+                s.execute(
+                    select(C.id, hits.label("hits"))
+                    .where(*vis, or_(*matches))
+                    .order_by(desc("hits"), func.bigm_similarity(C.text, query).desc())
+                    .limit(CANDIDATES)
+                )
+                .mappings()
+                .all()
+            )
+        rrf: dict[int, float] = {}
+        for rank, r in enumerate(vec_rows):
+            rrf[r["id"]] = rrf.get(r["id"], 0) + 1 / (RRF_K + rank + 1)
+        kw = app.settings.keyword_weight
+        for rank, r in enumerate(kw_rows):
+            rrf[r["id"]] = rrf.get(r["id"], 0) + kw / (RRF_K + rank + 1)
+        kept = exists().where(C.source_type == "episode", M.episode_id == C.source_id, M.outcome == "kept")
+        details = (
+            s.execute(
+                select(
+                    C.id,
+                    C.source_type,
+                    C.source_id,
+                    C.text,
+                    C.profile,
+                    C.repo,
+                    C.agent,
+                    Page.type.label("page_type"),
+                    Page.slug,
+                    Page.title,
+                    Page.updated_at,
+                    Page.version,
+                    Episode.kind.label("episode_kind"),
+                    func.coalesce(Episode.occurred_at, Episode.received_at).label("episode_at"),
+                    kept.label("kept"),
+                )
+                .outerjoin(Page, and_(C.source_type == "page", Page.id == C.source_id))
+                .outerjoin(Episode, and_(C.source_type == "episode", Episode.id == C.source_id))
+                .where(C.id.in_(list(rrf)))
+            )
+            .mappings()
+            .all()
+        )
+    t_db = time.perf_counter()
+    src = {d["id"]: (d["source_type"], d["source_id"]) for d in details}
+    norm = (1 + app.settings.keyword_weight) / (RRF_K + 1)
+    best: dict[tuple[str, int], dict] = {}
+    for d in details:
+        s = rrf[d["id"]] / norm
+        if repo and d["repo"] and d["repo"].lower() == repo.lower():
+            s *= REPO_BOOST
+        if d["kept"]:
+            s *= KEPT_PENALTY
+        key = (d["source_type"], d["source_id"])
+        if key not in best or s > best[key]["score"]:
+            best[key] = {**d, "score": s}
+    ranked = sorted(best.values(), key=lambda r: r["score"], reverse=True)
+    fused_order = [(r["source_type"], r["source_id"]) for r in ranked]
+    reranked = False
+    if rerank and ranked:
+        n = app.settings.rerank_candidates
+        head, tail = ranked[:n], ranked[n:]
+        order, usage = app.reranker.rerank(query, [h["text"] for h in head], len(head))
+        if usage:
+            with app.db.tx() as conn:
+                metering.record_usage(conn, usage, account, profiles[0] if profiles else None)
+        if order:
+            new_head = []
+            for idx, rel in order:
+                h = head[idx]
+                adj = (
+                    rel
+                    * (REPO_BOOST if repo and h["repo"] and h["repo"].lower() == repo.lower() else 1)
+                    * (KEPT_PENALTY if h["kept"] else 1)
+                )
+                new_head.append({**h, "score": adj})
+            new_head.sort(key=lambda r: r["score"], reverse=True)
+            ranked = new_head + [{**t, "score": min(t["score"], new_head[-1]["score"]) if new_head else t["score"]} for t in tail]
+            reranked = True
+    now = datetime.now(UTC)
+    results = []
+    for r in ranked[:top_k]:
+        when = r["updated_at"] if r["source_type"] == "page" else r["episode_at"]
+        results.append(
+            {
+                "id": f"{r['source_type']}:{r['source_id']}",
+                "source_type": r["source_type"],
+                "source_id": r["source_id"],
+                "text": r["text"],
+                "page": f"{r['page_type']}/{r['slug']}" if r["source_type"] == "page" else None,
+                "title": r["title"],
+                "episode_kind": r["episode_kind"],
+                "kept": r["kept"],
+                "profile": r["profile"],
+                "repo": r["repo"],
+                "agent": r["agent"],
+                "date": when.isoformat() if when else None,
+                "age_days": (now - when).days if when else None,
+                "score": round(min(r["score"], 1.0), 4),
+            }
+        )
+    t_end = time.perf_counter()
+    out_trace = None
+    if trace:
+
+        def dedup(rows):
+            return list(dict.fromkeys(src[r["id"]] for r in rows if r["id"] in src))
+
+        out_trace = {
+            "vector": dedup(vec_rows),
+            "keyword": dedup(kw_rows),
+            "fused": fused_order,
+            "final": [(r["source_type"], r["source_id"]) for r in ranked],
+        }
+    return {
+        "results": results,
+        "reranked": reranked,
+        "trace": out_trace,
+        "timing_ms": {
+            "embed": round((t_embed - t0) * 1000, 1),
+            "db": round((t_db - t_embed) * 1000, 1),
+            "total": round((t_end - t0) * 1000, 1),
+        },
+    }

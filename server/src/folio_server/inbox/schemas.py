@@ -1,0 +1,81 @@
+"""Answers of the web inbox routes (`/api/inbox/*`), as the OpenAPI document (and the web) see them."""
+
+from typing import Any, Literal
+
+from pydantic import BaseModel, Field
+
+ReadVia = Literal["pull", "webhook", "web"]
+# How letters reach an agent, as the address book tells it (router.receive_style).
+Receives = Literal["webhook", "pull", "search", "unknown"]
+
+
+class MessageOut(BaseModel):
+    id: int
+    from_agent: str
+    to_agent: str
+    body: str
+    payload: dict[str, Any]
+    created_at: str
+    read_at: str | None
+    read_via: ReadVia | None
+
+
+class MessagesPage(BaseModel):
+    messages: list[MessageOut] = Field(description="Newest first")
+    has_more: bool
+
+
+class WebhookOut(BaseModel):
+    url: str
+    created_at: str
+    last_status: int | None
+    last_delivered_at: str | None
+
+
+class AgentCard(BaseModel):
+    name: str
+    is_me: bool
+    role: str
+    receives: Receives
+    reply_speed: str
+    token_count: int
+    last_used_at: str | None
+    unread: int
+    sent: int
+    received: int
+    webhook: WebhookOut | None
+
+
+class Link(BaseModel):
+    from_: str = Field(alias="from")
+    to: str
+    count: int
+    last_at: str
+
+
+class AgentsOverview(BaseModel):
+    agents: list[AgentCard]
+    links: list[Link]
+
+
+class ProfileOut(BaseModel):
+    agent: str
+    role: str
+    receives: str | None
+    updated_at: str
+    updated_by: str
+
+
+class WebhookCreated(BaseModel):
+    """The new secret is in this answer only."""
+
+    agent: str
+    url: str
+    created_at: str
+    secret: str
+
+
+class WebhookTestResult(BaseModel):
+    ok: bool
+    status: int | None
+    detail: str

@@ -1,0 +1,184 @@
+/*
+ * Cascade order, declared before every import. Astryx's reset sits lowest,
+ * Tailwind preflight above it, Astryx components and the folio theme in the
+ * middle, Tailwind utilities last so a className still wins.
+ * Never move this line below `@import "tailwindcss"`: that silently inverts
+ * the order and the Astryx reset strips borders and padding from utilities.
+ */
+@layer reset, theme, base, astryx-base, astryx-theme, components, utilities;
+
+@import "tailwindcss";
+@import "@astryxdesign/core/reset.css";
+@import "@astryxdesign/core/astryx.css";
+/* The built folio theme (src/themes/folio/built/folio.css) is imported in layout.tsx. */
+
+/*
+ * Dark only. The folio theme is set on <html> (data-astryx-theme="folio",
+ * data-theme="dark"), so `dark:` utilities apply everywhere.
+ */
+@custom-variant dark (&:where([data-theme="dark"], [data-theme="dark"] *));
+
+/*
+ * folio names for Tailwind classes in new code. Every one points at an Astryx
+ * theme token, so colors come from the theme only.
+ *   bg-surface / bg-raised / bg-body       surfaces
+ *   border-line / border-line-strong       lines
+ *   text-fg / text-fg-muted / text-fg-faint  text
+ *   bg-brand / text-brand / text-on-brand / bg-brand-muted  green
+ *   text-danger / bg-danger-muted / border-danger           red
+ *   text-caution / bg-caution-muted        amber (warning)
+ *   text-notice / bg-notice-muted          blue (information)
+ *   text-study / bg-study-muted            violet (the 공부 domain)
+ */
+@theme inline {
+  --color-surface: var(--color-background-surface);
+  --color-raised: var(--color-background-muted);
+  --color-body: var(--color-background-body);
+  --color-line: var(--color-border);
+  --color-line-strong: var(--color-border-emphasized);
+  --color-fg: var(--color-text-primary);
+  --color-fg-muted: var(--color-text-secondary);
+  --color-fg-faint: var(--color-text-disabled);
+  --color-brand: var(--color-text-accent);
+  --color-brand-muted: var(--color-accent-muted);
+  --color-on-brand: var(--color-on-accent);
+  --color-danger: var(--color-text-error);
+  --color-danger-muted: var(--color-error-muted);
+  --color-caution: var(--color-text-warning);
+  --color-caution-muted: var(--color-warning-muted);
+  --color-notice: var(--color-text-info);
+  --color-notice-muted: var(--color-info-muted);
+  --color-study: var(--color-text-purple);
+  --color-study-muted: var(--color-background-purple);
+}
+
+@theme inline {
+  --font-sans: var(--font-pretendard), "Pretendard Variable", Pretendard, -apple-system,
+    BlinkMacSystemFont, system-ui, "Apple SD Gothic Neo", "Noto Sans KR", sans-serif;
+  --font-heading: var(--font-sans);
+  --font-mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  /* Only the "folio" wordmark: Newsreader italic, loaded in layout.tsx. */
+  --font-serif: var(--font-newsreader), ui-serif, Georgia, serif;
+
+  --color-space: var(--space);
+
+  /* Corners: buttons and inputs 6px, cards and dialogs 8px. */
+  --radius-sm: calc(var(--radius) * 0.5);
+  --radius-md: var(--radius);
+  --radius-lg: var(--radius);
+  --radius-xl: calc(var(--radius) + 2px);
+  --radius-2xl: calc(var(--radius) * 2.5);
+  --radius-3xl: calc(var(--radius) * 3);
+  --radius-4xl: calc(var(--radius) * 4);
+}
+
+:root {
+  --radius: 6px;
+
+  /* Background of the intro (/). The WebGL sky reads this same variable. */
+  --space: #05060f;
+}
+
+@layer base {
+  * {
+    border-color: var(--color-border);
+  }
+  html {
+    @apply font-sans;
+    color-scheme: dark;
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+  }
+  /* Thin, quiet scrollbars: the page scrollbar takes as little width from the content as it can. */
+  * {
+    scrollbar-width: thin;
+    scrollbar-color: var(--color-border-emphasized) transparent;
+  }
+  body {
+    background-color: var(--color-background-body);
+    color: var(--color-text-primary);
+    font-size: 14px;
+    line-height: 1.5;
+    word-break: keep-all;
+  }
+}
+
+/*
+ * Data tables (wrap an Astryx <Table density="spacious"> in .data-table):
+ * 40px header band with 13px muted labels, 44px single-line body rows in 14px,
+ * hairline row lines.
+ * In the components layer, so it sits above Astryx's own styles.
+ */
+@layer components {
+  /* The first and last cells keep the same 16px as the others (Astryx trims them to the container's padding). */
+  .data-table :is(th, td):first-child {
+    padding-inline-start: 16px;
+  }
+  .data-table :is(th, td):last-child {
+    padding-inline-end: 16px;
+  }
+  .data-table th {
+    background-color: var(--color-background-muted);
+    color: var(--color-text-secondary);
+    font-size: 13px;
+    font-weight: 500;
+    height: 40px;
+    padding-block: 4px;
+    white-space: nowrap;
+  }
+  .data-table th button {
+    color: inherit;
+    font-size: inherit;
+  }
+  .data-table th svg.lucide {
+    flex-shrink: 0;
+    width: 14px;
+    height: 14px;
+    color: var(--color-text-disabled);
+  }
+  /* Every body row is one 44px line; small buttons and badges fit inside the 6px padding. */
+  .data-table td {
+    font-size: 14px;
+    height: 44px;
+    padding-block: 6px;
+    border-color: var(--color-border);
+  }
+  .data-table tbody tr:last-child td {
+    border-bottom-width: 0;
+  }
+}
+
+/*
+ * The signed-in screens always keep room for the (thin) page scrollbar, from 768px up,
+ * so long and short pages line up.
+ */
+@media (min-width: 768px) {
+  html:has([data-app-content]) {
+    scrollbar-gutter: stable;
+  }
+}
+
+/* Decorative stars on the dark screens. */
+@keyframes star-twinkle {
+  0%,
+  100% {
+    opacity: var(--star-dim, 0.25);
+  }
+  50% {
+    opacity: var(--star-bright, 1);
+  }
+}
+
+.star {
+  position: absolute;
+  border-radius: 9999px;
+  background: currentColor;
+  animation: star-twinkle var(--star-period, 4s) ease-in-out var(--star-delay, 0s) infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .star {
+    animation: none;
+    opacity: var(--star-bright, 1);
+  }
+}

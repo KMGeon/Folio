@@ -1,0 +1,37 @@
+"""Answers of the sign-in and token routes, as the OpenAPI document (and the web) see them."""
+
+from typing import Literal
+
+from pydantic import BaseModel
+
+Role = Literal["master", "admin", "member"]
+
+
+class Me(BaseModel):
+    """`GET /api/me`: the account behind the session cookie."""
+
+    account_id: str
+    handle: str
+    role: Role
+    email: str | None
+
+
+class TokenInfo(BaseModel):
+    """One API token, never its raw text."""
+
+    id: str
+    name: str
+    agent: str | None
+    prefix: str
+    created_at: str
+    last_used_at: str | None
+    scopes: list[str]
+    profile: str | None
+    reads_shared: bool
+    inject_briefs: bool
+
+
+class CreatedToken(TokenInfo):
+    """The answer to creating a token: the raw text, shown this once only."""
+
+    token: str

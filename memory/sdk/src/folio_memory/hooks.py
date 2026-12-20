@@ -1,0 +1,233 @@
+"""에이전트 훅 하나로 두 에이전트를 받는다: Claude Code · Antigravity.
+
+    folio-memory hook <event> --agent claude-code|antigravity   (stdin: 에이전트가 주는 JSON)
+
+이벤트
+- session-start : 1계층 USER·MEMORY 주입
+- user-prompt   : 프롬프트로 검색해 관련 기억 주입 (짧은 말·슬래시 명령은 건너뜀, 세션 안에서 이미 넣은 기억은 다시 안 넣음)
+- stop          : 대화 기록 파일에서 새 줄만 서버로 올림 (추출은 서버 작업자가 30분 조용해진 뒤)
+- inbox-watch   : (Claude Code, asyncRewake) 새 편지가 오면 쉬는 대화를 깨운다 — inbox_watch.py
+
+user-prompt 때는 우편함의 안 읽은 편지가 늘었으면 한 줄 알림도 넣는다 (server_url이 있을 때만, 검색과 함께 돈다).
+
+훅은 절대 에이전트를 막지 않는다: 어떤 오류도 기록 파일에만 남기고 종료 코드 0.
+"""
+
+from __future__ import annotations
+
+import json
+import os
+import subprocess
+import sys
+from concurrent.futures import ThreadPoolExecutor
+from pathlib import Path
+
+from . import inbox_watch
+from .client import Hit, MemoryClient
+from .inbox import InboxClient
+from .state import log, safe_name, state_dir
+from .transcripts import PARSERS
+
+__all__ = ["AGENTS", "log", "main", "run", "state_dir"]
+
+AGENTS = ("claude-code", "antigravity")
+MIN_PROMPT_CHARS = 10
+MIN_SCORE = float(os.environ.get("FOLIO_MEMORY_MIN_SCORE", "0.5"))
+TOP_K = int(os.environ.get("FOLIO_MEMORY_TOP_K", "5"))
+RECALL_TIMEOUT = float(os.environ.get("FOLIO_MEMORY_HOOK_TIMEOUT", "4"))
+
+
+# ── 입력 모양 맞추기 ──
+def normalize(agent: str, payload: dict) -> dict:
+    """에이전트마다 다른 입력을 하나로: session_id, cwd, prompt, transcript_path, subagent, first_invocation."""
+    if agent == "antigravity":
+        ws = payload.get("workspacePaths") or []
+        conv = str(payload.get("conversationId") or "")
+        root = str(payload.get("rootConversationId") or conv)
+        return {
+            "session_id": conv,
+            "cwd": payload.get("cwd") or (ws[0] if ws else ""),
+            "prompt": payload.get("lastUserInput") or "",
+            "transcript_path": payload.get("transcriptPath") or "",
+            "subagent": bool(root and root != conv),
+            "first_invocation": not payload.get("invocationNum"),
+            "source": "",
+        }
+    return {
+        "session_id": str(payload.get("session_id") or ""),
+        "cwd": payload.get("cwd") or "",
+        "prompt": payload.get("prompt") or "",
+        "transcript_path": payload.get("transcript_path") or "",
+        "subagent": bool(payload.get("agent_id")),
+        "first_invocation": True,
+        "source": str(payload.get("source") or ""),
+    }
+
+
+def emit(agent: str, event: str, context: str | None) -> dict:
+    if not context:
+        return {}
+    if agent == "antigravity":
+        return {"injectSteps": [{"systemMessage": {"systemMessage": context}}]}
+    name = {"session-start": "SessionStart", "user-prompt": "UserPromptSubmit"}[event]
+    return {"hookSpecificOutput": {"hookEventName": name, "additionalContext": context}}
+
+
+def repo_of(cwd: str) -> str | None:
+    if not cwd:
+        return None
+    try:
+        top = subprocess.run(["git", "-C", cwd, "rev-parse", "--show-toplevel"], capture_output=True, text=True, timeout=1)
+        if top.returncode == 0 and top.stdout.strip():
+            return Path(top.stdout.strip()).name
+    except (OSError, subprocess.SubprocessError):
+        pass
+    return Path(cwd).name or None
+
+
+# ── 세션별 상태 (읽은 위치, 이미 넣은 기억) ──
+def _state_file(agent: str, session_id: str) -> Path:
+    d = state_dir() / "sessions"
+    d.mkdir(parents=True, exist_ok=True)
+    return d / f"{agent}-{safe_name(session_id)}.json"
+
+
+def load_state(agent: str, session_id: str) -> dict:
+    try:
+        return json.loads(_state_file(agent, session_id).read_text())
+    except (OSError, ValueError):
+        return {}
+
+
+def save_state(agent: str, session_id: str, st: dict) -> None:
+    f = _state_file(agent, session_id)
+    tmp = f.with_suffix(".tmp")
+    tmp.write_text(json.dumps(st))
+    tmp.replace(f)
+
+
+# ── 동작 ──
+def format_brief(b: dict) -> str | None:
+    parts = [f"## {k}\n{v.strip()}" for k, v in b.items() if v and v.strip()]
+    if not parts:
+        return None
+    return "<folio-memory-brief>\n" + "\n\n".join(parts) + "\n</folio-memory-brief>"
+
+
+def _age(h: Hit) -> str:
+    if h.age_days is None:
+        return ""
+    return "오늘" if h.age_days == 0 else f"{h.age_days}일 전"
+
+
+def format_hits(hits: list[Hit]) -> str | None:
+    if not hits:
+        return None
+    lines = ["<folio-memory>", "관련 기억 (folio-memory 검색, 바뀌었을 수 있으니 날짜를 보고 판단):"]
+    for h in hits:
+        meta = " · ".join(x for x in (h.source, _age(h), h.repo) if x)
+        lines.append(f"- [{meta}] {h.text.strip()}")
+    lines.append("</folio-memory>")
+    return "\n".join(lines)
+
+
+RESET_SOURCES = ("clear", "compact")  # 대화가 비워지는 SessionStart source
+
+
+def on_session_start(client: MemoryClient, agent: str, inp: dict) -> str | None:
+    if inp["session_id"] and inp["source"] in RESET_SOURCES:
+        inbox_watch.reset_told(agent, inp["session_id"])
+    return format_brief(client.brief())
+
+
+def on_user_prompt(client: MemoryClient, agent: str, inp: dict) -> str | None:
+    prompt = (inp["prompt"] or "").strip()
+    if inp["subagent"] or not inp["first_invocation"] or len(prompt) < MIN_PROMPT_CHARS or prompt.startswith("/"):
+        return None
+    st = load_state(agent, inp["session_id"])
+    seen = set(st.get("injected", []))
+    hits = client.recall(
+        prompt[:4000],
+        top_k=TOP_K,
+        repo=repo_of(inp["cwd"]),
+        agent=agent,
+        min_score=MIN_SCORE,
+        session_id=inp["session_id"] or None,
+        timeout=RECALL_TIMEOUT,
+    )
+    fresh = [h for h in hits if h.id not in seen]
+    if fresh and inp["session_id"]:
+        st["injected"] = sorted(seen | {h.id for h in fresh})[-500:]
+        save_state(agent, inp["session_id"], st)
+    return format_hits(fresh)
+
+
+def on_stop(client: MemoryClient, agent: str, inp: dict) -> str | None:
+    path, sid = inp["transcript_path"], inp["session_id"]
+    if inp["subagent"] or not path or not sid:
+        return None
+    st = load_state(agent, sid)
+    offset = st.get("offset", 0) if st.get("path") == path else 0
+    lines, end = PARSERS[agent](path, offset)
+    if lines:
+        r = client.upload_lines(sid, lines, repo=repo_of(inp["cwd"]), agent=agent)
+        log(f"{agent} {sid}: uploaded {r['inserted']} new / {r['duplicates']} dup")
+    st.update({"path": path, "offset": end})
+    save_state(agent, sid, st)
+    return None
+
+
+HANDLERS = {"session-start": on_session_start, "user-prompt": on_user_prompt, "stop": on_stop}
+
+
+def _safe(agent: str, event: str, fn, *args) -> str | None:
+    try:
+        return fn(*args)
+    except Exception as e:  # noqa: BLE001 - 훅은 실패해도 에이전트를 막지 않는다
+        log(f"{agent} {event} failed: {type(e).__name__}: {e}")
+        return None
+
+
+def run(event: str, agent: str, stdin_text: str, client: MemoryClient | None = None, inbox: InboxClient | None = None) -> dict:
+    if agent not in AGENTS:
+        raise ValueError(f"agent must be one of {AGENTS}")
+    if event == "pre-invocation":  # Antigravity는 프롬프트 훅 이름이 다르다
+        event = "user-prompt"
+    try:
+        payload = json.loads(stdin_text or "{}")
+    except ValueError:
+        payload = {}
+    inp = normalize(agent, payload if isinstance(payload, dict) else {})
+    client = client or MemoryClient()
+    if not client.config.configured:
+        log("not configured: run 'folio-memory login' or set FOLIO_MEMORY_API_KEY")
+        return {}
+    if event not in HANDLERS:
+        log(f"{agent}: unknown hook event {event!r}")
+        return {}
+    inbox = inbox or InboxClient(client.config)
+    if event == "user-prompt" and inbox.configured:
+        # 우편함 확인은 검색과 같이 돌린다 (훅 시간 한도 안에서 하나가 다른 하나를 기다리지 않게).
+        with ThreadPoolExecutor(max_workers=1) as pool:
+            notice = pool.submit(_safe, agent, "inbox-notice", inbox_watch.prompt_notice, inbox, agent, inp, RECALL_TIMEOUT)
+            context = _safe(agent, event, HANDLERS[event], client, agent, inp)
+            context = "\n\n".join(x for x in (context, notice.result()) if x) or None
+    else:
+        context = _safe(agent, event, HANDLERS[event], client, agent, inp)
+    return {} if event == "stop" else emit(agent, event, context)
+
+
+def main(argv: list[str] | None = None) -> int:
+    argv = argv if argv is not None else sys.argv[1:]
+    event = argv[0] if argv else ""
+    agent = argv[argv.index("--agent") + 1] if "--agent" in argv else "claude-code"
+    if event == "inbox-watch":
+        code, message = inbox_watch.run_hook(agent, sys.stdin.read())
+        if code == 2:
+            sys.stderr.write(message + "\n")
+            sys.stderr.flush()
+        return code
+    out = run(event, agent, sys.stdin.read())
+    if out:
+        sys.stdout.write(json.dumps(out, ensure_ascii=False))
+    return 0

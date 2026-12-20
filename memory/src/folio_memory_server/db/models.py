@@ -1,0 +1,296 @@
+"""DB 표의 타입 있는 정의 (SQLAlchemy 2.0). 쿼리는 이 클래스로 쓴다: select(Episode).where(Episode.profile == p).
+
+- 열 이름·타입을 틀리면 pyright가 실행 전에 잡는다.
+- 트리거·도메인·검사 규칙(덧붙이기만, R1 등)은 마이그레이션 SQL이 맡는다. 여기는 모양만.
+- 표를 바꾸면 alembic 마이그레이션을 만들고, tests/test_models.py가 모델과 DB가 같은지 확인한다.
+"""
+
+from __future__ import annotations
+
+import uuid
+from datetime import datetime
+from typing import Any
+
+from pgvector.sqlalchemy import VECTOR
+from sqlalchemy import (
+    BigInteger,
+    Boolean,
+    CheckConstraint,
+    DateTime,
+    ForeignKey,
+    Index,
+    Integer,
+    Text,
+    UniqueConstraint,
+    func,
+    text,
+)
+from sqlalchemy.dialects.postgresql import ARRAY, DOMAIN, JSONB, UUID
+from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column
+
+EMBED_DIM = 1024
+# profile 열은 DB에서 도메인 profile_name(text + 형식 검사)이다. 검사는 DB가 하고, 모델에서는 text로 다룬다.
+PROFILE = Text()
+
+
+def compare_type(context, inspected_column, metadata_column, inspected_type, metadata_type):
+    """Alembic 비교: DB의 도메인(profile_name over text)과 모델의 Text는 같은 것으로 본다."""
+    if isinstance(inspected_type, DOMAIN) and isinstance(metadata_type, Text):
+        return False
+    return None
+
+
+class Base(DeclarativeBase):
+    type_annotation_map = {
+        str: Text(),
+        int: Integer(),
+        bool: Boolean(),
+        datetime: DateTime(timezone=True),
+        uuid.UUID: UUID(as_uuid=True),
+        dict[str, Any]: JSONB(),
+    }
+
+
+def _now() -> Any:
+    return mapped_column(DateTime(timezone=True), server_default=func.now())
+
+
+class Key(Base):
+    __tablename__ = "memory_keys"
+    id: Mapped[uuid.UUID] = mapped_column(primary_key=True, server_default=func.gen_random_uuid())
+    account: Mapped[str]
+    name: Mapped[str]
+    prefix: Mapped[str]
+    key_hash: Mapped[str] = mapped_column(unique=True)
+    profile: Mapped[str | None] = mapped_column(PROFILE)
+    reads_shared: Mapped[bool] = mapped_column(server_default=text("false"))
+    inject_briefs: Mapped[bool] = mapped_column(server_default=text("false"))
+    agent: Mapped[str | None]
+    created_at: Mapped[datetime] = _now()
+    last_used_at: Mapped[datetime | None]
+    revoked_at: Mapped[datetime | None]
+
+
+class RawLine(Base):
+    __tablename__ = "memory_raw_lines"
+    __table_args__ = (
+        UniqueConstraint("account", "session_id", "line_uuid"),
+        Index("memory_raw_lines_session", "account", "session_id", "id"),
+    )
+    id: Mapped[int] = mapped_column(BigInteger, primary_key=True)
+    account: Mapped[str]
+    profile: Mapped[str] = mapped_column(PROFILE)
+    key_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("memory_keys.id", ondelete="SET NULL"))
+    agent: Mapped[str | None]
+    repo: Mapped[str | None]
+    session_id: Mapped[str]
+    line_uuid: Mapped[str]
+    role: Mapped[str]
+    text: Mapped[str]
+    ts: Mapped[datetime | None]
+    received_at: Mapped[datetime] = _now()
+    redacted_at: Mapped[datetime | None]
+    redaction_reason: Mapped[str | None]
+
+
+class Episode(Base):
+    __tablename__ = "memory_episodes"
+    __table_args__ = (
+        UniqueConstraint("account", "idempotency_key"),
+        CheckConstraint("kind in ('note','event','legacy')"),
+        Index("memory_episodes_scope", "account", "profile", "id"),
+        Index("memory_episodes_session", "account", "session_id"),
+        Index("memory_episodes_account_id", "account", "id"),
+        Index("memory_episodes_body_bigm", "body", postgresql_using="gin", postgresql_ops={"body": "gin_bigm_ops"}),
+    )
+    id: Mapped[int] = mapped_column(BigInteger, primary_key=True)
+    account: Mapped[str]
+    profile: Mapped[str] = mapped_column(PROFILE)
+    key_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("memory_keys.id", ondelete="SET NULL"))
+    agent: Mapped[str | None]
+    repo: Mapped[str | None]
+    kind: Mapped[str]
+    body: Mapped[str]
+    session_id: Mapped[str | None]
+    source_line_uuids: Mapped[list[str]] = mapped_column(ARRAY(Text), server_default=text("'{}'"))
+    idempotency_key: Mapped[str]
+    content_hash: Mapped[str]
+    occurred_at: Mapped[datetime | None]
+    received_at: Mapped[datetime] = _now()
+    redacted_at: Mapped[datetime | None]
+    redaction_reason: Mapped[str | None]
+
+
+class Run(Base):
+    __tablename__ = "memory_runs"
+    __table_args__ = (Index("memory_runs_one_running", "account", "profile", unique=True, postgresql_where=text("status = 'running'")),)
+    id: Mapped[uuid.UUID] = mapped_column(primary_key=True, server_default=func.gen_random_uuid())
+    account: Mapped[str]
+    profile: Mapped[str] = mapped_column(PROFILE)
+    status: Mapped[str] = mapped_column(server_default=text("'running'"))
+    started_at: Mapped[datetime] = _now()
+    finished_at: Mapped[datetime | None]
+    notes_read: Mapped[int] = mapped_column(server_default=text("0"))
+    pages_changed: Mapped[int] = mapped_column(server_default=text("0"))
+    cards_created: Mapped[int] = mapped_column(server_default=text("0"))
+    summary: Mapped[str | None]
+    error: Mapped[str | None]
+
+
+class Card(Base):
+    __tablename__ = "memory_cards"
+    __table_args__ = (Index("memory_cards_pending", "account", "status", text("created_at DESC")),)
+    id: Mapped[uuid.UUID] = mapped_column(primary_key=True, server_default=func.gen_random_uuid())
+    account: Mapped[str]
+    profile: Mapped[str | None] = mapped_column(PROFILE)
+    run_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("memory_runs.id", ondelete="SET NULL"))
+    kind: Mapped[str]
+    title: Mapped[str]
+    reason: Mapped[str]
+    payload: Mapped[dict[str, Any]]
+    base_version: Mapped[int | None]
+    status: Mapped[str] = mapped_column(server_default=text("'pending'"))
+    created_at: Mapped[datetime] = _now()
+    decided_at: Mapped[datetime | None]
+
+
+class Page(Base):
+    __tablename__ = "memory_pages"
+    __table_args__ = (
+        UniqueConstraint("account", "profile", "type", "slug", name="memory_pages_scope_slug", postgresql_nulls_not_distinct=True),
+    )
+    id: Mapped[int] = mapped_column(BigInteger, primary_key=True)
+    account: Mapped[str]
+    profile: Mapped[str | None] = mapped_column(PROFILE)
+    type: Mapped[str]
+    slug: Mapped[str]
+    repo: Mapped[str | None]
+    title: Mapped[str]
+    summary: Mapped[str]
+    current: Mapped[str]
+    status: Mapped[str] = mapped_column(server_default=text("'active'"))
+    merged_into: Mapped[int | None] = mapped_column(BigInteger, ForeignKey("memory_pages.id"))
+    version: Mapped[int] = mapped_column(server_default=text("1"))
+    created_at: Mapped[datetime] = _now()
+    updated_at: Mapped[datetime] = _now()
+
+
+class PageHistory(Base):
+    __tablename__ = "memory_page_history"
+    __table_args__ = (UniqueConstraint("page_id", "version"),)
+    id: Mapped[int] = mapped_column(BigInteger, primary_key=True)
+    page_id: Mapped[int] = mapped_column(BigInteger, ForeignKey("memory_pages.id", ondelete="CASCADE"))
+    version: Mapped[int]
+    change: Mapped[str]
+    previous_current: Mapped[str | None]
+    fact_changed_at: Mapped[datetime | None]
+    run_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("memory_runs.id", ondelete="SET NULL"))
+    card_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("memory_cards.id", ondelete="SET NULL"))
+    created_at: Mapped[datetime] = _now()
+
+
+class EpisodeMark(Base):
+    """에피소드 처리 표시: used(페이지에 반영) · kept(일회성) · held(보류). 기본 키가 없는 표라 (episode_id, outcome, page_id)를 ORM 식별자로 쓴다."""
+
+    __tablename__ = "memory_episode_marks"
+    __table_args__ = (
+        Index("memory_episode_marks_used", "episode_id", "page_id", unique=True, postgresql_where=text("page_id IS NOT NULL")),
+        Index("memory_episode_marks_one", "episode_id", unique=True, postgresql_where=text("page_id IS NULL")),
+        Index("memory_episode_marks_page", "page_id", postgresql_where=text("page_id IS NOT NULL")),
+    )
+    episode_id: Mapped[int] = mapped_column(BigInteger, ForeignKey("memory_episodes.id", ondelete="CASCADE"), primary_key=True)
+    outcome: Mapped[str] = mapped_column(primary_key=True)
+    page_id: Mapped[int | None] = mapped_column(BigInteger, ForeignKey("memory_pages.id", ondelete="CASCADE"), primary_key=True)
+    page_version: Mapped[int | None]
+    run_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("memory_runs.id", ondelete="SET NULL"))
+    marked_at: Mapped[datetime] = _now()
+
+
+class SessionExtract(Base):
+    __tablename__ = "memory_session_extracts"
+    account: Mapped[str] = mapped_column(primary_key=True)
+    session_id: Mapped[str] = mapped_column(primary_key=True)
+    profile: Mapped[str] = mapped_column(PROFILE)
+    through_line_id: Mapped[int] = mapped_column(BigInteger, server_default=text("0"))
+    extracted_at: Mapped[datetime | None]
+
+
+class Brief(Base):
+    __tablename__ = "memory_briefs"
+    __table_args__ = (UniqueConstraint("account", "kind", "version"),)
+    id: Mapped[int] = mapped_column(BigInteger, primary_key=True)
+    account: Mapped[str]
+    kind: Mapped[str]
+    body: Mapped[str]
+    version: Mapped[int]
+    card_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("memory_cards.id", ondelete="SET NULL"))
+    approved_at: Mapped[datetime] = _now()
+
+
+class Chunk(Base):
+    __tablename__ = "memory_chunks"
+    __table_args__ = (
+        UniqueConstraint("source_type", "source_id", "chunk_index"),
+        Index("memory_chunks_scope", "account", "profile", "source_type"),
+        Index("memory_chunks_embedding", "embedding", postgresql_using="hnsw", postgresql_ops={"embedding": "vector_cosine_ops"}),
+        Index("memory_chunks_bigm", "text", postgresql_using="gin", postgresql_ops={"text": "gin_bigm_ops"}),
+    )
+    id: Mapped[int] = mapped_column(BigInteger, primary_key=True)
+    account: Mapped[str]
+    profile: Mapped[str | None] = mapped_column(PROFILE)
+    source_type: Mapped[str]
+    source_id: Mapped[int] = mapped_column(BigInteger)
+    chunk_index: Mapped[int]
+    text: Mapped[str]
+    content_hash: Mapped[str]
+    embedding: Mapped[Any] = mapped_column(VECTOR(EMBED_DIM))
+    embed_model: Mapped[str]
+    agent: Mapped[str | None]
+    repo: Mapped[str | None]
+    occurred_at: Mapped[datetime | None]
+    created_at: Mapped[datetime] = _now()
+
+
+class Job(Base):
+    __tablename__ = "memory_jobs"
+    __table_args__ = (
+        Index("memory_jobs_dedupe", "dedupe_key", unique=True, postgresql_where=text("status = 'queued'")),
+        Index("memory_jobs_ready", "run_after", postgresql_where=text("status = 'queued'")),
+        Index("memory_jobs_lease", "locked_at", postgresql_where=text("status = 'running'")),
+    )
+    id: Mapped[int] = mapped_column(BigInteger, primary_key=True)
+    account: Mapped[str]
+    kind: Mapped[str]
+    payload: Mapped[dict[str, Any]] = mapped_column(server_default=text("'{}'"))
+    dedupe_key: Mapped[str | None]
+    status: Mapped[str] = mapped_column(server_default=text("'queued'"))
+    attempts: Mapped[int] = mapped_column(server_default=text("0"))
+    max_attempts: Mapped[int] = mapped_column(server_default=text("5"))
+    run_after: Mapped[datetime] = _now()
+    locked_at: Mapped[datetime | None]
+    locked_by: Mapped[str | None]
+    last_error: Mapped[str | None]
+    created_at: Mapped[datetime] = _now()
+    finished_at: Mapped[datetime | None]
+
+
+class UsageRow(Base):
+    __tablename__ = "memory_usage"
+    __table_args__ = (Index("memory_usage_day", "created_at", "provider", "model"),)
+    id: Mapped[int] = mapped_column(BigInteger, primary_key=True)
+    account: Mapped[str | None]
+    profile: Mapped[str | None]
+    provider: Mapped[str]
+    model: Mapped[str]
+    purpose: Mapped[str]
+    input_tokens: Mapped[int] = mapped_column(BigInteger, server_default=text("0"))
+    output_tokens: Mapped[int] = mapped_column(BigInteger, server_default=text("0"))
+    rate_limited: Mapped[bool] = mapped_column(server_default=text("false"))
+    latency_ms: Mapped[int | None]
+    job_id: Mapped[int | None] = mapped_column(BigInteger, ForeignKey("memory_jobs.id", ondelete="SET NULL"))
+    created_at: Mapped[datetime] = _now()
+
+
+def to_dict(obj: Base) -> dict[str, Any]:
+    """모델 인스턴스 → dict (API 응답용)."""
+    return {c.key: getattr(obj, c.key) for c in obj.__table__.columns}

@@ -1,0 +1,36 @@
+# 설치: make hooks
+# 커밋 때: 공개 저장소 검사 · ruff · 플러그인 동기화 / 푸시 때: 바뀐 폴더 검사
+default_install_hook_types: [pre-commit, pre-push]
+default_stages: [pre-commit]
+repos:
+  - repo: local
+    hooks:
+      - id: public-check
+        name: 공개 저장소 검사 (IP·이메일·비밀값)
+        entry: python3 scripts/check_public.py
+        language: system
+      - id: ruff-memory
+        name: ruff (memory)
+        entry: memory/.venv/bin/ruff check --fix
+        language: system
+        types: [python]
+        files: ^memory/
+      - id: ruff-server
+        name: ruff (server)
+        entry: server/.venv/bin/ruff check --fix
+        language: system
+        types: [python]
+        files: ^server/
+      - id: plugins-in-sync
+        name: 플러그인 lib 가 SDK 와 같은지
+        entry: python3 plugins/sync.py --check
+        language: system
+        pass_filenames: false
+        files: ^(memory/sdk|plugins)/
+      - id: pre-push-checks
+        name: 푸시 전 검사 (make check)
+        entry: make check
+        language: system
+        pass_filenames: false
+        always_run: true
+        stages: [pre-push]

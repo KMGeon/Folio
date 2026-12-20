@@ -1,0 +1,77 @@
+# Folio 구현 약속 (작업자 공통)
+
+설계는 `docs/DESIGN.md`. 이 문서는 폴더끼리 맞물리는 지점만 못 박는다. 바꾸려면 이 문서를 먼저 고친다.
+
+## 1. DB
+
+- PostgreSQL 17 + pgvector + pg_bigm 하나 (`memory/docker/postgres` 이미지). database `folio`.
+- 스키마 `app` = server 전용 (DB 계정 `folio_server`), 스키마 `memory` = memory 전용 (DB 계정 `folio_memory`).
+- 확장(vector, pg_bigm)은 `public`에 한 번 설치(`deploy/db/init.sql`). 두 계정 다 `public` 사용만 가능.
+- 각 서비스는 연결할 때 `search_path=<자기 스키마>,public`. Alembic 기록표도 자기 스키마에 둔다 (`version_table_schema`).
+- 환경 변수: server `SERVER_DATABASE_URL`, memory `MEMORY_DATABASE_URL` (둘 다 `postgresql://...`).
+- 두 스키마 사이 외래 키·조인 없음.
+
+## 2. memory 서비스 인증 (server → memory)
+
+- 기존 방식(`X-API-Key` / `Authorization: Bearer` = memory_keys, 관리자 키)은 개발·이전용으로 남긴다.
+- 서비스 방식: 머리글 `X-Folio-Service-Key: <MEMORY_SERVICE_KEY>` (상수 시간 비교)가 맞으면 아래 머리글로 Principal을 만든다.
+
+| 머리글 | 필수 | 뜻 |
+|---|---|---|
+| `X-Folio-Account` | 예 | memory 쪽 계정 문자열 (server `accounts.memory_account`) |
+| `X-Folio-Key-Id` | 아니오 | server 토큰 id (기록용) |
+| `X-Folio-Profile-Lock` | 아니오 | 토큰이 잠긴 profile |
+| `X-Folio-Agent` | 아니오 | 에이전트 이름 |
+| `X-Folio-Reads-Shared` | 아니오 | `1`/`0` |
+| `X-Folio-Inject-Briefs` | 아니오 | `1`/`0` |
+| `X-Folio-Admin` | 아니오 | `1`이면 관리자 (server 권한이 admin·master일 때만 보냄) |
+
+- 서비스 키가 틀리면(또는 memory에 `MEMORY_SERVICE_KEY`가 없으면) 401. `X-Folio-Account`가 없거나 `X-Folio-Profile-Lock` 형식이 틀려도 401. 서비스 키 없이 `X-Folio-*`만 오면 무시.
+- 잠긴 토큰으로 다른 profile을 `?profile=`로 읽으면 403.
+- memory는 바깥 포트를 열지 않는다 (compose 내부망만).
+
+## 3. memory 읽기 API (웹 화면용, 새로 추가)
+
+경로 앞에 `/api/memory`가 붙는다 (예: `GET /api/memory/episodes`). 아래 표와 "기존" 목록은 이 앞부분을 뺀 이름이다.
+예외: `/api/sessions/{id}/lines`, `/mcp`, `/health`는 적힌 그대로. web은 server를 거쳐 `/memory/api/memory/episodes`처럼 부른다.
+
+| 메서드·경로 | 응답 |
+|---|---|
+| `GET /episodes?profile=&kind=&q=&before_id=&limit=50` | `{"episodes":[{id, profile, kind, body, repo, agent, source, created_at}], "next_before_id": int|null}` 최신순. `limit` 1~200, `source` = 세션 id(없으면 null), `created_at` = 받은 시각 |
+| `GET /episodes/{id}` | 위 항목 하나 + `redacted` 여부 + `occurred_at` |
+| `GET /stats` | `{"episodes": n, "pages": n, "by_profile": {...}, "by_kind": {...}, "pending_cards": n, "last_dream_at": ts|null}` |
+| `GET /profiles` | `{"profiles":[{name, episodes, pages}]}` |
+
+기존: `GET/PUT /brief`, `POST /recall`, `POST /episodes`, `GET /usage`, `GET /pages`, `GET /pages/{id}/history`, `GET /pages/{type}/{slug}`, `GET /cards`, `POST /cards/{id}/{approve|reject}`, `POST /episodes/{id}/redact`, `POST /api/sessions/{id}/lines`, `POST /mcp`, `GET /health`.
+
+## 4. server = 바깥 문
+
+- `/memory/{path}` → memory `/{path}` 로 그대로 넘긴다 (메서드·본문·쿼리 유지, 응답 그대로). server가 먼저 인증하고 2장 머리글을 붙인다. 호출자가 보낸 `X-Folio-*` 머리글은 지운다.
+- 토큰은 `Authorization: Bearer <토큰>` 또는 `X-API-Key: <토큰>` 둘 다 받는다 (folio-memory SDK가 `X-API-Key`를 씀).
+- 플러그인 설정: `url = https://<도메인>/memory`, `api_key = <server 토큰>`.
+- 기존 경로 유지(바깥 클라이언트가 씀): `/mcp/inbox*`, `/api/inbox/*`, `/api/jobs*`, `/api/job-hosts/*`, `/api/library*`, `/api/tokens*`, `/api/accounts*`, `/api/me`, `/api/health`.
+- 없앰: `/api/dream*`, `/api/sessions*`(옛 세션 업로드), mem0 프록시(`/api/v1/...`, `/mcp/memories`, `/mcp/search` 등 mem0 모양), `/api/summary`(mem0). `/api/usage`는 memory `/usage`를 읽어 돌려준다.
+- 예외 (없앨 예정): 공식 mem0ai `MemoryClient`를 쓰는 에이전트(Hermes)용으로 `/mcp/v1/ping/`, `/mcp/v3/memories/add/`, `/mcp/v1/event/{id}/`, `/mcp/v3/memories/search/` 네 개만 받는다 (server `mem0_compat/`, 인증은 `Authorization: Token <server 토큰>`도 받음). 부를 때마다 `app.mem0_compat_calls`에 센다. 그 밖의 mem0 경로는 다시 열지 않는다.
+
+## 5. 로그인 (server)
+
+| 경로 | 하는 일 |
+|---|---|
+| `GET /api/auth/google/start?next=/path` | state·PKCE 만들고 Google로 302 |
+| `GET /api/auth/google/callback` | 코드 교환 → id_token 확인(iss, aud, exp, email_verified) → 계정 찾기(`google_sub`, 없으면 허용 이메일이면 만들기) → 세션 쿠키 → `next`로 302 |
+| `POST /api/auth/logout` | 세션 지우고 쿠키 만료 |
+| `GET /api/me` | `{account_id, handle, role, email}` |
+
+- 쿠키 `folio_session`: 무작위 32바이트, DB에는 sha256만, 30일, `HttpOnly; Secure; SameSite=Lax; Path=/`.
+- 쿠키로 오는 상태 변경 요청(POST/PUT/PATCH/DELETE)은 `Origin`이 `FOLIO_PUBLIC_URL`과 같아야 한다.
+- 환경 변수: `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`, `FOLIO_PUBLIC_URL`, `FOLIO_ALLOWED_EMAILS`(쉼표), `SERVER_DATABASE_URL`, `MEMORY_URL`(기본 `http://memory:8000`), `MEMORY_SERVICE_KEY`.
+
+## 6. web
+
+- 같은 도메인으로 `/api/*`, `/memory/*`만 부른다. `@supabase/*` 없음. 빌드 때 비밀값·환경별 값 없음 (이미지 하나로 어디서나).
+- 로그인 버튼 = `/api/auth/google/start`로 이동.
+
+## 7. 공개 저장소
+
+- IP·이메일·실제 호스트 이름·비밀값을 파일에 넣지 않는다. 시험용 주소는 `100.64.0.x`, `192.0.2.x`, 이메일은 `@example.com`.
+- `scripts/check_public.py`가 커밋·CI에서 막는다.

@@ -1,0 +1,53 @@
+# folio-memory 단독 실행: Postgres(vector+pg_bigm) + 서버 + 작업자
+# 비밀값은 .env 대신 op run --env-file=deploy/env.op -- docker compose up 으로 넣는다(1Password).
+services:
+  postgres:
+    build: ./docker/postgres
+    image: folio-memory-postgres:0.8.7-bigm
+    environment:
+      POSTGRES_DB: folio_memory
+      POSTGRES_USER: folio_memory
+      POSTGRES_PASSWORD: ${MEMORY_DB_PASSWORD:?set MEMORY_DB_PASSWORD}
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U folio_memory -d folio_memory"]
+      interval: 5s
+      retries: 20
+    restart: unless-stopped
+
+  server:
+    build: .
+    environment: &env
+      MEMORY_DATABASE_URL: postgresql://folio_memory:${MEMORY_DB_PASSWORD}@postgres:5432/folio_memory  # allow-secret
+      MEMORY_ADMIN_KEY: ${MEMORY_ADMIN_KEY:?set MEMORY_ADMIN_KEY}
+      MEMORY_DEFAULT_ACCOUNT: ${MEMORY_DEFAULT_ACCOUNT:-default}
+      MEMORY_DB_SCHEMA: ${MEMORY_DB_SCHEMA:-memory}
+      MEMORY_WORK_REPO_PATTERNS: ${MEMORY_WORK_REPO_PATTERNS:-[]}
+      MEMORY_SERVICE_KEY: ${MEMORY_SERVICE_KEY:-}
+      VOYAGE_API_KEY: ${VOYAGE_API_KEY:-}
+      ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}
+      MEMORY_FAKE_MODELS: ${MEMORY_FAKE_MODELS:-0}
+      MEMORY_RERANK_CANDIDATES: ${MEMORY_RERANK_CANDIDATES:-30}
+      MEMORY_KEYWORD_WEIGHT: ${MEMORY_KEYWORD_WEIGHT:-0.5}
+      MEMORY_EXTRACT_QUIET_SECONDS: ${MEMORY_EXTRACT_QUIET_SECONDS:-1800}
+      MEMORY_DREAM_DELAY_SECONDS: ${MEMORY_DREAM_DELAY_SECONDS:-300}
+    command: sh -c "folio-memory-server migrate && exec uvicorn folio_memory_server.api.app:app --host 0.0.0.0 --port 8000"
+    ports:
+      - "127.0.0.1:${MEMORY_PORT:-8890}:8000"
+    depends_on:
+      postgres: {condition: service_healthy}
+    restart: unless-stopped
+
+  worker:
+    build: .
+    environment: *env
+    # exec: SIGTERM이 sh가 아니라 작업자에게 가야 지금 작업을 끝내고 멈춘다
+    command: sh -c "folio-memory-server migrate && exec folio-memory-server worker"
+    stop_grace_period: 5m
+    depends_on:
+      postgres: {condition: service_healthy}
+    restart: unless-stopped
+
+volumes:
+  pgdata:

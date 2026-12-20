@@ -1,0 +1,62 @@
+"""Anthropic 구조화 출력(messages.parse)으로 추출·드림."""
+
+from __future__ import annotations
+
+import time
+
+from ..base import Usage
+from .prompts import DREAM_SYSTEM, EXTRACT_SYSTEM
+from .schemas import DreamOutput, Extraction
+
+
+class AnthropicLLM:
+    def __init__(self, api_key: str, extract_model: str, dream_model: str):
+        import anthropic
+
+        self.client = anthropic.Anthropic(api_key=api_key, max_retries=3, timeout=300)
+        self.extract_model = extract_model
+        self.dream_model = dream_model
+
+    def _parse(self, model, system, user, schema, purpose, max_tokens):
+        started = time.perf_counter()
+        resp = self.client.messages.parse(
+            model=model,
+            max_tokens=max_tokens,
+            system=system,
+            messages=[{"role": "user", "content": user}],
+            output_format=schema,
+        )
+        if resp.stop_reason in ("refusal", "max_tokens") or resp.parsed_output is None:
+            raise RuntimeError(f"{purpose}: stop_reason={resp.stop_reason}")
+        return resp.parsed_output, Usage(
+            "anthropic",
+            model,
+            purpose,
+            resp.usage.input_tokens,
+            resp.usage.output_tokens,
+            latency_ms=int((time.perf_counter() - started) * 1000),
+        )
+
+    def extract(self, lines: list[dict], repo: str | None, today: str):
+        body = "\n".join(f"[{ln['line_uuid']}] {ln['role']}: {ln['text'][:4000]}" for ln in lines)
+        user = f"오늘: {today}\n저장소: {repo or '(없음)'}\n\n세션 기록:\n{body}"
+        return self._parse(self.extract_model, EXTRACT_SYSTEM, user, Extraction, "extract", 8000)
+
+    def dream(self, profile: str, episodes: list[dict], pages: list[dict], today: str):
+        ep = "\n".join(
+            f"- id={e['id']} ({(e['occurred_at'] or e['received_at']).date()}, {e['kind']}, repo={e['repo'] or '-'}): {e['body']}"
+            for e in episodes
+        )
+        pg = (
+            "\n\n".join(
+                f"### {p['type']}/{p['slug']} v{p['version']} — {p['title']}\n요약: {p['summary']}"
+                + (f"\n{p['current']}" if p.get("full") else "")
+                for p in pages
+            )
+            or "(페이지 없음)"
+        )
+        user = f"오늘: {today}\nprofile: {profile}\n\n## 지금 페이지\n{pg}\n\n## 새 노트\n{ep}"
+        return self._parse(self.dream_model, DREAM_SYSTEM, user, DreamOutput, "dream", 32000)
+
+
+# ── 가짜: 테스트·e2e용 결정적 규칙 ──

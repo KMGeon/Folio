@@ -1,0 +1,41 @@
+# folio-memory — Claude Code 플러그인
+
+Claude Code에서 folio-memory(개인 기억 서버)를 쓰게 해 주는 플러그인이다.
+
+## 하는 일
+
+| 때 | 하는 일 |
+|---|---|
+| 세션 시작 | 1계층 USER·MEMORY를 대화에 넣는다 |
+| 프롬프트마다 | 관련 기억을 검색해 넣는다 (점수 0.5 이상 상위 5개, 날짜·출처 표시, 세션 안에서 같은 기억은 한 번만) |
+| 대답이 끝날 때 | 대화 기록 파일에서 새 줄만 서버로 올린다. 비밀값은 올리기 전에 가린다 |
+| 대답이 끝난 뒤 (뒤에서) | 우편함을 30초마다 보고, 새 편지가 오면 쉬고 있는 대화를 깨워 한 줄로 알린다 |
+| 프롬프트마다 (우편함) | 안 읽은 편지가 늘었으면 한 줄 알림 |
+| MCP 도구 | `memory_search` · `memory_page` · `memory_remember` · `memory_history` · `inbox_send` · `inbox_read` · `inbox_reply` · `inbox_done` · `inbox_agents` |
+
+기억 정리(노트 추출, 페이지 드림)는 서버 작업자가 한다. 플러그인은 올리고, 읽기만 한다.
+서버가 꺼져 있거나 키가 없어도 대화를 막지 않는다. 오류는 `~/.local/state/folio-memory/hook.log`에만 남는다.
+
+## 설치
+
+```
+claude plugin marketplace add <이 저장소>
+claude plugin install folio-memory
+```
+또는 개발 중에는 `claude --plugin-dir plugins/claude-code`.
+
+## 키 설정 (한 번, 모든 에이전트 공통)
+
+```
+python3 bin/folio-memory login --server https://<도메인>
+```
+
+`server_url = https://<도메인>`(우편함), `url = https://<도메인>/memory`(기억) 둘 다 저장한다.
+키(에이전트 이름이 있는 server 토큰)는 화면에 안 보이게 입력되고 `~/.config/folio-memory/config.json`(권한 600)에 저장된다.
+환경 변수 `FOLIO_MEMORY_URL` · `FOLIO_MEMORY_SERVER_URL` · `FOLIO_MEMORY_API_KEY`로도 줄 수 있다.
+0.2.0 때 만든 설정(우편함 주소 없음)은 `python3 bin/folio-memory set-server https://<도메인>` 한 번이면 된다. 자세한 것은 `plugins/README.md`.
+
+## 고치는 법
+
+`lib/folio_memory`는 `memory/sdk/src/folio_memory`의 복사본이다. 원본을 고친 뒤 `python3 plugins/sync.py`를 돌린다.
+훅 에이전트 이름은 `--agent claude-code`.

@@ -1,0 +1,317 @@
+"""드림: 표시 없는 노트 + held 노트 → 페이지 고치기 (지우지 않고 버전으로)."""
+
+from __future__ import annotations
+
+import re
+from datetime import UTC, datetime, timedelta
+
+from psycopg.errors import UniqueViolation
+from sqlalchemy import delete, exists, func, insert, lateral, literal, or_, select, update
+from sqlalchemy.exc import IntegrityError
+
+from folio_memory_server.admin import metering
+from folio_memory_server.db.models import Card, Chunk, Episode, EpisodeMark, Page, PageHistory, Run
+from folio_memory_server.ingest import chunks
+from folio_memory_server.providers.llm.schemas import card_payload
+from folio_memory_server.worker import queue as jobs
+
+SLUG_RE = re.compile(r"^[a-z0-9][a-z0-9-]{0,79}$")
+MAX_CURRENT = 6000
+MAX_EPISODES = 150
+FULL_PAGES = 15
+
+
+def _marked(*outcomes: str):
+    return exists().where(EpisodeMark.episode_id == Episode.id, EpisodeMark.outcome.in_(outcomes))
+
+
+def _scope(account: str, profile: str, include_legacy: bool):
+    return [Episode.account == account, Episode.profile == profile, or_(literal(include_legacy), Episode.kind != "legacy")]
+
+
+def enqueue_due(app) -> int:
+    recent_held = exists().where(
+        EpisodeMark.episode_id == Episode.id, EpisodeMark.outcome == "held", EpisodeMark.marked_at > func.now() - timedelta(days=1)
+    )
+    with app.db.tx() as s:
+        rows = s.execute(
+            select(Episode.account, Episode.profile)
+            .distinct()
+            .where(
+                Episode.kind != "legacy",  # mem0에서 옮긴 기억은 자동 드림 대상이 아님 (import 후 명령으로만)
+                ~_marked("used", "kept"),
+                ~recent_held,
+                Episode.received_at < func.now() - timedelta(seconds=app.settings.dream_delay_seconds),
+            )
+        ).all()
+        for account, profile in rows:
+            jobs.enqueue(s, account, "dream", {"profile": profile}, f"dream:{account}:{profile}")
+    return len(rows)
+
+
+class Busy(Exception):
+    """같은 (계정, 프로필) 드림이 이미 도는 중."""
+
+
+def run(app, account: str, profile: str, job_id: int | None = None, include_legacy: bool = False) -> dict:
+    try:
+        with app.db.tx() as s:
+            run_id = s.scalar(insert(Run).values(account=account, profile=profile).returning(Run.id))
+    except IntegrityError as e:
+        if isinstance(e.orig, UniqueViolation):
+            raise Busy(profile) from None
+        raise
+    try:
+        result = _run(app, account, profile, run_id, job_id, include_legacy)
+        with app.db.tx() as s:
+            unread = s.scalar(
+                select(func.count())
+                .select_from(Episode)
+                .where(*_scope(account, profile, include_legacy), ~exists().where(EpisodeMark.episode_id == Episode.id))
+            )
+            if unread:  # 한 번도 안 읽은 노트가 남았으면 바로 이어서 (보류 노트만 남았으면 이어 하지 않음 → 무한 반복 방지)
+                jobs.enqueue(s, account, "dream", {"profile": profile, "include_legacy": include_legacy}, f"dream:{account}:{profile}")
+            s.execute(
+                update(Run)
+                .where(Run.id == run_id)
+                .values(
+                    status="done",
+                    finished_at=func.now(),
+                    notes_read=result["notes_read"],
+                    pages_changed=result["pages_changed"],
+                    cards_created=result["cards"],
+                    summary=result.get("summary"),
+                )
+            )
+        return {**result, "run_id": str(run_id)}
+    except Exception as e:
+        with app.db.tx() as s:
+            s.execute(update(Run).where(Run.id == run_id).values(status="failed", finished_at=func.now(), error=str(e)[:2000]))
+        raise
+
+
+def _run(app, account, profile, run_id, job_id, include_legacy=False) -> dict:
+    with app.db.tx() as s:
+        episodes = [
+            dict(r)
+            for r in s.execute(
+                select(*Episode.__table__.c)
+                .where(*_scope(account, profile, include_legacy), ~_marked("used", "kept"))
+                # 안 읽은 노트 먼저, 보류(held) 노트는 남는 자리에. 보류가 많아도 새 노트가 밀리지 않는다.
+                .order_by(_marked("held"), Episode.id)
+                .limit(MAX_EPISODES)
+            ).mappings()
+        ]
+        if not episodes:
+            return {"notes_read": 0, "pages_changed": 0, "cards": 0, "summary": "nothing to do"}
+        pages = [
+            dict(r)
+            for r in s.execute(
+                select(Page.id, Page.type, Page.slug, Page.title, Page.summary, Page.current, Page.version, Page.repo, Page.status)
+                .where(Page.account == account, Page.profile == profile, Page.status != "merged")
+                .order_by(Page.updated_at.desc())
+            ).mappings()
+        ]
+        # 노트와 가까운 페이지는 본문 전체를 보여 준다 (노트 첫 조각마다 가까운 페이지 조각 3개)
+        ec = Chunk.__table__.alias("ec")
+        pc = Chunk.__table__.alias("pc")
+        nearest = lateral(
+            select(pc.c.source_id, pc.c.embedding.cosine_distance(ec.c.embedding).label("d"))
+            .where(pc.c.account == account, pc.c.profile == profile, pc.c.source_type == "page")
+            .order_by(pc.c.embedding.cosine_distance(ec.c.embedding))
+            .limit(3)
+        )
+        near = (
+            s.execute(
+                select(nearest.c.source_id, nearest.c.d)
+                .select_from(ec)
+                .join(nearest, literal(True))
+                .where(ec.c.source_type == "episode", ec.c.source_id.in_([e["id"] for e in episodes]), ec.c.chunk_index == 0)
+            )
+            .mappings()
+            .all()
+        )
+    best: dict[int, float] = {}
+    for r in near:
+        best[r["source_id"]] = min(best.get(r["source_id"], 9.0), r["d"])
+    near_ids = sorted(best, key=best.__getitem__)[:FULL_PAGES]
+    page_list = [{**p, "full": p["id"] in near_ids or len(pages) <= FULL_PAGES} for p in pages]
+    today = datetime.now(UTC).date().isoformat()
+    out, usage = app.llm.dream(profile, episodes, page_list, today)
+    with app.db.tx() as s:
+        metering.record_usage(s, usage, account, profile, job_id)
+
+    ep_ids = {e["id"] for e in episodes}
+    held_before = _held(app, ep_ids)
+    seen_page = {(p["type"], p["slug"]): p for p in pages}
+    assigned: set[int] = set()
+    writes, cards, held = [], [], set()
+
+    def claim(ids):
+        ok = [i for i in ids if i in ep_ids and i not in assigned]
+        assigned.update(ok)
+        return ok
+
+    for w in out.writes:
+        ids = [i for i in w.episode_ids if i in ep_ids and i not in assigned]
+        if not ids:
+            continue
+        bad = (not SLUG_RE.match(w.slug)) or (w.type == "entity" and w.slug == "kim-mugeon" and profile != "personal")
+        if bad:
+            held.update(claim(ids))
+            continue
+        if len(w.current) > MAX_CURRENT:
+            cards.append(
+                (
+                    "page_split",
+                    f"{w.type}/{w.slug} 나누기",
+                    "Current가 6,000자를 넘음",
+                    {"page": {"type": w.type, "slug": w.slug}, "proposed_current": w.current, "episode_ids": ids},
+                    seen_page.get((w.type, w.slug), {}).get("version"),
+                )
+            )
+            held.update(claim(ids))
+            continue
+        writes.append((w, claim(ids)))
+    known = []
+    for k in out.already_known:
+        if (k.type, k.slug) in seen_page and claim([k.episode_id]):
+            known.append((k.episode_id, seen_page[(k.type, k.slug)]))
+    kept = claim(out.kept)
+    held.update(claim(out.held))
+    held.update(ep_ids - assigned)  # 모델이 빠뜨린 노트는 보류
+
+    for c in out.cards:
+        if c.kind == "brief_edit" and profile != "personal":
+            continue
+        payload = card_payload(c)
+        base = None
+        pg = payload.get("page") if isinstance(payload.get("page"), dict) else None
+        if pg and (pg.get("type"), pg.get("slug")) in seen_page:
+            base = seen_page[(pg["type"], pg["slug"])]["version"]
+        if c.kind == "promote_shared" and pg and pg.get("slug") == "kim-mugeon":
+            continue
+        cards.append((c.kind, c.title, c.reason, payload, base))
+
+    # 1) 임베딩 먼저 (실패하면 아무것도 쓰지 않고 작업 재시도)
+    plans = []
+    for w, ids in writes:
+        page = {"type": w.type, "slug": w.slug, "title": w.title[:200], "summary": w.summary[:200], "current": w.current}
+        plans.append((w, ids, page, chunks.page_chunk_texts(page)))
+    flat = [t for *_, ts in plans for t in ts]
+    vecs = metering.embed(app, flat, "document", account, profile, job_id)
+
+    # 2) 한 트랜잭션
+    changed = 0
+    with app.db.tx() as s:
+        k = 0
+        for w, ids, page, texts in plans:
+            v = vecs[k : k + len(texts)]
+            k += len(texts)
+            cur = s.scalar(
+                select(Page)
+                .where(Page.account == account, Page.profile == profile, Page.type == w.type, Page.slug == w.slug)
+                .with_for_update()
+            )
+            if cur is not None and cur.status == "merged":
+                held.update(ids)
+                continue
+            seen = seen_page.get((w.type, w.slug))
+            if cur is not None and (not seen or seen["version"] != cur.version):
+                held.update(ids)
+                continue  # 그사이 누가 고침 → 다음 드림에서 다시
+            if cur is not None:
+                prev = cur.current
+                cur.title, cur.summary, cur.current = page["title"], page["summary"], page["current"]
+                cur.repo = w.repo or cur.repo
+                cur.version += 1
+                cur.updated_at = func.now()
+                version, page_id, repo = cur.version, cur.id, cur.repo
+                s.flush()
+            else:
+                version, prev, repo = 1, None, w.repo
+                page_id = s.scalar(
+                    insert(Page)
+                    .values(
+                        account=account,
+                        profile=profile,
+                        type=w.type,
+                        slug=w.slug,
+                        repo=w.repo,
+                        title=page["title"],
+                        summary=page["summary"],
+                        current=page["current"],
+                    )
+                    .returning(Page.id)
+                )
+            s.execute(
+                insert(PageHistory).values(
+                    page_id=page_id, version=version, change=w.change[:2000] or "update", previous_current=prev, run_id=run_id
+                )
+            )
+            chunks.insert_chunks(
+                s,
+                account=account,
+                profile=profile,
+                source_type="page",
+                source_id=page_id,
+                texts=texts,
+                vectors=v,
+                model=app.embedder.model,
+                repo=repo,
+            )
+            for eid in ids:
+                _mark(s, eid, "used", page_id, version, run_id)
+            changed += 1
+        for eid, p in known:
+            _mark(s, eid, "used", p["id"], p["version"], run_id)
+        for eid in kept:
+            _mark(s, eid, "kept", None, None, run_id)
+        for eid in held:
+            if eid not in held_before:
+                _mark(s, eid, "held", None, None, run_id)
+            else:
+                s.execute(
+                    update(EpisodeMark)
+                    .where(EpisodeMark.episode_id == eid, EpisodeMark.outcome == "held")
+                    .values(marked_at=func.now(), run_id=run_id)
+                )
+        for kind, title, reason, payload, base in cards:
+            s.execute(
+                insert(Card).values(
+                    account=account,
+                    profile=profile,
+                    run_id=run_id,
+                    kind=kind,
+                    title=title[:300],
+                    reason=reason[:2000],
+                    payload=payload,
+                    base_version=base,
+                )
+            )
+    return {
+        "notes_read": len(episodes),
+        "pages_changed": changed,
+        "cards": len(cards),
+        "used": len(ep_ids) - len(kept) - len(held),
+        "kept": len(kept),
+        "held": len(held),
+        "summary": out.summary[:500],
+    }
+
+
+def _held(app, ids) -> set[int]:
+    with app.db.tx() as s:
+        return set(s.scalars(select(EpisodeMark.episode_id).where(EpisodeMark.outcome == "held", EpisodeMark.episode_id.in_(list(ids)))))
+
+
+def _mark(s, episode_id: int, outcome: str, page_id: int | None, page_version: int | None, run_id) -> None:
+    from sqlalchemy.dialects.postgresql import insert as pg_insert
+
+    if outcome != "held":
+        s.execute(delete(EpisodeMark).where(EpisodeMark.episode_id == episode_id, EpisodeMark.outcome == "held"))
+    s.execute(
+        pg_insert(EpisodeMark)
+        .values(episode_id=episode_id, outcome=outcome, page_id=page_id, page_version=page_version, run_id=run_id)
+        .on_conflict_do_nothing()
+    )

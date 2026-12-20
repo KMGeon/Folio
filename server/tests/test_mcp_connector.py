@@ -1,0 +1,144 @@
+"""Remote MCP endpoint for cloud connectors (mcp/router.py): its tools call the memory service."""
+
+import json
+
+import httpx
+import pytest
+import respx
+
+URL = "/mcp/connector"
+MEM = "http://memory.test/api/memory"
+
+
+@pytest.fixture
+def memory():
+    with respx.mock(assert_all_called=False) as m:
+        yield m
+
+
+@pytest.fixture
+def token(make):
+    return make.token(make.account("mugeon", "admin"), agent="claude-web", profile="personal")
+
+
+def _bearer(token):
+    return {"Authorization": f"Bearer {token}", "Accept": "application/json, text/event-stream"}
+
+
+async def _rpc(client, token, method, params=None, mid=1):
+    msg = {"jsonrpc": "2.0", "id": mid, "method": method}
+    if params is not None:
+        msg["params"] = params
+    return await client.post(URL, json=msg, headers=_bearer(token))
+
+
+async def _call(client, token, name, args):
+    r = await _rpc(client, token, "tools/call", {"name": name, "arguments": args})
+    assert r.status_code == 200
+    return r.json()["result"]
+
+
+async def test_requires_token(client):
+    r = await client.post(URL, json={"jsonrpc": "2.0", "id": 1, "method": "initialize"})
+    assert r.status_code == 401
+    assert (await client.get(URL)).status_code == 401
+
+
+async def test_initialize_and_tools_list(client, token):
+    r = await _rpc(client, token, "initialize", {"protocolVersion": "2025-06-18", "capabilities": {}})
+    assert r.status_code == 200
+    res = r.json()["result"]
+    assert res["protocolVersion"] == "2025-06-18"
+    assert res["serverInfo"]["name"] == "folio-memory"
+    assert "tools" in res["capabilities"]
+    unknown = await _rpc(client, token, "initialize", {"protocolVersion": "1999-01-01"})
+    assert unknown.json()["result"]["protocolVersion"] == "2025-06-18"
+    tools = (await _rpc(client, token, "tools/list")).json()["result"]["tools"]
+    assert [t["name"] for t in tools] == ["search_memories", "add_memory", "get_brief"]
+
+
+async def test_search_calls_recall_as_the_token(client, token, memory):
+    route = memory.post(f"{MEM}/recall").mock(
+        return_value=httpx.Response(
+            200,
+            json={
+                "results": [
+                    {"text": "Uses uv for Python", "title": "Tooling", "repo": "folio", "date": "2026-12-01T00:00:00+00:00", "score": 0.9},
+                    {"text": "Prefers Korean answers", "title": None, "repo": None, "page": None, "date": None},
+                ],
+                "profile": "personal",
+            },
+        )
+    )
+    res = await _call(client, token, "search_memories", {"query": " python tooling ", "limit": 99, "agent_id": "folio"})
+    assert res["isError"] is False
+    text = res["content"][0]["text"]
+    assert "1. [Tooling] Uses uv for Python (folio, 2026-12-01)" in text
+    assert "2. Prefers Korean answers" in text
+    req = route.calls.last.request
+    assert json.loads(req.content) == {"query": "python tooling", "top_k": 20, "repo": "folio"}
+    assert req.headers["x-folio-profile-lock"] == "personal"
+    assert req.headers["x-folio-agent"] == "claude-web"
+    assert req.headers["x-folio-account"] == "mugeon"
+
+
+async def test_search_empty_and_failure(client, token, memory):
+    memory.post(f"{MEM}/recall").mock(return_value=httpx.Response(200, json={"results": []}))
+    assert (await _call(client, token, "search_memories", {"query": "x"}))["content"][0]["text"] == "No matching memories."
+    memory.post(f"{MEM}/recall").mock(return_value=httpx.Response(500, json={}))
+    res = await _call(client, token, "search_memories", {"query": "x"})
+    assert res["isError"] is True and "HTTP 500" in res["content"][0]["text"]
+    assert (await _call(client, token, "search_memories", {}))["isError"] is True
+
+
+async def test_add_writes_an_episode(client, token, memory):
+    route = memory.post(f"{MEM}/episodes").mock(return_value=httpx.Response(200, json={"id": 1, "created": True, "profile": "personal"}))
+    res = await _call(client, token, "add_memory", {"text": "We deploy with blue-green.", "agent_id": "folio"})
+    assert res == {"content": [{"type": "text", "text": "Saved."}], "isError": False}
+    body = json.loads(route.calls.last.request.content)
+    assert body["body"] == "We deploy with blue-green." and body["repo"] == "folio"
+    assert body["kind"] == "event" and body["agent"] == "claude-web"
+    assert body["idempotency_key"].startswith("mcp:")
+    # The same fact twice is the same episode.
+    await _call(client, token, "add_memory", {"text": "We deploy with blue-green.", "agent_id": "folio"})
+    assert json.loads(route.calls.last.request.content)["idempotency_key"] == body["idempotency_key"]
+    assert (await _call(client, token, "add_memory", {"text": "  "}))["isError"] is True
+
+
+async def test_get_brief(client, token, memory):
+    memory.get(f"{MEM}/brief").mock(return_value=httpx.Response(200, json={"USER": "Mugeon, Korean.", "MEMORY": ""}))
+    res = await _call(client, token, "get_brief", {})
+    assert res["content"][0]["text"] == "## USER\nMugeon, Korean."
+
+
+async def test_memory_unreachable_is_a_tool_error(client, token, memory):
+    memory.post(f"{MEM}/recall").mock(side_effect=httpx.ConnectError("down"))
+    res = await _call(client, token, "search_memories", {"query": "x"})
+    assert res == {"content": [{"type": "text", "text": "The memory server is unreachable."}], "isError": True}
+    memory.post(f"{MEM}/recall").mock(side_effect=httpx.ReadTimeout("slow"))
+    assert (await _call(client, token, "search_memories", {"query": "x"}))["content"][0]["text"] == "The memory server timed out."
+
+
+async def test_protocol_errors(client, token):
+    assert (await _rpc(client, token, "nope")).json()["error"]["code"] == -32601
+    bad = await _rpc(client, token, "tools/call", {"name": "rm", "arguments": {}})
+    assert bad.json()["error"]["code"] == -32602
+    r = await client.post(URL, content=b"{not json", headers=_bearer(token))
+    assert r.status_code == 400 and r.json()["error"]["code"] == -32700
+    note = await client.post(URL, json={"jsonrpc": "2.0", "method": "notifications/initialized"}, headers=_bearer(token))
+    assert note.status_code == 202
+    batch = await client.post(
+        URL, json=[{"jsonrpc": "2.0", "id": 1, "method": "ping"}, {"jsonrpc": "2.0", "id": 2, "method": "ping"}], headers=_bearer(token)
+    )
+    assert [m["id"] for m in batch.json()] == [1, 2]
+    assert (await client.post(URL, json=[], headers=_bearer(token))).status_code == 400
+
+
+async def test_no_stream_and_no_sessions(client, token):
+    r = await client.get(URL, headers=_bearer(token))
+    assert r.status_code == 405 and r.headers["allow"] == "POST"
+
+
+async def test_jobs_only_token_cannot_use_it(client, make):
+    jobs = make.token(make.account("ops", "admin"), scopes=("jobs:report",))
+    assert (await _rpc(client, jobs, "ping")).status_code == 403

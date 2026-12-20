@@ -1,0 +1,192 @@
+"""REST 클라이언트 (urllib). 서버 주소 규격은 server/src/folio_memory_server/api/routes 와 같다."""
+
+from __future__ import annotations
+
+import hashlib
+import urllib.parse
+from dataclasses import dataclass
+from typing import Any
+
+from .config import Config, load_config
+from .transport import FolioMemoryError, call_json
+
+__all__ = ["FolioMemoryError", "Hit", "MemoryClient"]
+
+
+@dataclass(frozen=True)
+class Hit:
+    id: str
+    text: str
+    score: float
+    source_type: str
+    page: str | None
+    title: str | None
+    date: str | None
+    age_days: int | None
+    repo: str | None
+    profile: str | None
+    kept: bool
+
+    @classmethod
+    def from_json(cls, d: dict) -> Hit:
+        return cls(
+            d["id"],
+            d["text"],
+            d["score"],
+            d["source_type"],
+            d.get("page"),
+            d.get("title"),
+            d.get("date"),
+            d.get("age_days"),
+            d.get("repo"),
+            d.get("profile"),
+            bool(d.get("kept")),
+        )
+
+    @property
+    def source(self) -> str:
+        return self.page or ("기록" if not self.kept else "일회성 기록")
+
+
+class MemoryClient:
+    def __init__(
+        self,
+        url: str | None = None,
+        api_key: str | None = None,
+        profile: str | None = None,
+        timeout: float | None = None,
+        config: Config | None = None,
+    ):
+        self.config = config or load_config(url, api_key, profile, timeout)
+
+    # ── 낮은 층 ──
+    def request(self, method: str, path: str, body: dict | None = None, query: dict | None = None, timeout: float | None = None) -> Any:
+        return call_json(
+            self.config.url,
+            method,
+            path,
+            api_key=self.config.api_key,
+            timeout=timeout or self.config.timeout,
+            body=body,
+            query=query,
+        )
+
+    def _scope(self, profile, repo, agent=None) -> dict:
+        return {"profile": profile or self.config.profile, "repo": repo, "agent": agent}
+
+    # ── 상태 ──
+    def health(self) -> dict:
+        return self.request("GET", "/health")
+
+    # ── 1계층 ──
+    def brief(self) -> dict[str, str]:
+        return self.request("GET", "/api/memory/brief")
+
+    def set_brief(self, kind: str, body: str) -> dict:
+        return self.request("PUT", "/api/memory/brief", {"kind": kind, "body": body})
+
+    # ── 검색 ──
+    def recall(
+        self,
+        query: str,
+        top_k: int = 5,
+        *,
+        profile: str | None = None,
+        repo: str | None = None,
+        agent: str | None = None,
+        type: str | None = None,
+        include_evidence: bool = False,
+        min_score: float = 0.0,
+        session_id: str | None = None,
+        timeout: float | None = None,
+    ) -> list[Hit]:
+        body = {
+            "query": query,
+            "top_k": top_k,
+            "type": type,
+            "include_evidence": include_evidence,
+            "min_score": min_score,
+            "session_id": session_id,
+            **self._scope(profile, repo, agent),
+        }
+        res = self.request("POST", "/api/memory/recall", {k: v for k, v in body.items() if v is not None}, timeout=timeout)
+        return [Hit.from_json(r) for r in res["results"]]
+
+    search = recall
+
+    # ── 쓰기 ──
+    def remember(
+        self,
+        text: str,
+        *,
+        idempotency_key: str | None = None,
+        kind: str = "event",
+        profile: str | None = None,
+        repo: str | None = None,
+        agent: str | None = None,
+        session_id: str | None = None,
+        occurred_at: str | None = None,
+    ) -> dict:
+        key = idempotency_key or "sdk:" + hashlib.sha256(f"{repo}|{text}".encode()).hexdigest()[:40]
+        body = {
+            "body": text,
+            "idempotency_key": key,
+            "kind": kind,
+            "session_id": session_id,
+            "occurred_at": occurred_at,
+            **self._scope(profile, repo, agent),
+        }
+        return self.request("POST", "/api/memory/episodes", {k: v for k, v in body.items() if v is not None})
+
+    add = remember
+
+    def upload_lines(
+        self,
+        session_id: str,
+        lines: list[dict],
+        *,
+        profile: str | None = None,
+        repo: str | None = None,
+        agent: str | None = None,
+        batch: int = 500,
+    ) -> dict:
+        """세션 원문 줄 [{uuid, role, text, ts?}]. 같은 uuid는 서버가 한 번만 저장한다."""
+        total = {"inserted": 0, "duplicates": 0}
+        for i in range(0, len(lines), batch):
+            body = {"lines": lines[i : i + batch], **self._scope(profile, repo, agent)}
+            r = self.request(
+                "POST", f"/api/sessions/{urllib.parse.quote(session_id, safe='')}/lines", {k: v for k, v in body.items() if v is not None}
+            )
+            total["inserted"] += r["inserted"]
+            total["duplicates"] += r["duplicates"]
+            total["profile"] = r["profile"]
+        return total
+
+    # ── 2계층 ──
+    def pages(
+        self, *, profile: str | None = None, repo: str | None = None, type: str | None = None, status: str | None = None
+    ) -> list[dict]:
+        return self.request("GET", "/api/memory/pages", query={"type": type, "status": status, **self._scope(profile, repo)})["pages"]
+
+    def page(self, type: str, slug: str, *, profile: str | None = None) -> dict:
+        return self.request("GET", f"/api/memory/pages/{type}/{slug}", query={"profile": profile or self.config.profile})
+
+    def history(self, page_id: int, version: int | None = None) -> dict:
+        return self.request("GET", f"/api/memory/pages/{page_id}/history", query={"version": version})
+
+    # ── 관리 ──
+    def cards(self, status: str = "pending") -> list[dict]:
+        return self.request("GET", "/api/memory/cards", query={"status": status})["cards"]
+
+    def decide_card(self, card_id: str, approve: bool) -> dict:
+        return self.request("POST", f"/api/memory/cards/{card_id}/{'approve' if approve else 'reject'}")
+
+    def redact(self, episode_id: int, phrases: list[str], reason: str) -> dict:
+        return self.request("POST", f"/api/memory/episodes/{episode_id}/redact", {"phrases": phrases, "reason": reason})
+
+    def usage(self, days: int = 30) -> dict:
+        return self.request("GET", "/api/memory/usage", query={"days": days})
+
+    # ── MCP ──
+    def mcp(self, message: dict) -> dict | None:
+        return self.request("POST", "/mcp", message)

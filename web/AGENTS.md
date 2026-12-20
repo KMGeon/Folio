@@ -1,0 +1,72 @@
+<!-- BEGIN:nextjs-agent-rules -->
+
+## This is NOT the Next.js you know
+
+This version has breaking changes — APIs, conventions, and file structure may all differ from your training data. Read the relevant guide in `node_modules/next/dist/docs/` (resolved from this file's directory; in monorepos the `next` package may not be visible from the repo root) before writing any code. Heed deprecation notices.
+
+This block is written and re-added by `next dev` — verify at `node_modules/next/dist/server/lib/generate-agent-files.js`. Removing it from a diff only re-creates the uncommitted change; committing it with your work keeps the tree clean.
+
+<!-- END:nextjs-agent-rules -->
+
+# web — 작업 안내 (사람·AI 공통)
+
+Next.js 16 · React 19 · TanStack Query · Tailwind 4 · Astryx 디자인 · vitest · pnpm.
+화면만 있다. DB에 직접 붙지 않고, 같은 도메인의 `/api/*`(server)와 `/memory/*`만 부른다. server는 `/memory/<경로>`를 memory `/<경로>`로 그대로 넘기므로, 기억 API는 `/memory/api/memory/...`다 (`docs/CONTRACTS.md` §3·§4·§6).
+
+## 명령
+
+| 할 일 | 명령 |
+|---|---|
+| 설치 | `pnpm install --frozen-lockfile` |
+| 개발 서버 | `pnpm dev` (`/api`·`/memory`는 `FOLIO_API_ORIGIN`, 기본 `http://localhost:8000`으로 넘김) |
+| 검사 | `pnpm lint` · `npx tsc --noEmit` |
+| 시험 | `pnpm test` |
+| 빌드 | `pnpm build` (빌드 때 넣을 값·비밀값 없음, Docker도 build arg 없음) |
+
+## 로그인
+
+| 무엇 | 어떻게 |
+|---|---|
+| 로그인 | 버튼이 `/api/auth/google/start?next=<돌아올 경로>`로 이동만 한다. Google·쿠키는 server가 한다 |
+| 세션 | httpOnly 쿠키 `folio_session`. 화면 코드는 토큰을 만지지 않는다 (`apiFetch`가 `credentials: "include"`) |
+| 로그인 여부 | `GET /api/me`. 401이면 앱 틀(`AppShell`)이 화면 대신 로그인 상자를 보인다 (돌려보내지 않음: 만료된 쿠키로 /login을 오가면 맴돈다) |
+| 다른 요청의 401 | `providers.tsx`가 `/api/me`를 다시 묻게 해서 위와 같이 처리 |
+| 로그아웃 | `POST /api/auth/logout` 뒤 `/login` |
+| `proxy.ts` | 쿠키가 **있는지만** 보고 없으면 `/login?next=`로 보낸다. 맞는 쿠키인지는 server가 정한다 |
+
+## 폴더
+
+| 폴더 | 내용 |
+|---|---|
+| `src/lib/api/client.ts` | `apiFetch`, `ApiError`, `buildQuery`, `pathSegment` |
+| `src/lib/api/memory.ts` | memory API 모양과 훅: 에피소드(무한 스크롤), recall, 페이지, 브리프, 카드, stats, profiles, `/api/usage` |
+| `src/lib/api/{me,tokens,inbox,jobs,library}.ts` | server 자체 경로 |
+| `src/components/memory/` | 기억(`/memories`), 페이지(`/pages`, `/pages/[type]/[slug]`), 브리프(`/brief`), 드림 카드(`/dream`, 관리자), 사용량(`/usage`, 관리자) |
+| `src/lib/api-docs.ts` | API 문서 화면과 `/llms.txt`가 함께 읽는 한 벌. 주소는 사이트 뿌리부터 (`/memory/...`, `/mcp/inbox...`) |
+
+## API 타입 (생성, 손으로 쓰지 않음)
+
+| 파일 | 어디서 |
+|---|---|
+| `src/lib/api/schema.gen.ts` | server OpenAPI (`folio-server openapi`) |
+| `src/lib/api/memory-schema.gen.ts` | memory OpenAPI (`folio-memory-server openapi`) |
+
+- 다시 만들기: 저장소 루트에서 `make api-types`. CI는 `make check-api-types`(다시 만들어 커밋된 것과 다르면 실패).
+- server 응답은 `ServerSchemas[...]`(`src/lib/api/schemas.ts`)로만 쓴다. server가 칸을 빼면 `pnpm typecheck`가 실패한다.
+- memory는 아직 응답 모델이 없어 경로·쿼리·요청 본문만 생성 타입이고, 응답 모양은 `memory.ts`에 손으로 적혀 있다.
+- `pnpm typecheck` = `next typegen && tsc --noEmit` (시험 파일의 `expectTypeOf`도 여기서 확인된다).
+
+## 설정 (실행 때 읽음, 빌드 때 아님)
+
+| 값 | 어디서 | 뜻 |
+|---|---|---|
+| 사이트 주소 | 브라우저의 `window.location.origin` (`useSiteOrigin`), `/llms.txt`는 요청 주소 | API 문서·시작하기·토큰·우편함 안내문의 모든 주소. 도메인을 코드에 쓰지 않는다 |
+| `FOLIO_INBOX_SIGNAL_URL` | web 컨테이너 환경 변수, `src/lib/runtime-config.ts` | 우편함 신호 주소(Tailscale). 없으면 "가져가기 훅"을 고를 수 없고 화면이 까닭을 말한다. 잘못된 값이면 오류 |
+| `FOLIO_API_ORIGIN` | 개발 때만 | `next dev`가 `/api`·`/memory`를 넘길 곳 |
+
+## 지킬 것
+
+- 공개 저장소다. 실제 IP·이메일·호스트 이름·`/Users/<이름>/` 경로·토큰을 코드와 시험에 넣지 않는다. 시험 주소는 `100.64.0.x` · `192.0.2.x`, 도메인은 `*.example.com`, 이메일은 `@example.com`.
+- 배포마다 다른 값은 상수로 쓰지 않는다. 위 설정 표처럼 실행 때 읽는다.
+- memory 응답 모양이 바뀌면 `src/lib/api/memory.ts`의 타입과 `components/memory/memory-screens.test.tsx`를 같이 고친다.
+- 옛 mem0 화면(엔티티·카테고리·지도·요청 기록·분석)과 하네스 드림은 뺐다. 되살리지 말고 memory의 페이지·카드 위에 만든다.

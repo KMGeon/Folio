@@ -1,0 +1,282 @@
+"""작업자: memory_jobs를 SKIP LOCKED로 하나씩 가져가 실행. 실패하면 늦춰 다시.
+
+- 여러 작업자가 떠도 같은 작업을 두 번 가져가지 않는다 (FOR UPDATE SKIP LOCKED).
+- 가져간 작업은 임대(lease)다. 실행 중에는 심장박동이 locked_at을 늘리고, 작업자가 죽어 박동이 멈추면
+  임대가 끝난 뒤 다른 작업자가 다시 가져간다. 늦게 돌아온 옛 작업자의 결과 기록은 locked_by가 달라 무시된다.
+- SIGTERM·SIGINT: 지금 작업은 끝내고 멈춘다.
+"""
+
+from __future__ import annotations
+
+import logging
+import os
+import signal
+import socket
+import threading
+import time
+import traceback
+import uuid
+from collections.abc import Iterator
+from contextlib import contextmanager
+from datetime import timedelta
+from typing import Any
+
+from sqlalchemy import and_, func, or_, select, update
+from sqlalchemy.exc import IntegrityError
+
+from folio_memory_server.db.models import Job
+from folio_memory_server.extract import service as extract
+from folio_memory_server.pages import dream
+from folio_memory_server.privacy import service as redact
+from folio_memory_server.search import reindex
+
+log = logging.getLogger("folio_memory.worker")
+WORKER_ID = f"{socket.gethostname()}:{uuid.uuid4().hex[:6]}"
+
+
+def _lease(app) -> timedelta:
+    return timedelta(seconds=app.settings.job_lease_seconds)
+
+
+def claim(app, worker_id: str = WORKER_ID) -> dict[str, Any] | None:
+    """실행할 작업 하나를 잠그고 running으로. 대기 중이고 때가 된 작업, 또는 임대가 끝난(작업자가 죽은) 작업."""
+    lease = _lease(app)
+    nxt = (
+        select(Job.id)
+        .where(
+            or_(
+                and_(Job.status == "queued", Job.run_after <= func.now()),
+                and_(Job.status == "running", Job.locked_at < func.now() - lease),
+            )
+        )
+        .order_by(Job.run_after, Job.id)
+        .with_for_update(skip_locked=True)
+        .limit(1)
+        .scalar_subquery()
+    )
+    token = f"{worker_id}:{uuid.uuid4().hex[:8]}"  # 가져갈 때마다 새 표 → 옛 작업자의 늦은 기록을 가려낸다
+    with app.db.tx() as s:
+        row = (
+            s.execute(
+                update(Job)
+                .where(Job.id == nxt)
+                .values(status="running", locked_at=func.now(), locked_by=token, attempts=Job.attempts + 1)
+                .returning(*Job.__table__.c)
+            )
+            .mappings()
+            .first()
+        )
+        return dict(row) if row else None
+
+
+def heartbeat(app, job) -> bool:
+    """임대 늘리기. 이미 다른 작업자가 가져갔으면 False."""
+    with app.db.tx() as s:
+        n = s.execute(
+            update(Job).where(Job.id == job["id"], Job.locked_by == job["locked_by"], Job.status == "running").values(locked_at=func.now())
+        ).rowcount
+    return n == 1
+
+
+@contextmanager
+def _beating(app, job) -> Iterator[None]:
+    stop = threading.Event()
+    every = max(app.settings.job_lease_seconds / 3, 0.05)
+
+    def beat():
+        while not stop.wait(every):
+            try:
+                if not heartbeat(app, job):
+                    log.warning("job %s lease lost", job["id"])
+                    return
+            except Exception:
+                log.exception("heartbeat failed for job %s", job["id"])
+
+    t = threading.Thread(target=beat, name=f"lease-{job['id']}", daemon=True)
+    t.start()
+    try:
+        yield
+    finally:
+        stop.set()
+        t.join()
+
+
+def run_job(app, job) -> dict:
+    p, acct = job["payload"], job["account"]
+    if job["kind"] == "extract":
+        return extract.run(app, acct, p["session_id"], job["id"])
+    if job["kind"] == "dream":
+        return dream.run(app, acct, p["profile"], job["id"], bool(p.get("include_legacy")))
+    if job["kind"] == "reindex":
+        return reindex.reindex(app, acct)
+    if job["kind"] == "redact":
+        return redact.redact_episode(app, acct, p["episode_id"], p.get("phrases", []), p.get("reason", ""))
+    if job["kind"] == "purge":
+        return redact.purge_profile(app, acct, p["profile"])
+    raise ValueError(f"unknown job kind {job['kind']}")
+
+
+def finish(app, job, error: str | None, retry_in: float | None = None) -> bool:
+    """결과 기록. 임대를 잃었으면(다른 작업자가 가져감) 아무것도 바꾸지 않고 False."""
+    q = update(Job).where(Job.id == job["id"], Job.status == "running", Job.locked_by == job.get("locked_by"))
+    with app.db.tx() as s:
+        if error is None:
+            n = s.execute(q.values(status="done", finished_at=func.now(), last_error=None)).rowcount
+        elif retry_in is not None or job["attempts"] < job["max_attempts"]:
+            delay = retry_in if retry_in is not None else min(30 * 2 ** (job["attempts"] - 1), 3600)
+            values = dict(
+                status="queued",
+                run_after=func.now() + timedelta(seconds=delay),
+                last_error=error[:4000],
+                attempts=Job.attempts - (1 if retry_in is not None else 0),  # Busy 재시도는 시도 횟수에 안 셈
+            )
+            try:
+                with s.begin_nested():
+                    n = s.execute(q.values(**values)).rowcount
+            except IntegrityError:
+                # 그사이 같은 dedupe_key 작업이 새로 대기 중 → 그 작업이 같은 일을 하므로 이건 끝낸다
+                n = s.execute(
+                    q.values(status="done", finished_at=func.now(), last_error=f"superseded by queued duplicate: {error[:3900]}")
+                ).rowcount
+        else:
+            n = s.execute(q.values(status="failed", finished_at=func.now(), last_error=error[:4000])).rowcount
+    if n == 0:
+        log.warning("job %s: lease lost, result not recorded", job["id"])
+    return n == 1
+
+
+def recover_stale(app, minutes: int = 15) -> int:
+    """오래 running인 작업을 대기로 되돌린다 (수동 점검용. 평소에는 claim이 끝난 임대를 바로 가져간다)."""
+    with app.db.tx() as s:
+        return s.execute(
+            update(Job)
+            .where(Job.status == "running", Job.locked_at < func.now() - timedelta(minutes=minutes))
+            .values(status="queued", run_after=func.now())
+        ).rowcount
+
+
+class Current:
+    """지금 실행 중인 작업 (종료 감시가 본다)."""
+
+    def __init__(self) -> None:
+        self.job: dict[str, Any] | None = None
+        self.lock = threading.Lock()
+
+
+def tick(app, worker_id: str = WORKER_ID, current: Current | None = None) -> dict | None:
+    job = claim(app, worker_id)
+    if not job:
+        return None
+    if current is not None:
+        with current.lock:
+            current.job = job
+    try:
+        return _execute(app, job)
+    finally:
+        if current is not None:
+            with current.lock:
+                current.job = None
+
+
+def release(app, job) -> bool:
+    """종료 한도를 넘긴 작업을 바로 대기로 되돌린다 (시도 횟수 안 셈). 임대를 이미 잃었으면 False."""
+    with app.db.tx() as s:
+        n = s.execute(
+            update(Job)
+            .where(Job.id == job["id"], Job.status == "running", Job.locked_by == job["locked_by"])
+            .values(
+                status="queued", run_after=func.now(), locked_by=None, attempts=Job.attempts - 1, last_error="released on worker shutdown"
+            )
+        ).rowcount
+    return n == 1
+
+
+def _execute(app, job) -> dict:
+    if job["attempts"] > job["max_attempts"]:  # 임대가 거듭 끝남 = 작업이 작업자를 죽인다
+        finish(app, job, "lease expired too many times (worker died while running)")
+        return {"job": job["id"], "kind": job["kind"], "error": "lease expired too many times"}
+    try:
+        with _beating(app, job):
+            result = run_job(app, job)
+    except dream.Busy:
+        finish(app, job, "dream busy", retry_in=60)
+        return {"job": job["id"], "kind": job["kind"], "busy": True}
+    except Exception as e:
+        log.warning("job %s failed: %s", job["id"], e)
+        finish(app, job, f"{type(e).__name__}: {e}\n{traceback.format_exc()[-1500:]}")
+        return {"job": job["id"], "kind": job["kind"], "error": str(e)}
+    finish(app, job, None)
+    return {"job": job["id"], "kind": job["kind"], "result": result}
+
+
+def schedule(app) -> dict:
+    return {"extract": extract.enqueue_due(app), "dream": dream.enqueue_due(app)}
+
+
+def drain(app, max_jobs: int = 1000) -> list[dict]:
+    """테스트·CLI용: 지금 실행 가능한 작업을 다 돌린다."""
+    out = []
+    for _ in range(max_jobs):
+        r = tick(app)
+        if r is None:
+            break
+        out.append(r)
+    return out
+
+
+def install_signal_handlers(stop: threading.Event) -> None:
+    """SIGTERM·SIGINT → stop. 지금 작업은 끝까지 하고 loop가 멈춘다."""
+
+    def handler(signum, _frame):
+        log.info("signal %s: finishing current job, then exiting", signum)
+        stop.set()
+
+    signal.signal(signal.SIGTERM, handler)
+    signal.signal(signal.SIGINT, handler)
+
+
+def _exit_now() -> None:
+    os._exit(0)  # 작업은 이미 대기로 되돌렸다. 실행 중인 바깥 호출을 기다리지 않고 바로 끝낸다
+
+
+def _shutdown_watch(app, stop: threading.Event, done: threading.Event, current: Current, on_deadline) -> None:
+    """종료 신호 뒤 worker_stop_timeout_seconds 안에 지금 작업이 안 끝나면 작업을 되돌리고 끝낸다."""
+    stop.wait()
+    if done.wait(app.settings.worker_stop_timeout_seconds):
+        return
+    with current.lock:
+        job = current.job
+    if job is not None:
+        released = release(app, job)
+        log.warning("job %s still running after %ss: released=%s, exiting", job["id"], app.settings.worker_stop_timeout_seconds, released)
+    on_deadline()
+
+
+def loop(app, stop: threading.Event | None = None, on_deadline=_exit_now) -> None:
+    """작업자 본체. stop이 켜지면 지금 작업을 마치고 돌아온다. 한도를 넘기면 on_deadline (기본: 작업을 되돌리고 프로세스 끝)."""
+    s = app.settings
+    stop = stop or threading.Event()
+    done, current = threading.Event(), Current()
+    watch = threading.Thread(target=_shutdown_watch, args=(app, stop, done, current, on_deadline), name="shutdown-watch", daemon=True)
+    watch.start()
+    last = 0.0
+    log.info("worker %s started (lease %ss, stop timeout %ss)", WORKER_ID, s.job_lease_seconds, s.worker_stop_timeout_seconds)
+    try:
+        while not stop.is_set():
+            if time.monotonic() - last > s.worker_schedule_seconds:
+                try:
+                    schedule(app)
+                except Exception:
+                    log.exception("schedule failed")
+                last = time.monotonic()
+            try:
+                r = tick(app, current=current)
+            except Exception:  # DB 끊김 등: 잠깐 쉬고 다시
+                log.exception("tick failed")
+                r = None
+            if r is None:
+                stop.wait(s.worker_idle_seconds)
+    finally:
+        done.set()
+        stop.set()  # 감시 스레드도 끝낸다 (done이 먼저 켜져 있어 되돌리기는 안 한다)
+    log.info("worker %s stopped", WORKER_ID)

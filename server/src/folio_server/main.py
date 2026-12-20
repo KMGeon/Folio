@@ -1,0 +1,130 @@
+"""App assembly: settings → database → auth → features."""
+
+import asyncio
+import time
+from contextlib import asynccontextmanager
+from datetime import UTC, datetime
+from http.cookiejar import CookieJar, DefaultCookiePolicy
+
+import httpx
+from fastapi import APIRouter, FastAPI
+
+from folio_server.accounts.router import router as accounts_router
+from folio_server.auth.deps import parse_tailnet_signal_map
+from folio_server.auth.google import GoogleOAuth
+from folio_server.auth.router import router as auth_router
+from folio_server.auth.session import SessionAuthenticator
+from folio_server.auth.token_auth import TokenAuthenticator
+from folio_server.auth.tokens_router import router as tokens_router
+from folio_server.config import Settings
+from folio_server.db.engine import Database
+from folio_server.db.migrate import check_current, migrate
+from folio_server.inbox.repo import InboxStore
+from folio_server.inbox.router import router as inbox_router
+from folio_server.jobs import scheduler
+from folio_server.jobs.alerts import mailer_from
+from folio_server.jobs.catalog import load_catalog
+from folio_server.jobs.repo import JobStore
+from folio_server.jobs.router import router as jobs_router
+from folio_server.library.router import router as library_router
+from folio_server.mcp.router import router as mcp_router
+from folio_server.mem0_compat.router import router as mem0_compat_router
+from folio_server.memory_gateway.router import router as memory_router
+from folio_server.memory_gateway.service import MemoryClient
+from folio_server.usage.router import router as usage_router
+
+health_router = APIRouter()
+
+
+@health_router.get("/api/health")
+async def health() -> dict[str, str]:
+    return {"status": "ok"}
+
+
+ROUTERS = (
+    health_router,
+    auth_router,
+    tokens_router,
+    accounts_router,
+    jobs_router,
+    library_router,
+    inbox_router,  # before mcp: /mcp/inbox* is the inbox's
+    mcp_router,
+    mem0_compat_router,  # DEPRECATED: mem0 MemoryClient routes under /mcp (mem0_compat/__init__.py)
+    memory_router,
+    usage_router,
+)
+
+
+def _new_app(lifespan=None) -> FastAPI:
+    """The app with every route and no state: what create_app runs and what the OpenAPI document describes."""
+    app = FastAPI(title="folio-server", lifespan=lifespan, docs_url=None, redoc_url=None, openapi_url="/api/openapi.json")
+    for router in ROUTERS:
+        app.include_router(router)
+    return app
+
+
+def openapi_schema() -> dict:
+    """The OpenAPI document of every route, without settings, a database or a jobs file.
+
+    The web generates its API types from this (`folio-server openapi`).
+    """
+    return _new_app().openapi()
+
+
+def create_app(settings: Settings | None = None, *, run_scheduler: bool = True) -> FastAPI:
+    settings = settings or Settings()  # pyright: ignore[reportCallIssue]
+    url = settings.server_database_url.get_secret_value()
+
+    @asynccontextmanager
+    async def lifespan(app: FastAPI):
+        if settings.migrate_on_start:
+            await asyncio.to_thread(migrate, url)
+        await asyncio.to_thread(check_current, url)
+        app.state.db = Database(url)
+        app.state.http = httpx.AsyncClient(timeout=30.0, follow_redirects=False)
+        # memory: its own client whose cookie jar refuses every cookie, so nothing one caller's
+        # answer set is ever replayed on another caller's request.
+        app.state.memory_http = httpx.AsyncClient(follow_redirects=False, cookies=CookieJar(policy=DefaultCookiePolicy(allowed_domains=[])))
+        app.state.memory = MemoryClient(
+            app.state.memory_http, settings.memory_url, settings.memory_service_key.get_secret_value(), settings.memory_timeout
+        )
+        app.state.token_auth = TokenAuthenticator(app.state.db, settings.token_cache_ttl)
+        app.state.session_auth = SessionAuthenticator(app.state.db, settings.session_days)
+        app.state.google = GoogleOAuth(
+            app.state.http,
+            settings.google_client_id,
+            settings.google_client_secret.get_secret_value(),
+            settings.public_url + "/api/auth/google/callback",
+        )
+        app.state.job_store = JobStore(app.state.db)
+        app.state.inbox_store = InboxStore(app.state.db)
+        app.state.mailer = mailer_from(settings)
+        clock = asyncio.create_task(scheduler.loop(app)) if run_scheduler else None
+        try:
+            yield
+        finally:
+            tasks = [t for t in (clock, *app.state.job_tasks.values(), *app.state.background) if t is not None]
+            for task in tasks:
+                task.cancel()
+            await asyncio.gather(*tasks, return_exceptions=True)
+            await app.state.token_auth.drain()
+            await app.state.memory_http.aclose()
+            await app.state.http.aclose()
+            await app.state.db.close()
+
+    app = _new_app(lifespan)
+    app.state.settings = settings
+    app.state.catalog = load_catalog(settings.folio_jobs_file)  # a bad jobs file stops the start
+    app.state.tailnet_signal = parse_tailnet_signal_map(settings.tailnet_signal_map)
+    app.state.clock = time.monotonic
+    app.state.mailer = None
+    app.state.job_tasks = {}  # jobs that live in this process, one task each
+    app.state.job_unreported = set()  # those running right now whose start could not be recorded
+    app.state.cleanup_done = None  # the daily slot already taken care of
+    app.state.judged_at = None  # when this process last looked at every job
+    app.state.listening_since = None  # since when its looks have come without a pause
+    app.state.alerted = {}  # (kind, key) -> the state change this process already mailed
+    app.state.started_at = datetime.now(UTC)
+    app.state.background = set()  # webhook deliveries after the answer
+    return app

@@ -1,0 +1,450 @@
+#!/usr/bin/env bash
+# folio-job: runs one scheduled job and reports its start and end to folio (docs/jobs.md).
+#
+#   folio-job run <job> [--timeout s] [--retries n] [--retry-delay s] [--log file] -- <command> [args...]
+#   folio-job heartbeat        tells folio this machine is alive (every five minutes)
+#
+# The timers that call this script are never written by hand: they are generated from the
+# jobs file (FOLIO_JOBS_FILE) and installed, with this script, by server/host/apply-jobs.sh.
+#
+# Promises
+# - The job runs whether or not folio can be reached, and its exit code is passed on as it is.
+# - A report that could not be sent is kept and sent before the next run or the next heartbeat.
+# - An attempt that outlives --timeout is stopped and counts as failed; a failed attempt is
+#   tried again --retries times.
+# - The token never appears in a command line (so not in ps).
+# - Works with the bash 3.2 that macOS ships.
+#
+# Environment: FOLIO_URL, FOLIO_HOST (the machine's key in the job table), FOLIO_JOBS_MANIFEST
+# (what is installed), FOLIO_JOBS_TOKEN or FOLIO_JOBS_TOKEN_FILE (default ~/.config/folio/jobs-token).
+VERSION=2
+set -uo pipefail
+
+URL=${FOLIO_URL:-https://folio.ai.kr}
+HOST=${FOLIO_HOST:-}
+SPOOL=${FOLIO_JOBS_SPOOL:-$HOME/.local/state/folio-job/spool}
+TOKEN=${FOLIO_JOBS_TOKEN:-}
+TOKEN_FILE=${FOLIO_JOBS_TOKEN_FILE:-$HOME/.config/folio/jobs-token}
+if [ -z "$TOKEN" ] && [ -r "$TOKEN_FILE" ]; then
+  TOKEN=$(tr -d '[:space:]' < "$TOKEN_FILE")
+fi
+SPOOL_KEEP_DAYS=7 # folio refuses older news anyway
+STORE_TRIES=2     # times a report folio cannot store holds back the heartbeat
+STUCK_MINUTES=60  # after that it is tried this often
+FLUSH_SECONDS=${FOLIO_JOBS_FLUSH_SECONDS:-30} # sending what was kept may take this long in one go
+SPOOL_BATCH=${FOLIO_JOBS_SPOOL_BATCH:-200} # reports sent in one go; the rest wait for the next one
+
+usage() {
+  echo "usage: folio-job run <job> [--timeout s] [--retries n] [--retry-delay s] [--log file] -- <command> [args...]" >&2
+  echo "       folio-job heartbeat" >&2
+  exit 2
+}
+say() { echo "folio-job: $*" >&2; }
+now() { date -u +%Y-%m-%dT%H:%M:%SZ; }
+number() { case "$1" in '' | *[!0-9]*) return 1 ;; *) return 0 ;; esac; }
+
+WORK=$(mktemp -d "${TMPDIR:-/tmp}/folio-job.XXXXXX") || exit 70
+OUT=$WORK/out
+RESP=$WORK/answer
+FLAG=$WORK/timed-out
+: > "$OUT"
+PENDING="" # set while this run goes on with its start unreported
+LOCKED=0   # 1 while this process holds the spool lock
+trap 'rm -rf "$WORK"; [ -z "$PENDING" ] || rm -f "$PENDING"; [ "$LOCKED" -eq 0 ] || rmdir "$SPOOL/.lock" 2> /dev/null' EXIT
+
+# request <method> <path> <json or @file> [tries]: 0 on a 2xx answer. CODE holds the status
+# ("000": folio could not be reached), $RESP the answer.
+request() {
+  CODE=000
+  [ -n "$TOKEN" ] || return 1
+  CODE=$(printf 'header = "X-API-Key: %s"\n' "$TOKEN" |
+    curl -sS -K - -o "$RESP" -w '%{http_code}' --max-time 10 --retry "${4:-1}" --retry-delay 2 \
+      --retry-connrefused -X "$1" -H 'Content-Type: application/json' --data-binary "$3" "$URL$2" \
+      2> /dev/null) || CODE=${CODE:-000}
+  case "$CODE" in 2??) return 0 ;; *) return 1 ;; esac
+}
+
+# body <kind>: the JSON of a report, from the J_* variables and the job's output.
+# kind: start, finish, whole (a run told all at once), heartbeat.
+body() {
+  J_KIND=$1 J_VERSION=$VERSION J_HOST=$HOST J_OUT=$OUT python3 - << 'PY' 2> /dev/null || plain_body "$1"
+import json, os
+e = os.environ
+kind = e["J_KIND"]
+body = {}
+if kind == "heartbeat":
+    body["version"] = int(e["J_VERSION"])
+    if e.get("FOLIO_JOBS_MANIFEST"):
+        body["manifest"] = e["FOLIO_JOBS_MANIFEST"]
+    body["busy"] = sorted(set(e.get("J_BUSY", "").split()))
+else:
+    if kind in ("start", "whole"):
+        body["version"] = int(e["J_VERSION"])
+        if e.get("J_HOST"):
+            body["host"] = e["J_HOST"]
+    if kind == "whole":
+        body["started_at"] = e["J_STARTED"]
+    if kind in ("finish", "whole"):
+        code = int(e["J_CODE"])
+        try:
+            with open(e["J_OUT"], errors="replace") as f:
+                lines = [line.replace("\x00", "").rstrip() for line in f if line.strip("\x00 \t\r\n")]
+        except OSError:
+            lines = []
+        body.update(
+            status="ok" if code == 0 else "failed", exit_code=code,
+            attempts=int(e["J_ATTEMPTS"]), finished_at=e["J_FINISHED"],
+        )
+        if lines:
+            body["summary"] = lines[-1][:500]
+        if code != 0:
+            said = "\n".join(lines[-20:])[-1800:]
+            body["error"] = (e.get("J_NOTE", "") + "\n" + said).strip() or "exit %d" % code
+print(json.dumps(body, ensure_ascii=False))
+PY
+}
+
+# Without python3 the report still goes out, only without the job's own words.
+plain_body() {
+  case "$1" in
+    heartbeat)
+      local job list=""
+      for job in ${J_BUSY:-}; do list="$list${list:+,}\"$job\""; done
+      printf '{"version":%s,"busy":[%s]}' "$VERSION" "$list"
+      ;;
+    start) printf '{"version":%s}' "$VERSION" ;;
+    finish | whole)
+      local status=failed
+      [ "$J_CODE" -eq 0 ] && status=ok
+      if [ "$1" = whole ]; then
+        printf '{"version":%s,"started_at":"%s",' "$VERSION" "$J_STARTED"
+      else
+        printf '{'
+      fi
+      printf '"status":"%s","exit_code":%s,"attempts":%s,"finished_at":"%s"}' \
+        "$status" "$J_CODE" "$J_ATTEMPTS" "$J_FINISHED"
+      ;;
+  esac
+}
+
+# keep <job> <run id or "new"> <json>: what could not be told now is told later.
+keep() {
+  mkdir -p "$SPOOL" 2> /dev/null || return 1
+  printf '%s\n' "$3" > "$SPOOL/$(date +%s).$1.$2.json" && say "kept the report of $1 to send later"
+}
+
+# lock: one folio-job at a time sends what was kept (a heartbeat and a run often start in the
+# same second, and each would send the same file).
+lock() {
+  mkdir "$SPOOL/.lock" 2> /dev/null && return 0
+  # Left by a process that died: taken over after two minutes.
+  if [ -n "$(find "$SPOOL/.lock" -maxdepth 0 -mmin +2 2> /dev/null)" ]; then
+    rmdir "$SPOOL/.lock" 2> /dev/null
+    mkdir "$SPOOL/.lock" 2> /dev/null && return 0
+  fi
+  return 1
+}
+
+# ours <file name>: sets job and run when the name is one keep() writes: <time>.<job>.<run|new>.json
+ours() {
+  local stamp rest
+  stamp=${1%%.*}
+  rest=${1#*.}
+  job=${rest%%.*}
+  rest=${rest#*.}
+  run=${rest%%.*}
+  case "$stamp" in '' | *[!0-9]*) return 1 ;; esac
+  case "$job" in '' | *[!a-z0-9-]*) return 1 ;; esac
+  case "$run" in new) ;; '' | *[!0-9a-f-]*) return 1 ;; esac
+  [ "$1" = "$stamp.$job.$run.json" ]
+}
+
+# refused: folio answered that it will never take this report (unknown job, a run that has
+# already ended, too old). A token it does not accept, or "slow down", is about the sender and
+# not the report: that one waits.
+refused() {
+  case "$CODE" in
+    401 | 403 | 408 | 429) return 1 ;;
+    4??) return 0 ;;
+    *) return 1 ;;
+  esac
+}
+
+# flush: sends what was kept, oldest first. 0 only when nothing is left that folio has yet to
+# hear: folio must not hear "alive" from this machine while a report of a run still waits here.
+flush() {
+  [ -d "$SPOOL" ] || return 0
+  lock || return 1 # another folio-job is sending them right now
+  LOCKED=1
+  send_kept
+  local left=$?
+  rmdir "$SPOOL/.lock" 2> /dev/null
+  LOCKED=0
+  return "$left"
+}
+
+# send <file> <job> <run id or "new">: one try. What does not arrive waits for the next flush.
+send() {
+  if [ "$3" = new ]; then
+    request POST "/api/jobs/$2/runs" "@$1" 0
+  else
+    request PATCH "/api/jobs/$2/runs/$3" "@$1" 0
+  fi
+}
+
+# send_kept: 0 when folio has heard everything kept here that it can store. It takes
+# $FLUSH_SECONDS at most: old news must not make a job start late or a heartbeat time out.
+send_kept() {
+  find "$SPOOL" -type f ! -name 'pending.*' -mtime "+$SPOOL_KEEP_DAYS" -delete 2> /dev/null
+  local began=$SECONDS file name job run tries sent=0 waiting=0 stuck=""
+  for file in "$SPOOL"/*.json; do
+    [ -e "$file" ] || break
+    name=${file##*/}
+    if ! ours "$name"; then
+      # Not written by keep(): it must not hold back the reports behind it.
+      say "set aside a file in the spool that is not a kept report: $name"
+      mv -- "$file" "$file.not-ours" 2> /dev/null || rm -f -- "$file"
+      continue
+    fi
+    tries=0
+    [ ! -e "$file.tries" ] || tries=$(($(wc -c < "$file.tries")))
+    if [ "$tries" -ge "$STORE_TRIES" ]; then
+      stuck="$stuck $name" # folio could not store it: its turn comes below, after the news
+      continue
+    fi
+    # More than one go may send, in number or in time: not everything is told yet.
+    [ "$sent" -lt "$SPOOL_BATCH" ] && [ $((SECONDS - began)) -lt "$FLUSH_SECONDS" ] || return 1
+    sent=$((sent + 1))
+    send "$file" "$job" "$run"
+    case "$CODE" in
+      2??) rm -f "$file" "$file.tries" ;;
+      500)
+        # folio answered and could not store this one: the report's fault, or folio's own (its
+        # database refuses everything). It cannot be told which, so the report is never thrown
+        # away. It does not hold back the reports behind it, and after two tries not the
+        # heartbeat either: one report folio cannot store must not make this machine look lost.
+        printf x >> "$file.tries"
+        if [ "$tries" -lt $((STORE_TRIES - 1)) ]; then
+          waiting=1
+        else
+          say "folio could not store a report; it stays here and is tried again every hour: $name"
+        fi
+        ;;
+      *)
+        if refused; then
+          rm -f "$file" "$file.tries"
+        else
+          return 1 # folio could not be reached, or does not accept the token: everything waits, in order
+        fi
+        ;;
+    esac
+  done
+  # What folio could not store is tried once an hour, in the time that is left, until it is a
+  # week old. It costs a job or a heartbeat nothing in between.
+  for name in $stuck; do
+    [ $((SECONDS - began)) -lt "$FLUSH_SECONDS" ] || break
+    file=$SPOOL/$name
+    [ -z "$(find "$file.tries" -mmin "-$STUCK_MINUTES" 2> /dev/null)" ] || continue
+    ours "$name" || continue
+    send "$file" "$job" "$run"
+    case "$CODE" in
+      2??) rm -f "$file" "$file.tries" ;;
+      500) printf x >> "$file.tries" ;;
+      *) if refused; then rm -f "$file" "$file.tries"; else break; fi ;;
+    esac
+  done
+  return "$waiting"
+}
+
+# busy: the jobs running on this machine right now whose start could not be reported. folio
+# does not call such a job missed while its name comes with the heartbeat.
+busy() {
+  local file name pid job
+  [ -d "$SPOOL" ] || return 0
+  find "$SPOOL" -name 'pending.*' -mmin +1440 -delete 2> /dev/null # no run lasts a day
+  for file in "$SPOOL"/pending.*; do
+    [ -e "$file" ] || continue
+    name=${file##*/}
+    pid=${name##*.}
+    job=${name#pending.}
+    job=${job%.*}
+    if number "$pid" && kill -0 "$pid" 2> /dev/null; then
+      printf '%s ' "$job"
+    else
+      rm -f "$file" # its wrapper is gone
+    fi
+  done
+}
+
+heartbeat() {
+  [ -n "$HOST" ] || { say "FOLIO_HOST is not set"; exit 2; }
+  [ -n "$TOKEN" ] || { say "no token, nothing to tell"; exit 0; }
+  # News before the heartbeat: folio judges a slot only after it has heard from the machine.
+  flush || { say "reports are still waiting to be sent: no heartbeat this time"; exit 0; }
+  J_BUSY=$(busy)
+  export J_BUSY
+  request POST "/api/job-hosts/$HOST/heartbeat" "$(body heartbeat)" 2 || say "heartbeat was not taken ($CODE)"
+  exit 0
+}
+
+# attempt: runs the command once. Sets EXIT, and NOTE when it had to be stopped.
+CHILD=""
+STOPPED=0
+on_stop() {
+  STOPPED=1
+  [ -n "$CHILD" ] && kill -TERM -- "-$CHILD" 2> /dev/null
+}
+# reap <process group>: TERM has gone to the whole group. Waits for everything in it to be
+# gone and kills what is still there ten seconds later. The command's first process may die at
+# once while a child of it ignores TERM: that child must not live on, least of all into a retry.
+reap() {
+  local waited=0
+  while kill -0 -- "-$1" 2> /dev/null; do
+    if [ "$waited" -ge 10 ]; then
+      kill -KILL -- "-$1" 2> /dev/null
+      break
+    fi
+    sleep 1
+    waited=$((waited + 1))
+  done
+}
+
+attempt() {
+  local offset=0 watchdog
+  NOTE=""
+  rm -f "$FLAG"
+  if [ -n "$LOG" ] && ! : >> "$LOG" 2> /dev/null; then
+    say "cannot write $LOG, the output of $JOB goes to this log instead"
+    LOG=""
+  fi
+  # Job control: the command gets its own process group, so a timeout stops everything it started.
+  set -m
+  if [ -n "$LOG" ]; then
+    offset=$(($(wc -c < "$LOG")))
+    "${COMMAND[@]}" >> "$LOG" 2>&1 < /dev/null &
+  else
+    "${COMMAND[@]}" > "$OUT" 2>&1 < /dev/null &
+  fi
+  CHILD=$!
+  (
+    sleep "$TIMEOUT"
+    : > "$FLAG"
+    kill -TERM -- "-$CHILD" 2> /dev/null
+    sleep 10
+    kill -KILL -- "-$CHILD" 2> /dev/null
+  ) > /dev/null 2>&1 &
+  watchdog=$!
+  wait "$CHILD" 2> /dev/null
+  EXIT=$?
+  # With job control a newer bash also returns from wait when the command is only stopped
+  # (SIGSTOP, Ctrl-Z in a terminal). It has not ended: go on waiting.
+  while [ "$STOPPED" -eq 0 ] && [ ! -e "$FLAG" ] && kill -0 "$CHILD" 2> /dev/null; do
+    sleep 1
+    wait "$CHILD" 2> /dev/null
+    EXIT=$?
+  done
+  if [ "$STOPPED" -eq 1 ]; then
+    EXIT=143
+    NOTE="중단 신호를 받아 멈췄습니다"
+  fi
+  if [ -e "$FLAG" ]; then
+    EXIT=124
+    NOTE="제한 시간(${TIMEOUT}초)을 넘겨 멈췄습니다"
+  fi
+  if [ "$STOPPED" -eq 1 ] || [ -e "$FLAG" ]; then
+    reap "$CHILD"
+  fi
+  kill -TERM -- "-$watchdog" 2> /dev/null
+  wait "$watchdog" 2> /dev/null
+  wait "$CHILD" 2> /dev/null
+  set +m
+  CHILD=""
+  if [ -n "$LOG" ]; then
+    tail -c "+$((offset + 1))" "$LOG" > "$OUT" 2> /dev/null
+  else
+    cat "$OUT"
+  fi
+}
+
+run() {
+  [ $# -ge 1 ] || usage
+  JOB=$1
+  shift
+  TIMEOUT=3600 RETRIES=0 RETRY_DELAY=300 LOG=""
+  while [ $# -gt 0 ]; do
+    case "$1" in
+      --) shift && break ;;
+      --timeout | --retries | --retry-delay | --log)
+        [ $# -ge 2 ] || usage
+        case "$1" in
+          --timeout) TIMEOUT=$2 ;;
+          --retries) RETRIES=$2 ;;
+          --retry-delay) RETRY_DELAY=$2 ;;
+          --log) LOG=$2 ;;
+        esac
+        shift 2
+        ;;
+      *) usage ;;
+    esac
+  done
+  [ $# -ge 1 ] && number "$TIMEOUT" && number "$RETRIES" && number "$RETRY_DELAY" || usage
+  COMMAND=("$@")
+
+  local run_id="" tries=0
+  J_STARTED=$(now)
+  if [ -z "$TOKEN" ]; then
+    say "no token, $JOB runs without reporting"
+  else
+    flush
+    if request POST "/api/jobs/$JOB/runs" "$(body start)"; then
+      run_id=$(sed -n 's/.*"id":[[:space:]]*"\([0-9a-f-]*\)".*/\1/p' "$RESP" | head -n 1)
+    else
+      say "could not report the start of $JOB ($CODE)"
+      mkdir -p "$SPOOL" 2> /dev/null && PENDING="$SPOOL/pending.$JOB.$$" && : > "$PENDING"
+    fi
+  fi
+
+  trap on_stop TERM INT
+  while :; do
+    tries=$((tries + 1))
+    attempt
+    [ "$EXIT" -eq 0 ] && break
+    [ "$STOPPED" -eq 1 ] && break
+    [ "$tries" -gt "$RETRIES" ] && break
+    say "$JOB failed (exit $EXIT), trying again in ${RETRY_DELAY}s (attempt $tries of $((RETRIES + 1)))"
+    sleep "$RETRY_DELAY" &
+    wait $! 2> /dev/null
+    [ "$STOPPED" -eq 1 ] && break
+  done
+  trap - TERM INT
+
+  if [ -n "$TOKEN" ]; then
+    export J_STARTED J_CODE=$EXIT J_ATTEMPTS=$tries J_FINISHED J_NOTE=$NOTE
+    J_FINISHED=$(now)
+    if [ -n "$run_id" ]; then
+      request PATCH "/api/jobs/$JOB/runs/$run_id" "$(body finish)" 2 || {
+        say "could not report the end of $JOB ($CODE)"
+        refused || keep "$JOB" "$run_id" "$(body finish)"
+      }
+    else
+      # The start never reached folio: tell the whole run now, with the times it really had.
+      request POST "/api/jobs/$JOB/runs" "$(body whole)" 2 || {
+        if refused; then
+          say "folio did not take the report of $JOB ($CODE)"
+        else
+          keep "$JOB" new "$(body whole)"
+        fi
+      }
+    fi
+  fi
+  # Only now: the whole run is told, or kept where the next heartbeat sends it first.
+  [ -z "$PENDING" ] || rm -f "$PENDING"
+  PENDING=""
+  exit "$EXIT"
+}
+
+case "${1:-}" in
+  run) shift && run "$@" ;;
+  heartbeat) heartbeat ;;
+  *) usage ;;
+esac
