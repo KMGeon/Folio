@@ -1,0 +1,207 @@
+import io
+import json
+from pathlib import Path
+
+import fake_secrets
+import pytest
+
+from folio_memory import hooks, mcp_stdio, transcripts
+from folio_memory.client import Hit
+from folio_memory.config import Config, load_config, save_config
+from folio_memory.redaction import MASK, redact
+
+FX = Path(__file__).parent / "fixtures"
+
+
+@pytest.fixture
+def claude_fx(tmp_path):
+    """가짜 비밀값을 채운 Claude Code 대화 기록."""
+    return fake_secrets.render("claude.jsonl", tmp_path)
+
+
+# ── 가리기 ──
+@pytest.mark.parametrize(
+    "secret",
+    sorted(fake_secrets.TOKENS.values()),
+)
+def test_redact_tokens(secret):
+    out = redact(f"값은 {secret} 입니다")
+    assert secret not in out and MASK in out
+
+
+def test_redact_assignments_and_urls():
+    # 아래 값은 fake_secrets가 실행 때 조립한다. allow-secret: 가리기 규칙 자체를 시험하는 줄
+    fs = fake_secrets
+    assert redact(f"password={fs.PASSWORD}") == "password=" + MASK  # allow-secret
+    assert redact(f'"api_key": "{fs.API_KEY_VALUE}"') == '"api_key": "' + MASK + '"'  # allow-secret
+    url = f"postgresql://user:{fs.DB_PASSWORD}@db:5432/x"  # allow-secret
+    assert redact(url) == "postgresql://user:" + MASK + "@db:5432/x"
+    assert redact(f"Authorization: Bearer {fs.BEARER}") == "Authorization: Bearer " + MASK
+    plain = "포트는 8890, 모델은 voyage-4-lite, 커밋 9448aae"
+    assert redact(plain) == plain
+
+
+# ── 대화 기록 ──
+def test_parse_claude(claude_fx):
+    lines, end = transcripts.parse_claude(str(claude_fx))
+    assert [ln["uuid"] for ln in lines] == ["c-u1", "c-a1", "c-u4"]
+    assert lines[1]["text"] == "네, compose에 127.0.0.1:8890으로 묶었습니다."
+    assert fake_secrets.ANTHROPIC not in lines[2]["text"] and MASK in lines[2]["text"]
+    again, end2 = transcripts.parse_claude(str(claude_fx), end)
+    assert again == [] and end2 == end
+
+
+def test_parse_antigravity_ignores_partial_line():
+    lines, end = transcripts.parse_antigravity(str(FX / "antigravity.jsonl"))
+    assert [(ln["role"], ln["text"]) for ln in lines] == [
+        ("user", "운영 배포는 oracle 에서 docker compose로 확정"),
+        ("assistant", "확인했습니다. 배포 절차를 기록합니다."),
+    ]
+    assert end < (FX / "antigravity.jsonl").stat().st_size  # 덜 쓴 마지막 줄은 다음에
+
+
+def test_detect(claude_fx):
+    assert transcripts.detect(str(claude_fx)) == "claude-code"
+    assert transcripts.detect(str(FX / "antigravity.jsonl")) == "antigravity"
+
+
+def test_offset_reset_when_file_shrinks(tmp_path, claude_fx):
+    f = tmp_path / "t.jsonl"
+    f.write_text(claude_fx.read_text())
+    _, end = transcripts.parse_claude(str(f))
+    f.write_text("")
+    assert transcripts.parse_claude(str(f), end) == ([], 0)
+
+
+# ── 설정 ──
+def test_config_file_and_env(tmp_path, monkeypatch):
+    monkeypatch.setenv("FOLIO_MEMORY_CONFIG", str(tmp_path / "c.json"))
+    monkeypatch.delenv("FOLIO_MEMORY_API_KEY", raising=False)
+    monkeypatch.delenv("FOLIO_MEMORY_URL", raising=False)
+    p = save_config("http://h:1/", "k123")
+    assert oct(p.stat().st_mode)[-3:] == "600"
+    c = load_config()
+    assert (c.url, c.api_key) == ("http://h:1", "k123")
+    monkeypatch.setenv("FOLIO_MEMORY_API_KEY", "envkey")
+    assert load_config().api_key == "envkey"
+    assert load_config(api_key="arg").api_key == "arg"
+
+
+# ── 훅 (가짜 클라이언트) ──
+class FakeClient:
+    def __init__(self):
+        self.config = Config("http://x", "k")
+        self.calls = []
+
+    def brief(self):
+        return {"USER": "무건님. 한국어.", "MEMORY": ""}
+
+    def recall(self, query, top_k=5, **kw):
+        self.calls.append(("recall", query, kw))
+        return [Hit("page:1", "포트는 8891", 0.9, "page", "work/folio-memory", "t", None, 3, "folio-memory", "personal", False)]
+
+    def upload_lines(self, sid, lines, **kw):
+        self.calls.append(("upload", sid, len(lines), kw))
+        return {"inserted": len(lines), "duplicates": 0}
+
+
+@pytest.fixture(autouse=True)
+def _state(tmp_path, monkeypatch):
+    monkeypatch.setenv("FOLIO_MEMORY_STATE_DIR", str(tmp_path / "state"))
+
+
+@pytest.mark.parametrize("agent", ["claude-code"])
+def test_hook_claude_style(agent):
+    c = FakeClient()
+    out = hooks.run("session-start", agent, json.dumps({"session_id": "s1", "cwd": "/tmp"}), c)
+    assert out["hookSpecificOutput"]["hookEventName"] == "SessionStart" and "무건님" in out["hookSpecificOutput"]["additionalContext"]
+    out = hooks.run("user-prompt", agent, json.dumps({"session_id": "s1", "cwd": "/tmp", "prompt": "folio-memory 포트가 몇 번이야?"}), c)
+    ctx = out["hookSpecificOutput"]["additionalContext"]
+    assert "포트는 8891" in ctx and "3일 전" in ctx and "work/folio-memory" in ctx
+    # 같은 세션에서 같은 기억은 다시 안 넣음
+    assert hooks.run("user-prompt", agent, json.dumps({"session_id": "s1", "cwd": "/tmp", "prompt": "포트 다시 알려줄래 그거?"}), c) == {}
+    # 짧은 말·슬래시 명령은 검색 안 함
+    n = len(c.calls)
+    hooks.run("user-prompt", agent, json.dumps({"session_id": "s1", "prompt": "ㅇㅋ"}), c)
+    hooks.run("user-prompt", agent, json.dumps({"session_id": "s1", "prompt": "/compact 지금 정리해줘요"}), c)
+    assert len(c.calls) == n
+
+
+def test_hook_stop_uploads_only_new_lines(tmp_path, claude_fx):
+    c = FakeClient()
+    t = tmp_path / "t.jsonl"
+    rows = claude_fx.read_text().splitlines(True)
+    t.write_text("".join(rows[:3]))
+    payload = json.dumps({"session_id": "s2", "cwd": str(tmp_path), "transcript_path": str(t)})
+    hooks.run("stop", "claude-code", payload, c)
+    t.write_text("".join(rows))
+    hooks.run("stop", "claude-code", payload, c)
+    hooks.run("stop", "claude-code", payload, c)
+    uploads = [x for x in c.calls if x[0] == "upload"]
+    assert [u[2] for u in uploads] == [2, 1]
+    assert uploads[0][3]["agent"] == "claude-code"
+
+
+def test_hook_antigravity_shape():
+    c = FakeClient()
+    out = hooks.run(
+        "pre-invocation",
+        "antigravity",
+        json.dumps({"conversationId": "a1", "lastUserInput": "folio-memory 포트가 몇 번이지?", "workspacePaths": ["/tmp"]}),
+        c,
+    )
+    assert out["injectSteps"][0]["systemMessage"]["systemMessage"].startswith("<folio-memory>")
+    # 턴 안의 두 번째 호출·하위 대화는 검색 안 함
+    assert (
+        hooks.run(
+            "pre-invocation",
+            "antigravity",
+            json.dumps({"conversationId": "a1", "invocationNum": 2, "lastUserInput": "다른 질문 입니다 길게"}),
+            c,
+        )
+        == {}
+    )
+    assert (
+        hooks.run(
+            "pre-invocation",
+            "antigravity",
+            json.dumps({"conversationId": "a2", "rootConversationId": "a1", "lastUserInput": "하위 에이전트 질문입니다"}),
+            c,
+        )
+        == {}
+    )
+
+
+def test_hook_never_raises():
+    class Broken(FakeClient):
+        def recall(self, *a, **k):
+            raise RuntimeError("server down")
+
+    assert (
+        hooks.run("user-prompt", "claude-code", json.dumps({"session_id": "s", "prompt": "서버가 죽어 있을 때도 괜찮나?"}), Broken()) == {}
+    )
+    assert hooks.run("user-prompt", "claude-code", "not json", FakeClient()) == {}
+
+
+def test_hook_unconfigured_is_silent():
+    c = FakeClient()
+    c.config = Config("http://x", None)
+    assert hooks.run("session-start", "claude-code", "{}", c) == {}
+
+
+# ── stdio MCP 다리 ──
+def test_mcp_stdio():
+    class C:
+        config = Config("http://x", "k")  # server_url 없음: 우편함 도구는 목록에만 있고 부르면 설정 안내
+
+        def mcp(self, msg):
+            return None if "id" not in msg else {"jsonrpc": "2.0", "id": msg["id"], "result": {"echo": msg["method"]}}
+
+    out = io.StringIO()
+    mcp_stdio.serve(
+        io.StringIO('{"jsonrpc":"2.0","id":1,"method":"tools/list"}\n{"jsonrpc":"2.0","method":"notifications/initialized"}\nnot-json\n'),
+        out,
+        C(),
+    )
+    got = [json.loads(ln) for ln in out.getvalue().splitlines()]
+    assert got[0]["result"]["echo"] == "tools/list" and got[1]["error"]["code"] == -32700 and len(got) == 2

@@ -1,0 +1,59 @@
+from folio_memory_server.ingest import episodes
+from folio_memory_server.pages import dream
+
+
+def test_legacy_not_auto_dreamed(app):
+    episodes.add_episode(app, account="acct", profile="personal", kind="legacy", body="[work/x] mem0 옛 기억", idempotency_key="mem0:1")
+    assert dream.enqueue_due(app) == 0
+    assert dream.run(app, "acct", "personal")["notes_read"] == 0
+    assert dream.run(app, "acct", "personal", include_legacy=True)["notes_read"] == 1
+
+
+def test_dream_continues_when_batch_full(app):
+    for i in range(dream.MAX_EPISODES + 5):
+        episodes.add_episode(
+            app, account="acct", profile="personal", kind="event", body=f"[work/batch] 사실 번호 {i} 입니다", idempotency_key=f"b{i}"
+        )
+    with app.db.raw_tx() as conn:
+        conn.execute("delete from memory_jobs")
+    r = dream.run(app, "acct", "personal")
+    assert r["notes_read"] == dream.MAX_EPISODES
+    with app.db.raw_tx() as conn:
+        assert conn.execute("select count(*) as n from memory_jobs where kind='dream' and status='queued'").fetchone()["n"] == 1
+    assert dream.run(app, "acct", "personal")["notes_read"] == 5
+
+
+def test_dream_does_not_loop_on_held_only(app):
+    for i in range(dream.MAX_EPISODES + 3):
+        episodes.add_episode(
+            app, account="acct", profile="personal", kind="event", body=f"아마 이건 확실하지 않음 {i}", idempotency_key=f"h{i}"
+        )
+    with app.db.raw_tx() as conn:
+        conn.execute("delete from memory_jobs")
+    dream.run(app, "acct", "personal")  # 150개 보류, 3개 안 읽음 → 이어서 1번
+    with app.db.raw_tx() as conn:
+        assert conn.execute("select count(*) as n from memory_jobs where status='queued'").fetchone()["n"] == 1
+        conn.execute("delete from memory_jobs")
+    dream.run(app, "acct", "personal")  # 이제 전부 보류 → 더 이어 하지 않음
+    with app.db.raw_tx() as conn:
+        assert conn.execute("select count(*) as n from memory_jobs where status='queued'").fetchone()["n"] == 0
+
+
+def test_new_notes_not_starved_by_held(app):
+    for i in range(dream.MAX_EPISODES):
+        episodes.add_episode(app, account="acct", profile="personal", kind="event", body=f"아마 불확실 {i}", idempotency_key=f"s{i}")
+    dream.run(app, "acct", "personal")  # 150개 모두 보류
+    episodes.add_episode(app, account="acct", profile="personal", kind="event", body="[work/new] 새로 확정된 사실", idempotency_key="new1")
+    r = dream.run(app, "acct", "personal")
+    assert r["pages_changed"] == 1  # 보류가 150개여도 새 노트가 먼저 처리됨
+
+
+def test_enqueue_survives_generic_plan(app):
+    """같은 문장을 여러 번 실행해도(PostgreSQL 일반 실행 계획) ON CONFLICT가 부분 색인을 찾는다."""
+    from folio_memory_server.worker import queue as jobs
+
+    for i in range(12):
+        with app.db.tx() as s:
+            jobs.enqueue(s, "acct", "dream", {"profile": "personal"}, "dream:acct:personal", push_later=bool(i % 2))
+    with app.db.raw_tx() as conn:
+        assert conn.execute("select count(*) as n from memory_jobs").fetchone()["n"] == 1

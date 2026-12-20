@@ -1,0 +1,69 @@
+"""테스트·e2e용 규칙 기반 LLM."""
+
+from __future__ import annotations
+
+import re
+from typing import cast
+
+from ..base import Usage
+from .schemas import DreamOutput, ExtractedNote, Extraction, PageType, PageWrite, UsedRef
+
+_SLUG_RE = re.compile(r"[^a-z0-9]+")
+
+
+def slugify(s: str) -> str:
+    return _SLUG_RE.sub("-", s.lower()).strip("-")[:60] or "general"
+
+
+class FakeLLM:
+    extract_model = "fake-extract"
+    dream_model = "fake-dream"
+
+    def extract(self, lines, repo, today):
+        notes = []
+        for line in lines:
+            t = line["text"].strip()
+            if line["role"] not in ("user", "assistant") or len(t) < 15 or t.endswith("?") or "제안" in t:
+                continue
+            notes.append(ExtractedNote(body=t, line_uuids=[line["line_uuid"]]))
+        return Extraction(notes=notes), Usage("fake", self.extract_model, "extract", sum(len(x["text"]) for x in lines) // 3, 50)
+
+    def dream(self, profile, episodes, pages, today):
+        by_key = {(p["type"], p["slug"]): p for p in pages}
+        writes: dict[tuple[str, str], PageWrite] = {}
+        kept, held, known = [], [], []
+        for e in episodes:
+            body = e["body"]
+            m = re.search(r"\[(work|entity|playbook|reference)/([a-z0-9-]+)\]", body)
+            if "일회성" in body:
+                kept.append(e["id"])
+                continue
+            if "아마" in body:
+                held.append(e["id"])
+                continue
+            if m:
+                key = (m.group(1), m.group(2))
+            else:
+                key = ("work", slugify(e.get("repo") or "general") + "-notes")
+            text = re.sub(r"\[(work|entity|playbook|reference)/[a-z0-9-]+\]\s*", "", body).strip()
+            existing = (
+                writes[key].current if key in writes else (by_key[key]["current"] if key in by_key and by_key[key].get("full") else "")
+            )
+            if text and text in existing:
+                known.append(UsedRef(episode_id=e["id"], type=cast(PageType, key[0]), slug=key[1]))
+                continue
+            current = (existing + "\n" if existing else "") + f"- {text} ({today} 기준)"
+            w = writes.get(key)
+            ids = (w.episode_ids if w else []) + [e["id"]]
+            writes[key] = PageWrite(
+                type=cast(PageType, key[0]),
+                slug=key[1],
+                title=key[1].replace("-", " "),
+                summary=text[:150],
+                current=current,
+                repo=e.get("repo"),
+                change=f"추가: {text[:80]}",
+                episode_ids=ids,
+            )
+        out = DreamOutput(writes=list(writes.values()), already_known=known, kept=kept, held=held, cards=[], summary=f"{len(writes)} pages")
+        return out, Usage("fake", self.dream_model, "dream", sum(len(e["body"]) for e in episodes) // 3, 100)

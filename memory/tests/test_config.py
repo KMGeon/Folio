@@ -1,0 +1,75 @@
+"""환경 변수 → 설정 (pydantic-settings)."""
+
+from __future__ import annotations
+
+import pytest
+from pydantic import ValidationError
+
+from folio_memory_server import config
+
+BASE = {"MEMORY_DATABASE_URL": "postgresql://u@db/folio", "MEMORY_DEFAULT_ACCOUNT": "owner"}
+
+
+@pytest.fixture
+def env(monkeypatch):
+    for k in list(__import__("os").environ):
+        if k.startswith("MEMORY_") or k in ("VOYAGE_API_KEY", "ANTHROPIC_API_KEY"):
+            monkeypatch.delenv(k)
+
+    def _set(**kv):
+        for k, v in {**BASE, **kv}.items():
+            monkeypatch.setenv(k, v)
+
+    return _set
+
+
+def test_env_names_and_types(env):
+    env(
+        MEMORY_WORK_REPO_PATTERNS='["acme-*", "globex*"]',
+        MEMORY_FAKE_MODELS="1",
+        MEMORY_JOB_LEASE_SECONDS="120",
+        VOYAGE_API_KEY="v-test",  # allow-secret
+        MEMORY_SERVICE_KEY="svc-test",  # allow-secret
+    )
+    s = config.load()
+    assert s.database_url == BASE["MEMORY_DATABASE_URL"] and s.default_account == "owner"
+    assert s.work_repo_patterns == ("acme-*", "globex*")
+    assert s.fake_models is True and s.job_lease_seconds == 120
+    assert s.voyage_api_key == "v-test" and s.service_key == "svc-test"
+    assert s.db_schema == "memory"  # 기본은 CONTRACTS §1의 스키마
+
+
+def test_defaults_carry_no_deployment_values(env):
+    env()
+    s = config.load()
+    assert s.work_repo_patterns == () and s.admin_key is None and s.service_key is None
+
+
+def test_blank_keys_mean_unset(env):
+    env(MEMORY_ADMIN_KEY="", MEMORY_SERVICE_KEY="", ANTHROPIC_API_KEY="")
+    s = config.load()
+    assert s.admin_key is None and s.service_key is None and s.anthropic_api_key is None
+
+
+def test_required_values_fail_loudly(env, monkeypatch):
+    env()
+    monkeypatch.delenv("MEMORY_DEFAULT_ACCOUNT")
+    with pytest.raises(ValidationError):
+        config.load()
+
+
+def test_schema_setting(env):
+    env(MEMORY_DB_SCHEMA="public")
+    assert config.load().db_schema is None
+    env(MEMORY_DB_SCHEMA="Bad-Schema")
+    with pytest.raises(ValidationError):
+        config.load()
+    env(MEMORY_DB_SCHEMA="")
+    with pytest.raises(ValidationError):
+        config.load()
+
+
+def test_lease_must_be_positive(env):
+    env(MEMORY_JOB_LEASE_SECONDS="0")
+    with pytest.raises(ValidationError, match="job_lease_seconds"):
+        config.load()

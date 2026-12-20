@@ -1,0 +1,72 @@
+"""환경 변수 설정 (pydantic-settings). 이름은 `MEMORY_<필드>` (바깥 서비스 키만 원래 이름).
+
+값이 없으면 기본값을 쓰고, 기본값이 없는 것(DB 주소·기본 계정)은 없으면 시작하지 않는다.
+테스트·스크립트는 필드 이름으로 직접 만든다: `Settings(database_url=..., default_account=...)`.
+"""
+
+from __future__ import annotations
+
+import re
+
+from pydantic import AliasChoices, Field, field_validator
+from pydantic_settings import BaseSettings, SettingsConfigDict
+
+PROFILE_RE = re.compile(r"^[a-z0-9][a-z0-9-]{0,39}$")
+SCHEMA_RE = re.compile(r"^[a-z_][a-z0-9_]{0,62}$")
+
+
+class Settings(BaseSettings):
+    model_config = SettingsConfigDict(env_prefix="MEMORY_", frozen=True, validate_by_name=True, extra="ignore")
+
+    database_url: str
+    default_account: str  # 관리자 키·CLI가 쓰는 계정. 운영 값은 1Password에서
+    admin_key: str | None = None
+    service_key: str | None = None  # server → memory 서비스 키 (X-Folio-Service-Key)
+    voyage_api_key: str | None = Field(None, validation_alias=AliasChoices("VOYAGE_API_KEY", "voyage_api_key"))
+    anthropic_api_key: str | None = Field(None, validation_alias=AliasChoices("ANTHROPIC_API_KEY", "anthropic_api_key"))
+
+    db_schema: str | None = "memory"  # "public"이면 예전 배치 (스키마 없이)
+
+    embed_model: str = "voyage-4-lite"
+    rerank_model: str = "rerank-3-lite"
+    extract_model: str = "claude-haiku-5-5"
+    dream_model: str = "claude-sonnet-5-5"
+    fake_models: bool = False
+    rerank_candidates: int = 30
+    rerank_timeout: float = 1.2
+    keyword_weight: float = 0.5
+    # repo 이름이 이 glob 중 하나와 맞으면 profile "work" (JSON 목록, 예: ["acme-*"]). 비면 전부 personal.
+    work_repo_patterns: tuple[str, ...] = ()
+
+    extract_quiet_seconds: int = 1800
+    dream_delay_seconds: int = 300
+    job_lease_seconds: int = Field(900, gt=0)  # 작업자가 죽으면 이만큼 뒤 다른 작업자가 다시 가져간다
+    worker_idle_seconds: float = Field(2.0, gt=0)  # 할 일이 없을 때 쉬는 시간
+    worker_schedule_seconds: float = Field(60.0, gt=0)  # 추출·드림 예약 주기
+    worker_stop_timeout_seconds: float = Field(240.0, gt=0)  # SIGTERM 뒤 지금 작업을 기다리는 한도. 넘으면 작업을 되돌리고 끝낸다
+
+    @field_validator("admin_key", "service_key", "voyage_api_key", "anthropic_api_key", mode="before")
+    @classmethod
+    def _blank_is_none(cls, v):
+        return v or None  # compose의 `${X:-}`는 빈 문자열로 온다 = 설정 안 함
+
+    @field_validator("db_schema", mode="before")
+    @classmethod
+    def _schema(cls, v):
+        return schema_name(v)
+
+
+def schema_name(value: str | None) -> str | None:
+    """DB 스키마 이름 확인. "public"(또는 None)이면 None = 스키마 없이 예전 배치."""
+    if value is None or value == "public":
+        return None
+    if not SCHEMA_RE.match(value):
+        raise ValueError(f"invalid MEMORY_DB_SCHEMA: {value!r}")
+    return value
+
+
+def load() -> Settings:
+    return Settings()  # type: ignore[call-arg]  # 필수 값은 환경 변수에서
+
+
+__all__ = ["PROFILE_RE", "Settings", "load", "schema_name"]

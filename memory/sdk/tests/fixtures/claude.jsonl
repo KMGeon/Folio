@@ -1,0 +1,7 @@
+{"type":"summary","summary":"x"}
+{"type":"user","uuid":"c-u1","timestamp":"2026-12-20T01:00:00Z","message":{"role":"user","content":"folio-memory 배포 포트는 8890으로 정했어"}}
+{"type":"assistant","uuid":"c-a1","timestamp":"2026-12-20T01:00:05Z","message":{"role":"assistant","content":[{"type":"thinking","thinking":"..."},{"type":"text","text":"네, compose에 127.0.0.1:8890으로 묶었습니다."},{"type":"tool_use","name":"Bash","input":{}}]}}
+{"type":"user","uuid":"c-u2","message":{"role":"user","content":[{"type":"tool_result","content":"ok"}]}}
+{"type":"user","uuid":"c-u3","isMeta":true,"message":{"role":"user","content":"<command-name>/clear</command-name>"}}
+{"type":"assistant","uuid":"c-a2","isSidechain":true,"message":{"role":"assistant","content":[{"type":"text","text":"sub agent"}]}}
+{"type":"user","uuid":"c-u4","message":{"role":"user","content":"키는 ${FAKE_ANTHROPIC_KEY} 이야"}}

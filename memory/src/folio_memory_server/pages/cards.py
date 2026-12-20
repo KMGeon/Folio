@@ -1,0 +1,298 @@
+"""승인 카드 반영: base_version이 다르면 stale."""
+
+from __future__ import annotations
+
+from typing import Any
+
+from sqlalchemy import delete, func, insert, select, update
+from sqlalchemy.dialects.postgresql import distinct_on
+from sqlalchemy.orm import Session
+
+from folio_memory_server.admin import metering
+from folio_memory_server.db.models import Brief, Card, Chunk, Page, PageHistory
+from folio_memory_server.ingest import chunks
+
+
+class CardError(ValueError):
+    pass
+
+
+def _page(s: Session, account: str, profile: str | None, ref: Any, lock: bool = True) -> Page | None:
+    t = ref["type"] if isinstance(ref, dict) else ref.type
+    slug = ref["slug"] if isinstance(ref, dict) else ref.slug
+    q = select(Page).where(Page.account == account, Page.profile.is_not_distinct_from(profile), Page.type == t, Page.slug == slug)
+    return s.scalar(q.with_for_update() if lock else q)
+
+
+def _texts(page: Page, current: str) -> list[str]:
+    return chunks.page_chunk_texts({"type": page.type, "slug": page.slug, "title": page.title, "summary": page.summary, "current": current})
+
+
+def _history(s: Session, page_id: int, version: int, change: str, previous: str | None, card_id) -> None:
+    s.execute(insert(PageHistory).values(page_id=page_id, version=version, change=change, previous_current=previous, card_id=card_id))
+
+
+def _write_page(app, s: Session, page: Page, *, current: str, change: str, card_id, texts: list[str], vecs) -> int:
+    previous = page.current
+    page.current = current
+    page.version += 1
+    page.updated_at = func.now()
+    s.flush()
+    _history(s, page.id, page.version, change, previous, card_id)
+    chunks.insert_chunks(
+        s,
+        account=page.account,
+        profile=page.profile,
+        source_type="page",
+        source_id=page.id,
+        texts=texts,
+        vectors=vecs,
+        model=app.embedder.model,
+        repo=page.repo,
+    )
+    return page.version
+
+
+def _merge_into(s: Session, src: Page, target_id: int, card_id, change: str) -> None:
+    previous = src.current
+    src.status, src.merged_into = "merged", target_id
+    src.version += 1
+    src.updated_at = func.now()
+    s.flush()
+    _history(s, src.id, src.version, change, previous, card_id)
+    s.execute(delete(Chunk).where(Chunk.source_type == "page", Chunk.source_id == src.id))
+
+
+def _set_status(s: Session, card_id, status: str) -> None:
+    s.execute(update(Card).where(Card.id == card_id).values(status=status, decided_at=func.now()))
+
+
+def _stale(s: Session, card_id) -> dict:
+    _set_status(s, card_id, "stale")
+    return {"status": "stale"}
+
+
+def _moved(card: Card, page: Page) -> bool:
+    """카드를 만든 뒤 페이지가 바뀌었나 (base_version 낙관적 잠금)."""
+    return card.base_version is not None and page.version != card.base_version
+
+
+def decide(app, account: str, card_id: str, approve: bool) -> dict:
+    with app.db.tx() as s:
+        card = s.scalar(select(Card).where(Card.id == card_id, Card.account == account).with_for_update())
+        if card is None:
+            raise CardError("card not found")
+        if card.status != "pending":
+            raise CardError(f"card is {card.status}")
+        if not approve:
+            _set_status(s, card_id, "rejected")
+            return {"status": "rejected"}
+    handler = HANDLERS.get(card.kind)
+    if handler is None:
+        raise CardError(f"unknown card kind {card.kind}")
+    return handler(app, account, card, card.payload)
+
+
+def _brief_edit(app, account: str, card: Card, p: dict) -> dict:
+    body = p.get("body", "")
+    if p.get("kind") not in ("USER", "MEMORY"):
+        raise CardError("brief kind must be USER or MEMORY")
+    with app.db.tx() as s:
+        latest = (
+            select(Brief.kind, Brief.body)
+            .ext(distinct_on(Brief.kind))
+            .where(Brief.account == account, Brief.kind != p["kind"])
+            .order_by(Brief.kind, Brief.version.desc())
+            .subquery()
+        )
+        other = s.scalar(select(func.coalesce(func.sum(func.char_length(latest.c.body)), 0)))
+        if other + len(body) > 4000:
+            raise CardError("USER+MEMORY must stay <= 4000 chars")
+        version = s.scalar(select(func.coalesce(func.max(Brief.version), 0) + 1).where(Brief.account == account, Brief.kind == p["kind"]))
+        s.execute(insert(Brief).values(account=account, kind=p["kind"], body=body, version=version, card_id=card.id))
+        _set_status(s, card.id, "applied")
+    return {"status": "applied", "brief_version": version}
+
+
+def _page_split(app, account: str, card: Card, p: dict) -> dict:
+    news = p.get("new_pages") or []
+    if not news:
+        raise CardError("page_split needs new_pages")
+    profile = card.profile
+    prepared = []
+    for n in news:
+        pg = {
+            "type": n["type"],
+            "slug": n["slug"],
+            "title": n.get("title") or n["slug"],
+            "summary": (n.get("summary") or "")[:200],
+            "current": n["current"],
+        }
+        ts = chunks.page_chunk_texts(pg)
+        prepared.append((pg, ts, metering.embed(app, ts, "document", account, profile)))
+    hub = p.get("hub_current")
+    hub_texts = hub_vecs = None
+    with app.db.tx() as s:
+        src = _page(s, account, profile, p["page"], lock=False)
+        if src is None or _moved(card, src):
+            return _stale(s, card.id)
+        if hub is not None:
+            hub_texts = _texts(src, hub)
+    if hub_texts:
+        hub_vecs = metering.embed(app, hub_texts, "document", account, profile)
+    with app.db.tx() as s:
+        src = _page(s, account, profile, p["page"])
+        if src is None or _moved(card, src):
+            return _stale(s, card.id)
+        ids = []
+        for pg, ts, vs in prepared:
+            if _page(s, account, profile, pg, lock=False):
+                raise CardError(f"page exists: {pg['type']}/{pg['slug']}")
+            pid = s.scalar(
+                insert(Page)
+                .values(
+                    account=account,
+                    profile=profile,
+                    type=pg["type"],
+                    slug=pg["slug"],
+                    repo=src.repo,
+                    title=pg["title"],
+                    summary=pg["summary"],
+                    current=pg["current"],
+                )
+                .returning(Page.id)
+            )
+            _history(s, pid, 1, f"split from {src.type}/{src.slug}", None, card.id)
+            chunks.insert_chunks(
+                s,
+                account=account,
+                profile=profile,
+                source_type="page",
+                source_id=pid,
+                texts=ts,
+                vectors=vs,
+                model=app.embedder.model,
+                repo=src.repo,
+            )
+            ids.append(pid)
+        if hub is not None and hub_texts:
+            _write_page(app, s, src, current=hub, change="split → hub", card_id=card.id, texts=hub_texts, vecs=hub_vecs)
+        else:
+            _merge_into(s, src, ids[0], card.id, "split → merged")
+        _set_status(s, card.id, "applied")
+    return {"status": "applied", "new_pages": ids}
+
+
+def _page_merge(app, account: str, card: Card, p: dict) -> dict:
+    profile = card.profile
+    target_profile = profile if p.get("target_profile", "same") == "same" else None
+    merged_current = p.get("merged_current")
+    with app.db.tx() as s:
+        tgt = _page(s, account, target_profile, p["target"], lock=False)
+        if tgt is None:
+            raise CardError("target page not found")
+        texts = _texts(tgt, merged_current) if merged_current else None
+    vecs = metering.embed(app, texts, "document", account, profile) if texts else None
+    with app.db.tx() as s:
+        src = _page(s, account, profile, p["source"])
+        tgt = s.scalar(select(Page).where(Page.id == tgt.id).with_for_update())
+        if tgt is None:
+            raise CardError("target page not found")
+        if src is None or _moved(card, src) or src.status == "merged":
+            return _stale(s, card.id)
+        if merged_current is not None and texts:
+            _write_page(
+                app, s, tgt, current=merged_current, change=f"merged {src.type}/{src.slug}", card_id=card.id, texts=texts, vecs=vecs
+            )
+        _merge_into(s, src, tgt.id, card.id, f"merged into {tgt.type}/{tgt.slug}")
+        _set_status(s, card.id, "applied")
+        return {"status": "applied", "target": tgt.id}
+
+
+def _page_edit(app, account: str, card: Card, p: dict) -> dict:
+    with app.db.tx() as s:
+        src = _page(s, account, card.profile, p["page"])
+        if src is None or _moved(card, src):
+            return _stale(s, card.id)
+        old = f"{src.type}/{src.slug}"
+        src.type = p.get("new_type") or src.type
+        src.slug = p.get("new_slug") or src.slug
+        src.title = p.get("title") or src.title
+        src.version += 1
+        src.updated_at = func.now()
+        s.flush()
+        _history(s, src.id, src.version, f"renamed {old} → {src.type}/{src.slug}", src.current, card.id)
+        _set_status(s, card.id, "applied")
+    return {"status": "applied"}
+
+
+def _promote_shared(app, account: str, card: Card, p: dict) -> dict:
+    profile = card.profile
+    with app.db.tx() as s:
+        src = _page(s, account, profile, p["page"], lock=False)
+        if src is None:
+            raise CardError("page not found")
+        if src.type == "entity" and src.slug == "kim-mugeon":
+            raise CardError("entity/kim-mugeon cannot be shared (R1)")
+        texts = chunks.page_chunk_texts(src)
+    vecs = metering.embed(app, texts, "document", account, None)
+    with app.db.tx() as s:
+        src = _page(s, account, profile, p["page"])
+        if src is None or _moved(card, src):
+            return _stale(s, card.id)
+        if _page(s, account, None, src, lock=False):
+            _set_status(s, card.id, "stale")
+            s.execute(
+                insert(Card).values(
+                    account=account,
+                    profile=profile,
+                    kind="page_merge",
+                    title=f"{src.type}/{src.slug} → 공용과 합치기",
+                    reason="공용에 같은 페이지가 있어 승격 대신 합치기",
+                    base_version=src.version,
+                    payload={
+                        "source": {"type": src.type, "slug": src.slug},
+                        "target": {"type": src.type, "slug": src.slug},
+                        "target_profile": "shared",
+                    },
+                )
+            )
+            return {"status": "stale", "replaced_by": "page_merge"}
+        sid = s.scalar(
+            insert(Page)
+            .values(
+                account=account,
+                profile=None,
+                type=src.type,
+                slug=src.slug,
+                repo=src.repo,
+                title=src.title,
+                summary=src.summary,
+                current=src.current,
+            )
+            .returning(Page.id)
+        )
+        _history(s, sid, 1, f"promoted from {profile}", None, card.id)
+        chunks.insert_chunks(
+            s,
+            account=account,
+            profile=None,
+            source_type="page",
+            source_id=sid,
+            texts=texts,
+            vectors=vecs,
+            model=app.embedder.model,
+            repo=src.repo,
+        )
+        _merge_into(s, src, sid, card.id, "promoted to shared")
+        _set_status(s, card.id, "applied")
+    return {"status": "applied", "shared_page": sid}
+
+
+HANDLERS = {
+    "brief_edit": _brief_edit,
+    "page_split": _page_split,
+    "page_merge": _page_merge,
+    "page_edit": _page_edit,
+    "promote_shared": _promote_shared,
+}
