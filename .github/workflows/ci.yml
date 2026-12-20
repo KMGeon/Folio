@@ -38,7 +38,8 @@ jobs:
         with:
           filters: |
             server: ['server/**', 'memory/sdk/**']
-            memory: ['memory/**', '!memory/docker/**', '!memory/**/*.md']
+            # 제외 패턴(!)은 따로 하나의 조건이 되어 다른 모든 파일에 참이 된다. 필요한 경로만 적는다.
+            memory: ['memory/src/**', 'memory/sdk/**', 'memory/tests/**', 'memory/scripts/**', 'memory/pyproject.toml', 'memory/uv.lock', 'memory/Dockerfile', 'memory/docker-compose.yml']
             web: ['web/**']
             webenv: ['env/prod/web.env.op']
             db: ['memory/docker/postgres/**']
