@@ -42,7 +42,7 @@
 | `GET /stats` | `{"episodes": n, "pages": n, "by_profile": {...}, "by_kind": {...}, "pending_cards": n, "last_dream_at": ts|null}` |
 | `GET /profiles` | `{"profiles":[{name, episodes, pages}]}` |
 
-기존: `GET/PUT /brief`, `POST /recall`, `POST /related`, `POST /episodes`, `GET /usage`, `GET /pages`, `GET /pages/{id}/history`, `GET /pages/{type}/{slug}`, `GET /cards`, `POST /cards/{id}/{approve|reject}`, `POST /episodes/{id}/redact`, `POST /api/sessions/{id}/lines`, `POST /mcp`, `GET /health`.
+기존: `GET/PUT /brief`, `POST /recall`, `POST /related`, `POST /episodes`, `GET /usage`, `GET /pages`, `GET /pages/{id}/history`, `GET /pages/{type}/{slug}`, `POST /pages/{id}/{pin|unpin}`, `GET /cards`, `POST /cards/{id}/{approve|reject}`, `POST /episodes/{id}/redact`, `POST /api/sessions/{id}/lines`, `POST /mcp`, `GET /health`.
 
 ## 4. server = 바깥 문
 

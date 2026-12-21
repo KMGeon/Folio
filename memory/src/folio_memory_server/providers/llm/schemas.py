@@ -46,7 +46,7 @@ class CardProposal(BaseModel):
     kind: Literal["page_edit", "page_merge", "page_split", "brief_edit", "promote_shared"]
     title: str
     reason: str
-    payload_json: str = Field(description="카드 내용 JSON 문자열")
+    payload_json: str = Field(description="카드 내용 JSON 문자열. 모양은 kind마다 정해져 있다 (지시문 참고)")
 
 
 class DreamOutput(BaseModel):
@@ -64,3 +64,65 @@ def card_payload(card: CardProposal) -> dict:
         return v if isinstance(v, dict) else {"value": v}
     except json.JSONDecodeError:
         return {"raw": card.payload_json}
+
+
+# ── 카드 내용 모양 (kind마다 하나). 드림이 만들 때와 반영할 때 둘 다 이것으로 검사한다 ──
+
+MAX_CURRENT = 6000
+
+
+class PageRef(BaseModel):
+    type: PageType
+    slug: str = Field(pattern=r"^[a-z0-9][a-z0-9-]{0,79}$")
+
+
+class PageEditPayload(BaseModel):
+    page: PageRef
+    new_type: PageType | None = None
+    new_slug: str | None = Field(None, pattern=r"^[a-z0-9][a-z0-9-]{0,79}$")
+    title: str | None = Field(None, max_length=200)
+
+
+class PageMergePayload(BaseModel):
+    source: PageRef
+    target: PageRef
+    merged_current: str = Field(min_length=1, max_length=MAX_CURRENT)
+    target_profile: Literal["same", "shared"] = "same"
+
+
+class NewPage(BaseModel):
+    type: PageType
+    slug: str = Field(pattern=r"^[a-z0-9][a-z0-9-]{0,79}$")
+    title: str = Field(max_length=200)
+    summary: str = Field("", max_length=200)
+    current: str = Field(min_length=1, max_length=MAX_CURRENT)
+
+
+class PageSplitPayload(BaseModel):
+    page: PageRef
+    new_pages: list[NewPage] = Field(min_length=1)
+    hub_current: str | None = Field(None, max_length=MAX_CURRENT)
+
+
+class BriefEditPayload(BaseModel):
+    kind: Literal["USER", "MEMORY"]
+    body: str
+
+
+class PromoteSharedPayload(BaseModel):
+    page: PageRef
+
+
+CARD_PAYLOADS: dict[str, type[BaseModel]] = {
+    "page_edit": PageEditPayload,
+    "page_merge": PageMergePayload,
+    "page_split": PageSplitPayload,
+    "brief_edit": BriefEditPayload,
+    "promote_shared": PromoteSharedPayload,
+}
+
+
+def card_pages(kind: str, payload: dict) -> list[tuple[str, str]]:
+    """카드가 건드리는 페이지 (type, slug) 목록. 고정 페이지 검사에 쓴다."""
+    refs = [payload.get(k) for k in ("page", "source", "target")]
+    return [(r["type"], r["slug"]) for r in refs if isinstance(r, dict) and "type" in r and "slug" in r]

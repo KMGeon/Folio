@@ -1,24 +1,32 @@
-"""드림: 표시 없는 노트 + held 노트 → 페이지 고치기 (지우지 않고 버전으로)."""
+"""드림: 표시 없는 노트 + held 노트 → 페이지 고치기 (지우지 않고 버전으로).
+
+카드(합치기·나누기·이름 바꾸기·브리프·공용 승격)도 드림이 끝나면 바로 반영한다 (`dream_auto_apply`).
+고정(pinned) 페이지는 드림도 카드도 건드리지 않는다."""
 
 from __future__ import annotations
 
+import logging
 import re
 from datetime import UTC, datetime, timedelta
 
 from psycopg.errors import UniqueViolation
+from pydantic import ValidationError
 from sqlalchemy import delete, exists, func, insert, lateral, literal, or_, select, update
 from sqlalchemy.exc import IntegrityError
 
 from folio_memory_server.admin import metering
 from folio_memory_server.db.models import Card, Chunk, Episode, EpisodeMark, Page, PageHistory, Run
 from folio_memory_server.ingest import chunks
-from folio_memory_server.providers.llm.schemas import card_payload
+from folio_memory_server.pages import cards as card_ops
+from folio_memory_server.providers.llm.schemas import CARD_PAYLOADS, card_pages, card_payload
 from folio_memory_server.worker import queue as jobs
 
 SLUG_RE = re.compile(r"^[a-z0-9][a-z0-9-]{0,79}$")
 MAX_CURRENT = 6000
 MAX_EPISODES = 150
 FULL_PAGES = 15
+
+log = logging.getLogger(__name__)
 
 
 def _marked(*outcomes: str):
@@ -83,11 +91,37 @@ def run(app, account: str, profile: str, job_id: int | None = None, include_lega
                     summary=result.get("summary"),
                 )
             )
-        return {**result, "run_id": str(run_id)}
     except Exception as e:
         with app.db.tx() as s:
             s.execute(update(Run).where(Run.id == run_id).values(status="failed", finished_at=func.now(), error=str(e)[:2000]))
         raise
+    applied = apply_pending(app, account, profile) if app.settings.dream_auto_apply else {}
+    return {**result, "run_id": str(run_id), "auto_applied": applied}
+
+
+def apply_pending(app, account: str, profile: str) -> dict:
+    """이 프로필의 대기 카드를 오래된 것부터 반영한다 (mem0처럼 승인 없이).
+
+    모양이 틀린 카드는 invalid, 그사이 페이지가 바뀐 카드는 stale로 닫는다.
+    임베딩 실패 같은 일시 오류는 pending으로 두고 다음 드림에서 다시 한다."""
+    with app.db.tx() as s:
+        ids = s.scalars(
+            select(Card.id).where(Card.account == account, Card.profile == profile, Card.status == "pending").order_by(Card.created_at)
+        ).all()
+    out: dict[str, int] = {}
+    for cid in ids:
+        try:
+            status = card_ops.decide(app, account, str(cid), True)["status"]
+        except card_ops.CardError as e:
+            log.warning("auto-apply card %s failed: %s", cid, e)
+            with app.db.tx() as s:
+                card_ops.mark(s, cid, "invalid")
+            status = "invalid"
+        except Exception:
+            log.exception("auto-apply card %s errored; left pending", cid)
+            status = "error"
+        out[status] = out.get(status, 0) + 1
+    return out
 
 
 def _run(app, account, profile, run_id, job_id, include_legacy=False) -> dict:
@@ -107,7 +141,9 @@ def _run(app, account, profile, run_id, job_id, include_legacy=False) -> dict:
         pages = [
             dict(r)
             for r in s.execute(
-                select(Page.id, Page.type, Page.slug, Page.title, Page.summary, Page.current, Page.version, Page.repo, Page.status)
+                select(
+                    Page.id, Page.type, Page.slug, Page.title, Page.summary, Page.current, Page.version, Page.repo, Page.status, Page.pinned
+                )
                 .where(Page.account == account, Page.profile == profile, Page.status != "merged")
                 .order_by(Page.updated_at.desc())
             ).mappings()
@@ -144,8 +180,10 @@ def _run(app, account, profile, run_id, job_id, include_legacy=False) -> dict:
     ep_ids = {e["id"] for e in episodes}
     held_before = _held(app, ep_ids)
     seen_page = {(p["type"], p["slug"]): p for p in pages}
+    pinned = {k for k, p in seen_page.items() if p["pinned"]}
     assigned: set[int] = set()
     writes, cards, held = [], [], set()
+    kept_pinned: list[int] = []
 
     def claim(ids):
         ok = [i for i in ids if i in ep_ids and i not in assigned]
@@ -160,16 +198,10 @@ def _run(app, account, profile, run_id, job_id, include_legacy=False) -> dict:
         if bad:
             held.update(claim(ids))
             continue
-        if len(w.current) > MAX_CURRENT:
-            cards.append(
-                (
-                    "page_split",
-                    f"{w.type}/{w.slug} 나누기",
-                    "Current가 6,000자를 넘음",
-                    {"page": {"type": w.type, "slug": w.slug}, "proposed_current": w.current, "episode_ids": ids},
-                    seen_page.get((w.type, w.slug), {}).get("version"),
-                )
-            )
+        if (w.type, w.slug) in pinned:  # 고정 페이지는 고치지 않는다. 노트는 일회성처럼 남겨 검색에는 나온다
+            kept_pinned.extend(claim(ids))
+            continue
+        if len(w.current) > MAX_CURRENT:  # 다음 드림에서 page_split 카드로 다시 (지시문)
             held.update(claim(ids))
             continue
         writes.append((w, claim(ids)))
@@ -177,14 +209,21 @@ def _run(app, account, profile, run_id, job_id, include_legacy=False) -> dict:
     for k in out.already_known:
         if (k.type, k.slug) in seen_page and claim([k.episode_id]):
             known.append((k.episode_id, seen_page[(k.type, k.slug)]))
-    kept = claim(out.kept)
+    kept = claim(out.kept) + kept_pinned
     held.update(claim(out.held))
     held.update(ep_ids - assigned)  # 모델이 빠뜨린 노트는 보류
 
     for c in out.cards:
         if c.kind == "brief_edit" and profile != "personal":
             continue
-        payload = card_payload(c)
+        shape = CARD_PAYLOADS.get(c.kind)
+        try:
+            payload = shape.model_validate(card_payload(c)).model_dump() if shape else None
+        except ValidationError as e:
+            log.warning("dream card %s dropped: bad payload (%s)", c.kind, e.error_count())
+            payload = None
+        if payload is None or any(k in pinned for k in card_pages(c.kind, payload)):
+            continue
         base = None
         pg = payload.get("page") if isinstance(payload.get("page"), dict) else None
         if pg and (pg.get("type"), pg.get("slug")) in seen_page:

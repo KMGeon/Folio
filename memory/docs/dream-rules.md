@@ -28,7 +28,7 @@
 
 ### 페이지 크기 및 분할 규칙 (확정 R3)
 - `work` 페이지 = **프로젝트 × 주제** (프로젝트당 한 장 아님). `slug = "프로젝트-주제"`, 대표 `repo` 열도 함께 기록.
-- `Current`가 6,000자를 넘으려 하면 드림이 바로 나누지 않고 **`page_split` 승인 카드**를 만든다 (나눌 새 페이지 목록·내용 + 원래 페이지를 허브로 둘지 `merged`로 접을지 제안). 무건님 승인 후 반영.
+- `Current`가 6,000자를 넘으려 하면 드림이 **`page_split` 카드**를 낸다 (나눌 새 페이지 목록·내용 + 원래 페이지를 허브로 둘지 `merged`로 접을지). 드림이 끝나면 바로 반영된다. 모델이 6,000자를 넘는 본문을 써 오면 그 노트는 `held`로 두고 다음 드림에서 다시 나누게 한다.
 - 문제·해결 같은 일회성 이력은 페이지에 넣지 않고 노트에 `kept`로 둔다. 페이지엔 지금도 유효한 결론·구조적 제약만 남긴다.
 
 ## 노트 처리 표시 (`memory_episode_marks`) — 진행 번호 대신
@@ -60,9 +60,15 @@
 | 변경 | 처리 |
 |---|---|
 | 페이지 Current 추가·수정 (a·b) | 자동 반영 (`history`로 되돌릴 수 있음) |
-| 페이지 합치기 (`page_merge`) · 나누기 (`page_split`) · 종류/이름 바꾸기 (`page_edit`) | 카드 → 사람 승인 |
-| 1계층 `USER`·`MEMORY` 수정 (`brief_edit`, 합쳐 4,000자 이하) | 카드 → 사람 승인 (**`personal` 프로필 드림만 제안 가능**: 확정 C4) |
-| 프로필 → 공용 승격 (`promote_shared`) | 카드 → 사람 승인, 자동 반영 금지 (`entity/kim-mugeon` 승격 불가: R1) |
+| 페이지 합치기 (`page_merge`) · 나누기 (`page_split`) · 종류/이름 바꾸기 (`page_edit`) | 카드 → 드림 직후 자동 반영 |
+| 1계층 `USER`·`MEMORY` 수정 (`brief_edit`, 합쳐 4,000자 이하) | 카드 → 자동 반영 (**`personal` 프로필 드림만 제안 가능**: 확정 C4). 예전 판은 `memory_briefs`에 남음 |
+| 프로필 → 공용 승격 (`promote_shared`) | 카드 → 자동 반영 (`entity/kim-mugeon` 승격 불가: R1) |
+
+2026-12-21부터 mem0 Dream처럼 **카드도 승인 없이 반영**한다 (`MEMORY_DREAM_AUTO_APPLY`, 기본 켜짐. 끄면 예전처럼 웹에서 승인).
+- 카드 내용은 kind마다 정해진 모양(`providers/llm/schemas.py`의 `CARD_PAYLOADS`)을 따라야 한다. 드림은 모양이 틀린 카드를 버리고, 반영 때도 다시 검사해 틀리면 `invalid`로 닫는다.
+- 임베딩 실패 같은 일시 오류는 `pending`으로 두고 다음 드림에서 다시 반영한다.
+- **고정(`memory_pages.pinned`)**: mem0의 `immutable`. 고정한 페이지는 드림이 고치지 않고(그 노트는 `kept`), 그 페이지를 건드리는 카드는 만들지도 반영하지도 않는다. 웹 페이지 화면의 "고정" 단추 또는 `POST /pages/{id}/pin|unpin`.
+- 되돌리기: 페이지는 `memory_page_history`, 브리프는 `memory_briefs`의 예전 판.
 
 카드 승인 때 `base_version`이 지금 `version`과 다르면 반영하지 않고 다시 제안. 공용에 같은 `(type, slug)`가 있으면 승격 대신 `page_merge` 카드로 바꾼다.
 

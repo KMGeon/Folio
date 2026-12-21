@@ -190,3 +190,85 @@ def test_recover_stale(app):
             "insert into memory_jobs (account, kind, status, locked_at) values ('acct','reindex','running', now() - interval '1 hour')"
         )
     assert worker.recover_stale(app) == 1
+
+
+# ── 자동 반영 (mem0처럼 승인 없이) · 고정 페이지 ──
+
+
+def _dream_with(app, profile, out_cards, writes=(), kept=(1,)):
+    from folio_memory_server.providers.llm.schemas import DreamOutput
+
+    orig = app.llm.dream
+    app.llm.dream = lambda *a: (
+        DreamOutput(writes=list(writes), already_known=[], kept=list(kept), held=[], summary="", cards=out_cards),
+        None,
+    )
+    try:
+        return dream.run(app, "acct", profile)
+    finally:
+        app.llm.dream = orig
+
+
+def _card_status(app):
+    with app.db.raw_tx() as conn:
+        return {r["kind"]: r["status"] for r in conn.execute("select kind, status from memory_cards").fetchall()}
+
+
+def test_dream_cards_auto_applied(app):
+    from folio_memory_server.providers.llm.schemas import CardProposal
+
+    a, b = page(app, "a-one", "A 내용"), page(app, "b-two", "B 내용")
+    eid = episodes.add_episode(app, account="acct", profile="personal", kind="event", body="일회성 기록", idempotency_key="m1")[0]
+    merge = {"source": {"type": "work", "slug": "a-one"}, "target": {"type": "work", "slug": "b-two"}, "merged_current": "A 내용\nB 내용"}
+    r = _dream_with(app, "personal", [CardProposal(kind="page_merge", title="t", reason="r", payload_json=json.dumps(merge))], kept=(eid,))
+    assert r["cards"] == 1 and r["auto_applied"] == {"applied": 1}
+    with app.db.raw_tx() as conn:
+        assert conn.execute("select status from memory_pages where id=%s", (a,)).fetchone()["status"] == "merged"
+        assert "A 내용" in conn.execute("select current from memory_pages where id=%s", (b,)).fetchone()["current"]
+
+
+def test_bad_card_dropped_and_old_bad_card_closed(app):
+    from folio_memory_server.providers.llm.schemas import CardProposal
+
+    page(app, "a-one")
+    old = card(app, "page_merge", {"from": "a-one", "into": "b-two"})  # 예전 드림이 만든 모양 틀린 카드
+    eid = episodes.add_episode(app, account="acct", profile="personal", kind="event", body="일회성 기록", idempotency_key="m2")[0]
+    r = _dream_with(app, "personal", [CardProposal(kind="page_edit", title="t", reason="r", payload_json='{"slug":"a-one"}')], kept=(eid,))
+    assert r["cards"] == 0  # 새 카드는 모양이 틀려 버림
+    assert r["auto_applied"] == {"invalid": 1}
+    with app.db.raw_tx() as conn:
+        assert conn.execute("select status from memory_cards where id=%s", (old,)).fetchone()["status"] == "invalid"
+
+
+def test_pinned_page_untouched(app):
+    import pytest
+
+    from folio_memory_server.providers.llm.schemas import CardProposal, PageWrite
+
+    pid = page(app, "a-one", "고정 본문")
+    with app.db.raw_tx() as conn:
+        conn.execute("update memory_pages set pinned=true where id=%s", (pid,))
+    eid = episodes.add_episode(app, account="acct", profile="personal", kind="event", body="새 사실", idempotency_key="p1")[0]
+    w = PageWrite(type="work", slug="a-one", title="a", summary="s", current="바뀐 본문", change="x", episode_ids=[eid])
+    edit = {"page": {"type": "work", "slug": "a-one"}, "new_slug": "a-renamed"}
+    r = _dream_with(
+        app, "personal", [CardProposal(kind="page_edit", title="t", reason="r", payload_json=json.dumps(edit))], writes=[w], kept=()
+    )
+    assert r["pages_changed"] == 0 and r["cards"] == 0 and r["kept"] == 1
+    with app.db.raw_tx() as conn:
+        row = conn.execute("select slug, current, version from memory_pages where id=%s", (pid,)).fetchone()
+    assert (row["slug"], row["current"], row["version"]) == ("a-one", "고정 본문", 1)
+    cid = card(app, "page_edit", edit, base=1)  # 손으로 승인해도 고정이면 거부
+    with pytest.raises(cards.CardError, match="pinned"):
+        cards.decide(app, "acct", cid, True)
+
+
+def test_auto_apply_off(app, monkeypatch):
+    from folio_memory_server.providers.llm.schemas import CardProposal
+
+    page(app, "a-one")
+    monkeypatch.setattr(app, "settings", app.settings.model_copy(update={"dream_auto_apply": False}))
+    eid = episodes.add_episode(app, account="acct", profile="personal", kind="event", body="일회성 기록", idempotency_key="o1")[0]
+    edit = {"page": {"type": "work", "slug": "a-one"}, "title": "새 제목"}
+    r = _dream_with(app, "personal", [CardProposal(kind="page_edit", title="t", reason="r", payload_json=json.dumps(edit))], kept=(eid,))
+    assert r["auto_applied"] == {} and _card_status(app) == {"page_edit": "pending"}

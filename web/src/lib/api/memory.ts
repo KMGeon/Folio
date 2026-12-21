@@ -109,6 +109,8 @@ export interface PageSummary {
   summary: string;
   status: string;
   version: number;
+  /** Pinned pages are never changed by the dream or by cards. */
+  pinned: boolean;
   updated_at: string;
 }
 
@@ -158,7 +160,7 @@ export type Brief = Record<BriefKind, string>;
 export const BRIEF_LIMIT = 4000;
 
 export type CardKind = "brief_edit" | "page_split" | "page_merge";
-export type CardStatus = "pending" | "applied" | "rejected" | "stale";
+export type CardStatus = "pending" | "applied" | "rejected" | "stale" | "invalid";
 
 export interface Card {
   id: string;
@@ -311,6 +313,10 @@ export function recall(body: RecallBody, signal?: AbortSignal) {
 export function saveBrief(kind: BriefKind, body: string) {
   const request: MemorySchemas["BriefIn"] = { kind, body };
   return apiFetch<{ status: string; brief_version?: number }>(`${BASE}/brief`, json("PUT", request));
+}
+
+export function setPagePinned(id: number, pinned: boolean) {
+  return apiFetch<{ id: number; pinned: boolean }>(`${BASE}/pages/${id}/${pinned ? "pin" : "unpin"}`, { method: "POST" });
 }
 
 export function decideCard(id: string, decision: "approve" | "reject") {

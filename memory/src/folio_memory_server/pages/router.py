@@ -1,9 +1,9 @@
-"""2계층 페이지 읽기 (쓰기는 드림과 카드만), 1계층 브리프, 승인 카드."""
+"""2계층 페이지 읽기 (쓰기는 드림과 카드만, 사람은 고정만), 1계층 브리프, 카드."""
 
 from __future__ import annotations
 
 from fastapi import APIRouter, Depends, HTTPException
-from sqlalchemy import func, insert, literal, or_, select
+from sqlalchemy import func, insert, literal, or_, select, update
 from sqlalchemy.dialects.postgresql import distinct_on
 
 from folio_memory_server.admin.auth import Principal
@@ -37,7 +37,19 @@ def list_pages(
 ):
     prof = resolve(p, profile, repo)
     q = (
-        select(Page.id, Page.profile, Page.type, Page.slug, Page.repo, Page.title, Page.summary, Page.status, Page.version, Page.updated_at)
+        select(
+            Page.id,
+            Page.profile,
+            Page.type,
+            Page.slug,
+            Page.repo,
+            Page.title,
+            Page.summary,
+            Page.status,
+            Page.version,
+            Page.pinned,
+            Page.updated_at,
+        )
         .where(Page.account == p.account, _scope(p, prof))
         .order_by(Page.updated_at.desc())
     )
@@ -66,6 +78,18 @@ def page_history(page_id: int, version: int | None = None, p: Principal = Depend
         if version is not None:
             q = q.where(H.version == version)
         return {"page": to_dict(page), "history": [dict(r) for r in s.execute(q).mappings()]}
+
+
+@router.post("/pages/{page_id:int}/{action}")
+def pin_page(page_id: int, action: str, p: Principal = Depends(admin)):
+    """고정(pin)·고정 풀기(unpin). 고정된 페이지는 드림과 카드 자동 반영이 건드리지 않는다."""
+    if action not in ("pin", "unpin"):
+        raise HTTPException(404)
+    with A().db.tx() as s:
+        pid = s.scalar(update(Page).where(Page.id == page_id, Page.account == p.account).values(pinned=action == "pin").returning(Page.id))
+    if pid is None:
+        raise HTTPException(404, "page not found")
+    return {"id": pid, "pinned": action == "pin"}
 
 
 @router.get("/pages/{type}/{slug}")

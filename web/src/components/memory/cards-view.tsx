@@ -15,15 +15,16 @@ import { formatDateTime, formatRelative } from "@/lib/format";
 
 import { cardKindLabel, cardStatusLabel, profileLabel } from "./labels";
 
-const TABS: CardStatus[] = ["pending", "applied", "rejected", "stale"];
+const TABS: CardStatus[] = ["applied", "pending", "invalid", "stale", "rejected"];
 
 /**
- * 드림: the memory dream reads new notes and keeps topic pages current by itself; the
- * bigger changes (rewrite a brief, split or merge pages) come here as cards to approve
- * or reject (`GET /memory/api/memory/cards`, `POST /memory/api/memory/cards/{id}/approve|reject`).
+ * 드림: the memory dream reads new notes and keeps topic pages current by itself. The
+ * bigger changes (rewrite a brief, split or merge pages) are cards that the server applies
+ * right after the dream, like mem0; this lists them. Pending ones (server setting off, or a
+ * passing error) can still be approved or rejected (`GET /memory/api/memory/cards`, `POST /memory/api/memory/cards/{id}/approve|reject`).
  */
 export function CardsView() {
-  const [status, setStatus] = useState<CardStatus>("pending");
+  const [status, setStatus] = useState<CardStatus>("applied");
   const cards = useCards(status);
   const stats = useMemoryStats();
 
@@ -33,7 +34,7 @@ export function CardsView() {
         title="드림"
         description={
           <>
-            드림이 새 메모로 페이지를 고치고, 큰 변경은 카드로 물어봅니다.
+            드림이 새 메모로 페이지를 고치고, 합치기·나누기 같은 큰 변경도 바로 반영합니다. 고정한 페이지는 건드리지 않습니다.
             {stats.data ? ` 마지막 드림: ${stats.data.last_dream_at ? formatRelative(stats.data.last_dream_at) : "아직 없음"}.` : ""}
           </>
         }
@@ -51,8 +52,8 @@ export function CardsView() {
         <ErrorState error={cards.error} onRetry={() => void cards.refetch()} />
       ) : cards.data.length === 0 ? (
         <EmptyState
-          title={status === "pending" ? "검토할 카드가 없습니다" : `${cardStatusLabel(status)} 카드가 없습니다`}
-          description={status === "pending" ? "드림이 큰 변경을 제안하면 여기에 나옵니다." : undefined}
+          title={`${cardStatusLabel(status)} 카드가 없습니다`}
+          description={status === "applied" ? "드림이 큰 변경을 반영하면 여기에 나옵니다." : undefined}
         />
       ) : (
         <ul aria-label="카드" className="flex flex-col gap-3">

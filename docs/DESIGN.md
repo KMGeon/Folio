@@ -123,7 +123,7 @@ src/folio_xxx/
 | 항목 | 결정 |
 |---|---|
 | 드림 | **memory 드림 하나만.** 새 노트 → 주제 페이지 최신화. 옛 내용은 지우지 않고 `page_history`에 버전으로 남김 |
-| 승인 카드 | memory 드림의 3종(`brief_edit` · `page_split` · `page_merge`)은 그대로 둔다 |
+| 카드 | memory 드림의 카드(`brief_edit` · `page_split` · `page_merge` · `page_edit` · `promote_shared`)는 드림 직후 승인 없이 반영한다 (2026-12-21, mem0 Dream 방식). 고정(pinned) 페이지는 건드리지 않는다 |
 | 하네스 카드 (지침·스킬·에이전트·훅 제안) | **뺀다.** 나중에 넣으면 memory 드림의 카드 종류로 붙인다 |
 
 ## 4. 인증
