@@ -7,6 +7,7 @@ from __future__ import annotations
 
 import json
 import threading
+import time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from typing import Any
 from urllib.parse import parse_qs, urlparse
@@ -28,6 +29,8 @@ class FakeFolio:
             {"name": "hermes", "role": "조사"},
         ]
         self.fail_status: int | None = None  # 정하면 /mcp/inbox* 가 이 코드로 답한다
+        self.delay = 0.0  # 정하면 /mcp/inbox* 가 이만큼(초) 늦게 답한다
+        self.release: dict[str, Any] = {"plugin_version": None, "handoff_version": None, "released_at": None}
         self.next_id = 1
         folio = self
 
@@ -54,6 +57,8 @@ class FakeFolio:
                     return self._answer(200, folio.memory_mcp(body))
                 if not url.path.startswith("/mcp/inbox"):
                     return self._answer(404, {"detail": "Not Found"})
+                if folio.delay:
+                    time.sleep(folio.delay)
                 if folio.fail_status:
                     return self._answer(folio.fail_status, {"detail": "막힘"})
                 status, out = folio.inbox(method, url.path, parse_qs(url.query), body)
@@ -135,6 +140,8 @@ class FakeFolio:
                     for a in self.agents
                 ],
             }
+        if (method, path) == ("GET", "/mcp/inbox/release"):
+            return 200, dict(self.release)
         if (method, path) == ("PUT", "/mcp/inbox/me"):
             self.profiles[ME] = {**self.profiles.get(ME, {}), **body}
             return 200, {"agent": ME, **self.profiles[ME]}

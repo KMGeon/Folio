@@ -3,7 +3,7 @@
     folio-memory hook <event> --agent claude-code|antigravity   (stdin: 에이전트가 주는 JSON)
 
 이벤트
-- session-start : 1계층 USER·MEMORY 주입
+- session-start : 1계층 USER·MEMORY 주입, 우편함의 원하는 판과 맞추고 내 판 보고 (release.py)
 - user-prompt   : 프롬프트로 검색해 관련 기억 주입 (짧은 말·슬래시 명령은 건너뜀, 세션 안에서 이미 넣은 기억은 다시 안 넣음)
 - stop          : 대화 기록 파일에서 새 줄만 서버로 올림 (추출은 서버 작업자가 30분 조용해진 뒤)
 - inbox-watch   : (Claude Code, asyncRewake) 새 편지가 오면 쉬는 대화를 깨운다 — inbox_watch.py
@@ -26,7 +26,7 @@ from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 from typing import Any
 
-from . import inbox_watch
+from . import inbox_watch, release
 from .client import Hit, MemoryClient
 from .inbox import InboxClient, Unread, unread_status
 from .state import log, safe_name, state_dir
@@ -223,14 +223,18 @@ def run(event: str, agent: str, stdin_text: str, client: MemoryClient | None = N
         return {}
     inbox = inbox or InboxClient(client.config)
     unread: Unread | None = None
-    if event in INBOX_EVENTS[agent] and inbox.configured:
-        # 우편함 확인은 검색과 같이 돌린다 (훅 시간 한도 안에서 하나가 다른 하나를 기다리지 않게).
-        with ThreadPoolExecutor(max_workers=1) as pool:
-            pending = pool.submit(_safe, agent, "inbox-notice", inbox_watch.prompt_unread, inbox, inp, INBOX_TIMEOUT[event])
-            context = _safe(agent, event, HANDLERS[event], client, agent, inp)
-            unread = pending.result()
-    else:
+    # 우편함 확인과 판 맞추기(세션 시작 때)는 검색과 같이 돌린다 (훅 시간 한도 안에서 하나가 다른 하나를 기다리지 않게).
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        notice = (
+            pool.submit(_safe, agent, "inbox-notice", inbox_watch.prompt_unread, inbox, inp, INBOX_TIMEOUT[event])
+            if event in INBOX_EVENTS[agent] and inbox.configured
+            else None
+        )
+        synced = pool.submit(_safe, agent, "release", release.tick, inbox, agent) if event == "session-start" and inbox.configured else None
         context = _safe(agent, event, HANDLERS[event], client, agent, inp)
+        unread = notice.result() if notice else None
+        if synced:
+            synced.result()
     return {} if event == "stop" else emit(agent, event, context, unread, inp)
 
 

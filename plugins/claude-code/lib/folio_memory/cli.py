@@ -25,7 +25,7 @@ import json
 import sys
 from pathlib import Path
 
-from . import hooks, mcp_stdio, transcripts
+from . import hooks, mcp_stdio, release, transcripts
 from ._version import __version__
 from .client import FolioMemoryError, MemoryClient
 from .config import Config, load_config, memory_url_of, save_config, update_config
@@ -103,6 +103,8 @@ def build_parser() -> argparse.ArgumentParser:
     ime = ib.add_parser("me", help="주소록의 내 줄 쓰기")
     ime.add_argument("--role")
     ime.add_argument("--receives", choices=RECEIVES)
+    ra = sub.add_parser("release-apply", help="고정된 명령으로 플러그인을 업데이트 (세션 시작 훅이 뒤에서 띄운다)")
+    ra.add_argument("target", help="원하는 판 (예: 0.4.0)")
     sub.add_parser("mcp", help="stdio MCP 다리")
     hk = sub.add_parser("hook", help="플러그인 훅")
     hk.add_argument("event")
@@ -116,6 +118,8 @@ def main(argv: list[str] | None = None) -> int:
         return hooks.main([a.event, "--agent", a.agent])
     if a.cmd == "mcp":
         return mcp_stdio.main()
+    if a.cmd == "release-apply":
+        return release.apply(a.target)
     if a.cmd == "login":
         return _login(a)
     if a.cmd == "set-server":

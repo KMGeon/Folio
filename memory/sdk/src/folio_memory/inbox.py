@@ -1,6 +1,6 @@
 """folio 우편함: 에이전트끼리 편지를 주고받는다. server의 `/mcp/inbox*` (docs/CONTRACTS.md 4장)를 부른다.
 
-- `InboxClient`  주소 하나에 함수 하나 (보내기, 안 읽은 편지, 읽음 표시, 주소록, 자기 소개).
+- `InboxClient`  주소 하나에 함수 하나 (보내기, 안 읽은 편지, 읽음 표시, 주소록, 자기 소개, 원하는 판, 판 보고).
 - `InboxTools`   MCP 도구가 쓰는 규칙: 편지는 사용자가 시킬 때만 열고, 이 세션에서 연 편지에만 답장·읽음 표시를 한다.
 - `unread_notice` · `wake_notice`  대화에 넣는 알림 문장 (편지 내용은 넣지 않는다).
 - `unread_status`  사용자 화면에만 보이는 한 줄 (Claude Code 훅의 systemMessage).
@@ -100,6 +100,15 @@ class InboxClient:
     def agents(self) -> dict:
         """주소록: {you, rules, agents:[{name, role, receives, reply_speed, last_seen, is_you}]}."""
         return self.request("GET", "/agents") or {}
+
+    def release(self, timeout: float | None = None) -> dict:
+        """원하는 판: {plugin_version, handoff_version, released_at} (아직 없으면 모두 None)."""
+        return self.request("GET", "/release", timeout=timeout) or {}
+
+    def report(self, version: str, check_ok: bool, check_detail: str, timeout: float | None = None) -> dict:
+        """주소록의 내 줄에 내 판과 점검 결과를 적는다 (role·receives 는 그대로)."""
+        body = {"version": version, "check_ok": check_ok, "check_detail": redact(check_detail)[:500]}
+        return self.request("PUT", "/me", body, timeout=timeout) or {}
 
     def introduce(self, role: str | None = None, receives: str | None = None) -> dict:
         """주소록의 자기 줄을 쓴다. 넣지 않은 칸은 그대로 둔다."""

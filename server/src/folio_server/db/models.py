@@ -183,6 +183,23 @@ class InboxAgentProfile(Base):
     receives: Mapped[str | None]
     updated_at: Mapped[datetime] = _now()
     updated_by: Mapped[str]
+    # 에이전트가 스스로 보고한 판과 점검 결과 (PUT /mcp/inbox/me).
+    version: Mapped[str | None]
+    handoff_version: Mapped[int | None]
+    checked_at: Mapped[datetime | None]
+    check_ok: Mapped[bool | None]
+    check_detail: Mapped[str | None]
+
+
+class InboxRelease(Base):
+    """계정마다 한 줄: 에이전트들이 맞춰야 할 플러그인 판과 안내문 판 (웹의 [모두 업데이트])."""
+
+    __tablename__ = "inbox_release"
+    account_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("accounts.id", ondelete="CASCADE"), primary_key=True)
+    plugin_version: Mapped[str]
+    handoff_version: Mapped[int]
+    released_at: Mapped[datetime] = _now()
+    released_by: Mapped[str]
 
 
 class Mem0Event(Base):

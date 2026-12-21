@@ -14,17 +14,21 @@ from typing import Annotated, Literal
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Request, Response
 from pydantic import BaseModel, Field, StringConstraints, field_validator
+from sqlalchemy import func
 
+from folio_memory.redaction import redact
 from folio_server.auth.deps import account_owner, memory_agent, signal_principal
 from folio_server.auth.principal import Principal
 from folio_server.auth.rbac import permits
 from folio_server.inbox import webhooks as inbox
-from folio_server.inbox.repo import ME, AgentName, InboxStore, Message, Profile, Webhook
+from folio_server.inbox.release import PLUGIN_VERSION, VERSION_PATTERN
+from folio_server.inbox.repo import ME, AgentName, InboxStore, Message, Profile, Release, Webhook
 from folio_server.inbox.schemas import (
     AgentsOverview,
     MessageOut,
     MessagesPage,
     ProfileOut,
+    ReleaseOut,
     WebhookCreated,
     WebhookTestResult,
 )
@@ -38,6 +42,7 @@ MAX_PAYLOAD_BYTES = 32 * 1024
 PULL_LIMIT = 50
 PAGE_LIMIT = 100
 MAX_ROLE_CHARS = 300
+MAX_CHECK_CHARS = 500
 _NO_STORE = {"Cache-Control": "no-store"}
 
 # The directory's answer to "how soon will they see it", by the way an agent receives letters.
@@ -95,11 +100,30 @@ class HookAddress(BaseModel):
 _Role = Annotated[str, StringConstraints(strip_whitespace=True, max_length=MAX_ROLE_CHARS)]
 
 
+_Version = Annotated[str, StringConstraints(strip_whitespace=True, pattern=VERSION_PATTERN)]
+_Detail = Annotated[str, StringConstraints(strip_whitespace=True, max_length=MAX_CHECK_CHARS)]
+# The fields of a version report: any of them stamps checked_at.
+REPORT_FIELDS = ("version", "handoff_version", "check_ok", "check_detail")
+
+
 class SelfIntro(BaseModel):
-    """What an agent says about itself. Fields left out stay as they were."""
+    """What an agent says about itself. Fields left out stay as they were.
+
+    Besides its line (role, receives) an agent reports what it runs: its plugin `version`, the
+    `handoff_version` of the instructions it set itself up from, and how its last check went."""
 
     role: _Role | None = None
     receives: Literal["pull", "search"] | None = None
+    version: _Version | None = None
+    handoff_version: int | None = Field(default=None, ge=1)
+    check_ok: bool | None = None
+    check_detail: _Detail | None = None
+
+
+class ReleaseIn(BaseModel):
+    """The web's [모두 업데이트]: the instructions version the page shows. The plugin version is the server's own."""
+
+    handoff_version: int = Field(ge=1)
 
 
 class WebIntro(BaseModel):
@@ -284,7 +308,11 @@ async def agent_introduce(body: SelfIntro, request: Request, p: Principal = Depe
     # `receives: null` clears what the agent said; `role: null` means nothing (an empty string clears it).
     fields = {k: getattr(body, k) for k in body.model_fields_set if not (k == "role" and body.role is None)}
     if not fields:
-        raise HTTPException(status_code=400, detail="role 이나 receives 가운데 하나는 넣어 주세요")
+        raise HTTPException(status_code=400, detail="role, receives 나 버전 보고(version 등) 가운데 하나는 넣어 주세요")
+    if fields.get("check_detail"):
+        fields["check_detail"] = redact(fields["check_detail"])[:MAX_CHECK_CHARS]  # 가리면 길어질 수 있다
+    if any(k in fields for k in REPORT_FIELDS):
+        fields["checked_at"] = func.now()
     try:
         profile = await _store(request).put_profile(p.account_id, _me(p), fields, _me(p))
     except StoreUnavailable:
@@ -292,7 +320,57 @@ async def agent_introduce(body: SelfIntro, request: Request, p: Principal = Depe
     return asdict(profile)
 
 
+def _release_out(release: Release | None) -> dict:
+    if release is None:
+        return {"plugin_version": None, "handoff_version": None, "released_at": None, "released_by": None}
+    return asdict(release)
+
+
+@router.get("/mcp/inbox/release")
+async def agent_release(request: Request, response: Response, p: Principal = Depends(inbox_agent)) -> dict:
+    """The versions the owner wants every agent on (all null before the first press). No letters: agents read this."""
+    response.headers.update(_NO_STORE)
+    try:
+        release = await _store(request).release(p.account_id)
+    except StoreUnavailable:
+        raise _unavailable() from None
+    out = _release_out(release)
+    return {k: out[k] for k in ("plugin_version", "handoff_version", "released_at")}
+
+
 # ---------- web (session) ----------
+
+
+@router.get("/api/inbox/release", response_model=ReleaseOut)
+async def web_release(request: Request, response: Response, p: Principal = Depends(account_owner)) -> dict:
+    response.headers.update(_NO_STORE)
+    try:
+        release = await _store(request).release(p.account_id)
+    except StoreUnavailable:
+        raise _unavailable() from None
+    return {**_release_out(release), "latest_plugin_version": PLUGIN_VERSION}
+
+
+@router.post("/api/inbox/release", response_model=ReleaseOut)
+async def web_put_release(body: ReleaseIn, request: Request, p: Principal = Depends(account_owner)) -> dict:
+    """[모두 업데이트]: the server's plugin version and the page's instructions version become the target.
+    Only the table changes; no letter is written (the web stays read-only for letters)."""
+    try:
+        release = await _store(request).put_release(p.account_id, PLUGIN_VERSION, body.handoff_version, p.handle or "web")
+    except StoreUnavailable:
+        raise _unavailable() from None
+    return {**_release_out(release), "latest_plugin_version": PLUGIN_VERSION}
+
+
+def _report(profile: Profile | None) -> dict:
+    """What an agent last reported about its versions (all null when it never did)."""
+    return {
+        "version": profile.version if profile else None,
+        "handoff_version": profile.handoff_version if profile else None,
+        "checked_at": profile.checked_at if profile else None,
+        "check_ok": profile.check_ok if profile else None,
+        "check_detail": profile.check_detail if profile else None,
+    }
 
 
 @router.get("/api/inbox/agents", response_model=AgentsOverview)
@@ -336,6 +414,7 @@ async def web_agents(request: Request, response: Response, p: Principal = Depend
             "unread": unread.get(name, 0),
             "sent": sent.get(name, 0),
             "received": received.get(name, 0),
+            **_report(profiles.get(name)),
             "webhook": None
             if hook is None
             else {
