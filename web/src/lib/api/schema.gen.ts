@@ -948,6 +948,8 @@ export interface components {
             email: string | null;
             /** Handle */
             handle: string;
+            /** Picture Url */
+            picture_url?: string | null;
             /**
              * Role
              * @enum {string}

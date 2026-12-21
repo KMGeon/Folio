@@ -112,7 +112,13 @@ async def test_callback_makes_account_session_and_redirects(client, g, sql):
     assert acc == ("owner", "member", "google-sub-1", "owner@example.com", "owner")
     me = await client.get("/api/me")
     assert me.status_code == 200
-    assert me.json() == {"account_id": me.json()["account_id"], "handle": "owner", "role": "member", "email": "owner@example.com"}
+    assert me.json() == {
+        "account_id": me.json()["account_id"],
+        "handle": "owner",
+        "role": "member",
+        "email": "owner@example.com",
+        "picture_url": None,
+    }
     assert me.headers["cache-control"] == "no-store"
 
 
@@ -129,6 +135,23 @@ async def test_imported_account_is_linked_by_email(client, g, make, sql):
     await sign_in(client, g, sub="new-sub")
     assert (await client.get("/api/me")).json()["account_id"] == acc
     assert sql.execute("select google_sub from app.accounts").fetchone()[0] == "new-sub"
+
+
+async def test_google_photo_is_kept_and_refreshed_on_every_sign_in(client, g, make, sql):
+    make.account("mugeon", "master", email="owner@example.com", google_sub="google-sub-1")
+    await sign_in(client, g, picture="https://lh3.googleusercontent.com/a/one")
+    assert (await client.get("/api/me")).json()["picture_url"] == "https://lh3.googleusercontent.com/a/one"
+    await sign_in(client, g, picture="https://lh3.googleusercontent.com/a/two")
+    assert sql.execute("select picture_url from app.accounts").fetchone()[0] == "https://lh3.googleusercontent.com/a/two"
+    # A photo removed at Google is removed here too.
+    await sign_in(client, g)
+    assert (await client.get("/api/me")).json()["picture_url"] is None
+
+
+@pytest.mark.parametrize("picture", ["http://example.com/a.png", "javascript:alert(1)", 42, "https://example.com/" + "a" * 2100])
+async def test_a_photo_that_is_not_a_plain_https_address_is_dropped(client, g, sql, picture):
+    await sign_in(client, g, picture=picture)
+    assert sql.execute("select picture_url from app.accounts").fetchone()[0] is None
 
 
 async def test_email_not_allowed_gets_no_account(client, g, sql):

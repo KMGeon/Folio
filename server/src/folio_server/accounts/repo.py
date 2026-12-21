@@ -54,8 +54,10 @@ async def handle_taken(s: AsyncSession, handle: str) -> bool:
     return (await s.scalar(select(func.count()).select_from(Account).where(Account.handle == handle)) or 0) > 0
 
 
-async def create(s: AsyncSession, *, handle: str, email: str, google_sub: str, role: str = "member") -> Account:
-    account = Account(handle=handle, email=email, google_sub=google_sub, role=role, memory_account=handle)
+async def create(
+    s: AsyncSession, *, handle: str, email: str, google_sub: str, role: str = "member", picture_url: str | None = None
+) -> Account:
+    account = Account(handle=handle, email=email, google_sub=google_sub, role=role, memory_account=handle, picture_url=picture_url)
     s.add(account)
     await s.flush()
     return account

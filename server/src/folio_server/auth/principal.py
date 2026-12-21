@@ -22,3 +22,5 @@ class Principal:
     reads_shared: bool = True
     inject_briefs: bool = True
     email: str | None = None
+    # Google 프로필 사진 주소 (세션만). 화면 오른쪽 위 계정 동그라미.
+    picture_url: str | None = None

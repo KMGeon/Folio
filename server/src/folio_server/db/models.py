@@ -47,6 +47,8 @@ class Account(Base):
     role: Mapped[str] = mapped_column(server_default="member")
     google_sub: Mapped[str | None] = mapped_column(unique=True)
     email: Mapped[str | None]
+    # Google 프로필 사진 주소. 로그인할 때마다 새로 적는다.
+    picture_url: Mapped[str | None]
     memory_account: Mapped[str]
     # 옛 Supabase auth.users id. 이전 때 짝을 맞추는 데만 쓴다.
     legacy_auth_user_id: Mapped[uuid.UUID | None] = mapped_column(unique=True)

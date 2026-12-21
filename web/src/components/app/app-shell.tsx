@@ -431,7 +431,7 @@ function TopBar({
               aria-label={me ? `계정 ${me.handle}` : "계정"}
               className="inline-flex h-8 cursor-pointer items-center gap-2 rounded-md border border-line-strong py-0.5 pr-2 pl-0.5 text-left outline-none transition-colors hover:bg-raised focus-visible:ring-2 focus-visible:ring-fg aria-expanded:bg-raised"
             >
-              <Avatar handle={me?.handle} />
+              <Avatar handle={me?.handle} picture={me?.picture_url} />
               <span className="hidden flex-col leading-tight sm:flex">
                 <span className="max-w-32 truncate text-[12px] font-bold text-fg">{me?.handle ?? "계정"}</span>
                 {me ? <span className="text-[11px] text-fg-muted">{ROLE_LABEL[me.role]}</span> : null}
@@ -455,8 +455,26 @@ function TopBar({
   );
 }
 
-/** The first letter of the account on the olive fill. Decorative: the name is beside it or in the label. */
-function Avatar({ handle }: { handle: string | undefined }) {
+/**
+ * The Google photo of the account; without one, or when it does not load, the first letter on the olive fill.
+ * Decorative: the name is beside it or in the label.
+ */
+function Avatar({ handle, picture }: { handle: string | undefined; picture?: string | null }) {
+  const [broken, setBroken] = useState<string | null>(null);
+  if (picture && broken !== picture) {
+    return (
+      // A plain <img>: the photo lives at Google, next/image would fetch it through this server.
+      // eslint-disable-next-line @next/next/no-img-element
+      <img
+        src={picture}
+        alt=""
+        aria-hidden
+        referrerPolicy="no-referrer"
+        onError={() => setBroken(picture)}
+        className="size-[26px] shrink-0 rounded-sm object-cover"
+      />
+    );
+  }
   return (
     <span
       aria-hidden

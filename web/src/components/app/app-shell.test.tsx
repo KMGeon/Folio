@@ -1,6 +1,6 @@
 import { InternationalizationProvider } from "@astryxdesign/core/i18n";
 import koKR from "@astryxdesign/core/locales/ko-KR.generated.js";
-import { render, screen, within } from "@testing-library/react";
+import { fireEvent, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 
@@ -111,6 +111,25 @@ afterEach(() => {
 });
 
 describe("AppShell", () => {
+  test("the account button shows the Google photo, and the first letter when there is none or it fails", () => {
+    state.me = { account_id: "a1", handle: "mugeon", role: "master", email: null, picture_url: "https://lh3.googleusercontent.com/a/me" };
+    const { container, unmount } = renderShell();
+    const button = screen.getByRole("button", { name: "계정 mugeon" });
+    const img = button.querySelector("img");
+    expect(img?.getAttribute("src")).toBe("https://lh3.googleusercontent.com/a/me");
+    expect(img?.getAttribute("referrerpolicy")).toBe("no-referrer");
+    if (img) fireEvent.error(img);
+    expect(container.querySelector("button img")).toBeNull();
+    expect(within(button).getByText("m")).toBeTruthy();
+    unmount();
+
+    state.me = { account_id: "a1", handle: "mugeon", role: "master", email: null };
+    renderShell();
+    const plain = screen.getByRole("button", { name: "계정 mugeon" });
+    expect(plain.querySelector("img")).toBeNull();
+    expect(within(plain).getByText("m")).toBeTruthy();
+  });
+
   test("renders the screen inside the main landmark", () => {
     state.me = { account_id: "a1", handle: "friend", role: "member", email: null };
     renderShell();

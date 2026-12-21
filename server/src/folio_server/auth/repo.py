@@ -54,6 +54,7 @@ class SessionRow:
     memory_account: str
     expires_at: datetime
     last_seen_at: datetime
+    picture_url: str | None = None
 
 
 def _info(t: ApiToken) -> TokenInfo:
@@ -189,6 +190,7 @@ async def find_session(s: AsyncSession, token_hash: str, now: datetime) -> Sessi
         memory_account=a.memory_account,
         expires_at=ls.expires_at,
         last_seen_at=ls.last_seen_at,
+        picture_url=a.picture_url,
     )
 
 

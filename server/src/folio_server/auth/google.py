@@ -41,6 +41,15 @@ class LoginFailed(Exception):
 class GoogleIdentity:
     sub: str
     email: str
+    # The `picture` claim of the `profile` scope: an https address of the account's photo, or None.
+    picture: str | None = None
+
+
+def _picture(value: object) -> str | None:
+    """Only an https address is kept: the web puts it in an <img src>."""
+    if isinstance(value, str) and value.startswith("https://") and len(value) <= 2048:
+        return value
+    return None
 
 
 def new_verifier() -> str:
@@ -96,7 +105,7 @@ class GoogleOAuth:
             raise LoginFailed("nonce mismatch")
         if claims.get("email_verified") is not True or not isinstance(claims.get("email"), str):
             raise LoginFailed("email not verified")
-        return GoogleIdentity(sub=str(claims["sub"]), email=claims["email"].strip().lower())
+        return GoogleIdentity(sub=str(claims["sub"]), email=claims["email"].strip().lower(), picture=_picture(claims.get("picture")))
 
     async def _exchange(self, code: str, verifier: str) -> str:
         try:
