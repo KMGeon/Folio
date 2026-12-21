@@ -11,7 +11,7 @@
       "name": "folio-memory",
       "source": "./plugins/claude-code",
       "description": "세션 시작에 USER·MEMORY, 매 프롬프트에 관련 기억을 넣고 대화 기록을 folio-memory 서버로 올린다.",
-      "version": "0.3.2"
+      "version": "0.3.3"
     }
   ]
 }
