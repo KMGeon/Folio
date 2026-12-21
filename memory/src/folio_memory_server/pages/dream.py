@@ -71,6 +71,8 @@ def run(app, account: str, profile: str, job_id: int | None = None, include_lega
         raise
     try:
         result = _run(app, account, profile, run_id, job_id, include_legacy)
+        # 실행이 running인 동안 반영한다 → 같은 프로필 드림이 겹쳐 같은 카드를 두 번 반영하지 않는다
+        result["auto_applied"] = apply_pending(app, account, profile) if app.settings.dream_auto_apply else {}
         with app.db.tx() as s:
             unread = s.scalar(
                 select(func.count())
@@ -95,8 +97,7 @@ def run(app, account: str, profile: str, job_id: int | None = None, include_lega
         with app.db.tx() as s:
             s.execute(update(Run).where(Run.id == run_id).values(status="failed", finished_at=func.now(), error=str(e)[:2000]))
         raise
-    applied = apply_pending(app, account, profile) if app.settings.dream_auto_apply else {}
-    return {**result, "run_id": str(run_id), "auto_applied": applied}
+    return {**result, "run_id": str(run_id)}
 
 
 def apply_pending(app, account: str, profile: str) -> dict:
@@ -112,11 +113,11 @@ def apply_pending(app, account: str, profile: str) -> dict:
     for cid in ids:
         try:
             status = card_ops.decide(app, account, str(cid), True)["status"]
-        except card_ops.CardError as e:
+        except (card_ops.CardError, IntegrityError) as e:  # 모양 틀림·고정·이름 겹침: 다시 해도 같으니 닫는다
             log.warning("auto-apply card %s failed: %s", cid, e)
             with app.db.tx() as s:
-                card_ops.mark(s, cid, "invalid")
-            status = "invalid"
+                closed = card_ops.mark(s, cid, "invalid")
+            status = "invalid" if closed else "skipped"  # 그사이 사람이 결정한 카드는 그대로
         except Exception:
             log.exception("auto-apply card %s errored; left pending", cid)
             status = "error"
@@ -213,6 +214,7 @@ def _run(app, account, profile, run_id, job_id, include_legacy=False) -> dict:
     held.update(claim(out.held))
     held.update(ep_ids - assigned)  # 모델이 빠뜨린 노트는 보류
 
+    written = {(w.type, w.slug) for w, _ in writes}
     for c in out.cards:
         if c.kind == "brief_edit" and profile != "personal":
             continue
@@ -222,12 +224,19 @@ def _run(app, account, profile, run_id, job_id, include_legacy=False) -> dict:
         except ValidationError as e:
             log.warning("dream card %s dropped: bad payload (%s)", c.kind, e.error_count())
             payload = None
-        if payload is None or any(k in pinned for k in card_pages(c.kind, payload)):
+        if payload is None or payload.get("target_profile", "same") != "same":  # 공용 합치기는 R1 우회라 드림이 못 낸다
+            continue
+        touched = {(t, slug) for t, slug, _ in card_pages(c.kind, payload)}
+        # 고정 페이지, 그리고 이번 드림이 쓰는 페이지는 건드리지 않는다 (카드가 쓰기 전 본문으로 덮어쓰지 않게)
+        if touched & (pinned | written):
             continue
         base = None
-        pg = payload.get("page") if isinstance(payload.get("page"), dict) else None
-        if pg and (pg.get("type"), pg.get("slug")) in seen_page:
+        pg = payload.get("page") or payload.get("source")
+        if pg and (pg["type"], pg["slug"]) in seen_page:
             base = seen_page[(pg["type"], pg["slug"])]["version"]
+        tg = payload.get("target")
+        if tg and (tg["type"], tg["slug"]) in seen_page:
+            payload["target_version"] = seen_page[(tg["type"], tg["slug"])]["version"]
         if c.kind == "promote_shared" and pg and pg.get("slug") == "kim-mugeon":
             continue
         cards.append((c.kind, c.title, c.reason, payload, base))
