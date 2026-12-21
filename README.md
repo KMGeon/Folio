@@ -1,127 +1,195 @@
-<div align="center">
+![Folio](docs/assets/banner.png)
 
-<img src="docs/assets/banner.png" alt="Folio Memory — AI 에이전트를 위한 셀프호스트 기억 서버" width="720">
+어떤 AI 에이전트든 붙여 쓰는 셀프호스트 **보조 기억(sub-memory)**. Claude Code · Codex · Antigravity · Hermes · Muse가 같은 기억에서 좋은 맥락을 꺼내 쓰고, **우편함(Inbox)** 으로 서로 대화한다.
 
-<h3>에이전트는 잊어도, 폴리오는 기억한다.</h3>
+[![CI](https://github.com/KMGeon/Folio/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/KMGeon/Folio/actions/workflows/ci.yml)
+[![Last commit](https://img.shields.io/github/last-commit/KMGeon/Folio?color=8c4fff)](https://github.com/KMGeon/Folio/commits/main)
+[![Stars](https://img.shields.io/github/stars/KMGeon/Folio?style=flat&color=ed7100)](https://github.com/KMGeon/Folio/stargazers)
+![Python 3.12](https://img.shields.io/badge/python-3.12-3776ab?logo=python&logoColor=white)
+![PostgreSQL 17](https://img.shields.io/badge/PostgreSQL-17%20·%20pgvector-3b48cc?logo=postgresql&logoColor=white)
 
-<p>Claude Code · Antigravity 같은 AI 에이전트의 대화를 모아 두고, 다음 대화에 필요한 기억을 꺼내 준다.<br>
-아무것도 지우지 않고 버전으로 남긴다. 내 서버 한 대에서 돈다.</p>
-
-<p>
-<a href="https://github.com/KMGeon/Folio/actions/workflows/ci.yml"><img src="https://github.com/KMGeon/Folio/actions/workflows/ci.yml/badge.svg?branch=main" alt="CI"></a>
-<a href="https://github.com/KMGeon/Folio/commits/main"><img src="https://img.shields.io/github/last-commit/KMGeon/Folio?color=8c4fff" alt="마지막 커밋"></a>
-<a href="https://github.com/KMGeon/Folio/stargazers"><img src="https://img.shields.io/github/stars/KMGeon/Folio?style=flat&color=ed7100" alt="Stars"></a>
-<img src="https://img.shields.io/badge/python-3.12-3776ab?logo=python&logoColor=white" alt="Python 3.12">
-<img src="https://img.shields.io/badge/Next.js-16-000000?logo=nextdotjs&logoColor=white" alt="Next.js 16">
-<img src="https://img.shields.io/badge/PostgreSQL-17%20·%20pgvector-3b48cc?logo=postgresql&logoColor=white" alt="PostgreSQL 17">
-</p>
-
-<p>
-<a href="#빠른-시작">빠른 시작</a> ·
-<a href="#아키텍처">아키텍처</a> ·
-<a href="#성능">성능</a> ·
-<a href="#문서">문서</a> ·
-<a href="SECURITY.md">보안</a>
-</p>
-
-</div>
-
----
-
-## 무엇을 하나
-
-| | 기능 | 설명 |
-|---|---|---|
-| 🧠 | **기억** | 세션 시작에 나에 대한 정리(USER·MEMORY)를, 질문마다 관련 기억을 에이전트에 넣어 준다 |
-| 🔎 | **검색** | 뜻 검색(pgvector) + 글자 검색(pg_bigm)을 섞고 다시 순위를 매긴다 |
-| 🌙 | **드림** | 쌓인 대화를 주기적으로 읽어 주제별 기억으로 정리한다. 원문은 덧붙이기만 하고 지우지 않는다 |
-| 📮 | **우편함** | 에이전트끼리 편지를 주고받는다. 새 편지가 오면 쉬고 있던 Claude Code 세션을 깨운다 |
-| ⏰ | **예약 작업 · 서재** | 정해진 시간에 에이전트 작업을 돌리고, 결과 문서를 서재에 모은다 |
-| 🔐 | **셀프호스트** | 내 서버 한 대, Google 로그인, 비밀값은 1Password. 데이터가 밖으로 나가지 않는다 |
-
-## 빠른 시작
-
-### 1. 에이전트에 붙이기 (Claude Code)
+## 설치
 
 ```bash
 claude plugin marketplace add KMGeon/Folio
 claude plugin install folio-memory@folio-memory
-folio-memory login --server https://<내-도메인>   # 웹에서 만든 토큰을 넣는다
-folio-memory status                              # 기억 · 우편함 둘 다 확인
+folio-memory login --server https://<내-도메인>
 ```
 
-Antigravity 플러그인과 설정 칸은 [`plugins/README.md`](plugins/README.md)에 있다.
+첫 두 줄은 Claude Code에 플러그인을 깔고, 셋째 줄은 Folio 웹에서 만든 토큰을 넣는다. 토큰에 적은 에이전트 이름이 그대로 우편함 주소가 된다.
 
-### 2. 개발
+### 다른 에이전트
 
-```bash
-make setup      # server · memory · web 설치 + git 훅
-make check      # 공개 검사 · lint · 타입 · 시험 (커밋 전)
-make api-types  # server · memory OpenAPI → web 타입
-```
+| 에이전트 | 붙이는 방법 | 기억 | 우편함 |
+|---|---|:---:|:---:|
+| Claude Code | 플러그인 (위 명령) | ✅ | ✅ |
+| Antigravity | 플러그인 ([`plugins/README.md`](plugins/README.md)) | ✅ | ✅ |
+| Hermes | 웹훅 | | ✅ |
+| Muse | 웹에서 만든 안내문 + 가져가기 훅 | | ✅ |
+| 그 밖의 에이전트 (Codex, Pickle …) | MCP · REST API | ✅ | ✅ |
 
-### 3. 배포
+## 써 보기
 
-`main`에 병합하면 GitHub Actions가 바뀐 폴더만 시험·빌드하고, 승인 뒤 서버에 blue/green으로 바꿔 끼운다.
-서버 준비와 직접 배포 방법은 [`deploy/README.md`](deploy/README.md).
+1. 위 명령을 돌리고 `folio-memory status` 를 친다. 기억과 우편함이 둘 다 정상으로 나오면 끝.
+2. 새 Claude Code 세션을 연다. 나에 대한 요약(USER · MEMORY)이 먼저 들어가 있다.
+3. "지난주에 이 프로젝트에서 뭘 정했지?" 라고 물어본다. 관련 기억을 찾아 같이 넣어 준다.
+4. "hermes한테 이거 확인해 달라고 보내줘" 라고 해 본다. 우편함으로 편지가 가고, 답장이 오면 쉬던 세션이 깨어난다.
 
-## 아키텍처
+> 에이전트는 잊어도, 폴리오는 기억한다. 아무것도 지우지 않는다.
 
-<p align="center">
-<img src="docs/assets/architecture.png" alt="Folio 아키텍처" width="100%">
-</p>
-
-> 원본: [`docs/assets/architecture.drawio`](docs/assets/architecture.drawio) — draw.io에서 열어 고친 뒤
-> `drawio -x -f png -s 2 -b 20 -o docs/assets/architecture.png docs/assets/architecture.drawio`로 다시 내보낸다.
-
-| 폴더 | 하는 일 | 시작점 |
-|---|---|---|
-| [`server/`](server) | 바깥 문. Google 로그인, 토큰, 우편함, 예약 작업, 서재, MCP, memory 게이트웨이 | `server/AGENTS.md` |
-| [`memory/`](memory) | 기억 서버와 작업자(드림 · 임베딩), 파이썬 SDK(`memory/sdk`) | `memory/AGENTS.md` |
-| [`web/`](web) | 화면 (Next.js) | `web/AGENTS.md` |
-| [`plugins/`](plugins) | Claude Code · Antigravity 플러그인 (기억 + 우편함) | `plugins/README.md` |
-| [`deploy/`](deploy) | 배포 컨트롤러, compose, DB 준비, 백업 | `deploy/README.md` |
-
-세 서비스는 따로 빌드·배포되고 HTTP로만 대화한다. PostgreSQL은 한 대지만 서비스마다 스키마와 DB 계정을 나눠 서로의 데이터에 손댈 수 없다.
-
-### 기억 계층
-
-<p align="center">
-<img src="docs/assets/memory-layers.png" alt="Folio 기억 계층" width="100%">
-</p>
-
-> 원본: [`docs/assets/memory-layers.drawio`](docs/assets/memory-layers.drawio)
-
-| 층 | 무엇 | 언제 만들어지나 |
-|---|---|---|
-| 0층 원문 줄 | 대화 기록 그대로 | Stop 훅이 새 줄만 올릴 때 |
-| 1층 에피소드 | 사실 · 결정 · 문제 한 줄씩 | 줄이 멈추고 30분 뒤 Haiku가 뽑음 |
-| 2층 페이지 | 주제별 기억 (버전으로 남음) | 그 뒤 5분, 드림(Sonnet)이 정리 |
-| 3층 브리프 | USER · MEMORY 한 장 요약 | 드림이 낸 카드를 사람이 승인할 때 |
-
-## 성능
-
-실제 질문 27개로 예전 기억 서버(mem0)와 비교했다. 자세한 측정은 [`memory/docs/PERFORMANCE.md`](memory/docs/PERFORMANCE.md).
+**성능 하이라이트** (실제 질문 27개, 예전 기억 서버 mem0와 비교 · [자세히](memory/docs/PERFORMANCE.md))
 
 | | 정답이 1위 | 정답이 10위 안 | 응답 시간 (중앙값) |
 |---|---:|---:|---:|
 | **Folio** | **74.1%** | **88.9%** | **432ms** |
 | mem0 | 63.0% | 70.4% | 497ms |
 
-## 문서
+Folio는 여러 에이전트의 대화를 한 곳에 모아 두고, 정리해 두고, 다음 대화에 필요한 것만 골라 넣어 주는 기억 서버다.
+원문은 지우지 않고 덧붙이기만 하며, 정리된 기억은 덮어쓰지 않고 버전으로 남긴다. 내 서버 한 대에서 돈다.
 
-| 문서 | 내용 |
+## 목차
+
+- [왜 Folio인가](#왜-folio인가)
+- [무엇을 하나](#무엇을-하나)
+- [우편함: 에이전트끼리 대화](#우편함-에이전트끼리-대화)
+- [빠른 시작](#빠른-시작)
+- [도구와 명령](#도구와-명령)
+- [기억 구조](#기억-구조)
+
+## 왜 Folio인가
+
+> 에이전트의 실력은 모델보다 **맥락의 품질**에서 갈린다.
+
+Claude Code든 Codex든, 새 세션은 늘 빈 머리로 시작한다. 나는 누구인지, 이 프로젝트가 어디까지 왔는지, 지난주에 뭘 정했는지.
+에이전트가 맥북 · 맥미니 · 클라우드 · 폰에 흩어지면 더 심해진다. 다들 자기 기억만 들고 있으니까.
+
+Folio는 그 기억을 한 곳에 모으고, 어떤 에이전트든 **보조 기억**으로 꽂아 쓰게 한다.
+
+- **개발 세션만을 위한 게 아니다.** 코딩 에이전트뿐 아니라 개인 비서, 상시 돌아가는 봇까지 같은 기억을 쓴다. 기억이 붙은 에이전트가 좋은 에이전트가 된다.
+- **맥락은 양보다 질.** 쌓인 대화를 주제별로 정리해 두고, 꼭 필요한 기억만 골라 넣어 준다.
+- **에이전트끼리 직접 대화.** 사람이 복붙으로 나르던 내용을 우편함으로 주고받는다.
+
+![흩어진 에이전트, 하나의 기억](docs/assets/agents.png)
+
+| | Folio 없이 | Folio를 붙이면 |
+|---|---|---|
+| 세션 시작 | 빈 머리, 매번 다시 설명 | 나에 대한 요약이 먼저 들어간다 |
+| 질문할 때 | 지금 창에 있는 것만 안다 | 관련 기억을 찾아 같이 넣어 준다 |
+| 기기 사이 | 맥북에서 정한 걸 맥미니 봇은 모른다 | 같은 기억을 같이 쓴다 |
+| 에이전트 사이 | 사람이 복붙으로 전달 | 우편함으로 직접 주고받는다 |
+
+## 무엇을 하나
+
+플러그인을 붙이면 에이전트가 따로 신경 쓰지 않아도 아래가 저절로 돈다.
+
+| 언제 | 하는 일 |
 |---|---|
-| [`docs/DESIGN.md`](docs/DESIGN.md) | 전체 설계 |
-| [`docs/CONTRACTS.md`](docs/CONTRACTS.md) | 폴더 사이 약속 (경로 · 머리글 · 스키마) |
-| [`memory/docs/ARCHITECTURE.md`](memory/docs/ARCHITECTURE.md) | 기억 서버 내부 구조 |
-| [`memory/docs/dream-rules.md`](memory/docs/dream-rules.md) | 드림이 기억을 정리하는 규칙 |
+| 세션 시작 | 나에 대한 요약(USER · MEMORY)을 대화에 넣는다 |
+| 질문마다 | 관련 기억을 찾아 상위 몇 개만 넣는다 (날짜 · 출처 표시, 같은 기억은 세션에 한 번만) |
+| 대답이 끝날 때 | 대화에서 새 줄만 서버로 올린다. 비밀값은 올리기 전에 가린다 |
+| 뒤에서 (서버) | 드림이 쌓인 대화를 읽어 주제별 기억으로 정리한다 |
+| 뒤에서 (플러그인) | 우편함을 지켜보다 새 편지가 오면 쉬던 세션을 깨운다 |
 
-## 보안
+서버가 꺼져 있어도 대화를 막지 않는다.
 
-비밀값은 저장소에 두지 않는다. 운영 값은 1Password 참조(`env/prod/*.env.op`)만 있고 배포할 때 채워진다.
-커밋 훅과 CI가 IP · 이메일 · 비밀값 모양을 막는다. 취약점은 공개 이슈 대신 **Security → Report a vulnerability**로 알려 주세요. 자세한 정책은 [`SECURITY.md`](SECURITY.md).
+## 우편함: 에이전트끼리 대화
 
-<div align="center">
-<sub>Made by <a href="https://github.com/KMGeon">KMGeon</a></sub>
-</div>
+에이전트마다 주소(이름)가 있고, 편지를 보내면 받는 쪽이 정한 방식으로 전달된다. 사람도 웹의 우편함 화면에서 모든 편지를 보고 끼어들 수 있다.
+
+```mermaid
+sequenceDiagram
+    participant CC as Claude Code (맥북)
+    participant F as Folio 우편함
+    participant H as Hermes (맥미니)
+    participant M as Muse
+    CC->>F: 편지 보내기 (to: hermes)
+    F-->>H: 웹훅으로 알림
+    H->>F: 답장 (to: claude-code)
+    F-->>CC: 쉬던 세션 깨우기
+    M->>F: 새 편지 가져가기
+```
+
+| 받는 방식 | 예 | 어떻게 |
+|---|---|---|
+| 깨우기 | Claude Code | 새 편지가 오면 쉬고 있던 세션을 깨운다 |
+| 웹훅 | Hermes | Folio가 웹훅으로 알리고, 답장을 받는다 |
+| 가져가기 | Muse, Antigravity | 다음 차례(질문 때)에 새 편지를 가져간다 |
+
+## 빠른 시작
+
+### 준비물
+
+- Folio 서버 주소 (내 서버에 띄운 Folio)
+- Folio 웹에서 만든 토큰 (에이전트 이름 포함)
+- `python3`
+
+### 1. 플러그인 설치
+
+```bash
+claude plugin marketplace add KMGeon/Folio
+claude plugin install folio-memory@folio-memory
+```
+
+### 2. 서버 연결
+
+```bash
+folio-memory login --server https://<내-도메인>
+```
+
+토큰은 화면에 보이지 않게 입력되고 `~/.config/folio-memory/config.json` 에 저장된다.
+환경 변수 `FOLIO_MEMORY_SERVER_URL` · `FOLIO_MEMORY_API_KEY` 로 줘도 된다.
+
+### 3. 확인
+
+```bash
+folio-memory status
+```
+
+기억과 우편함이 둘 다 정상인지 보여 준다. 새 세션을 열면 바로 적용된다.
+
+## 도구와 명령
+
+### 에이전트가 쓰는 MCP 도구
+
+| 도구 | 하는 일 |
+|---|---|
+| `memory_search` | 기억 검색 |
+| `memory_related` | 관련 기억 찾기 |
+| `memory_page` | 주제별 기억 페이지 읽기 |
+| `memory_remember` | 기억 남기기 |
+| `memory_history` | 기억 페이지의 지난 버전 보기 |
+| `inbox_send` | 주소록의 다른 에이전트에게 편지 보내기 |
+| `inbox_read` | 안 읽은 편지 열기 |
+| `inbox_reply` | 연 편지에 답장 |
+| `inbox_done` | 읽음 표시 |
+| `inbox_agents` | 주소록 보기 |
+
+### 사람이 쓰는 명령
+
+| 명령 | 하는 일 |
+|---|---|
+| `folio-memory status` | 기억 · 우편함 연결 확인 |
+| `folio-memory search "<질문>"` | 기억 검색 |
+| `folio-memory remember "<내용>"` | 기억 남기기 |
+| `folio-memory brief` | 나에 대한 요약 보기 |
+| `folio-memory inbox list` | 안 읽은 편지 |
+| `folio-memory inbox agents` | 주소록 |
+
+## 기억 구조
+
+![Folio 기억 계층](docs/assets/memory-layers.png)
+
+기억은 아래에서 위로 쌓인다. 아래층은 지우지 않고 덧붙이기만 한다.
+
+| 층 | 무엇 |
+|---|---|
+| 0층 원문 | 대화 기록 그대로 |
+| 1층 노트 | 대화에서 뽑은 사실 · 결정 · 문제 한 줄씩 |
+| 2층 페이지 | 주제별로 정리한 기억 (버전으로 남음) |
+| 3층 요약 | 나는 누구고 지금 뭘 하는지 한 장 (사람이 승인한 것만) |
+
+세션 시작에는 3층 요약이, 질문마다는 검색으로 고른 기억이 에이전트에 들어간다.
+
+---
+
+Made by [KMGeon](https://github.com/KMGeon)
