@@ -1,21 +1,27 @@
 version: 2
+# 묶음(group)에는 minor·patch만 넣는다. major는 따로 PR이 와서 하나씩 검토한다.
 updates:
   - package-ecosystem: github-actions
     directory: /
     schedule: {interval: weekly}
-    groups: {actions: {patterns: ["*"]}}
+    groups: {actions: {patterns: ["*"], update-types: [minor, patch]}}
   - package-ecosystem: uv
     directory: /server
     schedule: {interval: weekly}
-    groups: {server: {patterns: ["*"]}}
+    groups: {server: {patterns: ["*"], update-types: [minor, patch]}}
   - package-ecosystem: uv
     directory: /memory
     schedule: {interval: weekly}
-    groups: {memory: {patterns: ["*"]}}
+    groups: {memory: {patterns: ["*"], update-types: [minor, patch]}}
   - package-ecosystem: npm
     directory: /web
     schedule: {interval: weekly}
-    groups: {web: {patterns: ["*"]}}
+    groups: {web: {patterns: ["*"], update-types: [minor, patch]}}
+    ignore:
+      # TypeScript 7: typescript-eslint 와 openapi-typescript 가 아직 지원하지 않는다 (CI web·api-types 실패).
+      # 두 도구가 TS 7 을 지원하면 이 줄을 지운다.
+      - dependency-name: typescript
+        update-types: [version-update:semver-major]
   - package-ecosystem: docker
     directories: [/server, /memory, /web, /memory/docker/postgres]
     schedule: {interval: weekly}
