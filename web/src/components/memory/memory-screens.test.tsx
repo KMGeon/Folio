@@ -208,25 +208,53 @@ describe("RecallSearch", () => {
 });
 
 describe("pages", () => {
-  test("the list links each page by type and slug", async () => {
+  test("the pages table links each page by type and slug and narrows by type", async () => {
     serve({
       "GET /memory/api/memory/profiles": () => PROFILES,
       "GET /memory/api/memory/pages": () => ({
         profile: "personal",
         pages: [
-          { id: 1, profile: "personal", type: "topic", slug: "deploy", repo: null, title: "배포", summary: "main 푸시", status: "active", version: 3, updated_at: "2026-12-20T00:00:00Z" },
-          { id: 2, profile: null, type: "person", slug: "geon", repo: null, title: "무건", summary: "", status: "active", version: 1, updated_at: "2026-12-19T00:00:00Z" },
+          { id: 1, profile: "personal", type: "topic", slug: "deploy", repo: null, title: "배포", summary: "main 푸시", status: "active", version: 3, pinned: false, updated_at: "2026-12-20T00:00:00Z" },
+          { id: 2, profile: null, type: "person", slug: "geon", repo: null, title: "무건", summary: "", status: "active", version: 1, pinned: true, updated_at: "2026-12-19T00:00:00Z" },
         ],
       }),
     });
     wrap(<PagesView />);
-    const list = await screen.findByRole("list", { name: "페이지 목록" });
-    expect(within(list).getByRole("link", { name: /배포/ })).toHaveAttribute("href", "/pages/topic/deploy?profile=personal");
-    expect(within(list).getByRole("link", { name: /무건/ })).toHaveAttribute("href", "/pages/person/geon");
-    expect(within(list).getByText(/공용/)).toBeInTheDocument();
+    const table = await screen.findByRole("table", { name: "페이지 목록" });
+    expect(within(table).getByRole("link", { name: /배포/ })).toHaveAttribute("href", "/pages/topic/deploy?profile=personal");
+    expect(within(table).getByRole("link", { name: /무건/ })).toHaveAttribute("href", "/pages/person/geon");
+    expect(within(table).getByText("공용")).toBeInTheDocument();
 
-    await userEvent.selectOptions(screen.getByRole("combobox", { name: "종류" }), "person");
-    expect(within(list).queryByRole("link", { name: /배포/ })).not.toBeInTheDocument();
+    await userEvent.click(screen.getByRole("button", { name: /사람/ }));
+    expect(within(table).queryByRole("link", { name: /배포/ })).not.toBeInTheDocument();
+    await userEvent.click(screen.getByRole("button", { name: /사람/ }));
+    await userEvent.type(screen.getByRole("searchbox", { name: "제목과 요약에서 찾기" }), "푸시");
+    expect(within(table).queryByRole("link", { name: /무건/ })).not.toBeInTheDocument();
+    expect(within(table).getByRole("link", { name: /배포/ })).toBeInTheDocument();
+  });
+
+  test("the tiles count each layer and switch the table to notes or the brief", async () => {
+    serve({
+      "GET /memory/api/memory/profiles": () => PROFILES,
+      "GET /memory/api/memory/pages": () => ({ profile: "personal", pages: [] }),
+      "GET /memory/api/memory/brief": () => ({ USER: "한국어로 답한다", MEMORY: "" }),
+      "GET /memory/api/memory/stats": () => ({ episodes: 1234, pages: 0, by_profile: { personal: 1000, work: 234 }, by_kind: { note: 1000, legacy: 234 }, pending_cards: 0, last_dream_at: null }),
+      "GET /memory/api/memory/episodes": () => ({ episodes: [episode(7, { body: "배포는 Actions로 바꿈" })], next_before_id: null }),
+    });
+    wrap(<PagesView />);
+    // The pages answer names the profile; the notes tile and table follow it.
+    const notesTab = await screen.findByRole("tab", { name: /1층 · 메모\s*1,000/ });
+    expect(screen.getByRole("tab", { name: /3층 · 브리프\s*8/ })).toBeInTheDocument();
+
+    await userEvent.click(notesTab);
+    const notes = await screen.findByRole("table", { name: "메모 목록" });
+    expect(within(notes).getByRole("link", { name: /배포는 Actions로 바꿈/ })).toHaveAttribute("href", "/memories?id=7");
+    expect(new URLSearchParams(calls("GET", "/memory/api/memory/episodes").at(-1)!.url.search).get("profile")).toBe("personal");
+
+    await userEvent.click(screen.getByRole("tab", { name: /3층 · 브리프/ }));
+    const brief = await screen.findByRole("table", { name: "브리프 목록" });
+    expect(within(brief).getByText("한국어로 답한다")).toBeInTheDocument();
+    expect(within(brief).getByText("비어 있습니다")).toBeInTheDocument();
   });
 
   test("one page shows its text, versions and evidence, and loads the full history on demand", async () => {
