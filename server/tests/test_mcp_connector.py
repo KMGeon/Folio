@@ -106,9 +106,10 @@ async def test_add_writes_an_episode(client, token, memory):
 
 
 async def test_get_brief(client, token, memory):
-    memory.get(f"{MEM}/brief").mock(return_value=httpx.Response(200, json={"USER": "Mugeon, Korean.", "MEMORY": ""}))
+    body = {"shared": "Mugeon, Korean.", "agent": "claude-code", "agent_body": "Use context7."}
+    memory.get(f"{MEM}/brief").mock(return_value=httpx.Response(200, json=body))
     res = await _call(client, token, "get_brief", {})
-    assert res["content"][0]["text"] == "## USER\nMugeon, Korean."
+    assert res["content"][0]["text"] == "## Shared\nMugeon, Korean.\n\n## For claude-code\nUse context7."
 
 
 async def test_memory_unreachable_is_a_tool_error(client, token, memory):

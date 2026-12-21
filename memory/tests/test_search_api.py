@@ -57,16 +57,33 @@ def test_auth_and_brief(client, make_key, admin_h):
     assert client.post("/api/memory/recall", json={"query": "x"}).status_code == 401
     assert client.post("/api/memory/recall", headers={"Authorization": "Bearer nope"}, json={"query": "x"}).status_code == 401
     k = make_key()
-    assert client.get("/api/memory/brief", headers=k).json() == {"USER": "", "MEMORY": ""}
-    assert client.put("/api/memory/brief", headers=k, json={"kind": "USER", "body": "x"}).status_code == 403
-    assert (
-        client.put("/api/memory/brief", headers=admin_h, json={"kind": "USER", "body": "무건님. 한국어로 답한다."}).json()["status"]
-        == "applied"
-    )
-    assert client.put("/api/memory/brief", headers=admin_h, json={"kind": "MEMORY", "body": "가" * 3990}).status_code == 422  # 합계 4,000자
+    assert client.get("/api/memory/brief", headers=k).json() == {"shared": "", "agent": None, "agent_body": ""}
+    assert client.put("/api/memory/brief", headers=k, json={"scope": "shared", "body": "x"}).status_code == 403
+
+    def put(scope, body):
+        return client.put("/api/memory/brief", headers=admin_h, json={"scope": scope, "body": body})
+
+    assert put("shared", "무건님. 한국어로 답한다.").json() == {"status": "applied", "brief_version": 1}
+    assert put("claude-code", "context7로 문서를 찾는다.").json()["brief_version"] == 1
+    assert put("shared", "가" * 6001).status_code == 422  # 한 칸 6,000자
+    assert put("USER", "예전 칸").status_code == 422  # 예전 칸 이름은 못 쓴다
+    assert put("shared", "가" * 6000).json()["brief_version"] == 2  # 칸마다 따로 세므로 합계는 상관없다
+    put("shared", "무건님. 한국어로 답한다.")
     inj = make_key(inject_briefs=True)
-    assert client.get("/api/memory/brief", headers=inj).json()["USER"].startswith("무건님")
-    assert client.get("/api/memory/brief", headers=k).json()["USER"] == ""
+    got = client.get("/api/memory/brief?agent=claude-code", headers=inj).json()
+    assert got == {"shared": "무건님. 한국어로 답한다.", "agent": "claude-code", "agent_body": "context7로 문서를 찾는다."}
+    assert client.get("/api/memory/brief?agent=antigravity", headers=inj).json()["agent_body"] == ""  # 다른 에이전트 칸은 안 받는다
+    assert (
+        client.get("/api/memory/brief", headers=make_key(inject_briefs=True, agent="claude-code"))
+        .json()["agent_body"]
+        .startswith("context7")
+    )
+    assert client.get("/api/memory/brief?agent=claude-code", headers=k).json()["shared"] == ""  # 브리프 받기 꺼진 키
+    listed = client.get("/api/memory/briefs", headers=admin_h).json()
+    assert listed["limit"] == 6000
+    assert [s["scope"] for s in listed["scopes"]][:3] == ["shared", "antigravity", "claude-code"]
+    assert {s["scope"]: s["version"] for s in listed["scopes"]}["shared"] == 3
+    assert all(s["body"] == "" for s in client.get("/api/memory/briefs", headers=k).json()["scopes"])  # 브리프 받기 꺼진 키
 
 
 def test_episodes_api_idempotent_and_dream_scheduled(client, admin_h, app):

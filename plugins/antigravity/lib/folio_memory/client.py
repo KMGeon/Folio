@@ -79,11 +79,17 @@ class MemoryClient:
         return self.request("GET", "/health")
 
     # ── 1계층 ──
-    def brief(self) -> dict[str, str]:
-        return self.request("GET", "/api/memory/brief")
+    def brief(self, agent: str | None = None) -> dict:
+        """공용 + 이 에이전트 칸: {"shared", "agent", "agent_body"}."""
+        return self.request("GET", "/api/memory/brief", query={"agent": agent} if agent else None)
 
-    def set_brief(self, kind: str, body: str) -> dict:
-        return self.request("PUT", "/api/memory/brief", {"kind": kind, "body": body})
+    def briefs(self) -> dict:
+        """관리자: 모든 칸 {"limit", "scopes": [{scope, body, version, approved_at}]}."""
+        return self.request("GET", "/api/memory/briefs")
+
+    def set_brief(self, scope: str, body: str) -> dict:
+        """관리자: 칸 하나('shared' 또는 에이전트 이름)를 고친다."""
+        return self.request("PUT", "/api/memory/brief", {"scope": scope, "body": body})
 
     # ── 검색 ──
     def recall(

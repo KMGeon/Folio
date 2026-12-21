@@ -1,6 +1,8 @@
 """드림: 표시 없는 노트 + held 노트 → 페이지 고치기 (지우지 않고 버전으로).
 
-카드(합치기·나누기·이름 바꾸기·브리프·공용 승격)도 드림이 끝나면 바로 반영한다 (`dream_auto_apply`).
+카드(합치기·나누기·이름 바꾸기·공용 승격)도 드림이 끝나면 바로 반영한다 (`dream_auto_apply`).
+브리프 카드(`brief_edit`)만은 모든 에이전트가 따르는 지침이라 사람이 승인해야 반영하고,
+서로 다른 노트 5개 이상(`BRIEF_MIN_EVIDENCE`)을 근거로 댄 카드만 만든다.
 고정(pinned) 페이지는 드림도 카드도 건드리지 않는다."""
 
 from __future__ import annotations
@@ -17,14 +19,18 @@ from sqlalchemy.exc import IntegrityError
 from folio_memory_server.admin import metering
 from folio_memory_server.db.models import Card, Chunk, Episode, EpisodeMark, Page, PageHistory, Run
 from folio_memory_server.ingest import chunks
+from folio_memory_server.pages import briefs as brief_ops
 from folio_memory_server.pages import cards as card_ops
-from folio_memory_server.providers.llm.schemas import CARD_PAYLOADS, card_pages, card_payload
+from folio_memory_server.pages.schemas import SHARED
+from folio_memory_server.providers.llm.schemas import BRIEF_MIN_EVIDENCE, CARD_PAYLOADS, card_pages, card_payload
 from folio_memory_server.worker import queue as jobs
 
 SLUG_RE = re.compile(r"^[a-z0-9][a-z0-9-]{0,79}$")
 MAX_CURRENT = 6000
 MAX_EPISODES = 150
 FULL_PAGES = 15
+EVIDENCE_PER_PAGE = 20  # 브리프 근거로 고를 수 있게 페이지마다 보여 주는 예전 노트 id 수
+BRIEF_PROFILE = "personal"  # 브리프 카드를 낼 수 있는 유일한 프로필 (확정 C4)
 
 log = logging.getLogger(__name__)
 
@@ -101,13 +107,15 @@ def run(app, account: str, profile: str, job_id: int | None = None, include_lega
 
 
 def apply_pending(app, account: str, profile: str) -> dict:
-    """이 프로필의 대기 카드를 오래된 것부터 반영한다 (mem0처럼 승인 없이).
+    """이 프로필의 대기 카드를 오래된 것부터 반영한다 (mem0처럼 승인 없이). 브리프 카드는 사람 몫이라 빼고.
 
     모양이 틀린 카드는 invalid, 그사이 페이지가 바뀐 카드는 stale로 닫는다.
     임베딩 실패 같은 일시 오류는 pending으로 두고 다음 드림에서 다시 한다."""
     with app.db.tx() as s:
         ids = s.scalars(
-            select(Card.id).where(Card.account == account, Card.profile == profile, Card.status == "pending").order_by(Card.created_at)
+            select(Card.id)
+            .where(Card.account == account, Card.profile == profile, Card.status == "pending", Card.kind != "brief_edit")
+            .order_by(Card.created_at)
         ).all()
     out: dict[str, int] = {}
     for cid in ids:
@@ -173,8 +181,12 @@ def _run(app, account, profile, run_id, job_id, include_legacy=False) -> dict:
         best[r["source_id"]] = min(best.get(r["source_id"], 9.0), r["d"])
     near_ids = sorted(best, key=best.__getitem__)[:FULL_PAGES]
     page_list = [{**p, "full": p["id"] in near_ids or len(pages) <= FULL_PAGES} for p in pages]
+    briefs, brief_versions = _briefs(app, account) if profile == BRIEF_PROFILE else (None, {})
+    if briefs is not None:
+        evidence = _page_evidence(app, [p["id"] for p in page_list if p["full"]])
+        page_list = [{**p, "evidence": evidence.get(p["id"], [])} for p in page_list]
     today = datetime.now(UTC).date().isoformat()
-    out, usage = app.llm.dream(profile, episodes, page_list, today)
+    out, usage = app.llm.dream(profile, episodes, page_list, today, briefs=briefs)
     with app.db.tx() as s:
         metering.record_usage(s, usage, account, profile, job_id)
 
@@ -216,7 +228,7 @@ def _run(app, account, profile, run_id, job_id, include_legacy=False) -> dict:
 
     written = {(w.type, w.slug) for w, _ in writes}
     for c in out.cards:
-        if c.kind == "brief_edit" and profile != "personal":
+        if c.kind == "brief_edit" and profile != BRIEF_PROFILE:
             continue
         shape = CARD_PAYLOADS.get(c.kind)
         try:
@@ -239,6 +251,15 @@ def _run(app, account, profile, run_id, job_id, include_legacy=False) -> dict:
             payload["target_version"] = seen_page[(tg["type"], tg["slug"])]["version"]
         if c.kind == "promote_shared" and pg and pg.get("slug") == "kim-mugeon":
             continue
+        if c.kind == "brief_edit":
+            ids = _real_evidence(app, account, payload["evidence_episode_ids"])
+            if len(ids) < BRIEF_MIN_EVIDENCE:  # 되풀이 근거가 모자란 브리프 카드는 버린다
+                log.info("dream brief card dropped: %d/%d evidence notes", len(ids), BRIEF_MIN_EVIDENCE)
+                continue
+            if payload["scope"] not in brief_versions:  # 모르는 칸 (공용·알려진 에이전트만)
+                continue
+            payload["evidence_episode_ids"] = ids
+            base = brief_versions[payload["scope"]]  # 승인 전 사람이 브리프를 고치면 stale
         cards.append((c.kind, c.title, c.reason, payload, base))
 
     # 1) 임베딩 먼저 (실패하면 아무것도 쓰지 않고 작업 재시도)
@@ -346,6 +367,49 @@ def _run(app, account, profile, run_id, job_id, include_legacy=False) -> dict:
         "held": len(held),
         "summary": out.summary[:500],
     }
+
+
+def _briefs(app, account: str) -> tuple[dict[str, str], dict[str, int]]:
+    """칸마다 지금 본문과 판 번호: 공용 + 에이전트 칸 전부 (없는 칸은 빈 본문, 0판)."""
+    with app.db.tx() as s:
+        have = brief_ops.latest(s, account)
+        names = [SHARED, *brief_ops.agents(s, account, have)]
+    bodies = {n: have[n].body if n in have else "" for n in names}
+    versions = {n: have[n].version if n in have else 0 for n in names}
+    return bodies, versions
+
+
+def _page_evidence(app, page_ids: list[int]) -> dict[int, list[int]]:
+    """페이지마다 그 페이지에 쓰인 최근 노트 id (브리프 근거로 고를 수 있게)."""
+    if not page_ids:
+        return {}
+    with app.db.tx() as s:
+        rows = s.execute(
+            select(EpisodeMark.page_id, EpisodeMark.episode_id)
+            .where(EpisodeMark.page_id.in_(page_ids), EpisodeMark.outcome == "used")
+            .order_by(EpisodeMark.episode_id.desc())
+        ).all()
+    out: dict[int, list[int]] = {}
+    for pid, eid in rows:
+        ids = out.setdefault(pid, [])
+        if len(ids) < EVIDENCE_PER_PAGE and eid not in ids:
+            ids.append(eid)
+    return out
+
+
+def _real_evidence(app, account: str, ids: list[int]) -> list[int]:
+    """드림이 댄 근거 중 실제로 있는 이 계정 personal 노트만 (지어낸 id는 센다고 치지 않는다)."""
+    want = sorted(set(ids))
+    if not want:
+        return []
+    with app.db.tx() as s:
+        return list(
+            s.scalars(
+                select(Episode.id)
+                .where(Episode.id.in_(want), Episode.account == account, Episode.profile == BRIEF_PROFILE)
+                .order_by(Episode.id)
+            ).all()
+        )
 
 
 def _held(app, ids) -> set[int]:

@@ -218,10 +218,10 @@ class SessionExtract(Base):
 
 class Brief(Base):
     __tablename__ = "memory_briefs"
-    __table_args__ = (UniqueConstraint("account", "kind", "version"),)
+    __table_args__ = (UniqueConstraint("account", "scope", "version"),)
     id: Mapped[int] = mapped_column(BigInteger, primary_key=True)
     account: Mapped[str]
-    kind: Mapped[str]
+    scope: Mapped[str]  # 'shared'(모든 에이전트) 또는 에이전트 이름. 예전 행은 USER·MEMORY
     body: Mapped[str]
     version: Mapped[int]
     card_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("memory_cards.id", ondelete="SET NULL"))

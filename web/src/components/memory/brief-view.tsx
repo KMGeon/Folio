@@ -10,34 +10,39 @@ import { notify } from "@/components/app/notify";
 import { PageHeader } from "@/components/app/page-header";
 import { ErrorState, LoadingState, errorMessage } from "@/components/app/states";
 import { useMe } from "@/lib/api/me";
-import { BRIEF_LIMIT, memoryKeys, saveBrief, useBrief, type Brief, type BriefKind } from "@/lib/api/memory";
+import { BRIEF_LIMIT, SHARED_SCOPE, briefTitle, memoryKeys, saveBrief, useBriefs, type BriefScope } from "@/lib/api/memory";
 import { formatNumber } from "@/lib/format";
 import { permits } from "@/lib/rbac";
 
-const KINDS: { kind: BriefKind; title: string; blurb: string }[] = [
-  { kind: "USER", title: "USER · 나에 대해", blurb: "에이전트가 늘 알아야 할 나: 말투, 좋아하는 방식, 하지 말 것." },
-  { kind: "MEMORY", title: "MEMORY · 지금 기억할 것", blurb: "요즘 하는 일과 정해 둔 것. 드림이 카드로 고치자고 제안하기도 합니다." },
-];
+function describe(scope: string): { title: string; blurb: string } {
+  return scope === SHARED_SCOPE
+    ? { title: briefTitle(scope), blurb: "모든 에이전트가 세션마다 읽습니다. 호칭, 말투, 비밀값 규칙처럼 어디서나 지킬 것." }
+    : { title: briefTitle(scope), blurb: `${scope}만 공용 다음에 이어서 읽습니다. 이 에이전트에만 맞는 규칙.` };
+}
 
 /**
- * The two notes every agent session starts with (`GET /memory/api/memory/brief`). Admins may
- * edit them directly (`PUT /memory/api/memory/brief`); together they stay under 4,000 characters.
+ * The briefs every agent session starts with, loaded like the user's CLAUDE.md
+ * (`GET /memory/api/memory/briefs`): `shared` for every agent, then one scope per agent.
+ * Admins edit them directly (`PUT /memory/api/memory/brief`), up to 6,000 characters each.
  */
 export function BriefView() {
-  const brief = useBrief();
+  const briefs = useBriefs();
   const canEdit = permits(useMe()?.role, "system:manage");
 
   return (
     <>
-      <PageHeader title="브리프" description="모든 세션이 시작할 때 읽는 두 메모입니다. 둘을 합쳐 4,000자까지 씁니다." />
-      {brief.isPending ? (
+      <PageHeader
+        title="브리프"
+        description="에이전트가 세션마다 CLAUDE.md처럼 읽는 지침입니다. 공용 + 자기 칸을 받고, 칸마다 6,000자까지 씁니다."
+      />
+      {briefs.isPending ? (
         <LoadingState />
-      ) : brief.isError ? (
-        <ErrorState error={brief.error} onRetry={() => void brief.refetch()} />
+      ) : briefs.isError ? (
+        <ErrorState error={briefs.error} onRetry={() => void briefs.refetch()} />
       ) : (
         <div className="flex flex-col gap-4">
-          {KINDS.map((k) => (
-            <BriefCard key={k.kind} {...k} brief={brief.data} canEdit={canEdit} />
+          {briefs.data.scopes.map((b) => (
+            <BriefCard key={b.scope} brief={b} limit={briefs.data.limit || BRIEF_LIMIT} canEdit={canEdit} />
           ))}
         </div>
       )}
@@ -45,32 +50,20 @@ export function BriefView() {
   );
 }
 
-function BriefCard({
-  kind,
-  title,
-  blurb,
-  brief,
-  canEdit,
-}: {
-  kind: BriefKind;
-  title: string;
-  blurb: string;
-  brief: Brief;
-  canEdit: boolean;
-}) {
+function BriefCard({ brief, limit, canEdit }: { brief: BriefScope; limit: number; canEdit: boolean }) {
   const queryClient = useQueryClient();
   const [draft, setDraft] = useState<string | null>(null);
-  const body = brief[kind] ?? "";
-  const other = (kind === "USER" ? brief.MEMORY : brief.USER) ?? "";
-  const total = other.length + (draft ?? body).length;
-  const tooLong = total > BRIEF_LIMIT;
+  const { title, blurb } = describe(brief.scope);
+  const body = brief.body;
+  const total = (draft ?? body).length;
+  const tooLong = total > limit;
 
   const save = useMutation({
-    mutationFn: (text: string) => saveBrief(kind, text),
+    mutationFn: (text: string) => saveBrief(brief.scope, text),
     onSuccess: async () => {
-      notify.success(`${kind}를 저장했습니다`);
+      notify.success(`${title}을 저장했습니다`);
       setDraft(null);
-      await queryClient.invalidateQueries({ queryKey: memoryKeys.brief });
+      await queryClient.invalidateQueries({ queryKey: memoryKeys.briefs });
     },
   });
 
@@ -100,9 +93,9 @@ function BriefCard({
             if (!tooLong) save.mutate(draft);
           }}
         >
-          <TextArea label={`${kind} 내용`} value={draft} onChange={setDraft} rows={10} isDisabled={save.isPending} />
+          <TextArea label={`${title} 내용`} value={draft} onChange={setDraft} rows={12} isDisabled={save.isPending} />
           <p className={tooLong ? "text-xs text-danger" : "text-xs text-fg-muted"} aria-live="polite">
-            두 메모 합계 {formatNumber(total)} / {formatNumber(BRIEF_LIMIT)}자
+            {formatNumber(total)} / {formatNumber(limit)}자
           </p>
           {save.isError ? (
             <p role="alert" className="text-sm text-danger">

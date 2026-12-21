@@ -122,8 +122,8 @@ def test_dream_skips_changed_page(app):
     episodes.add_episode(app, account="acct", profile="personal", kind="event", body="[work/a-b] 사실 둘 입니다", idempotency_key="e2")
     orig = app.llm.dream
 
-    def racing(profile, episodes, pages, today):
-        out = orig(profile, episodes, pages, today)
+    def racing(profile, episodes, pages, today, briefs=None):
+        out = orig(profile, episodes, pages, today, briefs=briefs)
         with app.db.raw_tx() as conn:
             conn.execute("update memory_pages set version = version + 1")
         return out

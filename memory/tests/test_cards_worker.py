@@ -112,14 +112,14 @@ def test_brief_card_only_personal(app):
 
     episodes.add_episode(app, account="acct", profile="work", kind="event", body="일회성 업무 기록", idempotency_key="w1")
     orig = app.llm.dream
-    app.llm.dream = lambda *a: (
+    app.llm.dream = lambda *a, **k: (
         DreamOutput(
             writes=[],
             already_known=[],
             kept=[1],
             held=[],
             summary="",
-            cards=[CardProposal(kind="brief_edit", title="t", reason="r", payload_json='{"kind":"USER","body":"x"}')],
+            cards=[CardProposal(kind="brief_edit", title="t", reason="r", payload_json='{"scope":"shared","body":"x"}')],
         ),
         None,
     )
@@ -199,7 +199,7 @@ def _dream_with(app, profile, out_cards, writes=(), kept=(1,)):
     from folio_memory_server.providers.llm.schemas import DreamOutput
 
     orig = app.llm.dream
-    app.llm.dream = lambda *a: (
+    app.llm.dream = lambda *a, **k: (
         DreamOutput(writes=list(writes), already_known=[], kept=list(kept), held=[], summary="", cards=out_cards),
         None,
     )
@@ -339,3 +339,99 @@ def test_mark_only_closes_pending(app):
     with app.db.tx() as s:
         assert cards.mark(s, cid, "invalid") is False
     assert _card_status(app) == {"page_edit": "applied"}
+
+
+def _notes(app, n, key):
+    return [
+        episodes.add_episode(app, account="acct", profile="personal", kind="event", body=f"일회성 기록 {i}", idempotency_key=f"{key}{i}")[0]
+        for i in range(n)
+    ]
+
+
+def _brief_card(scope, body, ids):
+    from folio_memory_server.providers.llm.schemas import CardProposal
+
+    payload = {"scope": scope, "body": body, "evidence_episode_ids": ids}
+    return CardProposal(kind="brief_edit", title="t", reason="r", payload_json=json.dumps(payload))
+
+
+def test_brief_card_waits_for_human(app):
+    """브리프 카드는 근거 노트 5개가 있어도 자동 반영하지 않고 사람 승인을 기다린다. 나머지 카드는 그대로 자동."""
+    from folio_memory_server.providers.llm.schemas import CardProposal
+
+    page(app, "a-one")
+    ids = _notes(app, 5, "bw")
+    edit = CardProposal(
+        kind="page_edit", title="t", reason="r", payload_json=json.dumps({"page": {"type": "work", "slug": "a-one"}, "title": "새 제목"})
+    )
+    r = _dream_with(app, "personal", [_brief_card("shared", "- 호칭은 무건님", ids), edit], kept=ids)
+    assert r["cards"] == 2 and r["auto_applied"] == {"applied": 1}
+    assert _card_status(app) == {"brief_edit": "pending", "page_edit": "applied"}
+    with app.db.raw_tx() as conn:
+        row = conn.execute("select id, payload, base_version from memory_cards where kind='brief_edit'").fetchone()
+        assert conn.execute("select count(*) as n from memory_briefs").fetchone()["n"] == 0
+    assert row["payload"]["evidence_episode_ids"] == sorted(ids) and row["base_version"] == 0
+    assert cards.decide(app, "acct", str(row["id"]), True)["status"] == "applied"  # 사람이 승인하면 반영
+
+
+def test_brief_card_needs_five_real_notes(app):
+    """근거가 4개뿐이거나 없는 id로 채운 브리프 카드는 버린다."""
+    ids = _notes(app, 4, "bf")
+    r = _dream_with(app, "personal", [_brief_card("shared", "x", ids + [999901, 999902])], kept=ids)
+    assert r["cards"] == 0 and _card_status(app) == {}
+
+
+def test_brief_card_from_work_profile_dropped(app):
+    ids = _notes(app, 5, "bp")
+    eid = episodes.add_episode(app, account="acct", profile="work", kind="event", body="일회성 업무", idempotency_key="bpw")[0]
+    r = _dream_with(app, "work", [_brief_card("shared", "x", ids)], kept=(eid,))
+    assert r["cards"] == 0
+
+
+def test_brief_card_stale_after_manual_edit(app):
+    """카드를 만든 뒤 사람이 브리프를 고쳤으면 승인해도 덮어쓰지 않는다."""
+    ids = _notes(app, 5, "bs")
+    _dream_with(app, "personal", [_brief_card("shared", "드림 본문", ids)], kept=ids)
+    with app.db.raw_tx() as conn:
+        cid = str(conn.execute("select id from memory_cards where kind='brief_edit'").fetchone()["id"])
+    manual = card(app, "brief_edit", {"scope": "shared", "body": "사람 본문"})
+    assert cards.decide(app, "acct", manual, True)["status"] == "applied"
+    assert cards.decide(app, "acct", cid, True)["status"] == "stale"
+    with app.db.raw_tx() as conn:
+        assert conn.execute("select body from memory_briefs order by version desc limit 1").fetchone()["body"] == "사람 본문"
+
+
+def test_dream_sees_briefs_only_in_personal(app):
+    """드림은 지금 브리프와 페이지 근거 노트 id를 보고 카드를 쓴다 (안 보면 기존 문장을 지운다). work 드림은 브리프를 안 받는다."""
+    manual = card(app, "brief_edit", {"scope": "shared", "body": "기존 지침"})
+    cards.decide(app, "acct", manual, True)
+    episodes.add_episode(app, account="acct", profile="personal", kind="event", body="[work/a-b] 사실 하나 입니다", idempotency_key="sb1")
+    dream.run(app, "acct", "personal")  # 페이지 a-b에 노트가 쓰인다
+    episodes.add_episode(app, account="acct", profile="personal", kind="event", body="[work/a-b] 사실 둘 입니다", idempotency_key="sb2")
+    episodes.add_episode(app, account="acct", profile="work", kind="event", body="[work/w-x] 업무 사실 입니다", idempotency_key="sb3")
+    seen = {}
+    orig = app.llm.dream
+
+    def spy(profile, eps, pages, today, briefs=None):
+        seen[profile] = (briefs, {p["slug"]: p.get("evidence") for p in pages})
+        return orig(profile, eps, pages, today, briefs=briefs)
+
+    app.llm.dream = spy
+    try:
+        dream.run(app, "acct", "personal")
+        dream.run(app, "acct", "work")
+    finally:
+        app.llm.dream = orig
+    briefs, evidence = seen["personal"]
+    assert briefs == {"shared": "기존 지침", "antigravity": "", "claude-code": ""}
+    assert evidence["a-b"] and all(isinstance(i, int) for i in evidence["a-b"])
+    assert seen["work"][0] is None
+
+
+def test_brief_card_unknown_scope_dropped_and_agent_scope_kept(app):
+    """드림은 공용·알려진 에이전트 칸에만 브리프 카드를 낸다."""
+    ids = _notes(app, 5, "bu")
+    r = _dream_with(app, "personal", [_brief_card("no-such-agent", "x", ids), _brief_card("claude-code", "- context7", ids)], kept=ids)
+    assert r["cards"] == 1
+    with app.db.raw_tx() as conn:
+        assert conn.execute("select payload->>'scope' as s from memory_cards").fetchone()["s"] == "claude-code"

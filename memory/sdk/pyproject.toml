@@ -1,6 +1,6 @@
 [project]
 name = "folio-memory"
-version = "0.4.0"
+version = "0.5.0"
 description = "folio-memory 파이썬 SDK + CLI + stdio MCP 다리. 표준 라이브러리만 쓴다 (플러그인에 그대로 넣기 위해)."
 requires-python = ">=3.10"
 dependencies = []

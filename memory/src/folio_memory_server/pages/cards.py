@@ -8,7 +8,6 @@ from typing import Any
 
 from pydantic import ValidationError
 from sqlalchemy import delete, func, insert, select, update
-from sqlalchemy.dialects.postgresql import distinct_on
 from sqlalchemy.orm import Session
 
 from folio_memory_server.admin import metering
@@ -124,22 +123,16 @@ def decide(app, account: str, card_id: str, approve: bool) -> dict:
 
 
 def _brief_edit(app, account: str, card: Card, p: dict) -> dict:
-    body = p.get("body", "")
-    if p.get("kind") not in ("USER", "MEMORY"):
-        raise CardError("brief kind must be USER or MEMORY")
+    scope, body = p["scope"], p.get("body", "")
     with app.db.tx() as s:
-        latest = (
-            select(Brief.kind, Brief.body)
-            .ext(distinct_on(Brief.kind))
-            .where(Brief.account == account, Brief.kind != p["kind"])
-            .order_by(Brief.kind, Brief.version.desc())
-            .subquery()
-        )
-        other = s.scalar(select(func.coalesce(func.sum(func.char_length(latest.c.body)), 0)))
-        if other + len(body) > 4000:
-            raise CardError("USER+MEMORY must stay <= 4000 chars")
-        version = s.scalar(select(func.coalesce(func.max(Brief.version), 0) + 1).where(Brief.account == account, Brief.kind == p["kind"]))
-        s.execute(insert(Brief).values(account=account, kind=p["kind"], body=body, version=version, card_id=card.id))
+        # 같은 칸을 동시에 고치면(승인 둘, 승인 + 직접 저장) 차례로 → 뒤의 것은 stale (판 번호 충돌로 500이 나지 않게)
+        s.execute(select(func.pg_advisory_xact_lock(func.hashtextextended(f"brief:{account}:{scope}", 0))))
+        now = s.scalar(select(func.coalesce(func.max(Brief.version), 0)).where(Brief.account == account, Brief.scope == scope))
+        if card.base_version is not None and now != card.base_version:  # 카드를 만든 뒤 브리프가 바뀜 → 덮어쓰지 않는다
+            _set_status(s, card.id, "stale")
+            return {"status": "stale"}
+        version = now + 1
+        s.execute(insert(Brief).values(account=account, scope=scope, body=body, version=version, card_id=card.id))
         _set_status(s, card.id, "applied")
     return {"status": "applied", "brief_version": version}
 

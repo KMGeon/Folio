@@ -134,7 +134,14 @@ export const API_SECTIONS: ApiSection[] = [
         id: "brief",
         method: "GET",
         path: "/memory/api/memory/brief",
-        summary: "세션을 시작할 때 읽는 두 메모(USER: 나에 대해, MEMORY: 지금 기억할 것)를 받습니다.",
+        summary: "세션을 시작할 때 읽는 브리프(공용 + 이 에이전트 칸)를 받습니다. agent를 안 주면 토큰의 에이전트.",
+        query: [{ name: "agent", type: "string", description: "에이전트 이름 (예: claude-code)." }],
+      },
+      {
+        id: "briefs",
+        method: "GET",
+        path: "/memory/api/memory/briefs",
+        summary: "브리프 칸 전부(공용 + 에이전트마다)를 판 번호와 함께 받습니다.",
       },
       {
         id: "pages",
@@ -292,14 +299,14 @@ export const API_SECTIONS: ApiSection[] = [
         id: "brief-edit",
         method: "PUT",
         path: "/memory/api/memory/brief",
-        summary: "브리프 하나(USER 또는 MEMORY)를 직접 고칩니다. 둘을 합쳐 4,000자까지.",
+        summary: "브리프 칸 하나를 직접 고칩니다. 칸마다 6,000자까지.",
         adminOnly: true,
         body: [
-          { name: "kind", type: "string", required: true, description: "USER 또는 MEMORY." },
+          { name: "scope", type: "string", required: true, description: "shared(모든 에이전트) 또는 에이전트 이름." },
           { name: "body", type: "string", required: true, description: "새 내용." },
         ],
         example: `{
-  "kind": "USER",
+  "scope": "shared",
   "body": "한국어로 답한다. 표와 그림을 좋아한다."
 }`,
       },

@@ -11,13 +11,36 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Brief */
+        /**
+         * Brief
+         * @description 에이전트가 세션 시작 때 받는 브리프: 공용 + 자기 칸. agent를 안 주면 키·토큰의 에이전트.
+         */
         get: operations["brief_api_memory_brief_get"];
         /**
          * Put Brief
-         * @description 사람이 직접 고치는 경로 (카드 없이). 합계 4,000자 제한은 카드와 같다.
+         * @description 사람이 직접 고치는 경로 (카드 없이). 한 칸 6,000자.
          */
         put: operations["put_brief_api_memory_brief_put"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/memory/briefs": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List Briefs
+         * @description 브리프 화면: 공용 + 에이전트 칸 전부 (없는 칸은 빈 본문, 0판). 브리프 받기가 꺼진 키에는 본문을 비워 준다.
+         */
+        get: operations["list_briefs_api_memory_briefs_get"];
+        put?: never;
         post?: never;
         delete?: never;
         options?: never;
@@ -329,8 +352,8 @@ export interface components {
         BriefIn: {
             /** Body */
             body: string;
-            /** Kind */
-            kind: string;
+            /** Scope */
+            scope: string;
         };
         /** EpisodeIn */
         EpisodeIn: {
@@ -476,7 +499,9 @@ export type $defs = Record<string, never>;
 export interface operations {
     brief_api_memory_brief_get: {
         parameters: {
-            query?: never;
+            query?: {
+                agent?: string | null;
+            };
             header?: {
                 "x-api-key"?: string | null;
                 authorization?: string | null;
@@ -523,6 +548,39 @@ export interface operations {
                 "application/json": components["schemas"]["BriefIn"];
             };
         };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    list_briefs_api_memory_briefs_get: {
+        parameters: {
+            query?: never;
+            header?: {
+                "x-api-key"?: string | null;
+                authorization?: string | null;
+                "x-folio-service-key"?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
         responses: {
             /** @description Successful Response */
             200: {

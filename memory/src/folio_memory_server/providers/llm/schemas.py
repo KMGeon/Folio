@@ -105,9 +105,13 @@ class PageSplitPayload(BaseModel):
     hub_current: str | None = Field(None, max_length=MAX_CURRENT)
 
 
+BRIEF_MIN_EVIDENCE = 5  # 브리프는 서로 다른 노트 5개 이상에서 되풀이된 것만 (드림 카드)
+
+
 class BriefEditPayload(BaseModel):
-    kind: Literal["USER", "MEMORY"]
-    body: str
+    scope: str = Field(pattern=r"^[a-z0-9][a-z0-9-]{0,39}$")  # 'shared' 또는 에이전트 이름
+    body: str = Field(max_length=6000)
+    evidence_episode_ids: list[int] = Field(default_factory=list)  # 드림 카드의 근거 노트. 사람이 직접 고칠 땐 비어 있다
 
 
 class PromoteSharedPayload(BaseModel):

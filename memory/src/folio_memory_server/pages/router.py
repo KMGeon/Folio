@@ -4,12 +4,11 @@ from __future__ import annotations
 
 from fastapi import APIRouter, Depends, HTTPException
 from sqlalchemy import func, insert, literal, or_, select, update
-from sqlalchemy.dialects.postgresql import distinct_on
 
 from folio_memory_server.admin.auth import Principal
-from folio_memory_server.db.models import Brief, Card, Episode, EpisodeMark, Page, PageHistory, to_dict
-from folio_memory_server.pages import cards
-from folio_memory_server.pages.schemas import BriefIn
+from folio_memory_server.db.models import Card, Episode, EpisodeMark, Page, PageHistory, to_dict
+from folio_memory_server.pages import briefs, cards
+from folio_memory_server.pages.schemas import BRIEF_LIMIT, SHARED, BriefIn
 from folio_memory_server.shared.deps import admin, principal, resolve
 from folio_memory_server.shared.state import A
 
@@ -124,24 +123,33 @@ def get_page(type: str, slug: str, profile: str | None = None, repo: str | None 
 
 
 @router.get("/brief")
-def brief(p: Principal = Depends(principal)):
+def brief(agent: str | None = None, p: Principal = Depends(principal)):
+    """에이전트가 세션 시작 때 받는 브리프: 공용 + 자기 칸. agent를 안 주면 키·토큰의 에이전트."""
+    who = (agent or p.agent or "").strip() or None
     if not p.inject_briefs:
-        return {"USER": "", "MEMORY": ""}
+        return {"shared": "", "agent": who, "agent_body": ""}
     with A().db.tx() as s:
-        rows = s.execute(
-            select(Brief.kind, Brief.body)
-            .ext(distinct_on(Brief.kind))
-            .where(Brief.account == p.account)
-            .order_by(Brief.kind, Brief.version.desc())
-        ).all()
-    out = {"USER": "", "MEMORY": ""}
-    out.update({kind: body for kind, body in rows})
-    return out
+        return briefs.for_agent(s, p.account, who)
+
+
+@router.get("/briefs")
+def list_briefs(p: Principal = Depends(principal)):
+    """브리프 화면: 공용 + 에이전트 칸 전부 (없는 칸은 빈 본문, 0판). 브리프 받기가 꺼진 키에는 본문을 비워 준다."""
+    with A().db.tx() as s:
+        have = briefs.latest(s, p.account) if p.inject_briefs else {}
+        names = [SHARED, *briefs.agents(s, p.account, have)]
+        out = []
+        for n in names:
+            b = have.get(n)
+            out.append(
+                {"scope": n, "body": b.body if b else "", "version": b.version if b else 0, "approved_at": b.approved_at if b else None}
+            )
+    return {"limit": BRIEF_LIMIT, "scopes": out}
 
 
 @router.put("/brief")
 def put_brief(b: BriefIn, p: Principal = Depends(admin)):
-    """사람이 직접 고치는 경로 (카드 없이). 합계 4,000자 제한은 카드와 같다."""
+    """사람이 직접 고치는 경로 (카드 없이). 한 칸 6,000자."""
     with A().db.tx() as s:
         cid = s.scalar(
             insert(Card)
@@ -149,9 +157,9 @@ def put_brief(b: BriefIn, p: Principal = Depends(admin)):
                 account=p.account,
                 profile="personal",
                 kind="brief_edit",
-                title=f"{b.kind} 직접 수정",
+                title=f"{b.scope} 직접 수정",
                 reason="manual",
-                payload={"kind": b.kind, "body": b.body},
+                payload={"scope": b.scope, "body": b.body},
             )
             .returning(Card.id)
         )

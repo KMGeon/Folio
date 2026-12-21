@@ -28,7 +28,7 @@ class FakeLLM:
             notes.append(ExtractedNote(body=t, line_uuids=[line["line_uuid"]]))
         return Extraction(notes=notes), Usage("fake", self.extract_model, "extract", sum(len(x["text"]) for x in lines) // 3, 50)
 
-    def dream(self, profile, episodes, pages, today):
+    def dream(self, profile, episodes, pages, today, briefs=None):
         by_key = {(p["type"], p["slug"]): p for p in pages}
         writes: dict[tuple[str, str], PageWrite] = {}
         kept, held, known = [], [], []

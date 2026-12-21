@@ -18,7 +18,7 @@ def test_right_key_builds_principal(client):
     rows = client.get("/api/memory/episodes", headers=h).json()["episodes"]
     assert [e["body"] for e in rows] == ["서비스 키로 쓴 노트"]
     assert rows[0]["agent"] == "claude-code"
-    assert client.get("/api/memory/brief", headers=h).json() == {"USER": "", "MEMORY": ""}
+    assert client.get("/api/memory/brief", headers=h).json() == {"shared": "", "agent": "claude-code", "agent_body": ""}
 
 
 def test_profile_lock_header(client):
