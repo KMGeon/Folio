@@ -32,6 +32,8 @@ export type InboxPage = ServerSchemas["MessagesPage"];
 /** What registering a webhook answers. `secret` is shown once and never again. */
 export type WebhookCreated = ServerSchemas["WebhookCreated"];
 export type WebhookTest = ServerSchemas["WebhookTestResult"];
+/** The versions every agent should run, set by [모두 업데이트]. All null before the first press. */
+export type InboxRelease = ServerSchemas["ReleaseOut"];
 
 const BASE = "/api/inbox";
 
@@ -39,6 +41,7 @@ const BASE = "/api/inbox";
 export const inboxQueryKey = ["inbox"] as const;
 export const inboxAgentsKey = ["inbox", "agents"] as const;
 export const inboxRecentKey = ["inbox", "recent"] as const;
+export const inboxReleaseKey = ["inbox", "release"] as const;
 /** Start of every list key: `["inbox", "messages", agent]`. */
 export const inboxMessagesQueryKey = ["inbox", "messages"] as const;
 export const inboxMessagesKey = (agent: string | null) => [...inboxMessagesQueryKey, agent ?? ""] as const;
@@ -78,6 +81,15 @@ export function useInboxAgents() {
     queryFn: ({ signal }) => apiFetch<InboxAgents>(`${BASE}/agents`, { signal }),
     refetchInterval: INBOX_POLL_MS,
     refetchIntervalInBackground: false,
+  });
+}
+
+/** The versions the owner wants every agent on. Read only while the status window is open. */
+export function useInboxRelease(enabled: boolean) {
+  return useQuery({
+    queryKey: inboxReleaseKey,
+    queryFn: ({ signal }) => apiFetch<InboxRelease>(`${BASE}/release`, { signal }),
+    enabled,
   });
 }
 
@@ -161,5 +173,16 @@ export function saveAgentRole(agent: string, role: string) {
   return apiFetch<{ agent: string; role: string }>(`${BASE}/agents/${pathSegment(agent)}/profile`, {
     method: "PUT",
     body: JSON.stringify({ role }),
+  });
+}
+
+/**
+ * [모두 업데이트]: the server's newest plugin version and these instructions' version become the
+ * target. No letter is written; the agents read the target themselves.
+ */
+export function saveRelease(handoffVersion: number) {
+  return apiFetch<InboxRelease>(`${BASE}/release`, {
+    method: "POST",
+    body: JSON.stringify({ handoff_version: handoffVersion }),
   });
 }

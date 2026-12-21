@@ -1,6 +1,6 @@
 import { describe, expect, test } from "vitest";
 
-import { HANDOFF_STYLES, handoffDoc, pullHookScript, styleAvailable, suggestHandoffStyle } from "./handoff";
+import { HANDOFF_STYLES, HANDOFF_VERSION, handoffDoc, pullHookScript, styleAvailable, suggestHandoffStyle } from "./handoff";
 
 // Test addresses only (documentation ranges): the real ones are deployment settings.
 const BASE = "https://folio.example.com";
@@ -67,10 +67,12 @@ describe("handoffDoc", () => {
     const book = handoffDoc("plugin", "macbook", TARGETS);
     expect(book.startsWith("# folio 우편함 연결 안내 (macbook · Claude Code 플러그인)")).toBe(true);
     expect(book).toContain("맥북의 Claude Code");
-    expect(book).toContain("/plugin install folio@geon-claude-plugins");
-    expect(book).toContain(`\`api_url\` | \`${BASE}/mcp\``);
-    expect(book).toContain("pbpaste > ~/.claude/plugins/data/folio-geon-claude-plugins/api-key");
-    expect(book).toContain("/folio:status");
+    expect(book).toContain("claude plugin install folio-memory@folio-memory");
+    expect(book).toContain(`login --server ${BASE}`);
+    expect(book).toContain("pbpaste | python3");
+    expect(book).toContain("folio-memory status");
+    expect(book).not.toContain("geon-claude-plugins");
+    expect(book).not.toContain("MEM0_CODE_");
     expect(book).toContain("**30초마다**");
     expect(book).toContain("`inbox_read`");
     expect(book).toContain("`you`가 `macbook`");
@@ -125,7 +127,8 @@ describe("handoffDoc", () => {
     expect(suggestHandoffStyle({ name: "muse" })).toBe("pull");
     expect(suggestHandoffStyle({ name: "hermes" })).toBe("webhook");
     expect(suggestHandoffStyle({ name: "pickle", webhook: { url: "x" } })).toBe("webhook");
-    expect(suggestHandoffStyle({ name: "pickle" })).toBeNull();
+    // An agent we know nothing about starts from pull, like Muse.
+    expect(suggestHandoffStyle({ name: "pickle" })).toBe("pull");
   });
 
   test("no handoff document holds a real address (the repository is public)", () => {
@@ -141,6 +144,27 @@ describe("handoffDoc", () => {
     expect(HANDOFF_STYLES.filter((s) => styleAvailable(s.style, none)).map((s) => s.style)).toEqual(["plugin", "webhook"]);
     expect(styleAvailable("pull", TARGETS)).toBe(true);
     expect(() => handoffDoc("pull", "muse", none)).toThrow("signal address");
+  });
+
+  test("every document carries its version and how to report it", () => {
+    expect(HANDOFF_VERSION).toBeGreaterThanOrEqual(1);
+    for (const { style } of HANDOFF_STYLES) {
+      const doc = handoffDoc(style, "pickle", TARGETS);
+      expect(doc).toContain(`안내문 v${HANDOFF_VERSION}`);
+      expect(doc).toContain("/mcp/inbox/me");
+    }
+    // Agents set up by hand report the instructions version themselves, as the last step.
+    for (const style of ["pull", "webhook"] as const) {
+      const doc = handoffDoc(style, "pickle", TARGETS);
+      expect(doc).toContain("## 7단계. 버전 보고");
+      expect(doc).toContain(`"handoff_version": ${HANDOFF_VERSION}`);
+      expect(doc.indexOf("## 7단계. 버전 보고")).toBeLessThan(doc.indexOf("## API 참고"));
+    }
+    // The plugin reports its own version and updates itself with fixed commands only.
+    const plugin = handoffDoc("plugin", "macbook", TARGETS);
+    expect(plugin).toContain("GET /mcp/inbox/release");
+    expect(plugin).toContain("claude plugin update folio-memory@folio-memory");
+    expect(plugin).toContain("다음 세션부터");
   });
 
   test("an empty name still makes a readable document", () => {

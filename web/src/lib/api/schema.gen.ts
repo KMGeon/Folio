@@ -180,6 +180,28 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/inbox/release": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Web Release */
+        get: operations["web_release_api_inbox_release_get"];
+        put?: never;
+        /**
+         * Web Put Release
+         * @description [모두 업데이트]: the server's plugin version and the page's instructions version become the target.
+         *     Only the table changes; no letter is written (the web stays read-only for letters).
+         */
+        post: operations["web_put_release_api_inbox_release_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/inbox/webhooks/{agent}": {
         parameters: {
             query?: never;
@@ -533,6 +555,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/mcp/inbox/release": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Agent Release
+         * @description The versions the owner wants every agent on (all null before the first press). No letters: agents read this.
+         */
+        get: operations["agent_release_mcp_inbox_release_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/mcp/inbox/signal": {
         parameters: {
             query?: never;
@@ -572,6 +614,20 @@ export interface components {
         };
         /** AgentCard */
         AgentCard: {
+            /** Check Detail */
+            check_detail?: string | null;
+            /** Check Ok */
+            check_ok?: boolean | null;
+            /**
+             * Checked At
+             * @description When the agent last reported
+             */
+            checked_at?: string | null;
+            /**
+             * Handoff Version
+             * @description The instructions version the agent set itself up from
+             */
+            handoff_version?: number | null;
             /** Is Me */
             is_me: boolean;
             /** Last Used At */
@@ -595,6 +651,11 @@ export interface components {
             token_count: number;
             /** Unread */
             unread: number;
+            /**
+             * Version
+             * @description The plugin version the agent last reported
+             */
+            version?: string | null;
             webhook: components["schemas"]["WebhookOut"] | null;
         };
         /** AgentsOverview */
@@ -991,6 +1052,14 @@ export interface components {
         ProfileOut: {
             /** Agent */
             agent: string;
+            /** Check Detail */
+            check_detail?: string | null;
+            /** Check Ok */
+            check_ok?: boolean | null;
+            /** Checked At */
+            checked_at?: string | null;
+            /** Handoff Version */
+            handoff_version?: number | null;
             /** Receives */
             receives: string | null;
             /** Role */
@@ -999,11 +1068,40 @@ export interface components {
             updated_at: string;
             /** Updated By */
             updated_by: string;
+            /** Version */
+            version?: string | null;
         };
         /** ReadUpTo */
         ReadUpTo: {
             /** Up To */
             up_to: number;
+        };
+        /**
+         * ReleaseIn
+         * @description The web's [모두 업데이트]: the instructions version the page shows. The plugin version is the server's own.
+         */
+        ReleaseIn: {
+            /** Handoff Version */
+            handoff_version: number;
+        };
+        /**
+         * ReleaseOut
+         * @description The versions the owner wants every agent on. All null before the first [모두 업데이트].
+         */
+        ReleaseOut: {
+            /** Handoff Version */
+            handoff_version: number | null;
+            /**
+             * Latest Plugin Version
+             * @description The newest plugin version this server knows
+             */
+            latest_plugin_version: string;
+            /** Plugin Version */
+            plugin_version: string | null;
+            /** Released At */
+            released_at: string | null;
+            /** Released By */
+            released_by: string | null;
         };
         /** RoleChange */
         RoleChange: {
@@ -1085,12 +1183,23 @@ export interface components {
         /**
          * SelfIntro
          * @description What an agent says about itself. Fields left out stay as they were.
+         *
+         *     Besides its line (role, receives) an agent reports what it runs: its plugin `version`, the
+         *     `handoff_version` of the instructions it set itself up from, and how its last check went.
          */
         SelfIntro: {
+            /** Check Detail */
+            check_detail?: string | null;
+            /** Check Ok */
+            check_ok?: boolean | null;
+            /** Handoff Version */
+            handoff_version?: number | null;
             /** Receives */
             receives?: ("pull" | "search") | null;
             /** Role */
             role?: string | null;
+            /** Version */
+            version?: string | null;
         };
         /**
          * TokenInfo
@@ -1475,6 +1584,59 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["MessageOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    web_release_api_inbox_release_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ReleaseOut"];
+                };
+            };
+        };
+    };
+    web_put_release_api_inbox_release_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ReleaseIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ReleaseOut"];
                 };
             };
             /** @description Validation Error */
@@ -2215,6 +2377,28 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    agent_release_mcp_inbox_release_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: unknown;
+                    };
                 };
             };
         };

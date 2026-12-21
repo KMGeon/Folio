@@ -25,6 +25,7 @@ import { AddressBook } from "./address-book";
 import { AgentPanel } from "./agent-panel";
 import { Conversation, type ThreadState } from "./conversation";
 import { HandoffDialog } from "./handoff-dialog";
+import { ReleaseDialog } from "./release-panel";
 
 /**
  * The inbox, laid out like a messenger: the address book on the left (every letter,
@@ -42,6 +43,7 @@ export function InboxView({ signalUrl }: { signalUrl: string | null }) {
   const [selected, setSelected] = useState<string | null>(null);
   const list = useInboxMessages(selected);
   const [handoff, setHandoff] = useState(false);
+  const [release, setRelease] = useState(false);
   const [busyIds, setBusyIds] = useState<ReadonlySet<number>>(new Set());
 
   const ordered = useMemo(() => orderAgents(agents.data?.agents ?? []), [agents.data]);
@@ -127,6 +129,7 @@ export function InboxView({ signalUrl }: { signalUrl: string | null }) {
             selected={selected}
             onSelect={setSelected}
             onHandoff={() => setHandoff(true)}
+            onRelease={() => setRelease(true)}
           />
           <Conversation
             key={selected ?? ""}
@@ -160,6 +163,7 @@ export function InboxView({ signalUrl }: { signalUrl: string | null }) {
     <>
       {body}
       <HandoffDialog open={handoff} onOpenChange={setHandoff} agents={hydrated ? ordered : []} initialAgent={selected} signalUrl={signalUrl} />
+      <ReleaseDialog open={release} onOpenChange={setRelease} agents={hydrated ? ordered : []} />
     </>
   );
 }

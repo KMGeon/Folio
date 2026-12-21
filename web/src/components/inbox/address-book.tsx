@@ -1,7 +1,7 @@
 "use client";
 
 import { Button } from "@astryxdesign/core/Button";
-import { FileText, Inbox } from "lucide-react";
+import { FileText, Inbox, RefreshCw } from "lucide-react";
 import type { ReactNode } from "react";
 
 import type { InboxAgent } from "@/lib/api/inbox";
@@ -81,6 +81,7 @@ export function AddressBook({
   selected,
   onSelect,
   onHandoff,
+  onRelease,
 }: {
   agents: InboxAgent[];
   tones: Map<string, number>;
@@ -88,6 +89,8 @@ export function AddressBook({
   selected: string | null;
   onSelect: (name: string | null) => void;
   onHandoff: () => void;
+  /** Opens the version status window; left out, the button is not shown. */
+  onRelease?: () => void;
 }) {
   const total = summary?.unread ?? 0;
   return (
@@ -132,8 +135,9 @@ export function AddressBook({
           />
         ))}
       </ul>
-      <div className="border-line px-3 pb-2.5 md:border-t md:p-3">
+      <div className="flex flex-wrap gap-1.5 border-line px-3 pb-2.5 md:border-t md:p-3">
         <Button label="에이전트에 붙일 안내문" size="sm" icon={<FileText aria-hidden />} onClick={onHandoff} />
+        {onRelease ? <Button label="버전 현황" size="sm" variant="ghost" icon={<RefreshCw aria-hidden />} onClick={onRelease} /> : null}
       </div>
     </aside>
   );

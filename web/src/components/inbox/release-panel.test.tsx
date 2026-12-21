@@ -1,0 +1,67 @@
+import { render, screen, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { describe, expect, test, vi } from "vitest";
+
+import type { InboxRelease } from "@/lib/api/inbox";
+import { HANDOFF_VERSION } from "@/lib/inbox/handoff";
+import { SILENT_AFTER_MS } from "@/lib/inbox/release";
+
+import { ReleasePanel } from "./release-panel";
+import { agent } from "./test-fixtures";
+
+const PRESSED = "2026-12-21T08:00:00Z";
+const RELEASE: InboxRelease = {
+  plugin_version: "0.4.0",
+  handoff_version: HANDOFF_VERSION,
+  released_at: PRESSED,
+  released_by: "mugeon",
+  latest_plugin_version: "0.4.0",
+};
+const LATER = new Date(Date.parse(PRESSED) + SILENT_AFTER_MS + 60_000);
+
+const AGENTS = [
+  agent({ name: "me" }),
+  agent({ name: "macbook", version: "0.4.0", check_ok: true, checked_at: "2026-12-21T08:05:00Z", check_detail: "기억·우편함 연결 정상" }),
+  agent({ name: "macmini", version: "0.3.2", check_ok: true, checked_at: "2026-12-21T08:06:00Z" }),
+  agent({ name: "muse", handoff_version: HANDOFF_VERSION, check_ok: false, checked_at: "2026-12-21T08:07:00Z", check_detail: "신호 403" }),
+  agent({ name: "pickle" }),
+  agent({ name: "gone", token_count: 0 }),
+];
+
+function row(name: string) {
+  return within(screen.getByTestId(`release-row-${name}`));
+}
+
+describe("ReleasePanel", () => {
+  test("모두 업데이트 버튼이 onRelease 를 부른다", async () => {
+    const onRelease = vi.fn();
+    render(<ReleasePanel agents={AGENTS} release={RELEASE} now={LATER} busy={false} onRelease={onRelease} />);
+    const button = screen.getByRole("button", { name: `모두 업데이트 (플러그인 0.4.0 · 안내문 v${HANDOFF_VERSION})` });
+    await userEvent.click(button);
+    expect(onRelease).toHaveBeenCalledTimes(1);
+  });
+
+  test("줄마다 최신·대기·실패 글자", () => {
+    render(<ReleasePanel agents={AGENTS} release={RELEASE} now={LATER} busy={false} onRelease={vi.fn()} />);
+    expect(row("macbook").getByText("최신")).toBeInTheDocument();
+    expect(row("macbook").getByText("0.4.0")).toBeInTheDocument();
+    expect(row("muse").getByText(`v${HANDOFF_VERSION}`)).toBeInTheDocument();
+    expect(row("macmini").getByText("대기")).toBeInTheDocument();
+    expect(row("muse").getByText("실패")).toBeInTheDocument();
+    expect(row("muse").getByText("신호 403")).toBeInTheDocument();
+    expect(row("pickle").getByText("응답 없음")).toBeInTheDocument();
+    expect(row("pickle").getByText("보고 없음")).toBeInTheDocument();
+    // The owner and agents without a live token have no row.
+    expect(screen.queryByTestId("release-row-me")).toBeNull();
+    expect(screen.queryByTestId("release-row-gone")).toBeNull();
+    expect(screen.getByText(/새 판을 직접 붙여 주세요/)).toBeInTheDocument();
+  });
+
+  test("before the first press every row shows 기준 없음, and the button is off while busy", () => {
+    const none: InboxRelease = { ...RELEASE, plugin_version: null, handoff_version: null, released_at: null, released_by: null };
+    render(<ReleasePanel agents={AGENTS} release={none} now={LATER} busy onRelease={vi.fn()} />);
+    expect(row("macbook").getByText("기준 없음")).toBeInTheDocument();
+    expect(screen.getByText(/아직 원하는 판을 정하지 않았습니다/)).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: /모두 업데이트/ })).toHaveAttribute("aria-disabled", "true");
+  });
+});
