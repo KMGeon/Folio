@@ -21,7 +21,7 @@ class RecallIn(BaseModel):
 class RelatedIn(BaseModel):
     """기준 기억: 검색 결과의 `id`("page:3", "episode:12") 또는 페이지 `type`+`slug`."""
 
-    id: str | None = Field(None, pattern=r"^(page|episode):[0-9]+$")
+    id: str | None = Field(None, pattern=r"^(page|episode):[0-9]{1,18}$")
     type: str | None = None
     slug: str | None = None
     top_k: int = Field(5, ge=1, le=20)

@@ -26,7 +26,7 @@
 | 도구 | 입력 | 설명 |
 |---|---|---|
 | `memory_search` | `query`, `top_k(≤20)`, `profile?`, `type?`, `repo?`, `include_evidence?` | 깊은 검색. 기본은 페이지+미반영/일회성 노트 |
-| `memory_related` | `id`(검색 결과의 id) 또는 `type`+`slug`, `top_k(≤20)`, `profile?`, `include_evidence?` | 이 기억과 뜻이 가까운 다른 기억 |
+| `memory_related` | `id`(검색 결과의 id) 또는 `type`+`slug`, `top_k(≤20)`, `profile?`, `repo?`, `include_evidence?` | 이 기억과 뜻이 가까운 다른 기억 |
 | `memory_page` | `type`, `slug`, `profile?` | 페이지 전체 + 최근 `history` |
 | `memory_remember` | `text`, `profile?`, `repo?` | "기억해"·"틀렸어, 이제 X" → `event` 에피소드(허용 목록 무관) + 해당 프로필 드림을 몇 분 뒤로 예약 |
 | `memory_history` | `type`, `slug`, `profile?`, `version?` | "예전엔?" 질문 |

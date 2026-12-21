@@ -137,6 +137,7 @@ def test_related_hidden_or_missing_source_is_404(client, app, make_key):
     assert _related(client, k, id=f"episode:{w}").status_code == 404  # personal 로는 work 기억이 안 보인다
     assert _related(client, k, id="episode:999999").status_code == 404
     assert _related(client, k, id="nope:1").status_code == 422
+    assert _related(client, k, id="episode:99999999999999999999").status_code == 422  # bigint 넘는 번호
     assert _related(client, k).status_code == 422
     assert _related(client, k, type="work", slug="missing").status_code == 404
 
@@ -155,5 +156,16 @@ def test_related_by_page_slug_and_mcp(client, app, make_key):
     msg = {"jsonrpc": "2.0", "id": 1, "method": "tools/call", "params": {"name": "memory_related", "arguments": {"id": f"page:{pid}"}}}
     out = client.post("/mcp", headers=k, json=msg).json()["result"]
     assert not out["isError"] and f"episode:{near}" in out["content"][0]["text"]
-    bad = {**msg, "params": {"name": "memory_related", "arguments": {"id": "x"}}}
-    assert client.post("/mcp", headers=k, json=bad).json()["result"]["isError"]
+    for args in ({"id": "x"}, {"id": f"page:{pid}", "top_k": "abc"}, {"id": 3}):
+        bad = {**msg, "params": {"name": "memory_related", "arguments": args}}
+        assert client.post("/mcp", headers=k, json=bad).json()["result"]["isError"]
+
+
+def test_related_mcp_passes_repo_to_profile(client, app, make_key):
+    a = ep(app, "회사 배포 스크립트는 deploy.sh 를 쓴다", "w1", profile="work")
+    b = ep(app, "회사 배포 스크립트 deploy.sh 는 CI 뒤에 돈다", "w2", profile="work")
+    k = make_key()
+    args = {"id": f"episode:{a}", "repo": "acme-admin-back"}
+    msg = {"jsonrpc": "2.0", "id": 1, "method": "tools/call", "params": {"name": "memory_related", "arguments": args}}
+    out = client.post("/mcp", headers=k, json=msg).json()["result"]
+    assert not out["isError"] and f"episode:{b}" in out["content"][0]["text"]

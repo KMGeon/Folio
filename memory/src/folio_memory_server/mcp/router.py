@@ -51,6 +51,7 @@ MCP_TOOLS = [
                 "slug": {"type": "string"},
                 "top_k": {"type": "integer", "minimum": 1, "maximum": 20},
                 "profile": {"type": "string"},
+                "repo": {"type": "string"},
                 "include_evidence": {"type": "boolean"},
             },
         },
@@ -109,10 +110,11 @@ def _mcp_call(p: Principal, name: str, args: dict) -> Any:
                 slug=args.get("slug"),
                 top_k=min(int(args.get("top_k", 5)), 20),
                 profile=args.get("profile"),
+                repo=args.get("repo"),
                 include_evidence=bool(args.get("include_evidence")),
             )
-        except ValidationError as e:
-            raise HTTPException(422, "id 는 page:번호 또는 episode:번호") from e
+        except (ValidationError, ValueError, TypeError) as e:
+            raise HTTPException(422, f"잘못된 입력: {e}") from e
         return _related(p, rel)["results"]
     if name == "memory_page":
         return get_page(args["type"], args["slug"], args.get("profile"), None, p)
