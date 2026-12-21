@@ -1,16 +1,27 @@
 /**
- * The only colour codes outside the theme: the landing sky. WebGL and the CSS
- * stars need raw colours. The backdrop itself is `--space` in globals.css.
+ * The only colour codes outside the theme: the landing background's canvas
+ * (a library at night over Seoul) needs raw colours. The backdrop itself is
+ * `--space` in globals.css.
  */
+export const NIGHT = {
+  skyTop: "#04060f",
+  skyMid: "#0a1030",
+  skyLow: "#2b2142",
+  horizonGlow: "#7a4a3a",
+  mountain: "#0a0d1d",
+  cityFar: "#0c1026",
+  cityNear: "#06081a",
+  river: "#04060f",
+  wall: "#0b0a10",
+  shelf: "#1a1410",
+  frame: "#120f14",
+} as const;
 
-/** Tints of the CSS stars (browsers without WebGL). */
-export const STAR_TINTS = ["#ffffff", "#dbe5ff", "#a9c0ff", "#6f94ff"];
+/** Lit window colours: mostly warm lamps, some cool screens. */
+export const WINDOW_TINTS = ["#ffd58a", "#ffc46b", "#ffe7b8", "#cfe3ff"] as const;
 
-/** Colours of the turning galaxy's stars. */
-export const GALAXY_TINTS = ["#5b8cff", "#34d399", "#c4a7ff", "#ffb86b"];
+/** Book spines: oxblood, forest, navy, ochre, plum, slate. */
+export const BOOK_TINTS = ["#4a2222", "#1f3a29", "#1c2644", "#5a4520", "#36223b", "#2e3038"] as const;
 
-/** `#rrggbb` → [r, g, b] in 0–1. */
-export function hexToRgb(hex: string): [number, number, number] {
-  const n = Number.parseInt(hex.slice(1), 16);
-  return [((n >> 16) & 0xff) / 255, ((n >> 8) & 0xff) / 255, (n & 0xff) / 255];
-}
+/** Warm lamplight. */
+export const LAMP = "#ffb35c";

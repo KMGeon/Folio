@@ -1,14 +1,3 @@
-/** FNV-1a over UTF-16 units with a final avalanche, so similar ids scatter. */
-export function hashString(s: string): number {
-  let h = 0x811c9dc5;
-  for (let i = 0; i < s.length; i++) {
-    h = Math.imul(h ^ s.charCodeAt(i), 0x01000193);
-  }
-  h = Math.imul(h ^ (h >>> 16), 0x85ebca6b);
-  h = Math.imul(h ^ (h >>> 13), 0xc2b2ae35);
-  return (h ^ (h >>> 16)) >>> 0;
-}
-
 /** Small seeded generator; returns numbers in [0, 1). */
 export function mulberry32(seed: number): () => number {
   let a = seed >>> 0;
