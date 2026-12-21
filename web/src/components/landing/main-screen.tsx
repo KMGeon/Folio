@@ -6,7 +6,7 @@ import { Brand } from "@/components/app/brand";
 
 import { AutoTour } from "./auto-tour";
 import { LiveFeed } from "./live-feed";
-import { MemorySky } from "./memory-sky";
+import { NightLibrary } from "./night-library";
 import { ScrollRoot } from "./scroll-progress";
 import { STORY_ATTR, STORY_SCENES, ScrollHint, StoryRail, StoryScenes, sceneSpan, scrub } from "./story";
 
@@ -24,7 +24,7 @@ const LABEL = "text-[11px] font-medium tracking-[0.12em] text-fg-muted";
 
 /**
  * The public main screen, shown at `/` and `/login`, dark all the way down,
- * over a moving constellation of made-up memories (`MemorySky`). It opens
+ * over a moving night view of Seoul from a library window (`NightLibrary`). It opens
  * empty, then the pieces arrive one after another and a live feed starts
  * typing made-up memories. From 1024px up a scroll story follows: a stage
  * `STORY_SCENES` screens tall that sticks to the viewport while its scenes
@@ -35,7 +35,7 @@ const LABEL = "text-[11px] font-medium tracking-[0.12em] text-fg-muted";
 export function MainScreen() {
   return (
     <ScrollRoot className="on-space relative isolate min-h-svh bg-space text-fg">
-      <MemorySky />
+      <NightLibrary />
       <ScrollStory />
       <SignInPanel />
     </ScrollRoot>

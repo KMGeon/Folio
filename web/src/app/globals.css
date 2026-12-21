@@ -203,60 +203,7 @@
   color-scheme: dark;
 }
 
-/*
- * Landing background (memory-sky.tsx): three slow colour clouds under the
- * constellation canvas, and a fine grain on top.
- */
-.aurora {
-  position: absolute;
-  width: 70vmax;
-  height: 70vmax;
-  border-radius: 9999px;
-  filter: blur(90px);
-  opacity: 0.34;
-  will-change: transform;
-}
-
-.aurora-a {
-  top: -25vmax;
-  right: -15vmax;
-  background: radial-gradient(closest-side, #82dc28, transparent);
-  animation: aurora-a 26s ease-in-out infinite alternate;
-}
-
-.aurora-b {
-  bottom: -30vmax;
-  right: 5vmax;
-  background: radial-gradient(closest-side, #5b8cff, transparent);
-  animation: aurora-b 32s ease-in-out infinite alternate;
-}
-
-.aurora-c {
-  top: 10vmax;
-  left: -30vmax;
-  opacity: 0.22;
-  background: radial-gradient(closest-side, #b69bff, transparent);
-  animation: aurora-c 38s ease-in-out infinite alternate;
-}
-
-@keyframes aurora-a {
-  to {
-    transform: translate(-18vmax, 14vmax) scale(1.15);
-  }
-}
-
-@keyframes aurora-b {
-  to {
-    transform: translate(-22vmax, -12vmax) scale(0.9);
-  }
-}
-
-@keyframes aurora-c {
-  to {
-    transform: translate(26vmax, 8vmax) scale(1.2);
-  }
-}
-
+/* Landing background (night-library.tsx): a fine grain over the canvas. */
 .grain {
   opacity: 0.07;
   mix-blend-mode: overlay;
@@ -385,7 +332,6 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .aurora,
   .intro,
   .live-dot,
   .caret,
