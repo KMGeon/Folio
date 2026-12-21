@@ -30,10 +30,10 @@ export const metadata: Metadata = {
   description: "기억이 머무는 서재",
 };
 
-export const viewport: Viewport = { colorScheme: "dark" };
+export const viewport: Viewport = { colorScheme: "light", themeColor: "#ffffff" };
 
 /**
- * The folio theme attributes sit on <html> from the first byte, so the dark
+ * The folio theme attributes sit on <html> from the first byte, so the light
  * tokens reach <body>, portals and toasts before React hydrates.
  */
 export default function RootLayout({ children }: LayoutProps<"/">) {
@@ -42,7 +42,7 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
       lang="ko"
       className={`${pretendard.variable} ${newsreader.variable}`}
       data-astryx-theme="folio"
-      data-theme="dark"
+      data-theme="light"
     >
       <body className="min-h-svh">
         <Providers>{children}</Providers>

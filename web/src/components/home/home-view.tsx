@@ -15,7 +15,7 @@ import {
 } from "lucide-react";
 import Link from "next/link";
 import { usePathname, useSearchParams } from "next/navigation";
-import { useSyncExternalStore, type ReactNode } from "react";
+import type { ReactNode } from "react";
 
 import { PageHeader } from "@/components/app/page-header";
 import { EmptyState, ErrorState, LoadingState } from "@/components/app/states";
@@ -33,6 +33,7 @@ import { readingStatus } from "@/lib/library/books";
 import { filterDocs, previewLine } from "@/lib/library/search";
 import { ROOMS, SHELF_LIST, SHELVES, docPath, newPath, type RoomKey } from "@/lib/library/shelves";
 import { permits } from "@/lib/rbac";
+import { useHydrated } from "@/lib/use-hydrated";
 import { cn } from "@/lib/utils";
 
 /** How many recent things each activity list shows. */
@@ -53,7 +54,6 @@ function useSearchWords() {
   return { q, setQ };
 }
 
-const noSubscribe = () => () => {};
 
 /** "12월 7일 (일)", Korean time. */
 function today(): string {
@@ -78,7 +78,7 @@ export function HomeView() {
   // The app shell has often fetched the account, the letters and the docs before this
   // screen hydrates, and the server never has them: the numbers would differ from the
   // server HTML. Show the loading frame until hydration is done, then the real screen.
-  const hydrated = useSyncExternalStore(noSubscribe, () => true, () => false);
+  const hydrated = useHydrated();
 
   return (
     <>
@@ -313,7 +313,7 @@ function ProfileShare({ profiles }: { profiles: ProfileInfo[] }) {
           >
             <span className="w-28 shrink-0 truncate">{p.name}</span>
             <span aria-hidden className="h-2 min-w-0 flex-1 overflow-hidden rounded-full bg-raised">
-              <span className="block h-full rounded-full bg-brand" style={{ width: `${sum ? (100 * p.episodes) / sum : 0}%` }} />
+              <span className="block h-full rounded-full bg-olive" style={{ width: `${sum ? (100 * p.episodes) / sum : 0}%` }} />
             </span>
             <span className="w-16 text-right tabular-nums">{formatNumber(p.episodes)}</span>
             <span className="w-20 text-right text-xs text-fg-muted tabular-nums">페이지 {formatNumber(p.pages)}</span>

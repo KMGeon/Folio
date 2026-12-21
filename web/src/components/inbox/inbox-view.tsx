@@ -19,6 +19,7 @@ import {
 } from "@/lib/api/inbox";
 import { assignTones } from "@/lib/inbox/colors";
 import { orderAgents, summarize } from "@/lib/inbox/letters";
+import { useHydrated } from "@/lib/use-hydrated";
 
 import { AddressBook } from "./address-book";
 import { AgentPanel } from "./agent-panel";
@@ -36,6 +37,7 @@ import { HandoffDialog } from "./handoff-dialog";
 export function InboxView({ signalUrl }: { signalUrl: string | null }) {
   const queryClient = useQueryClient();
   const agents = useInboxAgents();
+  const hydrated = useHydrated();
   const recent = useInboxRecent();
   const [selected, setSelected] = useState<string | null>(null);
   const list = useInboxMessages(selected);
@@ -95,12 +97,14 @@ export function InboxView({ signalUrl }: { signalUrl: string | null }) {
     };
 
   let body;
-  if (agents.isPending || !agents.data) {
+  // The shell's unread badge reads the same agents query, so it may be cached when this
+  // screen hydrates; until hydrated, render what the server rendered (loading).
+  if (!hydrated || agents.isPending || !agents.data) {
     // The address book holds the page heading; until it is there, a hidden one stands in.
     body = (
       <>
         <h1 className="sr-only">우편함</h1>
-        {agents.isPending ? <LoadingState /> : <ErrorState error={agents.error} onRetry={() => void agents.refetch()} />}
+        {!hydrated || agents.isPending ? <LoadingState /> : <ErrorState error={agents.error} onRetry={() => void agents.refetch()} />}
       </>
     );
   } else {
@@ -155,7 +159,7 @@ export function InboxView({ signalUrl }: { signalUrl: string | null }) {
   return (
     <>
       {body}
-      <HandoffDialog open={handoff} onOpenChange={setHandoff} agents={ordered} initialAgent={selected} signalUrl={signalUrl} />
+      <HandoffDialog open={handoff} onOpenChange={setHandoff} agents={hydrated ? ordered : []} initialAgent={selected} signalUrl={signalUrl} />
     </>
   );
 }

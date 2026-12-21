@@ -8,6 +8,7 @@ import { EpisodesView, type EpisodeParams } from "@/components/memory/episodes-v
 import { RecallSearch } from "@/components/memory/recall-search";
 import { episodeKindFrom, useMemoryStats } from "@/lib/api/memory";
 import { formatNumber } from "@/lib/format";
+import { useHydrated } from "@/lib/use-hydrated";
 
 type Tab = "list" | "recall";
 
@@ -43,6 +44,9 @@ export function MemoriesScreen() {
   const router = useRouter();
   const params = readParams(new URLSearchParams(search.toString()));
   const stats = useMemoryStats();
+  // The server renders the header without the count. The side menu may already have the
+  // count cached when this boundary hydrates, so it shows only once hydrated (no mismatch).
+  const hydrated = useHydrated();
   const go = (next: EpisodeParams & { tab: Tab }) => router.replace(`${pathname}${toSearch(next)}`, { scroll: false });
 
   return (
@@ -51,7 +55,7 @@ export function MemoriesScreen() {
         title="기억"
         description={
           <>
-            {stats.data ? <span className="tabular-nums">기억 {formatNumber(stats.data.episodes)}개 · </span> : null}
+            {hydrated && stats.data ? <span className="tabular-nums">기억 {formatNumber(stats.data.episodes)}개 · </span> : null}
             에이전트가 남긴 메모와 세션에서 뽑은 사건입니다. 지우거나 고치지 않고 덧붙이기만 합니다.
           </>
         }

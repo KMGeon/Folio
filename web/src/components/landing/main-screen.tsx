@@ -53,7 +53,7 @@ function ProductSpine() {
   const projects = new Set(SAMPLE_MEMORIES.map((m) => m.project)).size;
 
   return (
-    <section className="relative isolate hidden overflow-hidden border-r border-line bg-space lg:block">
+    <section className="on-space relative isolate hidden overflow-hidden border-r border-line bg-space lg:block">
       <LandingSky media={WIDE} shift={GALAXY_SHIFT} />
       {/* Darkens the lower left so the copy and the list stay readable over the sky. */}
       <div
@@ -156,7 +156,7 @@ function SignInPanel() {
           <span>기억은 내 서버에만 저장됩니다. 로그인하지 않으면 어떤 기억도 보이지 않습니다.</span>
         </div>
 
-        <p className="mt-10 border-t border-line pt-6 text-center text-xs leading-relaxed text-fg-muted/60">
+        <p className="mt-10 border-t border-line pt-6 text-center text-xs leading-relaxed text-fg-faint">
           가입은 열려 있지 않습니다. 계정이 필요하면 관리자에게 문의하세요.
         </p>
       </div>
