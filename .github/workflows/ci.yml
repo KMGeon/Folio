@@ -23,6 +23,9 @@ concurrency:
 jobs:
   changes:
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      actions: read  # 마지막으로 성공한 main 실행을 찾는다
     outputs:
       server: ${{ steps.f.outputs.server == 'true' || inputs.all == true }}
       memory: ${{ steps.f.outputs.memory == 'true' || inputs.all == true }}
@@ -32,10 +35,24 @@ jobs:
       plugins: ${{ steps.f.outputs.plugins }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with: {persist-credentials: false}
+        with: {persist-credentials: false, fetch-depth: 0}
+      # main push 는 직전 push 가 아니라 "마지막으로 끝까지 성공한 main 실행"과 비교한다.
+      # 같은 concurrency 그룹에서 기다리던 실행은 더 새 push 가 오면 GitHub 이 취소하므로,
+      # 직전 push 와만 비교하면 취소된 push 의 변경(예: server 의존성)이 배포에서 빠진다.
+      - id: base
+        if: github.event_name == 'push'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          BEFORE: ${{ github.event.before }}
+        run: |
+          sha=$(gh api "repos/$REPO/actions/workflows/ci.yml/runs?branch=main&event=push&status=success&per_page=1" --jq '.workflow_runs[0].head_sha // empty')
+          echo "since ${sha:-$BEFORE}"
+          echo "sha=${sha:-$BEFORE}" >> "$GITHUB_OUTPUT"
       - id: f
         uses: dorny/paths-filter@ceb8a2b8f2d89434be7ff52d3de7ec3738c5cc9d # v4.0.3
         with:
+          base: ${{ steps.base.outputs.sha }}
           filters: |
             server: ['server/**', 'memory/sdk/**']
             # 제외 패턴(!)은 따로 하나의 조건이 되어 다른 모든 파일에 참이 된다. 필요한 경로만 적는다.
