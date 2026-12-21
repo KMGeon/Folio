@@ -1,0 +1,113 @@
+# 공개 벤치마크: Folio · mem0 · Hindsight (LoCoMo)
+
+> 2026-12-21 측정. 숫자는 모두 이 날 이 맥에서 실제로 돌린 결과다.
+> 공개 채점 도구 [OmniMemEval](https://github.com/MemTensor/OmniMemEval)(커밋 `a396a2e`)의 LoCoMo 시험을 세 기억 시스템에 같은 조건으로 돌렸다.
+
+## 결과
+
+<!-- RESULTS:BEGIN -->
+LoCoMo 10개 대화, 질문 1,540개. 답변·채점 모두 `claude-haiku-5-5`. 높은 순.
+
+| 시스템 | 전체 | 한 번에 찾기(Single-Hop) | 여러 개 엮기(Multi-Hop) | 시간(Temporal) | 상식 섞기(Open-Domain) | 답변에 넣은 토큰 | 검색 p50(ms) | 검색 p95(ms) | 채점 문항 |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|
+| Hindsight (오픈소스) | 88.38 | 94.41 | 82.27 | 84.42 | 66.67 | 45,312 | 7,877 | 15,686 | 1,540 |
+| Folio (드림+원문 근거) | 82.73 | 88.47 | 74.82 | 79.75 | 65.62 | 8,726 | 571 | 900 | 1,540 |
+| Folio (원문 검색) | 80.45 | 86.92 | 67.73 | 79.44 | 64.58 | 8,147 | 581 | 867 | 1,540 |
+| mem0 (오픈소스) | 60.97 | 76.22 | 64.89 | 19.31 | 55.21 | 2,885 | 162 | 229 | 1,540 |
+| Folio (드림 페이지만) | 36.56 | 36.15 | 41.49 | 33.33 | 36.46 | 2,573 | 488 | 783 | 1,540 |
+
+한 줄 요약:
+- **Hindsight 가 가장 높다 (88.4)**. 대신 질문마다 4만 5천 토큰을 꺼내 준다 (Folio 의 5배). 검색도 8초 걸린다 (맥에서 재정렬 모델을 직접 돌려서).
+- **Folio 드림+원문 근거 82.7**: Hindsight 보다 5.7점 낮지만, 토큰은 1/5이고 검색은 0.6초다.
+- **mem0 오픈소스판 61.0**: 시간 질문이 19%로 크게 약하다 (아래 "mem0 오픈소스판의 시간 처리").
+- **Folio 드림 페이지만 36.6**: 지금 매 질문 자동 검색 기본값이 이것이라, 세부 사실 질문에 약하다는 뜻이다.
+
+원 자료: `results/locomo-2026-12-21.json` (같은 이름 `.md` 는 위 표).
+<!-- RESULTS:END -->
+
+- **전체** = 채점관이 "맞음"이라고 본 비율 (%). 질문 1,540개 (LoCoMo 10개 대화, 함정 질문 5번 갈래는 원 도구 규칙대로 뺌).
+- **답변에 넣은 토큰** = 질문 하나에 답변 모델이 읽은 입력 토큰 평균 (Claude 토큰 셈). 기억 시스템이 꺼내 준 글의 양이다. 적을수록 싸고 빠르다.
+- **검색 p50/p95** = 기억 시스템에서 기억을 꺼내는 데 걸린 시간 (내 맥, 다른 작업과 같이 돈 상태).
+
+### 이 표를 읽을 때
+
+| 주의할 점 | 내용 |
+|---|---|
+| 공개 표와 직접 비교 금지 | 원 저장소의 공개 표는 답변 `gpt-4.1-mini` · 채점 `gpt-4o-mini`. 여기서는 셋 다 `claude-haiku-5-5`(effort low)로 답하고 채점했다. 같은 표 안에서만 비교한다. |
+| mem0 · Hindsight 는 오픈소스판 | 클라우드 키가 없어서 둘 다 내 맥에서 오픈소스판을 돌렸다. 공개 표의 mem0 · Hindsight 는 클라우드판이다. |
+| 기억을 쓰는 모델이 다르다 | Folio 드림 `claude-sonnet-5-5`, mem0 추출 `claude-haiku-5-5`, Hindsight 추출 `gpt-4.1-mini`(OpenAI 크레딧이 떨어지기 전에 넣기를 끝냄). 원 저장소 공개 표도 이런 차이를 허용하고 밝히게 한다. |
+| mem0 오픈소스판의 시간 처리 | mem0 오픈소스판은 대화 시각을 따로 받는 칸(`timestamp`)이 클라우드 전용이라, 원 도구 방식대로 `[시각] 내용` 으로 글에 넣었다. "어제" 같은 말을 넣은 날 기준으로 풀어 버리는 일이 있어 시간 질문에 불리하다. |
+| 한 번만 돌림 | 같은 설정으로 여러 번 돌린 평균이 아니다. 대화 1개(질문 152개) 맛보기와 전체 점수 차이가 5~10점 났으니, 1~2점 차이는 흔들림 안이라고 본다. |
+
+### Folio 변형 셋
+
+Folio 는 한 번 넣고 세 가지로 찾았다.
+
+| 변형 | 찾는 대상 | 운영에서 |
+|---|---|---|
+| 원문 검색 | 대화 회차마다 하나씩 넣은 노트 조각 (드림 전) | 드림이 아직 안 읽은 노트 |
+| 드림 페이지만 | 드림이 만든 주제 페이지 + 드림이 안 읽은 노트 | 매 질문 자동 검색(`/recall`) 기본값 |
+| 드림 + 원문 근거 | 주제 페이지 + 드림이 이미 읽은 노트까지 | MCP `memory_search(include_evidence=true)` |
+
+드림은 대화 10개(원문 약 87만 자)를 인물·주제 페이지 18장(평균 약 1,200자)으로 정리했다. 약 40배 압축이고, 영어 대화를 한국어 페이지로 적는다.
+그래서 "드림 페이지만"은 세부 사실(날짜·물건 이름)을 많이 잃는다. 원문 근거를 같이 찾으면 원문 검색보다 높다 = 페이지가 원문 위에서는 도움이 된다.
+
+## 다시 돌리기
+
+```text
+ 내 맥
+ ┌──────────────────────────────────────────────────────────────────────┐
+ │ ~/orca/bench/OmniMemEval  (채점 도구 + bench/omnimemeval/omnimemeval.patch) │
+ │   ├─ folio      → http://127.0.0.1:8891  (bench/scripts/folio_up.sh)   │
+ │   │               임시 Postgres 컨테이너 fm-locomo-pg:5544              │
+ │   ├─ mem0oss    → mem0ai 라이브러리 (같은 컨테이너의 mem0 DB, pgvector)  │
+ │   └─ hindsight  → http://127.0.0.1:8888  (bench/scripts/hindsight_up.sh)│
+ │ 답변·채점: Claude API (claude-haiku-5-5), 키는 1Password               │
+ └──────────────────────────────────────────────────────────────────────┘
+```
+
+1. 채점 도구 받기
+   ```bash
+   git clone https://github.com/MemTensor/OmniMemEval ~/orca/bench/OmniMemEval
+   cd ~/orca/bench/OmniMemEval && git checkout a396a2e
+   git apply <Folio>/bench/omnimemeval/omnimemeval.patch
+   uv venv -p 3.12 .venv
+   uv pip install -p .venv -r requirements_user_memory.txt "mem0ai[nlp]" "psycopg[binary,pool]" fastembed anthropic
+   uv pip install -p .venv "en_core_web_sm @ https://github.com/explosion/spacy-models/releases/download/en_core_web_sm-3.8.0/en_core_web_sm-3.8.0-py3-none-any.whl"
+   .venv/bin/python data/locomo/prepare_locomo.py
+   ```
+2. 기억 시스템 띄우기 (Folio 저장소 뿌리에서)
+   ```bash
+   bench/scripts/folio_up.sh
+   docker exec fm-locomo-pg psql -U postgres -c "create database mem0" -c "\c mem0" -c "create extension vector"
+   bench/scripts/hindsight_up.sh          # OpenAI 키 필요 (Doppler kmgeon/dev)
+   ```
+3. 돌리기 (`V` 는 아무 이름)
+   ```bash
+   bench/scripts/run_locomo.sh mem0oss  $V
+   bench/scripts/run_locomo.sh hindsight $V
+   # Folio: 넣기 → 원문 채점 → 드림 → 드림 뒤 두 변형 (원문 채점이 드림 전에 끝나야 한다)
+   bench/scripts/run_locomo.sh folio $V --to-step 1
+   bench/scripts/run_locomo.sh folio $V --from-step 2
+   op run --env-file=bench/scripts/folio.env.op -- uv run --project memory python bench/scripts/folio_dream_all.py
+   FOLIO_PROFILE_VERSION=$V bench/scripts/run_locomo.sh folio $V-dream --from-step 2
+   FOLIO_PROFILE_VERSION=$V VARIANT=evidence bench/scripts/run_locomo.sh folio $V-dreamev --from-step 2
+   ```
+   대화 1개로 먼저 보려면 앞에 `LOCOMO_DATA=data/locomo/locomo_pilot1.json` 을 붙인다 (첫 대화만 잘라 둔 파일).
+4. 표 만들기
+   ```bash
+   python3 bench/scripts/summarize.py --out bench/results/locomo-$V \
+     "Folio (드림+원문 근거)=folio-$V-dreamev" "Folio (원문 검색)=folio-$V" "Folio (드림 페이지만)=folio-$V-dream" \
+     "Hindsight=hindsight-$V" "mem0=mem0oss-$V"
+   ```
+5. 끄기: `bench/scripts/folio_up.sh down`, `bench/scripts/hindsight_up.sh down`
+
+## 채점 도구에 고친 것 (`omnimemeval/omnimemeval.patch`)
+
+| 파일 | 고친 것 |
+|---|---|
+| `client_factory/folio_client.py` (새) | Folio 연결부. 대화 하나 = Folio 프로필 하나, 회차 하나 = `note` 에피소드 하나(두 사람 말 + 시각 + 사진 설명). 찾기는 `POST /api/memory/recall` top 20, 재정렬 켬 |
+| `client_factory/mem0oss_client.py` (새) | mem0 오픈소스 라이브러리 연결부. 넣기·찾기 방식은 원 도구의 mem0(클라우드) 연결부를 따름 |
+| `utils/llm_client.py` | `ANSWER_PROVIDER=anthropic` 이면 답변·채점을 Claude 공식 SDK(Messages API)로 보냄. `temperature` 는 뺌(지금 Claude 는 안 받음) |
+| `utils/nlp_metrics.py` | 채점관 답에서 `"label": "CORRECT"` 를 찾는 규칙을 넓힘. Claude 는 `{"reasoning": ..., "label": ...}` 이나 코드 블록으로 답할 때가 있어 원래 규칙(`{"label": ...}` 만)으로는 19%를 못 읽었다. 모든 시스템에 똑같이 적용 |
+| `locomo/*.py`, `client_factory/registry.py`, `utils/search_helpers.py` | 두 연결부 등록, `LOCOMO_DATA` 로 시험지 파일 바꾸기 |
