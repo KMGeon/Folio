@@ -9,7 +9,7 @@ import { docPath, editPath } from "@/lib/library/shelves";
 
 /**
  * Docs used to live at `/library/{id}`, whatever their kind. Such a link is passed
- * on to the doc's place on its shelf (`/skills/{id}`, `/books/{id}` …) once the doc
+ * on to the doc's place on its shelf (`/skills/{id}`, `/notes/{id}` …) once the doc
  * says what kind it is.
  */
 export function OldDocLink({ id, edit = false }: { id: string; edit?: boolean }) {

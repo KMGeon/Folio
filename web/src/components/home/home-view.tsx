@@ -5,7 +5,6 @@ import {
   ArrowRight,
   CalendarClock,
   FolderOpen,
-  GraduationCap,
   Mail,
   MoonStar,
   NotebookText,
@@ -29,7 +28,6 @@ import { useMe } from "@/lib/api/me";
 import { useEpisodes, useMemoryStats, useProfiles, type MemoryStats, type ProfileInfo } from "@/lib/api/memory";
 import { formatNumber, formatRelative } from "@/lib/format";
 import { displayName, firstLine, summarize } from "@/lib/inbox/letters";
-import { readingStatus } from "@/lib/library/books";
 import { filterDocs, previewLine } from "@/lib/library/search";
 import { ROOMS, SHELF_LIST, SHELVES, docPath, newPath, type RoomKey } from "@/lib/library/shelves";
 import { permits } from "@/lib/rbac";
@@ -116,7 +114,7 @@ function Dashboard({ docs }: { docs: Docs }) {
     <div className="flex flex-col gap-4">
       <section
         aria-label="한눈에 보는 숫자"
-        className={cn("grid grid-cols-2 gap-3", admin ? "lg:grid-cols-3 xl:grid-cols-6" : "md:grid-cols-3 xl:grid-cols-5")}
+        className={cn("grid grid-cols-2 gap-3", admin ? "lg:grid-cols-3 xl:grid-cols-5" : "md:grid-cols-4")}
       >
         <Tile
           href="/memories"
@@ -131,7 +129,6 @@ function Dashboard({ docs }: { docs: Docs }) {
         {admin ? <JobsTile jobs={jobs.data?.jobs} failed={jobs.isError} /> : null}
         <InboxTile />
         <ShelfTile room="docs" icon={FolderOpen} docs={docs} />
-        <ShelfTile room="study" icon={GraduationCap} docs={docs} />
       </section>
 
       <div className="grid gap-4 xl:grid-cols-[2fr_1fr]">
@@ -166,11 +163,10 @@ function Dashboard({ docs }: { docs: Docs }) {
 
 // ---------- the row of numbers ----------
 
-type Tone = "brand" | "notice" | "study" | "quiet";
+type Tone = "brand" | "notice" | "quiet";
 const TONE: Record<Tone, string> = {
   brand: "bg-brand-muted text-brand",
   notice: "bg-notice-muted text-notice",
-  study: "bg-study-muted text-study",
   quiet: "bg-raised text-fg",
 };
 
@@ -283,7 +279,7 @@ function ShelfTile({ room, icon, docs }: { room: RoomKey; icon: LucideIcon; docs
     <Tile
       href={SHELVES[info.kinds[0]].path}
       icon={icon}
-      tone={room === "study" ? "study" : "brand"}
+      tone="brand"
       label={info.label}
       value={docs.data ? formatNumber(mine.length) : null}
       sub={
@@ -439,27 +435,14 @@ function LetterFeed() {
   );
 }
 
-/** Every doc on every shelf, the ones changed last first, and the books being read now. */
+/** Every doc on every shelf, the ones changed last first. */
 function DocFeed({ docs }: { docs: Docs }) {
   const all = docs.data ?? [];
   const recent = [...all].sort((a, b) => b.updated_at.localeCompare(a.updated_at)).slice(0, RECENT);
-  const reading = all.filter((d) => d.kind === "book" && readingStatus(d) === "reading");
   const first = SHELVES[ROOMS.docs.kinds[0]];
 
   return (
     <Panel title="최근에 고친 글" href={first.path} more="자료 보기">
-      {reading.length ? (
-        <div role="group" aria-label="읽는 중인 책" className="flex flex-wrap items-baseline gap-x-3 gap-y-1 text-sm">
-          <span aria-hidden className="text-[12px] text-fg-faint">
-            읽는 중
-          </span>
-          {reading.map((book) => (
-            <Link key={book.id} href={docPath(book)} className="text-fg underline-offset-2 hover:underline">
-              {book.title}
-            </Link>
-          ))}
-        </div>
-      ) : null}
       {docs.isError ? (
         <Quiet>글을 불러오지 못했습니다</Quiet>
       ) : docs.isPending ? (
@@ -514,7 +497,7 @@ function Found({ q, docs }: { q: string; docs: Docs }) {
         <ErrorState error={docs.error} onRetry={() => void docs.refetch()} />
       ) : groups.length === 0 ? (
         <EmptyState
-          title="자료와 배움의 글에서는 찾지 못했습니다"
+          title="자료의 글에서는 찾지 못했습니다"
           description="검색어를 바꾸거나, 위의 링크로 기억에서 찾아보세요."
         />
       ) : (

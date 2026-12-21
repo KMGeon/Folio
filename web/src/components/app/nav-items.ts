@@ -4,7 +4,6 @@ import {
   CalendarClock,
   ChartColumn,
   FileText,
-  GraduationCap,
   House,
   KeyRound,
   Mail,
@@ -29,7 +28,7 @@ export type NavItem = { href: string; label: string; icon: LucideIcon; adminOnly
 /** A run of rows in an area's panel, under a small heading when the area has more than one. */
 export type NavGroup = { title?: string; items: NavItem[] };
 
-export type AreaKey = "home" | "agent" | "inbox" | "learn" | "manage";
+export type AreaKey = "home" | "agent" | "inbox" | "manage";
 
 /**
  * The area's colour, the same in the top bar and the home cards. Theme tokens
@@ -40,7 +39,6 @@ export type AreaTone = { text: string; soft: string; solid: string };
 const TONE = {
   brand: { text: "text-brand", soft: "bg-brand-muted", solid: "bg-brand" },
   notice: { text: "text-notice", soft: "bg-notice-muted", solid: "bg-notice" },
-  study: { text: "text-study", soft: "bg-study-muted", solid: "bg-study" },
   quiet: { text: "text-fg", soft: "bg-raised", solid: "bg-fg-muted" },
 } as const satisfies Record<string, AreaTone>;
 
@@ -61,7 +59,7 @@ const shelfRows = (room: RoomKey): NavItem[] =>
   SHELF_LIST.filter((s) => s.room === room).map((s) => ({ href: s.path, label: s.label, icon: s.icon, count: s.kind }));
 
 /**
- * The menu: five areas (홈, 에이전트, 우편함, 배움, and 관리 at the foot). From 768px one
+ * The menu: four areas (홈, 에이전트, 우편함, and 관리 at the foot). From 768px one
  * side menu lists them all: the one-screen areas as rows, the others under their names.
  * On a phone they are a bar at the foot, with the screens of the area on show in a row
  * under the top bar (docs/design-system.md).
@@ -106,14 +104,6 @@ export const NAV_AREAS: NavArea[] = [
     tone: TONE.notice,
     // Letters between the account's own agents (and the owner), so every account has one.
     groups: [{ items: [{ href: "/inbox", label: "우편함", icon: Mail }] }],
-  },
-  {
-    key: "learn",
-    label: ROOMS.study.label,
-    blurb: ROOMS.study.blurb,
-    icon: GraduationCap,
-    tone: TONE.study,
-    groups: [{ items: shelfRows("study") }],
   },
   {
     key: "manage",

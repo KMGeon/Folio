@@ -11,7 +11,7 @@ import { ShelfView } from "./shelf-view";
 
 /**
  * The four screens every shelf has (list, new, read, edit), as the page files under
- * `app/(app)/{skills,guides,notes,books,principles}` use them. Each page file only
+ * `app/(app)/{skills,guides,notes}` use them. Each page file only
  * names its shelf, so the shelves cannot drift apart.
  */
 
@@ -33,7 +33,6 @@ export function ShelfListPage({ kind }: { kind: LibraryKind }) {
   );
 }
 
-/** The editor reads `?source=` from the address (a principle started from a book). */
 export function ShelfNewPage({ kind }: { kind: LibraryKind }) {
   return (
     <Suspense fallback={<LoadingState />}>

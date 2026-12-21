@@ -7,7 +7,7 @@ import { createMarkdownHeadingLinks } from "@astryxdesign/core/Markdown/plugins"
 import { Outline, useOutlineFromMarkdown } from "@astryxdesign/core/Outline";
 import { Tab, TabList } from "@astryxdesign/core/TabList";
 import { useQueryClient } from "@tanstack/react-query";
-import { ArrowLeft, Pencil, Plus, Trash2 } from "lucide-react";
+import { ArrowLeft, Pencil, Trash2 } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
@@ -26,10 +26,9 @@ import {
   type LibraryKind,
 } from "@/lib/api/library";
 import { formatDateTime } from "@/lib/format";
-import { principlesFrom, readingStatus, sourceBook } from "@/lib/library/books";
-import { SHELVES, docPath, editPath, listPath, newPath } from "@/lib/library/shelves";
+import { SHELVES, docPath, editPath, listPath } from "@/lib/library/shelves";
 
-import { KindBadge, ReadingBadge } from "./kind-badge";
+import { KindBadge } from "./kind-badge";
 
 /** One plugin entry shared by Markdown and the outline, so heading ids agree. */
 const HEADING_LINKS = [createMarkdownHeadingLinks()];
@@ -66,7 +65,6 @@ function DocArticle({ doc }: { doc: LibraryDoc }) {
   const file = doc.files.find((f) => f.name === fileName) ?? doc.files[0];
   const body = stripFrontmatter(file.body);
   const outline = useOutlineFromMarkdown(body, { plugins: HEADING_LINKS });
-  const taken = doc.kind === "book" ? principlesFrom(doc.id, all) : [];
 
   const remove = async () => {
     await deleteLibraryDoc(doc.id);
@@ -93,12 +91,9 @@ function DocArticle({ doc }: { doc: LibraryDoc }) {
           <header className="mb-6 flex flex-col gap-3 border-b border-line pb-5">
             <div className="flex items-center gap-2">
               <KindBadge kind={doc.kind} />
-              {doc.kind === "book" ? <ReadingBadge status={readingStatus(doc)} /> : null}
             </div>
             <Heading level={1}>{doc.title}</Heading>
             {doc.summary ? <p className="text-fg-muted">{doc.summary}</p> : null}
-            {doc.kind === "book" ? <BookFacts doc={doc} /> : null}
-            {doc.kind === "principle" ? <Source doc={doc} docs={all} /> : null}
             <div className="flex flex-wrap items-center gap-x-3 gap-y-2 text-[13px] text-fg-faint">
               {doc.tags.map((t) => (
                 <Link key={t} href={`${shelf.path}?tag=${encodeURIComponent(t)}`} className="hover:text-fg">
@@ -141,15 +136,11 @@ function DocArticle({ doc }: { doc: LibraryDoc }) {
           )}
         </article>
 
-        {/* A book's principles show on every width (below the notes on a narrow screen);
-            the outline and the related docs only beside a wide one. */}
-        <aside className={doc.kind === "book" ? "min-w-0" : "hidden lg:block"}>
+        {/* The outline and the related docs only beside a wide screen. */}
+        <aside className="hidden lg:block">
           <div className="flex flex-col gap-6 lg:sticky lg:top-20">
-            {doc.kind === "book" ? <TakenPrinciples book={doc} principles={taken} /> : null}
-            <div className="hidden flex-col gap-6 lg:flex">
-              {outline.length ? <Outline items={outline} label="이 글의 목차" density="compact" /> : null}
-              <Related doc={doc} docs={all} />
-            </div>
+            {outline.length ? <Outline items={outline} label="이 글의 목차" density="compact" /> : null}
+            <Related doc={doc} docs={all} />
           </div>
         </aside>
       </div>
@@ -161,7 +152,6 @@ function DocArticle({ doc }: { doc: LibraryDoc }) {
         description={
           <>
             &ldquo;{doc.title}&rdquo; 글과 안에 든 문서 {doc.files.length}개가 모두 지워집니다. 되돌릴 수 없습니다.
-            {taken.length ? ` 이 책을 출처로 둔 원칙 ${taken.length}개는 그대로 남고 출처만 비워집니다.` : null}
           </>
         }
         confirmLabel="삭제"
@@ -171,80 +161,7 @@ function DocArticle({ doc }: { doc: LibraryDoc }) {
   );
 }
 
-const FACT = "flex items-baseline gap-2";
-const FACT_NAME = "text-[13px] text-fg-faint";
-
-/** Who wrote the book and, once it is read, the day it was finished. */
-function BookFacts({ doc }: { doc: LibraryDoc }) {
-  const finished = readingStatus(doc) === "done" ? doc.finished_on : null;
-  if (!doc.author && !finished) return null;
-  return (
-    <dl className="flex flex-wrap gap-x-6 gap-y-1 text-sm">
-      {doc.author ? (
-        <div className={FACT}>
-          <dt className={FACT_NAME}>지은이</dt>
-          <dd>{doc.author}</dd>
-        </div>
-      ) : null}
-      {finished ? (
-        <div className={FACT}>
-          <dt className={FACT_NAME}>다 읽은 날</dt>
-          <dd className="tabular-nums">{finished}</dd>
-        </div>
-      ) : null}
-    </dl>
-  );
-}
-
-/** Where a principle came from: the book (a link) and the words beside it. */
-function Source({ doc, docs }: { doc: LibraryDoc; docs: LibraryDoc[] }) {
-  const book = sourceBook(doc, docs);
-  if (!book && !doc.source_note) return null;
-  return (
-    <div role="group" aria-label="출처" className={`${FACT} flex-wrap text-sm`}>
-      <span aria-hidden className={FACT_NAME}>
-        출처
-      </span>
-      {book ? (
-        <Link href={docPath(book)} className="text-fg underline-offset-2 hover:underline">
-          {book.title}
-        </Link>
-      ) : null}
-      {doc.source_note ? <span className="text-fg-muted">{doc.source_note}</span> : null}
-    </div>
-  );
-}
-
 const RAIL_LABEL = "mb-2 text-[12px] text-fg-faint";
-
-/** The principles that name this book, and the way to add one that already names it. */
-function TakenPrinciples({ book, principles }: { book: LibraryDoc; principles: LibraryDoc[] }) {
-  return (
-    <nav aria-label="이 책에서 얻은 원칙" className="border-t border-line pt-4 text-sm lg:border-t-0 lg:pt-0">
-      <p className={RAIL_LABEL}>이 책에서 얻은 원칙</p>
-      {principles.length ? (
-        <ul className="flex flex-col gap-1.5">
-          {principles.map((p) => (
-            <li key={p.id}>
-              <Link href={docPath(p)} className="text-fg-muted hover:text-fg">
-                {p.title}
-              </Link>
-            </li>
-          ))}
-        </ul>
-      ) : (
-        <p className="text-fg-muted">아직 없습니다</p>
-      )}
-      <Link
-        href={newPath("principle", { source: book.id })}
-        className="mt-3 inline-flex items-center gap-1 text-brand hover:underline"
-      >
-        <Plus className="size-3.5" aria-hidden />
-        원칙 추가
-      </Link>
-    </nav>
-  );
-}
 
 /** Up to five other docs sharing a tag, most shared tags first. */
 function Related({ doc, docs }: { doc: LibraryDoc; docs: LibraryDoc[] }) {
