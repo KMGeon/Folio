@@ -1,10 +1,7 @@
 "use client";
 
 import { Button } from "@astryxdesign/core/Button";
-import type { ISODateString } from "@astryxdesign/core/Calendar";
-import { DateInput } from "@astryxdesign/core/DateInput";
 import { Markdown } from "@astryxdesign/core/Markdown";
-import { SegmentedControl, SegmentedControlItem } from "@astryxdesign/core/SegmentedControl";
 import { Selector } from "@astryxdesign/core/Selector";
 import { Tab, TabList } from "@astryxdesign/core/TabList";
 import { TextArea } from "@astryxdesign/core/TextArea";
@@ -12,7 +9,7 @@ import { TextInput } from "@astryxdesign/core/TextInput";
 import { useQueryClient } from "@tanstack/react-query";
 import { ArrowLeft, FilePlus, Trash2 } from "lucide-react";
 import Link from "next/link";
-import { useRouter, useSearchParams } from "next/navigation";
+import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState, type DragEvent, type FormEvent } from "react";
 
 import { notify } from "@/components/app/notify";
@@ -20,21 +17,16 @@ import { PageHeader } from "@/components/app/page-header";
 import { ErrorState, LoadingState, errorMessage } from "@/components/app/states";
 import {
   KIND_LABELS,
-  READING_LABELS,
-  READING_STATUSES,
   createLibraryDoc,
   libraryDocKey,
   libraryQueryKey,
   updateLibraryDoc,
   useLibraryDoc,
-  useLibraryDocs,
   type LibraryDoc,
   type LibraryDocInput,
   type LibraryFile,
   type LibraryKind,
-  type ReadingStatus,
 } from "@/lib/api/library";
-import { readingStatus } from "@/lib/library/books";
 import { readFrontmatter } from "@/lib/library/frontmatter";
 import { ROOMS, SHELVES, docPath, editPath, listPath } from "@/lib/library/shelves";
 
@@ -91,13 +83,11 @@ function OpenEditor({ doc, kind }: { doc: LibraryDoc; kind: LibraryKind }) {
 
 /**
  * Writes a new doc for the shelf `kind`, or changes `initial`. A skill, a guide and
- * a note may turn into one another; a book and a principle stay what they are and
- * carry their own fields (author and reading state; the book a principle came from).
+ * a note may turn into one another.
  */
 export function DocEditor({ kind: shelfKind, initial }: { kind: LibraryKind; initial?: LibraryDoc }) {
   const router = useRouter();
   const queryClient = useQueryClient();
-  const search = useSearchParams();
   const start = initial ?? emptyDoc(shelfKind);
   const [title, setTitle] = useState(start.title);
   const [kind, setKind] = useState<LibraryKind>(start.kind);
@@ -105,22 +95,12 @@ export function DocEditor({ kind: shelfKind, initial }: { kind: LibraryKind; ini
   const [tagText, setTagText] = useState(start.tags.join(", "));
   const [files, setFiles] = useState<LibraryFile[]>(start.files);
   const [current, setCurrent] = useState(0);
-  const [author, setAuthor] = useState(start.author ?? "");
-  const [status, setStatus] = useState<ReadingStatus>(initial ? readingStatus(initial) : "todo");
-  const [finishedOn, setFinishedOn] = useState<string | null>(start.finished_on ?? null);
-  // A new principle may arrive from a book's "원칙 추가" link, which names the book in the address.
-  const [sourceId, setSourceId] = useState<string | null>(initial ? (initial.source_id ?? null) : search.get("source"));
-  const [sourceNote, setSourceNote] = useState(start.source_note ?? "");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [dragging, setDragging] = useState(false);
   const submitting = useRef(false);
 
   const shelf = SHELVES[kind];
-  const books = useBooks(kind === "principle");
-  // Only a book that is really on the shelf counts. While the books are not known (loading, or
-  // the list could not be read) the source stays as it was, and the server checks it on save.
-  const source = books.list ? (books.list.find((b) => b.id === sourceId)?.id ?? null) : sourceId;
 
   const file = files[Math.min(current, files.length - 1)];
   const setFile = (patch: Partial<LibraryFile>) =>
@@ -162,7 +142,7 @@ export function DocEditor({ kind: shelfKind, initial }: { kind: LibraryKind; ini
     const fm = readFrontmatter(read[0].body);
     if (!title.trim()) setTitle(fm.name ?? read[0].name.replace(TEXT_FILE, ""));
     if (!summary.trim() && fm.description) setSummary(fm.description.slice(0, 300));
-    if (blank && shelf.room === "docs" && /^skill\.md$/i.test(read[0].name)) setKind("skill");
+    if (blank && /^skill\.md$/i.test(read[0].name)) setKind("skill");
   };
 
   const names = files.map((f) => f.name.trim());
@@ -185,10 +165,6 @@ export function DocEditor({ kind: shelfKind, initial }: { kind: LibraryKind; ini
       summary: summary.trim(),
       tags: parseTags(tagText),
       files: files.map((f) => ({ name: f.name.trim(), body: f.body })),
-      ...(kind === "book"
-        ? { author: author.trim(), reading_status: status, finished_on: status === "done" ? finishedOn : null }
-        : {}),
-      ...(kind === "principle" ? { source_id: source, source_note: sourceNote.trim() } : {}),
     };
     try {
       const saved = initial ? await updateLibraryDoc(initial.id, body) : await createLibraryDoc(body);
@@ -229,22 +205,16 @@ export function DocEditor({ kind: shelfKind, initial }: { kind: LibraryKind; ini
         </p>
       ) : null}
 
-      <div
-        className={`mb-4 grid grid-cols-1 gap-3 ${
-          shelf.room === "docs" ? "md:grid-cols-[minmax(0,2fr)_160px_minmax(0,2fr)]" : "md:grid-cols-2"
-        }`}
-      >
+      <div className="mb-4 grid grid-cols-1 gap-3 md:grid-cols-[minmax(0,2fr)_160px_minmax(0,2fr)]">
         <TextInput label="제목" value={title} onChange={setTitle} isDisabled={busy} autoComplete="off" />
-        {shelf.room === "docs" ? (
-          <Selector
-            label="종류"
-            width="100%"
-            value={kind}
-            isDisabled={busy}
-            onChange={(v) => setKind(v as LibraryKind)}
-            options={ROOMS.docs.kinds.map((k) => ({ value: k, label: KIND_LABELS[k] }))}
-          />
-        ) : null}
+        <Selector
+          label="종류"
+          width="100%"
+          value={kind}
+          isDisabled={busy}
+          onChange={(v) => setKind(v as LibraryKind)}
+          options={ROOMS.docs.kinds.map((k) => ({ value: k, label: KIND_LABELS[k] }))}
+        />
         <TextInput
           label="태그 (쉼표로 구분)"
           value={tagText}
@@ -254,55 +224,6 @@ export function DocEditor({ kind: shelfKind, initial }: { kind: LibraryKind; ini
           autoComplete="off"
         />
       </div>
-
-      {kind === "book" ? (
-        <div className="mb-4 grid grid-cols-1 items-end gap-3 md:grid-cols-[minmax(0,1fr)_auto_220px]">
-          <TextInput label="지은이" value={author} onChange={setAuthor} isDisabled={busy} autoComplete="off" />
-          <div className="flex flex-col gap-1.5">
-            <span aria-hidden className="text-sm font-medium">
-              읽기 상태
-            </span>
-            <SegmentedControl label="읽기 상태" value={status} onChange={(v) => setStatus(v as ReadingStatus)}>
-              {READING_STATUSES.map((s) => (
-                <SegmentedControlItem key={s} value={s} label={READING_LABELS[s]} />
-              ))}
-            </SegmentedControl>
-          </div>
-          {status === "done" ? (
-            <DateInput
-              label="다 읽은 날"
-              value={(finishedOn ?? undefined) as ISODateString | undefined}
-              onChange={(v) => setFinishedOn(v ?? null)}
-              isDisabled={busy}
-            />
-          ) : null}
-        </div>
-      ) : null}
-
-      {kind === "principle" ? (
-        <div className="mb-4 grid grid-cols-1 gap-3 md:grid-cols-2">
-          <Selector
-            label="출처 책"
-            width="100%"
-            hasClear
-            hasSearch
-            placeholder="책에서 얻은 것이 아니면 비워 둡니다"
-            value={source}
-            isDisabled={busy}
-            onChange={setSourceId}
-            options={(books.list ?? []).map((b) => ({ value: b.id, label: b.title }))}
-            description={books.failed ? "책 목록을 불러오지 못했습니다. 저장해도 출처는 그대로 둡니다" : undefined}
-          />
-          <TextInput
-            label="출처 메모"
-            value={sourceNote}
-            onChange={(v) => setSourceNote(v.slice(0, 200))}
-            isDisabled={busy}
-            placeholder="몇 장인지, 책이 아니면 어디서 얻었는지"
-            autoComplete="off"
-          />
-        </div>
-      ) : null}
 
       <div className="mb-5">
         <TextInput
@@ -375,14 +296,4 @@ export function DocEditor({ kind: shelfKind, initial }: { kind: LibraryKind; ini
       </div>
     </form>
   );
-}
-
-/**
- * The books a principle can name as its source; `list` is null while they are not known.
- * The shelf is read only when a principle is being written.
- */
-function useBooks(wanted: boolean): { list: LibraryDoc[] | null; failed: boolean } {
-  const docs = useLibraryDocs(wanted);
-  if (!wanted || !docs.data) return { list: null, failed: wanted && docs.isError };
-  return { list: docs.data.filter((d) => d.kind === "book"), failed: false };
 }

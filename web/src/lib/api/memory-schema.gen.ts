@@ -4,6 +4,23 @@
  */
 
 export interface paths {
+    "/api/memory/activity": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Activity */
+        get: operations["get_activity_api_memory_activity_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/memory/brief": {
         parameters: {
             query?: never;
@@ -265,6 +282,41 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/memory/standup": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Standup */
+        get: operations["get_standup_api_memory_standup_get"];
+        /** Put Standup */
+        put: operations["put_standup_api_memory_standup_put"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/memory/standup/generate": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Generate Standup */
+        post: operations["generate_standup_api_memory_standup_generate_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/memory/stats": {
         parameters: {
             query?: never;
@@ -483,6 +535,36 @@ export interface components {
             /** Type */
             type?: string | null;
         };
+        /**
+         * StandupIn
+         * @description 사람이 고친 세 칸 전체 (순서 그대로 저장).
+         */
+        StandupIn: {
+            /** Blockers */
+            blockers?: components["schemas"]["StandupItem"][];
+            /** Today */
+            today?: components["schemas"]["StandupItem"][];
+            /** Yesterday */
+            yesterday?: components["schemas"]["StandupItem"][];
+        };
+        /** StandupItem */
+        StandupItem: {
+            /**
+             * Episode Ids
+             * @description 근거 노트 id
+             */
+            episode_ids?: number[];
+            /**
+             * Tags
+             * @description 근거 이름표: 'PR #31', 에이전트 이름, 저장소 이름 등 짧게
+             */
+            tags?: string[];
+            /**
+             * Text
+             * @description 한 문장 (한국어, ~했다/~한다로 끝남)
+             */
+            text: string;
+        };
         /** ValidationError */
         ValidationError: {
             /** Context */
@@ -505,6 +587,41 @@ export interface components {
 }
 export type $defs = Record<string, never>;
 export interface operations {
+    get_activity_api_memory_activity_get: {
+        parameters: {
+            query?: {
+                day?: string | null;
+            };
+            header?: {
+                "x-api-key"?: string | null;
+                authorization?: string | null;
+                "x-folio-service-key"?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     brief_api_memory_brief_get: {
         parameters: {
             query?: {
@@ -1067,6 +1184,115 @@ export interface operations {
                 "application/json": components["schemas"]["RelatedIn"];
             };
         };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_standup_api_memory_standup_get: {
+        parameters: {
+            query?: {
+                day?: string | null;
+            };
+            header?: {
+                "x-api-key"?: string | null;
+                authorization?: string | null;
+                "x-folio-service-key"?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    put_standup_api_memory_standup_put: {
+        parameters: {
+            query?: {
+                day?: string | null;
+            };
+            header?: {
+                "x-api-key"?: string | null;
+                authorization?: string | null;
+                "x-folio-service-key"?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["StandupIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    generate_standup_api_memory_standup_generate_post: {
+        parameters: {
+            query?: {
+                day?: string | null;
+            };
+            header?: {
+                "x-api-key"?: string | null;
+                authorization?: string | null;
+                "x-folio-service-key"?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
         responses: {
             /** @description Successful Response */
             200: {

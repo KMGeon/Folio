@@ -929,14 +929,10 @@ export interface components {
          * @description How many docs each shelf holds; every kind is there, zero included.
          */
         LibraryCounts: {
-            /** Book */
-            book: number;
             /** Guide */
             guide: number;
             /** Note */
             note: number;
-            /** Principle */
-            principle: number;
             /** Skill */
             skill: number;
         };
@@ -945,39 +941,17 @@ export interface components {
          * @description One doc as the library gives it back.
          */
         LibraryDocOut: {
-            /**
-             * Author
-             * @description A book's author; empty for every other kind
-             */
-            author: string;
             /** Created At */
             created_at: string;
             /** Files */
             files: components["schemas"]["DocFileOut"][];
-            /**
-             * Finished On
-             * @description "YYYY-MM-DD", a book that is done only
-             */
-            finished_on: string | null;
             /** Id */
             id: string;
             /**
              * Kind
              * @enum {string}
              */
-            kind: "skill" | "guide" | "note" | "book" | "principle";
-            /**
-             * Reading Status
-             * @description A book only
-             */
-            reading_status: ("todo" | "reading" | "done") | null;
-            /**
-             * Source Id
-             * @description A principle's source book
-             */
-            source_id: string | null;
-            /** Source Note */
-            source_note: string;
+            kind: "skill" | "guide" | "note";
             /** Summary */
             summary: string;
             /** Tags */

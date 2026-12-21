@@ -2,7 +2,6 @@ import { describe, expect, test } from "vitest";
 
 import type { LibraryDoc } from "@/lib/api/library";
 
-import { principlesFrom, readingStatus, sourceBook } from "./books";
 import { draftsFromFolder } from "./folder-import";
 import { readFrontmatter } from "./frontmatter";
 import { filterDocs, highlightParts, previewLine, tagCounts } from "./search";
@@ -17,18 +16,13 @@ function doc(over: Partial<LibraryDoc>): LibraryDoc {
     files: [{ name: "SKILL.md", body: "" }],
     created_at: "",
     updated_at: "",
-    author: "",
-    reading_status: null,
-    finished_on: null,
-    source_id: null,
-    source_note: "",
     ...over,
   };
 }
 
 const DOCS = [
   doc({ id: "a", title: "f-review", kind: "skill", tags: ["리뷰", "git"], files: [{ name: "SKILL.md", body: "PKCE 검증값을 본다" }] }),
-  doc({ id: "b", title: "커밋 원칙", kind: "principle", tags: ["Git"], summary: "제목은 한 줄" }),
+  doc({ id: "b", title: "커밋 원칙", kind: "guide", tags: ["Git"], summary: "제목은 한 줄" }),
   doc({ id: "c", title: "배포 메모", kind: "note", tags: [], files: [{ name: "본문", body: "SSH로 푸시" }, { name: "부록.md", body: "롤백 방법" }] }),
 ];
 
@@ -44,57 +38,8 @@ describe("filterDocs", () => {
   });
 
   test("kind and tag narrow the list; tags ignore case", () => {
-    expect(filterDocs(DOCS, { q: "", kind: "principle", tag: "" }).map((d) => d.id)).toEqual(["b"]);
+    expect(filterDocs(DOCS, { q: "", kind: "guide", tag: "" }).map((d) => d.id)).toEqual(["b"]);
     expect(filterDocs(DOCS, { q: "", kind: "", tag: "git" }).map((d) => d.id)).toEqual(["a", "b"]);
-  });
-});
-
-describe("books and the principles taken from them", () => {
-  const BOOK = doc({ id: "bk", title: "클린 코드", kind: "book", reading_status: "done" });
-  const SHELF = [
-    BOOK,
-    doc({ id: "old", title: "옛 책", kind: "book" }),
-    doc({ id: "p1", title: "한 가지 일", kind: "principle", source_id: "bk" }),
-    doc({ id: "p2", title: "내 원칙", kind: "principle", source_id: null }),
-    doc({ id: "p3", title: "스킬을 가리킴", kind: "principle", source_id: "a" }),
-    doc({ id: "a", title: "f-review", kind: "skill" }),
-    doc({ id: "n", title: "메모가 책을 가리킴", kind: "note", source_id: "bk" }),
-  ];
-
-  test("a book without a reading state is one still to read", () => {
-    expect(readingStatus(BOOK)).toBe("done");
-    expect(readingStatus(SHELF[1])).toBe("todo");
-    expect(readingStatus(doc({ kind: "book", reading_status: null }))).toBe("todo");
-  });
-
-  test("a principle's source is the book it names, and only a book", () => {
-    expect(sourceBook(SHELF[2], SHELF)).toBe(BOOK);
-    expect(sourceBook(SHELF[3], SHELF)).toBeNull();
-    expect(sourceBook(SHELF[4], SHELF)).toBeNull();
-    expect(sourceBook(doc({ kind: "principle", source_id: "gone" }), SHELF)).toBeNull();
-  });
-
-  test("a book's principles are the principles naming it, nothing else", () => {
-    expect(principlesFrom("bk", SHELF).map((d) => d.id)).toEqual(["p1"]);
-    expect(principlesFrom("old", SHELF)).toEqual([]);
-  });
-
-  test("a book is found by who wrote it, a principle by where it came from", () => {
-    const docs = [
-      doc({ id: "bk", kind: "book", title: "클린 코드", author: "로버트 C. 마틴" }),
-      doc({ id: "p", kind: "principle", title: "한 가지 일", source_note: "팀 회고에서" }),
-    ];
-    const ids = (q: string) => filterDocs(docs, { q, kind: "", tag: "" }).map((d) => d.id);
-    expect(ids("마틴")).toEqual(["bk"]);
-    expect(ids("회고")).toEqual(["p"]);
-  });
-
-  test("books can be narrowed by reading state", () => {
-    const ids = (status: "todo" | "reading" | "done") =>
-      filterDocs(SHELF, { q: "", kind: "book", tag: "", status }).map((d) => d.id);
-    expect(ids("done")).toEqual(["bk"]);
-    expect(ids("todo")).toEqual(["old"]);
-    expect(ids("reading")).toEqual([]);
   });
 });
 

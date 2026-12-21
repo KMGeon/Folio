@@ -5,8 +5,8 @@ from __future__ import annotations
 import time
 
 from ..base import Usage
-from .prompts import DREAM_SYSTEM, EXTRACT_SYSTEM
-from .schemas import DreamOutput, Extraction
+from .prompts import DREAM_SYSTEM, EXTRACT_SYSTEM, STANDUP_SYSTEM
+from .schemas import DreamOutput, Extraction, StandupOutput, standup_prompt
 
 
 class AnthropicLLM:
@@ -64,5 +64,7 @@ class AnthropicLLM:
         user = f"오늘: {today}\nprofile: {profile}\n\n## 지금 브리프 (1계층)\n{br}\n\n## 지금 페이지\n{pg}\n\n## 새 노트\n{ep}"
         return self._parse(self.dream_model, DREAM_SYSTEM, user, DreamOutput, "dream", 32000)
 
-
-# ── 가짜: 테스트·e2e용 결정적 규칙 ──
+    def standup(self, day: str, yesterday: list[dict], today: list[dict], previous: dict | None):
+        return self._parse(
+            self.extract_model, STANDUP_SYSTEM, standup_prompt(day, yesterday, today, previous), StandupOutput, "standup", 4000
+        )

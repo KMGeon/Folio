@@ -12,11 +12,12 @@ from folio_memory_server.pages.router import router as pages_router
 from folio_memory_server.privacy.router import router as privacy_router
 from folio_memory_server.search.router import router as search_router
 from folio_memory_server.shared.state import lifespan
+from folio_memory_server.standup.router import router as standup_router
 
 
 def create_app() -> FastAPI:
     api = FastAPI(title="folio-memory", version=__version__, lifespan=lifespan)
-    for r in (admin_router, search_router, ingest_router, pages_router, privacy_router, mcp_router):
+    for r in (admin_router, search_router, ingest_router, pages_router, privacy_router, standup_router, mcp_router):
         api.include_router(r)
     return api
 

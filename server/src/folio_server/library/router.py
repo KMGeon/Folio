@@ -7,8 +7,8 @@ from folio_server.auth.deps import account_owner
 from folio_server.auth.principal import Principal
 from folio_server.library import repo
 from folio_server.library.schemas import LibraryCounts, LibraryDocOut, parse
-from folio_server.library.service import bad_source, check_source, fields_of
-from folio_server.shared.errors import StoreConflict, StoreUnavailable
+from folio_server.library.service import fields_of
+from folio_server.shared.errors import StoreUnavailable
 
 router = APIRouter()
 
@@ -72,13 +72,9 @@ async def create_doc(request: Request, raw: object = Body(...), p: Principal = D
     fields = fields_of(parse(raw))
     try:
         async with request.app.state.db.tx() as s:
-            await check_source(s, p.account_id, fields)
             doc = await repo.create_doc(s, p.account_id, fields)
     except StoreUnavailable:
         raise _unavailable() from None
-    except StoreConflict:
-        # The book was deleted between the check and the write: the foreign key said no.
-        raise bad_source() from None
     return asdict(doc)
 
 
@@ -88,12 +84,9 @@ async def update_doc(doc_id: str, request: Request, raw: object = Body(...), p: 
     fields = fields_of(parse(raw))
     try:
         async with request.app.state.db.tx() as s:
-            await check_source(s, p.account_id, fields, self_id=canonical)
             doc = await repo.update_doc(s, p.account_id, canonical, fields)
     except StoreUnavailable:
         raise _unavailable() from None
-    except StoreConflict:
-        raise bad_source() from None
     if doc is None:
         raise _not_found()
     return asdict(doc)

@@ -71,6 +71,14 @@ vi.mock("@/lib/api/inbox", async (orig) => ({
   }),
 }));
 
+vi.mock("@/components/home/standup-panel", () => ({
+  StandupPanel: ({ day }: { day: string }) => <div data-testid="standup">{day}</div>,
+}));
+vi.mock("@/components/home/activity-panel", () => ({
+  ActivityPanel: ({ day }: { day: string }) => <div data-testid="activity">{day}</div>,
+  AgentSharePanel: () => <div data-testid="agent-share" />,
+}));
+
 import { HomeView } from "./home-view";
 
 function agent(over: Partial<InboxAgent>): InboxAgent {
@@ -114,11 +122,6 @@ function doc(over: Partial<LibraryDoc>): LibraryDoc {
     files: [{ name: "SKILL.md", body: "PKCE 확인" }],
     created_at: "2026-11-18T00:00:00Z",
     updated_at: "2026-11-19T00:00:00Z",
-    author: "",
-    reading_status: null,
-    finished_on: null,
-    source_id: null,
-    source_note: "",
     ...over,
   };
 }
@@ -200,33 +203,20 @@ beforeEach(() => {
     doc({ id: "c", title: "cua-driver", summary: "", updated_at: "2026-11-20T00:00:00Z" }),
     doc({ id: "g", title: "작업 규칙", kind: "guide", summary: "", tags: [], updated_at: "2026-11-17T00:00:00Z" }),
     doc({
-      id: "bk1",
+      id: "n1",
       title: "클린 코드",
-      kind: "book",
+      kind: "note",
       summary: "읽기 좋은 코드",
       tags: ["코드"],
-      author: "로버트 C. 마틴",
-      reading_status: "done",
-      finished_on: "2026-10-27",
       updated_at: "2026-11-10T00:00:00Z",
     }),
+    doc({ id: "n2", title: "이펙티브 자바", kind: "note", summary: "", tags: [], updated_at: "2026-11-12T00:00:00Z" }),
     doc({
-      id: "bk2",
-      title: "이펙티브 자바",
-      kind: "book",
-      summary: "",
-      tags: [],
-      author: "조슈아 블로크",
-      reading_status: "reading",
-      updated_at: "2026-11-12T00:00:00Z",
-    }),
-    doc({
-      id: "p1",
+      id: "g2",
       title: "함수는 한 가지 일만 한다",
-      kind: "principle",
+      kind: "guide",
       summary: "",
       tags: ["코드"],
-      source_id: "bk1",
       updated_at: "2026-11-15T00:00:00Z",
     }),
   ];
@@ -243,10 +233,9 @@ describe("HomeView", () => {
     expect(door("안 읽은 편지 3")).toHaveTextContent("연결된 에이전트 1개");
     expect(door("드림 · 검토할 카드 4")).toHaveAttribute("href", "/dream");
     expect(door("드림 · 검토할 카드 4")).toHaveTextContent("마지막 드림 2시간 전");
-    expect(door("자료 3")).toHaveAttribute("href", "/skills");
-    expect(door("자료 3")).toHaveTextContent("스킬 2 · 지침 1 · 메모 0");
-    expect(door("배움 3")).toHaveAttribute("href", "/books");
-    expect(door("배움 3")).toHaveTextContent("책 2 · 원칙 1");
+    expect(door("자료 6")).toHaveAttribute("href", "/skills");
+    expect(door("자료 6")).toHaveTextContent("스킬 2 · 지침 2 · 메모 2");
+    expect(tiles().queryByRole("link", { name: /배움/ })).not.toBeInTheDocument();
   });
 
   test("an admin also sees the jobs", () => {
@@ -257,14 +246,18 @@ describe("HomeView", () => {
     expect(door("예약 작업 1 / 2")).toHaveTextContent("살펴볼 작업 1개 · X 게시");
   });
 
-  test("memories by profile and by kind, each a door to its memories", () => {
+  test("today's standup and activity sit between the numbers and the recent lists", () => {
+    render(<HomeView />);
+    expect(screen.getByTestId("standup")).toHaveTextContent(/^\d{4}-\d{2}-\d{2}$/);
+    expect(screen.getByTestId("activity")).toHaveTextContent(screen.getByTestId("standup").textContent ?? "");
+    expect(screen.getByTestId("agent-share")).toBeInTheDocument();
+  });
+
+  test("memories by profile, each a door to its memories", () => {
     render(<HomeView />);
     const profiles = within(region("칸별 기억").getByRole("list", { name: "칸별 기억 수" })).getAllByRole("link");
     expect(profiles.map((a) => a.getAttribute("href"))).toEqual(["/memories?profile=personal", "/memories?profile=work"]);
     expect(profiles[1]).toHaveTextContent("work452페이지 8");
-    const kinds = within(region("종류별 기억").getByRole("list", { name: "종류별 기억 수" })).getAllByRole("link");
-    expect(kinds.map((a) => a.textContent)).toEqual(["사건7,000", "메모400", "옛 기억52"]);
-    expect(kinds[1]).toHaveAttribute("href", "/memories?kind=note");
   });
 
   test("when the memory engine is down the numbers say so instead of showing zeros", () => {
@@ -272,7 +265,6 @@ describe("HomeView", () => {
     render(<HomeView />);
     expect(tiles().getByRole("link", { name: "전체 기억 -" })).toHaveTextContent("기억 엔진에서 읽지 못했습니다");
     expect(region("칸별 기억").getByText("칸을 불러오지 못했습니다")).toBeInTheDocument();
-    expect(region("종류별 기억").getByText("숫자를 불러오지 못했습니다")).toBeInTheDocument();
   });
 
   test("a member never asks for the jobs", () => {
@@ -305,12 +297,9 @@ describe("HomeView", () => {
       ["cua-driver", "/skills/c"],
       ["f-review", "/skills/a"],
       ["작업 규칙", "/guides/g"],
-      ["함수는 한 가지 일만 한다", "/principles/p1"],
-      ["이펙티브 자바", "/books/bk2"],
+      ["함수는 한 가지 일만 한다", "/guides/g2"],
+      ["이펙티브 자바", "/notes/n2"],
     ]);
-    const reading = within(region("최근에 고친 글").getByRole("group", { name: "읽는 중인 책" }));
-    expect(reading.getByRole("link", { name: "이펙티브 자바" })).toHaveAttribute("href", "/books/bk2");
-    expect(reading.queryByRole("link", { name: "클린 코드" })).not.toBeInTheDocument();
   });
 
   test("the newest letters, who wrote to whom, and which wait to be read", () => {
@@ -346,17 +335,15 @@ describe("HomeView", () => {
     expect(region("최근 기억").getByText("기억을 불러오지 못했습니다")).toBeInTheDocument();
     expect(region("최근 편지").getByText("편지를 불러오지 못했습니다")).toBeInTheDocument();
     expect(tiles().getByRole("link", { name: "전체 기억 -" })).toHaveAttribute("href", "/memories");
-    expect(tiles().getByRole("link", { name: "자료 3" })).toBeInTheDocument();
+    expect(tiles().getByRole("link", { name: "자료 6" })).toBeInTheDocument();
   });
 
   test("searching finds docs on every shelf at once, grouped by shelf", () => {
     mocks.search = new URLSearchParams("q=코드");
     render(<HomeView />);
     const found = within(screen.getByRole("region", { name: "찾은 글" }));
-    expect(links(found.getByRole("list", { name: "책 1개" }))).toEqual([["클린 코드", "/books/bk1"]]);
-    expect(links(found.getByRole("list", { name: "원칙 1개" }))).toEqual([
-      ["함수는 한 가지 일만 한다", "/principles/p1"],
-    ]);
+    expect(links(found.getByRole("list", { name: "메모 1개" }))).toEqual([["클린 코드", "/notes/n1"]]);
+    expect(links(found.getByRole("list", { name: "지침 1개" }))).toEqual([["함수는 한 가지 일만 한다", "/guides/g2"]]);
     expect(found.queryByRole("list", { name: /스킬/ })).not.toBeInTheDocument();
     // The dashboard gives way to what was found.
     expect(screen.queryByRole("region", { name: "한눈에 보는 숫자" })).not.toBeInTheDocument();
@@ -374,7 +361,7 @@ describe("HomeView", () => {
   test("says so when no doc matches", () => {
     mocks.search = new URLSearchParams("q=없는말");
     render(<HomeView />);
-    expect(screen.getByText("자료와 배움의 글에서는 찾지 못했습니다")).toBeInTheDocument();
+    expect(screen.getByText("자료의 글에서는 찾지 못했습니다")).toBeInTheDocument();
     expect(screen.getByRole("link", { name: "기억에서 “없는말” 찾기" })).toBeInTheDocument();
   });
 });

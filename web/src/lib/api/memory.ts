@@ -211,6 +211,38 @@ export interface Usage {
   jobs: { kind: string; status: string; n: number }[];
 }
 
+/** One line of a standup: the sentence, short evidence labels ("PR #31", an agent) and the notes it came from. */
+export type StandupItem = MemorySchemas["StandupItem"];
+export type StandupBody = MemorySchemas["StandupIn"];
+export const STANDUP_SECTIONS = ["yesterday", "today", "blockers"] as const;
+export type StandupSection = (typeof STANDUP_SECTIONS)[number];
+
+export interface Standup {
+  day: string;
+  yesterday: StandupItem[];
+  today: StandupItem[];
+  blockers: StandupItem[];
+  /** How many notes the AI read (yesterday's and today's so far). */
+  episodes_read: number;
+  model: string | null;
+  generated_at: string;
+  /** Set once a person changed it by hand. */
+  edited_at: string | null;
+}
+
+export interface StandupAnswer {
+  day: string;
+  standup: Standup | null;
+}
+
+/** How many memories each agent left in each hour (Seoul time) of one day. */
+export interface Activity {
+  day: string;
+  timezone: string;
+  agents: { agent: string; hours: number[]; total: number }[];
+  total: number;
+}
+
 // ---------- keys ----------
 
 export const memoryKeys = {
@@ -224,6 +256,8 @@ export const memoryKeys = {
   pageHistory: (id: number) => ["memory", "page-history", id] as const,
   briefs: ["memory", "briefs"] as const,
   cards: (status: string) => ["memory", "cards", status] as const,
+  standup: (day: string) => ["memory", "standup", day] as const,
+  activity: (day: string) => ["memory", "activity", day] as const,
 };
 
 // ---------- reads ----------
@@ -313,6 +347,22 @@ export function useCards(status: CardStatus = "pending", enabled = true) {
   });
 }
 
+/** The standup of one day (Seoul time), or `standup: null` when none was written yet. */
+export function useStandup(day: string) {
+  return useQuery({
+    queryKey: memoryKeys.standup(day),
+    queryFn: ({ signal }) => apiFetch<StandupAnswer>(`${BASE}/standup${buildQuery({ day })}`, { signal }),
+  });
+}
+
+export function useActivity(day: string) {
+  return useQuery({
+    queryKey: memoryKeys.activity(day),
+    queryFn: ({ signal }) => apiFetch<Activity>(`${BASE}/activity${buildQuery({ day })}`, { signal }),
+    refetchInterval: 5 * 60_000,
+  });
+}
+
 /** AI calls and background jobs of the last `days` days (`GET /api/usage`, memory's `/usage`). */
 export function useUsage(days = 30) {
   return useQuery({
@@ -338,4 +388,13 @@ export function setPagePinned(id: number, pinned: boolean) {
 
 export function decideCard(id: string, decision: "approve" | "reject") {
   return apiFetch<{ status: string }>(`${BASE}/cards/${pathSegment(id)}/${decision}`, { method: "POST" });
+}
+
+/** Asks the AI to write the day's standup again from yesterday's and today's notes (replaces the old one). */
+export function generateStandup(day: string) {
+  return apiFetch<StandupAnswer>(`${BASE}/standup/generate${buildQuery({ day })}`, { method: "POST" });
+}
+
+export function saveStandup(day: string, body: StandupBody) {
+  return apiFetch<StandupAnswer>(`${BASE}/standup${buildQuery({ day })}`, json("PUT", body));
 }

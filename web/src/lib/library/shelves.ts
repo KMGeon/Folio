@@ -1,10 +1,7 @@
 import {
-  BookOpen,
   Compass,
   Files,
-  GraduationCap,
   NotebookText,
-  Scale,
   Sparkles,
   StickyNote,
   type LucideIcon,
@@ -14,12 +11,11 @@ import type { LibraryKind } from "@/lib/api/library";
 
 /**
  * What folio holds, told apart by who writes it: 기억 (agents write it while they work),
- * 자료 (written for agents to read; 기억 and 자료 together make the 에이전트 area of the
- * menu) and 배움 (what the owner learned). 자료 and 배움 hold docs and are split into
- * shelves, one per kind of doc. This file is the one place that knows the shelves:
+ * and 자료 (written for agents to read; 기억 and 자료 together make the 에이전트 area of the
+ * menu). 자료 holds docs and is split into shelves, one per kind of doc. This file is the one place that knows the shelves:
  * the side menu, the addresses, the list screens and the editor all read it.
  */
-export type RoomKey = "docs" | "study";
+export type RoomKey = "docs";
 
 /** 기억 is a room without shelves: its screens are the memory screens. */
 export const MEMORY_ROOM = { label: "기억", blurb: "에이전트가 남긴 것", icon: NotebookText } as const;
@@ -41,13 +37,6 @@ export const ROOMS: Record<RoomKey, Room> = {
     icon: Files,
     kinds: ["skill", "guide", "note"],
     empty: "아직 담은 스킬이나 문서가 없습니다",
-  },
-  study: {
-    label: "배움",
-    blurb: "내가 배운 것",
-    icon: GraduationCap,
-    kinds: ["book", "principle"],
-    empty: "아직 담은 책이나 원칙이 없습니다",
   },
 };
 
@@ -111,32 +100,6 @@ export const SHELVES: Record<LibraryKind, Shelf> = {
     emptyHint: "새 메모를 써서 다시 볼 것을 남겨 보세요.",
     bodyHint: "적어 둘 내용을 마크다운으로 씁니다.",
   },
-  book: {
-    kind: "book",
-    room: "study",
-    label: "책",
-    path: "/books",
-    icon: BookOpen,
-    description: "읽은 책과 읽을 책을 정리합니다. 책에서 얻은 원칙을 이어 둘 수 있습니다.",
-    newLabel: "새 책",
-    saved: "책을 담았습니다",
-    emptyTitle: "아직 책이 없습니다",
-    emptyHint: "새 책을 넣고, 읽으면서 정리한 내용을 적어 보세요.",
-    bodyHint: "## 한 줄 평\n\n## 기억할 내용\n- ...\n\n## 내 생각",
-  },
-  principle: {
-    kind: "principle",
-    room: "study",
-    label: "원칙",
-    path: "/principles",
-    icon: Scale,
-    description: "일하면서 지키려는 개발 원칙입니다. 어느 책에서 얻었는지 이어 둘 수 있습니다.",
-    newLabel: "새 원칙",
-    saved: "원칙을 담았습니다",
-    emptyTitle: "아직 원칙이 없습니다",
-    emptyHint: "새 원칙을 쓰고, 책에서 얻은 것이면 출처 책을 골라 보세요.",
-    bodyHint: "## 왜 지키나\n\n## 이렇게 한다\n- ...\n\n## 예외",
-  },
 };
 
 /** The shelves in menu order: room by room. */
@@ -158,10 +121,9 @@ export function editPath(doc: DocRef): string {
   return `${docPath(doc)}/edit`;
 }
 
-/** Where a new doc of this kind is written; `source` starts a 원칙 from the book it came from. */
-export function newPath(kind: LibraryKind, opts: { source?: string } = {}): string {
-  const base = `${SHELVES[kind].path}/new`;
-  return opts.source ? `${base}?source=${encodeURIComponent(opts.source)}` : base;
+/** Where a new doc of this kind is written. */
+export function newPath(kind: LibraryKind): string {
+  return `${SHELVES[kind].path}/new`;
 }
 
 /** The shelf an address belongs to (its list, a doc on it, the editor), or null. */

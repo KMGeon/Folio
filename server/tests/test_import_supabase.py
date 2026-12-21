@@ -18,8 +18,8 @@ ACC = "11111111-1111-4111-8111-111111111111"
 FRIEND = "22222222-2222-4222-8222-222222222222"
 USER = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa"
 FRIEND_USER = "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb"
-BOOK = "33333333-3333-4333-8333-333333333333"
-PRINCIPLE = "44444444-4444-4444-8444-444444444444"
+SKILL = "33333333-3333-4333-8333-333333333333"
+BOOK = "44444444-4444-4444-8444-444444444444"
 RAW_TOKEN = "folio_" + "Q" * 43
 SECRET = "sb_secret_" + "z" * 30  # allow-secret
 
@@ -79,18 +79,13 @@ TABLES = {
     ],
     "library_docs": [
         {
-            "id": PRINCIPLE,
+            "id": SKILL,
             "account_id": ACC,
             "title": "함수는 한 가지 일만",
-            "kind": "principle",
+            "kind": "skill",
             "summary": "",
             "tags": ["코드"],
             "files": [{"name": "본문", "body": "x"}],
-            "author": "",
-            "reading_status": None,
-            "finished_on": None,
-            "source_id": BOOK,
-            "source_note": "3장",
             "created_at": "2026-10-06T00:00:00+00:00",
             "updated_at": "2026-10-06T00:00:00+00:00",
         },
@@ -226,9 +221,10 @@ def test_tokens_keep_their_hash_and_drop_nothing_they_need():
     assert revoked["revoked_at"] == "2026-10-05T00:00:00+00:00"
 
 
-def test_books_are_written_before_the_principles_that_name_them():
+def test_books_and_principles_are_left_behind():
     docs = imp.map_library(TABLES["library_docs"])
-    assert [d["id"] for d in docs] == [BOOK, PRINCIPLE]
+    assert [d["id"] for d in docs] == [SKILL]
+    assert "author" not in docs[0]
 
 
 def test_dream_and_session_tables_are_never_read():
@@ -253,14 +249,13 @@ async def test_import_writes_everything_and_again_changes_nothing(app, sql, data
     plan = imp.collect(fetch, USERS)
     imp.write(database_url, plan)
     counts = {t.name: sql.execute(f"select count(*) from app.{t.name}").fetchone()[0] for t, _ in plan}  # pyright: ignore[reportArgumentType]
-    assert counts == {t: len(TABLES[t]) for t in counts}
+    assert counts == {t: len(TABLES[t]) - (t == "library_docs") for t in counts}  # the book stays behind
     imp.write(database_url, imp.collect(fetch, USERS))  # the second run
     assert {t.name: sql.execute(f"select count(*) from app.{t.name}").fetchone()[0] for t, _ in plan} == counts  # pyright: ignore[reportArgumentType]
 
     acc = sql.execute("select handle, role, google_sub, email, memory_account from app.accounts where id = %s", (ACC,)).fetchone()
     assert acc == ("mugeon", "master", "g-123", "owner@example.com", "mugeon")
-    assert str(sql.execute("select source_id from app.library_docs where id = %s", (PRINCIPLE,)).fetchone()[0]) == BOOK
-    assert str(sql.execute("select finished_on from app.library_docs where id = %s", (BOOK,)).fetchone()[0]) == "2026-10-01"
+    assert sql.execute("select kind from app.library_docs").fetchall() == [("skill",)]
     assert sql.execute("select payload from app.inbox_messages where id = 41").fetchone()[0] == {"reply_to": 40}
     # New letters continue after the old numbers.
     sql.execute("insert into app.inbox_messages (account_id, from_agent, to_agent, body) values (%s, 'a', 'b', 'c')", (ACC,))

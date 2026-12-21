@@ -13,7 +13,7 @@ from folio_server.db.models import LibraryDoc as DocRow
 from folio_server.shared.rows import plain
 
 # The shelves of the library, in the order the web shows them.
-LibraryKind = Literal["skill", "guide", "note", "book", "principle"]
+LibraryKind = Literal["skill", "guide", "note"]
 LIBRARY_KINDS: tuple[str, ...] = get_args(LibraryKind)
 
 
@@ -25,14 +25,6 @@ class LibraryDoc:
     summary: str
     tags: list[str]
     files: list[dict]
-    # A book: who wrote it, how far the reading got ("todo" | "reading" | "done"), and the
-    # day it was finished ("YYYY-MM-DD", only when done). Empty and null for every other kind.
-    author: str
-    reading_status: str | None
-    finished_on: str | None
-    # A principle: the owner's book it came from, and a free note on where. Null and empty otherwise.
-    source_id: str | None
-    source_note: str
     created_at: str
     updated_at: str
 
@@ -45,26 +37,9 @@ def _doc(r: DocRow) -> LibraryDoc:
         summary=r.summary or "",
         tags=list(r.tags or []),
         files=list(r.files),
-        author=r.author or "",
-        reading_status=r.reading_status,
-        finished_on=plain(r.finished_on),
-        source_id=plain(r.source_id),
-        source_note=r.source_note or "",
         created_at=plain(r.created_at),
         updated_at=plain(r.updated_at),
     )
-
-
-def _values(fields: dict) -> dict:
-    """The API's plain JSON fields as column values (a day and a uuid from their strings)."""
-    from datetime import date
-
-    out = dict(fields)
-    if out.get("finished_on") is not None:
-        out["finished_on"] = date.fromisoformat(out["finished_on"])
-    if out.get("source_id") is not None:
-        out["source_id"] = uuid.UUID(out["source_id"])
-    return out
 
 
 def _owned(account_id: str, doc_id: str):
@@ -92,7 +67,7 @@ async def get_doc(s: AsyncSession, account_id: str, doc_id: str) -> LibraryDoc |
 
 
 async def create_doc(s: AsyncSession, account_id: str, fields: dict) -> LibraryDoc:
-    row = DocRow(account_id=uuid.UUID(account_id), **_values(fields))
+    row = DocRow(account_id=uuid.UUID(account_id), **fields)
     s.add(row)
     await s.flush()
     await s.refresh(row)
@@ -100,9 +75,7 @@ async def create_doc(s: AsyncSession, account_id: str, fields: dict) -> LibraryD
 
 
 async def update_doc(s: AsyncSession, account_id: str, doc_id: str, fields: dict) -> LibraryDoc | None:
-    row = await s.scalar(
-        update(DocRow).where(*_owned(account_id, doc_id)).values(**_values(fields), updated_at=func.now()).returning(DocRow)
-    )
+    row = await s.scalar(update(DocRow).where(*_owned(account_id, doc_id)).values(**fields, updated_at=func.now()).returning(DocRow))
     return _doc(row) if row else None
 
 

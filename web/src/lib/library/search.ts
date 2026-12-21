@@ -1,13 +1,9 @@
-import type { LibraryDoc, LibraryKind, ReadingStatus } from "@/lib/api/library";
-
-import { readingStatus } from "./books";
+import type { LibraryDoc, LibraryKind } from "@/lib/api/library";
 
 export interface LibraryFilter {
   q: string;
   kind: LibraryKind | "";
   tag: string;
-  /** 책 only: where the reading stands. */
-  status?: ReadingStatus | "";
 }
 
 /** Lowercased words of the query; a doc matches when every word appears somewhere in it. */
@@ -19,8 +15,6 @@ function haystack(doc: LibraryDoc): string {
   return [
     doc.title,
     doc.summary,
-    doc.author ?? "",
-    doc.source_note ?? "",
     doc.tags.join(" "),
     ...doc.files.flatMap((f) => [f.name, f.body]),
   ]
@@ -32,7 +26,6 @@ export function filterDocs(docs: LibraryDoc[], f: LibraryFilter): LibraryDoc[] {
   const ws = words(f.q);
   return docs.filter((d) => {
     if (f.kind && d.kind !== f.kind) return false;
-    if (f.status && readingStatus(d) !== f.status) return false;
     if (f.tag && !d.tags.some((t) => t.toLowerCase() === f.tag.toLowerCase())) return false;
     if (!ws.length) return true;
     const text = haystack(d);
