@@ -61,6 +61,12 @@ export function PagesView() {
   const [now] = useState(() => Date.now());
   const changedToday = all.filter((p) => now - Date.parse(p.updated_at) < DAY_MS).length;
   const pinned = all.filter((p) => p.pinned).length;
+  // Pages resolve an empty choice to one profile; notes would read it as "every profile".
+  // Use the profile the pages answer names so both tables and the counts show the same one.
+  const shownProfile = profile || pages.data?.profile || "";
+  const byProfile = stats.data?.by_profile ?? {};
+  const singleProfile = Object.keys(byProfile).length <= 1;
+  const noteCount = stats.data ? (shownProfile && !singleProfile ? (byProfile[shownProfile] ?? 0) : stats.data.episodes) : null;
   const briefChars = brief.data ? (brief.data.USER ?? "").length + (brief.data.MEMORY ?? "").length : null;
 
   return (
@@ -88,7 +94,7 @@ export function PagesView() {
           active={floor === "notes"}
           onClick={() => setFloor("notes")}
           level="1층 · 메모"
-          value={stats.data ? formatNumber(stats.data.episodes) : "…"}
+          value={noteCount == null ? "…" : formatNumber(noteCount)}
           unit="장"
           note={
             stats.data?.last_dream_at
@@ -118,9 +124,16 @@ export function PagesView() {
 
       <div role="tabpanel" aria-label={floor === "notes" ? "1층 메모" : floor === "pages" ? "2층 페이지" : "3층 브리프"}>
         {floor === "pages" ? (
-          <PagesTable pages={pages} all={all} />
+          <PagesTable key={profile} pages={pages} all={all} />
         ) : floor === "notes" ? (
-          <NotesTable profile={profile} byKind={stats.data?.by_kind} total={stats.data?.episodes} />
+          <NotesTable
+            key={shownProfile}
+            profile={shownProfile}
+            // Kind counts are for the whole account: shown only when that is this one profile.
+            byKind={singleProfile ? stats.data?.by_kind : undefined}
+            kindCodes={Object.keys(stats.data?.by_kind ?? {})}
+            total={noteCount ?? undefined}
+          />
         ) : (
           <BriefTable brief={brief} />
         )}
@@ -168,7 +181,7 @@ function FloorTile({
   );
 }
 
-function FilterChip({ label, count, active, onClick }: { label: string; count: number; active: boolean; onClick: () => void }) {
+function FilterChip({ label, count, active, onClick }: { label: string; count?: number; active: boolean; onClick: () => void }) {
   return (
     <button
       type="button"
@@ -180,7 +193,7 @@ function FilterChip({ label, count, active, onClick }: { label: string; count: n
       )}
     >
       {label}
-      <span className="text-fg-faint tabular-nums">{formatNumber(count)}</span>
+      {count == null ? null : <span className="text-fg-faint tabular-nums">{formatNumber(count)}</span>}
     </button>
   );
 }
@@ -348,7 +361,17 @@ function PagesTable({ pages, all }: { pages: ReturnType<typeof usePages>; all: P
 
 type NoteRow = { id: number; body: string; kind: string; repo: string | null; agent: string | null; created_at: string };
 
-function NotesTable({ profile, byKind, total }: { profile: string; byKind?: Record<string, number>; total?: number }) {
+function NotesTable({
+  profile,
+  byKind,
+  kindCodes,
+  total,
+}: {
+  profile: string;
+  byKind?: Record<string, number>;
+  kindCodes: string[];
+  total?: number;
+}) {
   const router = useRouter();
   const [draft, setDraft] = useState("");
   const [q, setQ] = useState("");
@@ -356,7 +379,9 @@ function NotesTable({ profile, byKind, total }: { profile: string; byKind?: Reco
   const episodes = useEpisodes({ profile: profile || undefined, kind, q: q || undefined });
   const rowClick = useRowClick<NoteRow>((row) => router.push(`/memories?id=${row.id}`));
   const rows: NoteRow[] = (episodes.data?.pages ?? []).flatMap((p) => p.episodes);
-  const kinds = Object.entries(byKind ?? {}).sort((a, b) => b[1] - a[1]);
+  const kinds: [string, number | undefined][] = byKind
+    ? Object.entries(byKind).sort((a, b) => b[1] - a[1])
+    : kindCodes.map((k) => [k, undefined]);
 
   const columns: TableColumn<NoteRow>[] = [
     {
@@ -423,7 +448,7 @@ function NotesTable({ profile, byKind, total }: { profile: string; byKind?: Reco
       </form>
       {kinds.length ? (
         <div role="group" aria-label="종류로 거르기" className="mb-3 flex flex-wrap gap-1.5">
-          <FilterChip label="전체" count={total ?? 0} active={!kind} onClick={() => setKind(undefined)} />
+          <FilterChip label="전체" count={total} active={!kind} onClick={() => setKind(undefined)} />
           {kinds.map(([k, n]) => (
             <FilterChip
               key={k}

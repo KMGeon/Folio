@@ -238,16 +238,18 @@ describe("pages", () => {
       "GET /memory/api/memory/profiles": () => PROFILES,
       "GET /memory/api/memory/pages": () => ({ profile: "personal", pages: [] }),
       "GET /memory/api/memory/brief": () => ({ USER: "한국어로 답한다", MEMORY: "" }),
-      "GET /memory/api/memory/stats": () => ({ episodes: 1234, pages: 0, by_profile: {}, by_kind: { note: 1000, legacy: 234 }, pending_cards: 0, last_dream_at: null }),
+      "GET /memory/api/memory/stats": () => ({ episodes: 1234, pages: 0, by_profile: { personal: 1000, work: 234 }, by_kind: { note: 1000, legacy: 234 }, pending_cards: 0, last_dream_at: null }),
       "GET /memory/api/memory/episodes": () => ({ episodes: [episode(7, { body: "배포는 Actions로 바꿈" })], next_before_id: null }),
     });
     wrap(<PagesView />);
-    const notesTab = await screen.findByRole("tab", { name: /1층 · 메모\s*1,234/ });
+    // The pages answer names the profile; the notes tile and table follow it.
+    const notesTab = await screen.findByRole("tab", { name: /1층 · 메모\s*1,000/ });
     expect(screen.getByRole("tab", { name: /3층 · 브리프\s*8/ })).toBeInTheDocument();
 
     await userEvent.click(notesTab);
     const notes = await screen.findByRole("table", { name: "메모 목록" });
     expect(within(notes).getByRole("link", { name: /배포는 Actions로 바꿈/ })).toHaveAttribute("href", "/memories?id=7");
+    expect(new URLSearchParams(calls("GET", "/memory/api/memory/episodes").at(-1)!.url.search).get("profile")).toBe("personal");
 
     await userEvent.click(screen.getByRole("tab", { name: /3층 · 브리프/ }));
     const brief = await screen.findByRole("table", { name: "브리프 목록" });
