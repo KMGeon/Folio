@@ -565,7 +565,9 @@ export function NightLibrary() {
         className="absolute inset-0 size-full opacity-0 transition-opacity duration-[1800ms] data-[ready=true]:opacity-100"
       />
       {/* Keeps the copy on the left readable over the shelves, and a fine grain over everything. */}
-      <div className="absolute inset-0 bg-linear-to-r from-space/80 via-space/25 to-transparent" />
+      <div className="absolute inset-0 hidden bg-linear-to-r from-space/80 via-space/25 to-transparent lg:block" />
+      {/* Phones: the copy sits at the top, over the window, so darken from the top down. */}
+      <div className="absolute inset-0 bg-linear-to-b from-space/85 via-space/45 to-space/10 lg:hidden" />
       <div className="grain absolute inset-0" />
     </div>
   );
