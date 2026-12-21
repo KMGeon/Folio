@@ -67,14 +67,22 @@ function Scene({
 }) {
   const span = sceneSpan(index);
   return (
-    <section aria-label={eyebrow} className="pointer-events-none absolute inset-0 flex items-center">
+    <section
+      aria-label={eyebrow}
+      className="pointer-events-none absolute inset-0 flex flex-col justify-center gap-4 lg:flex-row lg:items-center lg:justify-start"
+    >
       <div className="scrub max-w-sm" style={scrub(span)}>
         <p className={EYEBROW}>{eyebrow}</p>
-        <h2 className="mt-4 text-[26px] font-medium leading-[1.25] tracking-tight xl:text-[32px]">{title}</h2>
-        <p className="mt-4 text-sm leading-relaxed text-fg-muted">{body}</p>
+        <h2 className="mt-3 text-[22px] font-medium leading-[1.25] tracking-tight lg:mt-4 lg:text-[26px] xl:text-[32px]">
+          {title}
+        </h2>
+        <p className="mt-3 text-[13px] leading-relaxed text-fg-muted lg:mt-4 lg:text-sm">{body}</p>
       </div>
       {children ? (
-        <div className="absolute inset-y-0 right-0 left-[46%] flex items-center justify-center">{children}</div>
+        // Phones: the picture sits under the copy, a little smaller. Wide screens: on the right.
+        <div className="flex h-[min(52svh,380px)] items-center justify-center lg:absolute lg:inset-y-0 lg:right-0 lg:left-[46%] lg:h-auto">
+          <div className="max-lg:scale-[0.74]">{children}</div>
+        </div>
       ) : null}
     </section>
   );
@@ -286,14 +294,14 @@ export function StoryScenes() {
 export function StoryRail() {
   const marks = ["메모", "페이지", "브리프", "우편함"];
   return (
-    <div aria-hidden className="flex items-center gap-4 text-[11px] text-fg-muted">
+    <div aria-hidden className="flex items-center gap-3 text-[11px] text-fg-muted sm:gap-4">
       {marks.map((mark, i) => (
         <span key={mark} className="scrub-vars rail-mark flex items-center gap-1.5" style={scrub(sceneSpan(i + 1))}>
           <span className="font-mono tabular-nums">{String(i + 1).padStart(2, "0")}</span>
-          {mark}
+          <span className="max-sm:hidden">{mark}</span>
         </span>
       ))}
-      <span className="relative ml-2 h-px flex-1 bg-white/10">
+      <span className="relative h-px flex-1 bg-white/10 sm:ml-2">
         <span className="rail-fill absolute inset-y-0 left-0 bg-brand" />
       </span>
     </div>

@@ -26,11 +26,12 @@ const LABEL = "text-[11px] font-medium tracking-[0.12em] text-fg-muted";
  * The public main screen, shown at `/` and `/login`, dark all the way down,
  * over a moving night view of Seoul from a library window (`NightLibrary`). It opens
  * empty, then the pieces arrive one after another and a live feed starts
- * typing made-up memories. From 1024px up a scroll story follows: a stage
+ * typing made-up memories. A scroll story follows: a stage
  * `STORY_SCENES` screens tall that sticks to the viewport while its scenes
  * change, and that plays by itself (`AutoTour`) until the visitor takes over.
  * The sign-in comes last; a link at the top jumps straight to it. Uses no
- * server data and calls no `/api/*`. Below 1024px only the sign-in shows.
+ * server data and calls no `/api/*`. On phones the story plays too, with each
+ * picture under its copy instead of beside it.
  */
 export function MainScreen() {
   return (
@@ -57,11 +58,11 @@ function ScrollStory() {
   return (
     <section
       {...{ [STORY_ATTR]: "" }}
-      className="relative hidden lg:block"
+      className="relative"
       style={{ height: `${STORY_SCENES * 100}svh` }}
     >
       <div className="sticky top-0 h-svh overflow-hidden">
-        <div className="relative flex h-full flex-col p-12 xl:p-16">
+        <div className="relative flex h-full flex-col p-5 sm:p-8 lg:p-12 xl:p-16">
           <div className="flex items-center justify-between">
             <div className="intro" style={delay(200)}>
               <Wordmark />
@@ -75,13 +76,13 @@ function ScrollStory() {
             </a>
           </div>
 
-          <div className="relative flex flex-1 flex-col justify-center py-12">
-            <div className="scrub" style={scrub(sceneSpan(0))}>
+          <div className="relative flex flex-1 flex-col justify-center py-6 lg:py-12">
+            <div className="scrub flex flex-col gap-6 lg:block" style={scrub(sceneSpan(0))}>
               <div className="max-w-md">
                 <p className={`${EYEBROW} intro`} style={delay(500)}>
                   MEMORY&nbsp;·&nbsp;FOR AGENTS
                 </p>
-                <h1 className="mt-4 text-[30px] font-medium leading-[1.2] tracking-tight xl:text-[40px]">
+                <h1 className="mt-3 text-[26px] font-medium leading-[1.2] tracking-tight sm:text-[30px] lg:mt-4 xl:text-[40px]">
                   <Words from={700} text="에이전트가 남긴 기억을" />{" "}
                   <br />
                   <Words from={1000} text="한곳에서" />{" "}
@@ -92,22 +93,25 @@ function ScrollStory() {
                     .
                   </span>
                 </h1>
-                <p className="intro mt-5 text-sm leading-relaxed text-fg-muted" style={delay(1500)}>
+                <p className="intro mt-4 text-[13px] leading-relaxed text-fg-muted lg:mt-5 lg:text-sm" style={delay(1500)}>
                   코딩 에이전트가 일하며 남긴 기억을 한곳에 모읍니다. 영역과 프로젝트별로 찾아 읽고,
                   틀린 기억은 바로 고칩니다.
                 </p>
-                <div className="intro mt-10" style={delay(2200)}>
+                <div className="intro mt-10 max-lg:hidden" style={delay(2200)}>
                   <ScrollHint />
                 </div>
               </div>
-              <div className="intro absolute inset-y-0 right-0 left-[46%] flex items-center justify-center" style={delay(1900)}>
+              <div
+                className="intro flex justify-center lg:absolute lg:inset-y-0 lg:right-0 lg:left-[46%] lg:items-center"
+                style={delay(1900)}
+              >
                 <LiveFeed />
               </div>
             </div>
             <StoryScenes />
           </div>
 
-          <div className="intro flex items-center gap-6" style={delay(2000)}>
+          <div className="intro flex items-center gap-3 sm:gap-6" style={delay(2000)}>
             <div className="flex-1">
               <StoryRail />
             </div>
@@ -139,19 +143,14 @@ function SignInPanel() {
       id="sign-in"
       className="relative flex min-h-svh flex-col p-4 sm:p-6 lg:grid lg:grid-cols-[1fr_minmax(0,420px)] lg:items-center lg:gap-16 lg:p-12 xl:p-16"
     >
-      {/* The story (and its wordmark) is hidden on narrow screens, so the brand shows here. */}
-      <div className="lg:hidden">
-        <Wordmark />
-      </div>
-
-      <div className="hidden max-w-md lg:block">
+      <div className="max-w-md pt-10 lg:pt-0">
         <p className={LABEL}>시작하기</p>
-        <p className="mt-4 text-[26px] font-medium leading-[1.25] tracking-tight xl:text-[32px]">
+        <p className="mt-3 text-[22px] font-medium leading-[1.25] tracking-tight lg:mt-4 lg:text-[26px] xl:text-[32px]">
           에이전트는 잊어도,
           <br />
           <span className="font-serif italic">folio</span>는 기억합니다.
         </p>
-        <p className="mt-4 text-sm leading-relaxed text-fg-muted">
+        <p className="mt-3 text-[13px] leading-relaxed text-fg-muted lg:mt-4 lg:text-sm">
           에이전트를 위한 자체 호스팅 기억 저장소. 기억은 내 서버 한 대에만 저장됩니다.
         </p>
       </div>

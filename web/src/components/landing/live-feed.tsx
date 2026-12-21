@@ -64,7 +64,7 @@ export function LiveFeed({ start = FEED_START_MS }: { start?: number }) {
   const agents = new Set(shown.map((row) => row.memory.agent)).size;
 
   return (
-    <div className="w-[360px] rounded-2xl border border-line bg-white/[0.04] p-5 shadow-[0_30px_80px_-20px_rgba(0,0,0,0.8)] backdrop-blur-md">
+    <div className="w-full max-w-[360px] rounded-2xl border border-line bg-white/[0.04] p-4 sm:p-5 shadow-[0_30px_80px_-20px_rgba(0,0,0,0.8)] backdrop-blur-md">
       <div className="flex items-center gap-2 text-[11px] text-fg-muted">
         <span aria-hidden className="live-dot" />
         <span id="live-feed" className="tracking-[0.12em]">
@@ -75,7 +75,7 @@ export function LiveFeed({ start = FEED_START_MS }: { start?: number }) {
         </span>
       </div>
 
-      <ol aria-labelledby="live-feed" className="feed-mask mt-4 min-h-[300px] space-y-2">
+      <ol aria-labelledby="live-feed" className="feed-mask mt-4 h-[188px] space-y-2 overflow-hidden lg:h-auto lg:min-h-[300px] lg:overflow-visible">
         {shown.length === 0 ? (
           <li className="flex items-center gap-2 px-1 py-3 text-xs text-fg-muted">
             <span aria-hidden className="feed-wait" />
