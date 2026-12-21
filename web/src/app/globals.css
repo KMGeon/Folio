@@ -13,10 +13,11 @@
 /* The built folio theme (src/themes/folio/built/folio.css) is imported in layout.tsx. */
 
 /*
- * Dark only. The folio theme is set on <html> (data-astryx-theme="folio",
- * data-theme="dark"), so `dark:` utilities apply everywhere.
+ * Light only (Olive Young white canvas). The folio theme is set on <html>
+ * (data-astryx-theme="folio", data-theme="light"). `dark:` utilities never apply,
+ * except inside a `.on-space` block (the landing sky), which is dark on purpose.
  */
-@custom-variant dark (&:where([data-theme="dark"], [data-theme="dark"] *));
+@custom-variant dark (&:where([data-theme="dark"], [data-theme="dark"] *, .on-space, .on-space *));
 
 /*
  * folio names for Tailwind classes in new code. Every one points at an Astryx
@@ -24,7 +25,8 @@
  *   bg-surface / bg-raised / bg-body       surfaces
  *   border-line / border-line-strong       lines
  *   text-fg / text-fg-muted / text-fg-faint  text
- *   bg-brand / text-brand / text-on-brand / bg-brand-muted  green
+ *   bg-brand / text-brand / text-on-brand / bg-brand-muted  deep olive (readable on white)
+ *   bg-olive / text-on-olive               Olive Young green #82dc28, fills only (marks, bars)
  *   text-danger / bg-danger-muted / border-danger           red
  *   text-caution / bg-caution-muted        amber (warning)
  *   text-notice / bg-notice-muted          blue (information)
@@ -50,11 +52,26 @@
   --color-notice-muted: var(--color-info-muted);
   --color-study: var(--color-text-purple);
   --color-study-muted: var(--color-background-purple);
+  --color-olive: var(--olive);
+  /* The storefront's "current" fill (#2f3030): chosen pill, primary button. */
+  --color-current-fill: var(--color-background-inverted);
+  --color-on-olive: var(--color-text-primary);
 }
 
 @theme inline {
+  /* Pretendard for Hangul and Latin alike: one clear, even weight. */
   --font-sans: var(--font-pretendard), "Pretendard Variable", Pretendard, -apple-system,
     BlinkMacSystemFont, system-ui, "Apple SD Gothic Neo", "Noto Sans KR", sans-serif;
+
+  /* Text one step smaller than Tailwind's defaults: 11 / 13 / 14 / 15px. */
+  --text-xs: 11px;
+  --text-xs--line-height: 16px;
+  --text-sm: 13px;
+  --text-sm--line-height: 18px;
+  --text-base: 14px;
+  --text-base--line-height: 20px;
+  --text-lg: 15px;
+  --text-lg--line-height: 22px;
   --font-heading: var(--font-sans);
   --font-mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
   /* Only the "folio" wordmark: Newsreader italic, loaded in layout.tsx. */
@@ -62,18 +79,24 @@
 
   --color-space: var(--space);
 
-  /* Corners: buttons and inputs 6px, cards and dialogs 8px. */
-  --radius-sm: calc(var(--radius) * 0.5);
+  /*
+   * Corners (Olive Young): controls 4px (rounded-md/lg), the search field 5px,
+   * cards and panels square (rounded-xl = 0), the "current" pill 12px (rounded-2xl).
+   */
+  --radius-sm: 2px;
   --radius-md: var(--radius);
   --radius-lg: var(--radius);
-  --radius-xl: calc(var(--radius) + 2px);
-  --radius-2xl: calc(var(--radius) * 2.5);
-  --radius-3xl: calc(var(--radius) * 3);
-  --radius-4xl: calc(var(--radius) * 4);
+  --radius-xl: 0px;
+  --radius-2xl: 12px;
+  --radius-3xl: 12px;
+  --radius-4xl: 12px;
 }
 
 :root {
-  --radius: 6px;
+  --radius: 4px;
+
+  /* Olive Young green. Fills only: 1.7:1 on white, so never text. */
+  --olive: #82dc28;
 
   /* Background of the intro (/). The WebGL sky reads this same variable. */
   --space: #05060f;
@@ -85,7 +108,7 @@
   }
   html {
     @apply font-sans;
-    color-scheme: dark;
+    color-scheme: light;
     -webkit-font-smoothing: antialiased;
     -moz-osx-font-smoothing: grayscale;
   }
@@ -97,9 +120,14 @@
   body {
     background-color: var(--color-background-body);
     color: var(--color-text-primary);
-    font-size: 14px;
-    line-height: 1.5;
+    /* Body 13px / 18px. */
+    font-size: 13px;
+    line-height: 18px;
     word-break: keep-all;
+  }
+  /* Light tracking on every element (-0.01em), so it scales with each size. */
+  :where(*) {
+    letter-spacing: -0.01em;
   }
 }
 
@@ -120,7 +148,7 @@
   .data-table th {
     background-color: var(--color-background-muted);
     color: var(--color-text-secondary);
-    font-size: 13px;
+    font-size: 12px;
     font-weight: 500;
     height: 40px;
     padding-block: 4px;
@@ -138,7 +166,7 @@
   }
   /* Every body row is one 44px line; small buttons and badges fit inside the 6px padding. */
   .data-table td {
-    font-size: 14px;
+    font-size: 13px;
     height: 44px;
     padding-block: 6px;
     border-color: var(--color-border);
@@ -156,6 +184,23 @@
   html:has([data-app-content]) {
     scrollbar-gutter: stable;
   }
+}
+
+/*
+ * The landing sky stays dark (a full-bleed hero, like the storefront banners): inside
+ * `.on-space` the text and line tokens switch to light-on-dark.
+ */
+.on-space {
+  --color-text-primary: #f5f5f7;
+  --color-text-secondary: #c4c4cc;
+  --color-text-disabled: #9a9aa3;
+  --color-icon-primary: #f5f5f7;
+  --color-icon-secondary: #c4c4cc;
+  --color-border: #ffffff1f;
+  --color-border-emphasized: #ffffff33;
+  --color-text-accent: var(--olive);
+  color: var(--color-text-primary);
+  color-scheme: dark;
 }
 
 /* Decorative stars on the dark screens. */

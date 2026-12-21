@@ -82,7 +82,7 @@ function Loaded({ usage, days }: { usage: Usage; days: number }) {
                   key={d.day}
                   title={`${d.day} · ${formatNumber(d.calls)}번`}
                   aria-label={`${d.day} ${formatNumber(d.calls)}번`}
-                  className="min-w-1 flex-1 rounded-t bg-brand/70"
+                  className="min-w-1 flex-1 bg-olive"
                   style={{ height: `${Math.max(4, (d.calls / peak) * 100)}%` }}
                 />
               ))}

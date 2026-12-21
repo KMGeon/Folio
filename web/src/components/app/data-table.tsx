@@ -17,11 +17,12 @@ export const TABLE_LOOK = { density: "spacious", dividers: "rows", hasHover: tru
 
 /**
  * The card around a table. It scrolls sideways inside itself when the columns
- * do not fit, so the page never does. `.data-table` (globals.css) styles the header.
+ * do not fit, so the page never does (`relative` keeps screen-reader-only text in
+ * header cells inside that scroll). `.data-table` (globals.css) styles the header.
  */
 export function TableFrame({ children, className }: { children: ReactNode; className?: string }) {
   return (
-    <div className={cn("data-table max-w-full overflow-x-auto rounded-lg border border-line bg-surface", className)}>
+    <div className={cn("data-table relative max-w-full overflow-x-auto border border-line bg-surface", className)}>
       {children}
     </div>
   );

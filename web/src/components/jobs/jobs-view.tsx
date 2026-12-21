@@ -174,7 +174,7 @@ function Tiles({
       >
         {/* The numbers stand right under it, so the bar carries no words of its own. */}
         <span aria-hidden className="flex h-1.5 gap-0.5 overflow-hidden rounded-full bg-raised">
-          {went && went.ok ? <span className="rounded-full bg-brand" style={{ flexGrow: went.ok }} /> : null}
+          {went && went.ok ? <span className="rounded-full bg-olive" style={{ flexGrow: went.ok }} /> : null}
           {went && went.failed + went.missed ? (
             <span className="rounded-full bg-danger" style={{ flexGrow: went.failed + went.missed }} />
           ) : null}

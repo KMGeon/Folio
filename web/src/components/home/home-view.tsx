@@ -313,7 +313,7 @@ function ProfileShare({ profiles }: { profiles: ProfileInfo[] }) {
           >
             <span className="w-28 shrink-0 truncate">{p.name}</span>
             <span aria-hidden className="h-2 min-w-0 flex-1 overflow-hidden rounded-full bg-raised">
-              <span className="block h-full rounded-full bg-brand" style={{ width: `${sum ? (100 * p.episodes) / sum : 0}%` }} />
+              <span className="block h-full rounded-full bg-olive" style={{ width: `${sum ? (100 * p.episodes) / sum : 0}%` }} />
             </span>
             <span className="w-16 text-right tabular-nums">{formatNumber(p.episodes)}</span>
             <span className="w-20 text-right text-xs text-fg-muted tabular-nums">페이지 {formatNumber(p.pages)}</span>

@@ -55,7 +55,7 @@ const MESSAGES = { "ko-KR": koKR };
 export function Providers({ children }: { children: ReactNode }) {
   const [queryClient] = useState(makeQueryClient);
   return (
-    <Theme theme={folioTheme} mode="dark">
+    <Theme theme={folioTheme} mode="light">
       <InternationalizationProvider locale="ko-KR" messages={MESSAGES}>
         <LinkProvider component={Link}>
           <LayerProvider toast={{ position: "bottomEnd" }}>
