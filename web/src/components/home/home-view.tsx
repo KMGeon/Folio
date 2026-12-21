@@ -17,6 +17,8 @@ import { usePathname, useSearchParams } from "next/navigation";
 import type { ReactNode } from "react";
 
 import { PageHeader } from "@/components/app/page-header";
+import { ActivityPanel, AgentSharePanel } from "@/components/home/activity-panel";
+import { StandupPanel } from "@/components/home/standup-panel";
 import { EmptyState, ErrorState, LoadingState } from "@/components/app/states";
 import { problemJobs } from "@/components/jobs/job-stats";
 import { Highlight, KindBadge } from "@/components/library/kind-badge";
@@ -63,10 +65,15 @@ function today(): string {
   });
 }
 
+/** Today in Seoul as `YYYY-MM-DD` (the day the standup and the activity belong to). */
+function todayKey(): string {
+  return new Date().toLocaleDateString("sv-SE", { timeZone: "Asia/Seoul" });
+}
+
 /**
- * 홈: a dashboard of the whole library. A row of numbers (each a door to its screen),
- * then for admins how the memories grew and what they are about, then what came in
- * last: memories, letters and docs. Typing in the search box swaps the dashboard for
+ * 홈: a dashboard of the whole library. A row of numbers (each a door to its screen), today's
+ * standup written from the agents' notes, when and by whom memories came in today, then what
+ * came in last: memories, letters and docs. Typing in the search box swaps the dashboard for
  * the docs found on every shelf at once.
  */
 export function HomeView() {
@@ -109,6 +116,7 @@ function Dashboard({ docs }: { docs: Docs }) {
   const jobs = useJobs(admin);
   const episodes = useEpisodes({});
   const s = stats.data;
+  const day = todayKey();
 
   return (
     <div className="flex flex-col gap-4">
@@ -131,25 +139,22 @@ function Dashboard({ docs }: { docs: Docs }) {
         <ShelfTile room="docs" icon={FolderOpen} docs={docs} />
       </section>
 
-      <div className="grid gap-4 xl:grid-cols-[2fr_1fr]">
-        <Panel title="칸별 기억" href="/memories" more="기억 보기">
-          {profiles.isError ? (
-            <Quiet>칸을 불러오지 못했습니다</Quiet>
-          ) : !profiles.data ? (
-            <Quiet>불러오는 중입니다</Quiet>
-          ) : (
-            <ProfileShare profiles={profiles.data} />
-          )}
-        </Panel>
-        <Panel title="종류별 기억" href="/memories" more="기억 보기">
-          {stats.isError ? (
-            <Quiet>숫자를 불러오지 못했습니다</Quiet>
-          ) : !s ? (
-            <Quiet>불러오는 중입니다</Quiet>
-          ) : (
-            <KindShare byKind={s.by_kind} />
-          )}
-        </Panel>
+      <StandupPanel day={day} />
+
+      <div className="grid items-start gap-4 xl:grid-cols-[2fr_1fr]">
+        <ActivityPanel day={day} />
+        <div className="flex min-w-0 flex-col gap-4">
+          <AgentSharePanel day={day} />
+          <Panel title="칸별 기억" href="/memories" more="기억 보기">
+            {profiles.isError ? (
+              <Quiet>칸을 불러오지 못했습니다</Quiet>
+            ) : !profiles.data ? (
+              <Quiet>불러오는 중입니다</Quiet>
+            ) : (
+              <ProfileShare profiles={profiles.data} />
+            )}
+          </Panel>
+        </div>
       </div>
 
       <div className="grid items-start gap-4 lg:grid-cols-3">
@@ -313,26 +318,6 @@ function ProfileShare({ profiles }: { profiles: ProfileInfo[] }) {
             </span>
             <span className="w-16 text-right tabular-nums">{formatNumber(p.episodes)}</span>
             <span className="w-20 text-right text-xs text-fg-muted tabular-nums">페이지 {formatNumber(p.pages)}</span>
-          </Link>
-        </li>
-      ))}
-    </ul>
-  );
-}
-
-function KindShare({ byKind }: { byKind: Record<string, number> }) {
-  const entries = Object.entries(byKind).sort(([, a], [, b]) => b - a);
-  if (!entries.length) return <Quiet>아직 기억이 없습니다</Quiet>;
-  return (
-    <ul aria-label="종류별 기억 수" className="flex flex-col gap-1">
-      {entries.map(([kind, n]) => (
-        <li key={kind}>
-          <Link
-            href={`/memories?kind=${encodeURIComponent(kind)}`}
-            className="flex items-center gap-2 rounded-md px-2 py-1.5 text-sm hover:bg-raised"
-          >
-            <span className="min-w-0 flex-1 truncate">{episodeKindLabel(kind)}</span>
-            <span className="tabular-nums">{formatNumber(n)}</span>
           </Link>
         </li>
       ))}

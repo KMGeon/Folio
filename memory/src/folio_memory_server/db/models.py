@@ -8,7 +8,7 @@
 from __future__ import annotations
 
 import uuid
-from datetime import datetime
+from datetime import date, datetime
 from typing import Any
 
 from pgvector.sqlalchemy import VECTOR
@@ -16,6 +16,7 @@ from sqlalchemy import (
     BigInteger,
     Boolean,
     CheckConstraint,
+    Date,
     DateTime,
     ForeignKey,
     Index,
@@ -226,6 +227,22 @@ class Brief(Base):
     version: Mapped[int]
     card_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("memory_cards.id", ondelete="SET NULL"))
     approved_at: Mapped[datetime] = _now()
+
+
+class Standup(Base):
+    """하루 스탠드업 한 판: body = {"yesterday": [...], "today": [...], "blockers": [...]} (항목은 standup/schemas.py)."""
+
+    __tablename__ = "memory_standups"
+    __table_args__ = (UniqueConstraint("account", "profile", "day", name="memory_standups_day", postgresql_nulls_not_distinct=True),)
+    id: Mapped[int] = mapped_column(BigInteger, primary_key=True)
+    account: Mapped[str]
+    profile: Mapped[str | None] = mapped_column(PROFILE)
+    day: Mapped[date] = mapped_column(Date)
+    body: Mapped[dict[str, Any]]
+    episodes_read: Mapped[int] = mapped_column(server_default=text("0"))
+    model: Mapped[str | None]
+    generated_at: Mapped[datetime] = _now()
+    edited_at: Mapped[datetime | None]
 
 
 class Chunk(Base):

@@ -5,7 +5,7 @@ from __future__ import annotations
 from typing import Protocol
 
 from ..base import Usage
-from .schemas import DreamOutput, Extraction
+from .schemas import DreamOutput, Extraction, StandupOutput
 
 
 class LLM(Protocol):
@@ -17,3 +17,5 @@ class LLM(Protocol):
     def dream(
         self, profile: str, episodes: list[dict], pages: list[dict], today: str, briefs: dict[str, str] | None = None
     ) -> tuple[DreamOutput, Usage | None]: ...
+
+    def standup(self, day: str, yesterday: list[dict], today: list[dict], previous: dict | None) -> tuple[StandupOutput, Usage | None]: ...

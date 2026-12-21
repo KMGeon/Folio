@@ -6,7 +6,7 @@ import re
 from typing import cast
 
 from ..base import Usage
-from .schemas import DreamOutput, ExtractedNote, Extraction, PageType, PageWrite, UsedRef
+from .schemas import DreamOutput, ExtractedNote, Extraction, PageType, PageWrite, StandupItem, StandupOutput, UsedRef
 
 _SLUG_RE = re.compile(r"[^a-z0-9]+")
 
@@ -67,3 +67,16 @@ class FakeLLM:
             )
         out = DreamOutput(writes=list(writes.values()), already_known=known, kept=kept, held=held, cards=[], summary=f"{len(writes)} pages")
         return out, Usage("fake", self.dream_model, "dream", sum(len(e["body"]) for e in episodes) // 3, 100)
+
+    def standup(self, day, yesterday, today, previous):
+        """어제 노트 앞 6개 = 어제 한 일, 오늘 노트 + 지난 '오늘 할 일' = 오늘 할 일, '막힘'이 든 노트 = 막힌 일."""
+
+        def item(e) -> StandupItem:
+            return StandupItem(text=e["body"][:300], tags=[t for t in (e.get("agent"), e.get("repo")) if t][:3], episode_ids=[e["id"]])
+
+        blocked = [item(e) for e in yesterday + today if "막힘" in e["body"]]
+        plain = [e for e in yesterday if "막힘" not in e["body"]]
+        carried = [StandupItem(text=it["text"]) for it in (previous or {}).get("today", [])]
+        todo = [item(e) for e in today if "막힘" not in e["body"]] + carried
+        out = StandupOutput(yesterday=[item(e) for e in plain[:6]], today=todo[:5], blockers=blocked[:5])
+        return out, Usage("fake", self.extract_model, "standup", sum(len(e["body"]) for e in yesterday + today) // 3, 50)

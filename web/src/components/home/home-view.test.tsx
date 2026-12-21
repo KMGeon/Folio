@@ -71,6 +71,14 @@ vi.mock("@/lib/api/inbox", async (orig) => ({
   }),
 }));
 
+vi.mock("@/components/home/standup-panel", () => ({
+  StandupPanel: ({ day }: { day: string }) => <div data-testid="standup">{day}</div>,
+}));
+vi.mock("@/components/home/activity-panel", () => ({
+  ActivityPanel: ({ day }: { day: string }) => <div data-testid="activity">{day}</div>,
+  AgentSharePanel: () => <div data-testid="agent-share" />,
+}));
+
 import { HomeView } from "./home-view";
 
 function agent(over: Partial<InboxAgent>): InboxAgent {
@@ -238,14 +246,18 @@ describe("HomeView", () => {
     expect(door("예약 작업 1 / 2")).toHaveTextContent("살펴볼 작업 1개 · X 게시");
   });
 
-  test("memories by profile and by kind, each a door to its memories", () => {
+  test("today's standup and activity sit between the numbers and the recent lists", () => {
+    render(<HomeView />);
+    expect(screen.getByTestId("standup")).toHaveTextContent(/^\d{4}-\d{2}-\d{2}$/);
+    expect(screen.getByTestId("activity")).toHaveTextContent(screen.getByTestId("standup").textContent ?? "");
+    expect(screen.getByTestId("agent-share")).toBeInTheDocument();
+  });
+
+  test("memories by profile, each a door to its memories", () => {
     render(<HomeView />);
     const profiles = within(region("칸별 기억").getByRole("list", { name: "칸별 기억 수" })).getAllByRole("link");
     expect(profiles.map((a) => a.getAttribute("href"))).toEqual(["/memories?profile=personal", "/memories?profile=work"]);
     expect(profiles[1]).toHaveTextContent("work452페이지 8");
-    const kinds = within(region("종류별 기억").getByRole("list", { name: "종류별 기억 수" })).getAllByRole("link");
-    expect(kinds.map((a) => a.textContent)).toEqual(["사건7,000", "메모400", "옛 기억52"]);
-    expect(kinds[1]).toHaveAttribute("href", "/memories?kind=note");
   });
 
   test("when the memory engine is down the numbers say so instead of showing zeros", () => {
@@ -253,7 +265,6 @@ describe("HomeView", () => {
     render(<HomeView />);
     expect(tiles().getByRole("link", { name: "전체 기억 -" })).toHaveTextContent("기억 엔진에서 읽지 못했습니다");
     expect(region("칸별 기억").getByText("칸을 불러오지 못했습니다")).toBeInTheDocument();
-    expect(region("종류별 기억").getByText("숫자를 불러오지 못했습니다")).toBeInTheDocument();
   });
 
   test("a member never asks for the jobs", () => {
