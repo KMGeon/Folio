@@ -227,3 +227,115 @@
     opacity: var(--star-bright, 1);
   }
 }
+
+/*
+ * Landing scroll story. `ScrollRoot` sets `--p` (scroll progress, 0..1) on the
+ * landing <main>. A piece with `--a --b --c --d` (see `scrub()` in story.tsx)
+ * gets `--in` (0→1 over p a→b) and `--out` (0→1 over p c→d) and, with `.scrub`,
+ * fades and rises in and out with them. Plain CSS: nothing re-renders on scroll.
+ */
+.scrub,
+.scrub-vars {
+  --in: clamp(0, (var(--p, 0) - var(--a)) / (var(--b) - var(--a)), 1);
+  --out: clamp(0, (var(--p, 0) - var(--c)) / (var(--d) - var(--c)), 1);
+}
+
+.scrub {
+  opacity: calc(var(--in) * (1 - var(--out)));
+  translate: 0 calc((1 - var(--in)) * var(--rise, 28px) - var(--out) * var(--rise, 28px));
+}
+
+/* Note cards: fly in from far out to their spot, then fall together into the page. */
+.scrub-drift {
+  --rise: 0px;
+  --spread: calc((1 + 2 * (1 - var(--in))) * (1 - var(--out)));
+  transform: translate(-50%, -50%) translate(calc(var(--x) * var(--spread)), calc(var(--y) * var(--spread)))
+    rotate(calc(var(--r) * var(--spread))) scale(calc(0.8 + 0.2 * var(--in)));
+}
+
+.brief-meter {
+  width: calc(var(--in) * 92%);
+}
+
+/* The letter crosses the 340px inbox picture: 24px insets, 32px wide. */
+.letter {
+  translate: calc(var(--in) * 252px) -50%;
+}
+
+.rail-mark {
+  opacity: calc(0.4 + 0.6 * var(--in) * (1 - var(--out)));
+}
+
+.rail-fill {
+  width: calc(var(--p, 0) * 100%);
+}
+
+/* The sign-in form lights up once the story has reached its end. */
+.signin-glow {
+  --glow: clamp(0, (var(--p, 0) - 0.88) / 0.1, 1);
+  border-radius: 10px;
+  box-shadow: 0 0 0 calc(var(--glow) * 6px) color-mix(in oklab, var(--olive) 30%, transparent);
+}
+
+@keyframes nudge {
+  0%,
+  100% {
+    transform: translateX(0);
+  }
+  50% {
+    transform: translateX(10px);
+  }
+}
+
+.nudge {
+  animation: nudge 1.6s ease-in-out infinite;
+}
+
+@keyframes hint-drop {
+  0% {
+    transform: translateY(0);
+    opacity: 0;
+  }
+  30% {
+    opacity: 1;
+  }
+  100% {
+    transform: translateY(8px);
+    opacity: 0;
+  }
+}
+
+.scroll-hint-dot {
+  position: relative;
+  width: 14px;
+  height: 22px;
+  border: 1px solid currentColor;
+  border-radius: 9999px;
+}
+
+.scroll-hint-dot::after {
+  content: "";
+  position: absolute;
+  top: 4px;
+  left: 50%;
+  width: 2px;
+  height: 5px;
+  margin-left: -1px;
+  border-radius: 9999px;
+  background: currentColor;
+  animation: hint-drop 1.8s ease-in-out infinite;
+}
+
+/* Less motion: scenes still cross-fade, but nothing travels or bounces. */
+@media (prefers-reduced-motion: reduce) {
+  .scrub {
+    translate: none;
+  }
+  .scrub-drift {
+    transform: translate(-50%, -50%) translate(var(--x), var(--y));
+  }
+  .nudge,
+  .scroll-hint-dot::after {
+    animation: none;
+  }
+}
