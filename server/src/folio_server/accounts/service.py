@@ -40,24 +40,28 @@ async def change_role(db: Database, actor: str, target: str, role: str) -> Accou
         return account_row(changed) if changed else None
 
 
-async def for_google(db: Database, *, sub: str, email: str, allowed: frozenset[str]) -> AccountRow:
+async def for_google(db: Database, *, sub: str, email: str, allowed: frozenset[str], picture: str | None = None) -> AccountRow:
     """The account of a verified Google identity.
 
     1. the account already linked to this `sub`;
     2. else an account imported with this email and no Google link yet (allowed emails only);
     3. else a new member account, if the email is allowed.
+
+    The Google photo address is written on every sign-in, so a changed photo shows up at the next one.
     """
     async with db.tx() as s:
         found = await repo.by_google_sub(s, sub)
         if found is not None:
             if email and found.email != email:
                 found.email = email
+            found.picture_url = picture
             return account_row(found)
         if email.lower() not in allowed:
             raise NotAllowed()
         unlinked = await repo.unlinked_by_email(s, email)
         if unlinked is not None:
             unlinked.google_sub = sub
+            unlinked.picture_url = picture
             return account_row(unlinked)
     base = handle_from_email(email)
     for n in range(50):
@@ -66,7 +70,7 @@ async def for_google(db: Database, *, sub: str, email: str, allowed: frozenset[s
             async with db.tx() as s:
                 if await repo.handle_taken(s, handle):
                     continue
-                return account_row(await repo.create(s, handle=handle, email=email, google_sub=sub))
+                return account_row(await repo.create(s, handle=handle, email=email, google_sub=sub, picture_url=picture))
         except StoreConflict:
             # Someone took the handle (or the same sub signed in twice at once): look again.
             async with db.tx() as s:

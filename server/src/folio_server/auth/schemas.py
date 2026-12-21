@@ -14,6 +14,7 @@ class Me(BaseModel):
     handle: str
     role: Role
     email: str | None
+    picture_url: str | None = None
 
 
 class TokenInfo(BaseModel):

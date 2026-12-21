@@ -69,4 +69,5 @@ class SessionAuthenticator:
             via="session",
             memory_account=found.memory_account,
             email=found.email,
+            picture_url=found.picture_url,
         )

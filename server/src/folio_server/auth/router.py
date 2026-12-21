@@ -94,7 +94,9 @@ async def google_callback(request: Request, state: str = "", code: str = "", err
         return _back_to_login(request, "google")
     settings = request.app.state.settings
     try:
-        account = await accounts.for_google(request.app.state.db, sub=who.sub, email=who.email, allowed=settings.allowed_emails())
+        account = await accounts.for_google(
+            request.app.state.db, sub=who.sub, email=who.email, picture=who.picture, allowed=settings.allowed_emails()
+        )
         raw = await request.app.state.session_auth.create(account.id)
     except accounts.NotAllowed:
         logger.warning("google_login_not_allowed")
@@ -132,4 +134,4 @@ async def logout(request: Request) -> Response:
 @router.get("/api/me", response_model=Me)
 async def me(response: Response, p: Principal = Depends(session_principal)) -> dict:
     response.headers.update(_NO_STORE)
-    return {"account_id": p.account_id, "handle": p.handle, "role": p.role, "email": p.email}
+    return {"account_id": p.account_id, "handle": p.handle, "role": p.role, "email": p.email, "picture_url": p.picture_url}
