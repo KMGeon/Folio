@@ -6,15 +6,14 @@ import { ROOMS, SHELF_LIST, SHELVES, docPath, editPath, listPath, newPath, shelf
 
 describe("shelves", () => {
   test("every kind is one shelf, in menu order, with its own top-level address", () => {
-    expect(SHELF_LIST.map((s) => s.kind)).toEqual(["skill", "guide", "note", "book", "principle"]);
+    expect(SHELF_LIST.map((s) => s.kind)).toEqual(["skill", "guide", "note"]);
     expect([...LIBRARY_KINDS].sort()).toEqual(SHELF_LIST.map((s) => s.kind).sort());
-    expect(SHELF_LIST.map((s) => s.label)).toEqual(["스킬", "지침", "메모", "책", "원칙"]);
-    expect(SHELF_LIST.map((s) => s.path)).toEqual(["/skills", "/guides", "/notes", "/books", "/principles"]);
+    expect(SHELF_LIST.map((s) => s.label)).toEqual(["스킬", "지침", "메모"]);
+    expect(SHELF_LIST.map((s) => s.path)).toEqual(["/skills", "/guides", "/notes"]);
   });
 
-  test("the two rooms split the shelves by who the writing is for", () => {
+  test("every shelf sits in the 자료 room", () => {
     expect(ROOMS.docs).toMatchObject({ label: "자료", kinds: ["skill", "guide", "note"] });
-    expect(ROOMS.study).toMatchObject({ label: "배움", kinds: ["book", "principle"] });
     for (const shelf of SHELF_LIST) {
       expect(ROOMS[shelf.room].kinds).toContain(shelf.kind);
     }
@@ -32,23 +31,18 @@ describe("shelves", () => {
 
 describe("addresses", () => {
   test("a doc lives under its shelf", () => {
-    expect(listPath("book")).toBe("/books");
-    expect(docPath({ id: "abc", kind: "book" })).toBe("/books/abc");
+    expect(listPath("guide")).toBe("/guides");
     expect(docPath({ id: "abc", kind: "skill" })).toBe("/skills/abc");
-    expect(editPath({ id: "abc", kind: "principle" })).toBe("/principles/abc/edit");
+    expect(editPath({ id: "abc", kind: "note" })).toBe("/notes/abc/edit");
     expect(newPath("note")).toBe("/notes/new");
   });
 
-  test("a new principle can start from the book it came from", () => {
-    expect(newPath("principle", { source: "b-1" })).toBe("/principles/new?source=b-1");
-    expect(newPath("principle", { source: "a b" })).toBe("/principles/new?source=a%20b");
-  });
-
   test("an address names its shelf, at any depth, and nothing else does", () => {
-    expect(shelfForPath("/books")).toBe(SHELVES.book);
-    expect(shelfForPath("/books/abc/edit")).toBe(SHELVES.book);
+    expect(shelfForPath("/notes")).toBe(SHELVES.note);
+    expect(shelfForPath("/notes/abc/edit")).toBe(SHELVES.note);
     expect(shelfForPath("/skills/new")).toBe(SHELVES.skill);
-    expect(shelfForPath("/bookshelf")).toBeNull();
+    expect(shelfForPath("/notesheet")).toBeNull();
+    expect(shelfForPath("/books")).toBeNull();
     expect(shelfForPath("/library")).toBeNull();
     expect(shelfForPath("/memories")).toBeNull();
   });

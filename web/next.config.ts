@@ -15,7 +15,7 @@ const nextConfig: NextConfig = {
       },
     },
   },
-  // The 서재 screens moved onto shelves (/skills, /guides, /notes, /books, /principles).
+  // The 서재 screens moved onto shelves (/skills, /guides, /notes).
   // Old links keep working: the list and the new-doc screen here, single docs in
   // app/(app)/library/[id] (they have to ask the doc for its kind first).
   async redirects() {

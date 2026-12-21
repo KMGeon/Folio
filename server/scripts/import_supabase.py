@@ -176,20 +176,14 @@ LIBRARY_COLUMNS = (
     "summary",
     "tags",
     "files",
-    "author",
-    "reading_status",
-    "finished_on",
-    "source_id",
-    "source_note",
     "created_at",
     "updated_at",
 )
 
 
 def map_library(rows: list[dict]) -> list[dict]:
-    """Docs without a source first, so a principle's book is always written before it."""
-    docs = [{**_pick(r, LIBRARY_COLUMNS), "author": r.get("author") or "", "source_note": r.get("source_note") or ""} for r in rows]
-    return sorted(docs, key=lambda d: d["source_id"] is not None)
+    """Skills, guides and notes only: the 배움 shelf (books and principles) is gone."""
+    return [_pick(r, LIBRARY_COLUMNS) for r in rows if r.get("kind") in ("skill", "guide", "note")]
 
 
 def same(columns: tuple[str, ...]) -> Callable[[list[dict]], list[dict]]:

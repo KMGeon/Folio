@@ -15,7 +15,7 @@ def _exists(url: str, query: str) -> bool:
 
 
 def test_migration_0004_downgrade_then_upgrade(database_url):
-    """임시 DB 에서: head(0004) → 0003 으로 내리면 표·칸이 사라지고, 다시 올리면 돌아온다."""
+    """임시 DB 에서: head → 0003 으로 내리면 표·칸이 사라지고, 다시 올리면 돌아온다."""
     db = f"rel_{uuid.uuid4().hex[:8]}"
     with psycopg.connect(database_url, autocommit=True) as admin:
         admin.execute(f"create database {db}")
@@ -23,7 +23,7 @@ def test_migration_0004_downgrade_then_upgrade(database_url):
         p = conninfo_to_dict(database_url)
         url = f"postgresql://{p['user']}:{p['password']}@{p['host']}:{p['port']}/{db}"  # allow-secret
         migrate(url)
-        assert head_revision() == "0004" and current_revision(url) == "0004"
+        assert current_revision(url) == head_revision()
         table = "select to_regclass('app.inbox_release') is not null"
         column = (
             "select count(*) = 5 from information_schema.columns where table_schema = 'app' and table_name = 'inbox_agent_profiles'"
@@ -41,7 +41,7 @@ def test_migration_0004_downgrade_then_upgrade(database_url):
         assert _exists(url, no_column)
 
         migrate(url)
-        assert current_revision(url) == "0004" and _exists(url, table) and _exists(url, column)
+        assert current_revision(url) == head_revision() and _exists(url, table) and _exists(url, column)
     finally:
         with psycopg.connect(database_url, autocommit=True) as admin:
             admin.execute(f"drop database if exists {db} with (force)")

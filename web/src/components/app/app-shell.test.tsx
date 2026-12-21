@@ -8,7 +8,7 @@ import { ApiError } from "@/lib/api/client";
 import type { LibraryCounts } from "@/lib/api/library";
 import type { Me } from "@/lib/api/me";
 
-const COUNTS: LibraryCounts = { skill: 5, guide: 1, note: 0, book: 12, principle: 1234 };
+const COUNTS: LibraryCounts = { skill: 5, guide: 1234, note: 0 };
 
 const state = vi.hoisted(() => ({
   me: undefined as Me | undefined,
@@ -136,12 +136,11 @@ describe("AppShell", () => {
     expect(within(screen.getByRole("main")).getByText("화면 내용")).toBeInTheDocument();
   });
 
-  test("the rail holds the five areas, each going to its first screen", () => {
+  test("the rail holds the four areas, each going to its first screen", () => {
     state.me = { account_id: "a1", handle: "friend", role: "member", email: null };
     renderShell();
-    expect(railNames()).toEqual(["홈", "에이전트", "우편함", "배움", "관리"]);
+    expect(railNames()).toEqual(["홈", "에이전트", "우편함", "관리"]);
     expect(rail().getByRole("link", { name: "에이전트" })).toHaveAttribute("href", "/memories");
-    expect(rail().getByRole("link", { name: "배움" })).toHaveAttribute("href", "/books");
     expect(rail().getByRole("link", { name: "관리" })).toHaveAttribute("href", "/start");
   });
 
@@ -239,10 +238,10 @@ describe("AppShell", () => {
   test("a member sees shelf counts too", () => {
     state.me = { account_id: "a1", handle: "friend", role: "member", email: null };
     state.counts = COUNTS;
-    state.pathname = "/books";
+    state.pathname = "/guides";
     renderShell();
-    expect(panel("배움").getByRole("link", { name: "책, 12개" })).toBeInTheDocument();
-    expect(panel("배움").getByRole("link", { name: "원칙, 1,234개" })).toBeInTheDocument();
+    expect(panel("에이전트").getByRole("link", { name: "스킬, 5개" })).toBeInTheDocument();
+    expect(panel("에이전트").getByRole("link", { name: "지침, 1,234개" })).toBeInTheDocument();
   });
 
   test("the 우편함 button says how many letters wait to be read", () => {
@@ -261,16 +260,16 @@ describe("AppShell", () => {
 
   test("marks the shelf of the doc being read and names the area in the top bar", () => {
     state.me = { account_id: "a1", handle: "geon", role: "admin", email: null };
-    state.pathname = "/books/abc/edit";
+    state.pathname = "/notes/abc/edit";
     renderShell();
 
     // The area is marked, but only the panel row is the current page.
-    expect(rail().getByRole("link", { name: "배움" })).toHaveAttribute("aria-current", "true");
-    expect(panel("배움").getByRole("link", { name: "책" })).toHaveAttribute("aria-current", "page");
-    expect(panel("배움").getByRole("link", { name: "원칙" })).not.toHaveAttribute("aria-current");
+    expect(rail().getByRole("link", { name: "에이전트" })).toHaveAttribute("aria-current", "true");
+    expect(panel("에이전트").getByRole("link", { name: "메모" })).toHaveAttribute("aria-current", "page");
+    expect(panel("에이전트").getByRole("link", { name: "지침" })).not.toHaveAttribute("aria-current");
     const where = within(screen.getByRole("group", { name: "현재 위치" }));
-    expect(where.getByText("배움")).toBeInTheDocument();
-    expect(where.getByText("책")).toBeInTheDocument();
+    expect(where.getByText("에이전트")).toBeInTheDocument();
+    expect(where.getByText("메모")).toBeInTheDocument();
   });
 
   test("관리 sits at the foot; its panel splits connecting from running screens", () => {

@@ -103,11 +103,6 @@ class LibraryDoc(Base):
     summary: Mapped[str] = mapped_column(server_default="")
     tags: Mapped[list[str]] = mapped_column(server_default="{}")
     files: Mapped[list[Any]]
-    author: Mapped[str] = mapped_column(server_default="")
-    reading_status: Mapped[str | None]
-    finished_on: Mapped[date | None]
-    source_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("library_docs.id", ondelete="SET NULL"))
-    source_note: Mapped[str] = mapped_column(server_default="")
     created_at: Mapped[datetime] = _now()
     updated_at: Mapped[datetime] = _now()
 

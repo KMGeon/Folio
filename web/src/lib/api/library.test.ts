@@ -46,7 +46,7 @@ describe("useLibraryDoc", () => {
 
   test("a doc id is read from the server", async () => {
     const id = "00000000-0000-4000-9000-000000000001";
-    calls.apiFetch.mockResolvedValue({ id, kind: "book" });
+    calls.apiFetch.mockResolvedValue({ id, kind: "note" });
     const { result } = renderHook(() => useLibraryDoc(id), { wrapper });
     await waitFor(() => expect(result.current.isSuccess).toBe(true));
     expect(calls.apiFetch).toHaveBeenCalledWith(`/api/library/${id}`);
