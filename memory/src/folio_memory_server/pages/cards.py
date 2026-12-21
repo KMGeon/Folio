@@ -71,9 +71,14 @@ def _set_status(s: Session, card_id, status: str) -> None:
     s.execute(update(Card).where(Card.id == card_id).values(status=status, decided_at=func.now()))
 
 
-def mark(s: Session, card_id, status: str) -> None:
-    """반영하지 못한 카드를 닫는다 (자동 반영에서 invalid)."""
-    _set_status(s, card_id, status)
+def mark(s: Session, card_id, status: str) -> bool:
+    """아직 pending인 카드만 닫는다 (자동 반영에서 invalid). 닫았으면 True."""
+    return (
+        s.scalar(
+            update(Card).where(Card.id == card_id, Card.status == "pending").values(status=status, decided_at=func.now()).returning(Card.id)
+        )
+        is not None
+    )
 
 
 def _stale(s: Session, card_id) -> dict:
@@ -103,11 +108,11 @@ def decide(app, account: str, card_id: str, approve: bool) -> dict:
             payload = shape.model_validate(card.payload).model_dump()
         except ValidationError as e:
             raise CardError(f"bad {card.kind} payload: {e.error_count()} errors") from None
-        for t, slug in card_pages(card.kind, payload):
+        for t, slug, shared in card_pages(card.kind, payload):
             pinned = s.scalar(
                 select(Page.id).where(
                     Page.account == account,
-                    Page.profile.is_not_distinct_from(card.profile),
+                    Page.profile.is_not_distinct_from(None if shared else card.profile),
                     Page.type == t,
                     Page.slug == slug,
                     Page.pinned,
@@ -225,6 +230,8 @@ def _page_merge(app, account: str, card: Card, p: dict) -> dict:
             raise CardError("target page not found")
         if src is None or _moved(card, src) or src.status == "merged":
             return _stale(s, card.id)
+        if p.get("target_version") is not None and tgt.version != p["target_version"]:
+            return _stale(s, card.id)  # 카드를 만든 뒤 target이 바뀜 → 쓰기 전 본문으로 덮어쓰지 않는다
         if merged_current is not None and texts:
             _write_page(
                 app, s, tgt, current=merged_current, change=f"merged {src.type}/{src.slug}", card_id=card.id, texts=texts, vecs=vecs

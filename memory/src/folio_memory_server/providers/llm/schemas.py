@@ -87,7 +87,8 @@ class PageMergePayload(BaseModel):
     source: PageRef
     target: PageRef
     merged_current: str = Field(min_length=1, max_length=MAX_CURRENT)
-    target_profile: Literal["same", "shared"] = "same"
+    target_profile: Literal["same", "shared"] = "same"  # shared는 서버(공용 승격)만 만든다. 드림 카드는 same만
+    target_version: int | None = None  # 카드를 만들 때 target 버전. 다르면 stale (source는 base_version)
 
 
 class NewPage(BaseModel):
@@ -122,7 +123,12 @@ CARD_PAYLOADS: dict[str, type[BaseModel]] = {
 }
 
 
-def card_pages(kind: str, payload: dict) -> list[tuple[str, str]]:
-    """카드가 건드리는 페이지 (type, slug) 목록. 고정 페이지 검사에 쓴다."""
-    refs = [payload.get(k) for k in ("page", "source", "target")]
-    return [(r["type"], r["slug"]) for r in refs if isinstance(r, dict) and "type" in r and "slug" in r]
+def card_pages(kind: str, payload: dict) -> list[tuple[str, str, bool]]:
+    """카드가 건드리는 페이지 (type, slug, 공용인가) 목록. 고정 검사·같은 드림에서 쓴 페이지 검사에 쓴다."""
+    out = []
+    for k in ("page", "source", "target"):
+        r = payload.get(k)
+        if isinstance(r, dict) and "type" in r and "slug" in r:
+            shared = k == "target" and payload.get("target_profile") == "shared"
+            out.append((r["type"], r["slug"], shared))
+    return out
