@@ -2,6 +2,8 @@
 
 import { useQuery } from "@tanstack/react-query";
 
+import { useHydrated } from "@/lib/use-hydrated";
+
 import { apiFetch, isSignedOut } from "./client";
 import type { ServerSchemas } from "./schemas";
 
@@ -23,9 +25,10 @@ export function useMeQuery() {
   });
 }
 
-/** The signed-in account, or undefined until it has loaded. */
+/** The signed-in account, or undefined until it has loaded and the screen has hydrated. */
 export function useMe(): Me | undefined {
-  return useMeQuery().data;
+  const data = useMeQuery().data;
+  return useHydrated() ? data : undefined;
 }
 
 /** Ends the session on the server (`POST /api/auth/logout`); the server expires the cookie. */

@@ -7,14 +7,17 @@ import { ShieldAlert } from "lucide-react";
 import type { ReactNode } from "react";
 
 import { useMeQuery } from "@/lib/api/me";
+import { useHydrated } from "@/lib/use-hydrated";
 
 import { ErrorState, LoadingState } from "./states";
 
 /** Renders children only for admin accounts. folio-api enforces the same rule. */
 export function AdminOnly({ children }: { children: ReactNode }) {
   const me = useMeQuery();
+  // Until hydrated, render what the server rendered (no account yet).
+  const hydrated = useHydrated();
 
-  if (me.isPending) {
+  if (!hydrated || me.isPending) {
     return <LoadingState />;
   }
   if (me.isError) {
