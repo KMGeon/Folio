@@ -7,6 +7,7 @@
    - 사람이 보지 않는 실행(claude -p·Agent SDK = CLAUDE_CODE_ENTRYPOINT=sdk-*, 빼는 폴더 아래 세션)과 하위 에이전트는 맡지 않는다.
    - 편지 번호마다 한 번만 알린다 (모든 세션 공용 기록). 없으면 깨어난 대화가 답을 마칠 때 같은 편지로 또 깨운다.
    - 연결이 안 되면 간격을 늘려(최대 10배) 다시 보고, 우편함을 쓸 수 없는 답(401·403·404·405)이면 끝낸다.
+   - 10분마다 우편함의 원하는 판을 다시 읽는다 (release.tick: 다르면 고정 명령으로 업데이트, 편지는 아니다).
 2. 질문 때 알림
    - Claude Code: 안 읽은 편지가 있으면 세션 시작·질문마다 사용자 화면에 한 줄(systemMessage, `unread_status`). 대화에는 넣지 않는다.
    - Antigravity: 화면 줄이 없어 안 읽은 수가 세션이 들은 수보다 늘었을 때 대화에 한 줄을 넣는다.
@@ -33,12 +34,14 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
+from . import release
 from .inbox import PULL_LIMIT, InboxClient, InboxNotConfigured, Unread, senders_of, unread_notice, wake_notice
 from .state import log, safe_name, state_dir
 from .transport import FolioMemoryError
 
 DEFAULT_INTERVAL_SECONDS = 30
 MAX_LIFETIME_SECONDS = 6 * 60 * 60  # plugins/claude-code/hooks/hooks.json 의 inbox-watch timeout(21900)보다 짧아야 한다
+RELEASE_EVERY = 600  # 원하는 판을 다시 읽는 간격(초): 버튼을 누르면 늦어도 10분 안에 업데이트가 시작된다
 MAX_BACKOFF = 10  # 연결 실패 때 간격을 최대 몇 배까지 늘리나
 DEFAULT_SKIP_DIRS = ("~/.orca/bots",)  # 사람이 보지 않는 자동 실행이 도는 곳
 GIVE_UP_STATUSES = frozenset({401, 403, 404, 405})  # 기다려도 나아지지 않는 답
@@ -222,6 +225,7 @@ def watch(
     clock: Callable[[], float] = time.monotonic,
     notify: Callable[[list[dict[str, Any]]], None] = desktop_notice,
     parent_pid: Callable[[], int] = os.getppid,
+    release_tick: Callable[[], Any] | None = None,
 ) -> tuple[int, str]:
     """(종료 코드, 알림 문장). 새 편지를 찾으면 (2, 문장), 아니면 (0, "")."""
     s = settings or WatchSettings.from_env()
@@ -235,9 +239,17 @@ def watch(
     deadline = clock() + s.lifetime
     parent = parent_pid()
     failures = 0
+    tick = release_tick or (lambda: release.tick(inbox, agent))
+    next_release = clock() + RELEASE_EVERY  # 세션 시작 훅이 방금 맞췄다
     while clock() < deadline:
         if not still_owner(token) or parent_pid() != parent:
             return 0, ""
+        if clock() >= next_release:
+            next_release = clock() + RELEASE_EVERY
+            try:
+                tick()
+            except Exception as e:  # noqa: BLE001 - 판 맞추기가 편지 지켜보기를 멈추지 않게
+                log(f"inbox-watch release failed: {type(e).__name__}: {e}")
         try:
             now = inbox.unread(PULL_LIMIT)
         except InboxNotConfigured:

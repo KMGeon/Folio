@@ -3,13 +3,14 @@
 
 원본은 SDK 한 곳뿐이다. 플러그인 안의 lib/는 손으로 고치지 않는다.
     python plugins/sync.py          # 복사
-    python plugins/sync.py --check  # 복사본이 원본과 같은지만 확인 (테스트·CI)
+    python plugins/sync.py --check  # 복사본이 원본과 같은지, 판 번호(마켓·server PLUGIN_VERSION)가 맞는지만 확인 (테스트·CI)
 """
 
 from __future__ import annotations
 
 import filecmp
 import json
+import re
 import shutil
 import sys
 from pathlib import Path
@@ -18,6 +19,9 @@ ROOT = Path(__file__).resolve().parents[1]
 SDK = ROOT / "memory" / "sdk" / "src" / "folio_memory"
 PLUGINS = ["claude-code", "antigravity"]
 MARKETPLACE = ROOT / ".claude-plugin" / "marketplace.json"
+# server 가 아는 최신 플러그인 판 (우편함 버전 동기화의 [모두 업데이트]가 이 판을 원하는 판으로 정한다).
+SERVER_RELEASE = ROOT / "server" / "src" / "folio_server" / "inbox" / "release.py"
+PLUGIN_MANIFEST = ROOT / "plugins" / "claude-code" / ".claude-plugin" / "plugin.json"
 LAUNCHER = '''#!/usr/bin/env python3
 """플러그인에 묶인 folio-memory CLI (lib/folio_memory 사용, 설치 필요 없음)."""
 import os
@@ -44,8 +48,20 @@ def _marketplace_versions() -> tuple[dict, list[tuple[dict, str]]]:
     return market, pairs
 
 
+def server_plugin_version(path: Path = SERVER_RELEASE) -> str | None:
+    """server inbox/release.py 의 PLUGIN_VERSION (없으면 None)."""
+    m = re.search(r'^PLUGIN_VERSION\s*=\s*"([^"]+)"', path.read_text(), re.M) if path.exists() else None
+    return m.group(1) if m else None
+
+
+def server_problems(path: Path = SERVER_RELEASE, manifest: Path = PLUGIN_MANIFEST) -> list[str]:
+    plugin = json.loads(manifest.read_text())["version"]
+    server = server_plugin_version(path)
+    return [] if server == plugin else [f"server PLUGIN_VERSION {server} != plugin.json {plugin} ({path.relative_to(ROOT) if path.is_relative_to(ROOT) else path})"]
+
+
 def check() -> list[str]:
-    problems = [
+    problems = server_problems() + [
         f"marketplace {entry['name']}: {entry.get('version')} != plugin.json {version}"
         for entry, version in _marketplace_versions()[1]
         if entry.get("version") != version
