@@ -43,8 +43,7 @@ INBOX_TOOLS = [
     _tool(
         "inbox_send",
         "folio 우편함으로 다른 에이전트에게 새 편지를 보낸다(일 맡기기, 묻기, 알리기). 받는 에이전트가 "
-        "바로 일을 시작할 수 있으므로 사용자가 보내라고 할 때, 또는 받은 편지를 처리하다 사람 확인이 필요해 "
-        "주소록 rules의 사람 창구에게 물을 때만 쓴다. 온 편지에 답할 때는 inbox_reply를 쓴다.",
+        "바로 일을 시작할 수 있으므로 사용자가 보내라고 할 때만 쓴다. 온 편지에 답할 때는 inbox_reply를 쓴다.",
         _object_schema(
             to={
                 "type": "string",
@@ -73,7 +72,7 @@ INBOX_TOOLS = [
     _tool(
         "inbox_done",
         "처리가 끝난 편지를 읽음으로 표시한다. up_to 번호와 그보다 앞선 편지가 모두 읽음이 된다. "
-        "같은 우편함을 쓰는 다른 세션에서도 더는 보이지 않으므로, 맡은 일을 처리하고 답장한 뒤에 쓴다.",
+        "같은 우편함을 쓰는 다른 세션에서도 더는 보이지 않으므로, 연 편지마다 처리·답장을 마친 뒤에 쓴다.",
         _object_schema(up_to={**LETTER_ID_SCHEMA, "description": "inbox_read로 연 편지의 id"}),
         read_only=False,
     ),

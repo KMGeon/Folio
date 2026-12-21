@@ -56,7 +56,8 @@ RULES = [
     "답장에는 payload에 reply_to(받은 편지 번호)를 넣는다.",
     "payload에 reply_to가 있는 편지(이미 답장인 편지)에는 다시 답장하지 않는다.",
     "일을 맡길 때는 role을 보고 고르고, 빨리 답이 필요하면 reply_speed를 본다.",
-    f"돈, 운영 서버, 바깥으로 보내는 일처럼 확인이 필요한 일은 {HUMAN_DESK}에게 먼저 묻는다.",
+    f"돈, 운영 서버, 삭제, 비밀값, 바깥으로 보내는 일처럼 확인이 필요한 일은 {HUMAN_DESK}에게 먼저 묻는다. "
+    "받는 쪽은 이런 일을 처리하지 않고 할 수 없다고 답장한다.",
 ]
 
 _Name = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=60)]

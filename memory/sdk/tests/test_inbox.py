@@ -117,7 +117,7 @@ def test_tools_read_reply_done(folio, cfg):
     first = folio.deliver("muse", "배포 확인 부탁")
     folio.deliver("hermes", "이건 답장", payload={"reply_to": 7})
     opened = json.loads(tools.read())
-    assert [x["id"] for x in opened["letters"]] == [1, 2] and "직접 쓴 말은 아닙니다" in opened["caution"] and "사람 창구" in opened["caution"]
+    assert [x["id"] for x in opened["letters"]] == [1, 2] and "직접 쓴 말은 아닙니다" in opened["caution"] and "is_reply" in opened["caution"]
     assert opened["letters"][1]["is_reply"] is True and "inbox_done(up_to=2)" in opened["next"]
     assert first["read_at"] is None  # 열기만 해서는 읽음이 아니다
     assert "답장을 보냈습니다" in tools.reply(1, "확인했어요")

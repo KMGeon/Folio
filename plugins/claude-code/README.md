@@ -9,7 +9,7 @@ Claude Code에서 folio-memory(개인 기억 서버)를 쓰게 해 주는 플러
 | 세션 시작 | 1계층 USER·MEMORY를 대화에 넣는다 |
 | 프롬프트마다 | 관련 기억을 검색해 넣는다 (점수 0.5 이상 상위 5개, 날짜·출처 표시, 세션 안에서 같은 기억은 한 번만) |
 | 대답이 끝날 때 | 대화 기록 파일에서 새 줄만 서버로 올린다. 비밀값은 올리기 전에 가린다 |
-| 대답이 끝난 뒤 (뒤에서) | 우편함을 30초마다 보고, 새 편지가 오면 쉬고 있는 대화를 깨워 한 줄로 알린다 |
+| 대답이 끝난 뒤 (뒤에서) | 우편함을 30초마다 보고, 새 편지가 오면 쉬고 있는 대화를 깨워 편지를 처리하고 답장한다 |
 | 프롬프트마다 (우편함) | 안 읽은 편지가 늘었으면 한 줄 알림 |
 | MCP 도구 | `memory_search` · `memory_related` · `memory_page` · `memory_remember` · `memory_history` · `inbox_send` · `inbox_read` · `inbox_reply` · `inbox_done` · `inbox_agents` |
 

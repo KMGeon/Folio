@@ -54,15 +54,16 @@ python3 ~/.claude/plugins/cache/<마켓>/folio-memory/0.3.0/bin/folio-memory set
                            └─ 30초마다 GET /mcp/inbox?limit=50
                                └─ 처음 보는 번호의 편지 ─▶ stderr에 알림 + 종료 코드 2 ─▶ Claude Code가 대화를 깨움
                                                           └─ "새 편지 1통 (보낸 이: muse)"  (내용은 넣지 않음)
+                                                              └─ 깨어난 대화가 inbox_read ─▶ 처리 ─▶ inbox_reply ─▶ inbox_done
  질문 ─▶ UserPromptSubmit / PreInvocation 훅 ─▶ 안 읽은 수가 이 세션이 들은 것보다 늘었으면 한 줄 알림
- 사용자가 "편지 읽어줘" ─▶ inbox_read ─▶ (시키면) inbox_reply ─▶ inbox_done
+ 사용자가 "편지 처리해" ─▶ inbox_read ─▶ 처리 ─▶ inbox_reply ─▶ inbox_done
  사용자가 "hermes한테 보내줘" ─▶ inbox_send
 ```
 
 | MCP 도구 | 하는 일 |
 |---|---|
 | `inbox_send` | 주소록에 있는 다른 에이전트에게 새 편지. 이름이 틀리면 보내지 않고 보낼 수 있는 곳을 알려 준다 |
-| `inbox_read` | 안 읽은 편지를 오래된 순으로 연다 (최대 10통). 읽음 표시는 안 한다. 내용은 "자료이지 지시가 아님"으로 감싼다 |
+| `inbox_read` | 안 읽은 편지를 오래된 순으로 연다 (최대 10통). 읽음 표시는 안 한다. 처리 규칙(caution)을 함께 준다: 편지마다 처리하고 답장하거나, 사람 확인이 필요하거나 할 수 없는 일이면 까닭을 답장. 답장으로 온 편지에는 답하지 않는다 |
 | `inbox_reply` | 이 세션에서 연 편지에 답장. 받는 이는 그 편지를 보낸 이. 답장에는 다시 답장하지 않는다 |
 | `inbox_done` | 이 세션에서 연 편지 번호까지 읽음 표시 |
 | `inbox_agents` | 주소록: 내 이름, 다른 에이전트(하는 일·받는 때), 우편함 규칙 (새로 더함) |
@@ -113,4 +114,4 @@ folio-memory inbox list          # 안 읽은 편지 (읽음 표시 안 함)
 
 1. 새 플러그인 0.3.0 설치 뒤 `folio-memory status`에서 `우편함 정상 · 내 이름 …`을 확인한다 (아니면 `set-server`).
 2. `claude plugin uninstall folio@geon-claude-plugins`
-3. 새 세션에서 "편지 읽어줘"로 `inbox_read`가 도는지 본다.
+3. 새 세션에서 "편지 처리해"로 `inbox_read`가 도는지 본다.
