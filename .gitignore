@@ -14,3 +14,4 @@ secrets.env
 .DS_Store
 .superpowers/
 .hyperfocus/
+bench/.state/

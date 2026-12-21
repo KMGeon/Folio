@@ -1,0 +1,421 @@
+diff --git a/scripts/client_factory/folio_client.py b/scripts/client_factory/folio_client.py
+new file mode 100644
+index 0000000..60599b0
+--- /dev/null
++++ b/scripts/client_factory/folio_client.py
+@@ -0,0 +1,108 @@
++"""Folio Memory client (self-hosted, https://github.com/KMGeon/Folio).
++
++One Folio profile per LoCoMo conversation. Each session is stored once as a
++``note`` episode (both speakers' turns, the session time and shared-photo
++captions); Folio chunks and embeds it on write (voyage-4-lite). Dream (the
++step that rewrites notes into topic pages with claude-sonnet-5-5) is run
++between ingestion and search by ``bench/scripts/folio_dream_all.py`` in the
++Folio repository, not by this client.
++
++Search calls ``POST /api/memory/recall`` (vector + bigram keyword, then
++rerank-3-lite) and returns plain text, newest-first dates included.
++
++Env vars:
++    FOLIO_BENCH_URL            – memory server base URL (required)
++    MEMORY_ADMIN_KEY           – API key for that server (required)
++    FOLIO_RERANK               – "true" (default) / "false"
++    FOLIO_INCLUDE_EVIDENCE     – "false" (default): pages + notes not yet read by dream;
++                                 "true": also the raw notes dream already used
++"""
++
++from __future__ import annotations
++
++import hashlib
++import os
++import re
++
++from .base_client import BaseApiClient, env_bool, env_int, require_env
++
++_PROFILE_RE = re.compile(r"[^a-z0-9-]+")
++
++
++def profile_for(user_id: str) -> str:
++    """Folio profile names are ``[a-z0-9][a-z0-9-]{0,39}``: keep the conv index, hash the rest.
++
++    FOLIO_PROFILE_VERSION reads the store an earlier --version wrote, so one
++    ingestion can be searched several ways (before dream, after dream, ...).
++    """
++    v = os.environ.get("FOLIO_PROFILE_VERSION", "").strip()
++    if v:
++        user_id = re.sub(r"_speaker_([ab])_.*$", rf"_speaker_\1_{v}", user_id)
++    m = re.search(r"user_(\d+)", user_id)
++    conv = m.group(1) if m else "x"
++    digest = hashlib.sha1(user_id.encode()).hexdigest()[:10]
++    return _PROFILE_RE.sub("-", f"lm{conv}-{digest}")[:40]
++
++
++class FolioClient(BaseApiClient):
++    def __init__(self):
++        key = require_env("MEMORY_ADMIN_KEY")
++        super().__init__(
++            base_url=require_env("FOLIO_BENCH_URL"),
++            headers={"Content-Type": "application/json", "Authorization": f"Bearer {key}"},
++            timeout=env_int("FOLIO_TIMEOUT", 120, min_value=1),
++        )
++        self._rerank = env_bool("FOLIO_RERANK", True)
++        self._evidence = env_bool("FOLIO_INCLUDE_EVIDENCE", False)
++
++    def add(self, messages, user_id, session_key=None, chat_time=None, **_kw):
++        lines = [m["content"] for m in messages if m.get("content")]
++        if not lines:
++            return
++        header = f"[{chat_time}] " if chat_time else ""
++        body = f"{header}Conversation session ({session_key}):\n" + "\n".join(lines)
++        payload = {
++            "body": body,
++            "idempotency_key": f"{user_id}:{session_key}",
++            "kind": "note",
++            "profile": profile_for(user_id),
++            "session_id": session_key,
++            "agent": "locomo",
++        }
++        if chat_time:
++            payload["occurred_at"] = chat_time
++
++        def _do():
++            r = self._post("/api/memory/episodes", json=payload)
++            r.raise_for_status()
++            return r.json()
++
++        self._retry(_do)
++
++    def search(self, query, user_id, top_k):
++        payload = {
++            "query": query[:4000],
++            "top_k": min(int(top_k), 20),
++            "profile": profile_for(user_id),
++            "rerank": self._rerank,
++            "include_evidence": self._evidence,
++        }
++
++        def _do():
++            r = self._post("/api/memory/recall", json=payload)
++            r.raise_for_status()
++            return r.json()
++
++        res = self._retry(_do)
++        out = []
++        for x in res.get("results", []):
++            when = ""
++            if x.get("source_type") == "episode" and x.get("date"):
++                when = f"[{x['date'][:10]}] "
++            title = f"{x['title']}: " if x.get("title") else ""
++            out.append(f"- {when}{title}{x['text']}")
++        return "\n".join(out)
++
++    def delete(self, user_id):
++        """Folio never deletes memories (append-only); a new --version gives fresh profiles."""
++        return None
+diff --git a/scripts/client_factory/mem0oss_client.py b/scripts/client_factory/mem0oss_client.py
+new file mode 100644
+index 0000000..b5ca26d
+--- /dev/null
++++ b/scripts/client_factory/mem0oss_client.py
+@@ -0,0 +1,99 @@
++"""Mem0 open-source library client (self-hosted, ``pip install mem0ai``).
++
++Runs mem0's ``Memory`` in-process with a pgvector store, so no Mem0 platform
++key is needed. Ingest and search follow the ``mem0`` (platform) adapter: both
++speakers get their own user, ``[chat_time]`` is embedded in each message and
++search returns the memory strings.
++
++Env vars:
++    MEM0OSS_PG_URL            – postgres connection string with pgvector (required)
++    MEM0OSS_LLM_MODEL         – extraction model (default gpt-4.1-mini)
++    MEM0OSS_EMBED_MODEL       – embedding model (default text-embedding-3-small)
++    MEM0OSS_LLM_PROVIDER      – openai (default) / anthropic (ANTHROPIC_API_KEY)
++    MEM0OSS_EMBED_PROVIDER    – openai (default) / fastembed (local, MEM0OSS_EMBED_DIMS)
++    OPENAI_API_KEY            – needed when either provider is openai
++    MEM0_SEARCH_THRESHOLD     – default 0.0
++    MEM0_EMBED_CHAT_TIME      – default true
++    MEM0_CUSTOM_INSTRUCTIONS  – default false (as in env_examples/.env.mem0)
++"""
++
++from __future__ import annotations
++
++import threading
++
++from .base_client import BaseApiClient, env_bool, env_float, env_int, env_str, iter_batches, require_env
++
++_LOCK = threading.Lock()
++_MEMORY = None
++
++
++def _memory(custom_instructions: str | None):
++    global _MEMORY
++    with _LOCK:
++        if _MEMORY is None:
++            from mem0 import Memory
++
++            llm_provider = env_str("MEM0OSS_LLM_PROVIDER", "openai")
++            llm_cfg = {"model": env_str("MEM0OSS_LLM_MODEL", "gpt-4.1-mini")}
++            if llm_provider == "openai":
++                llm_cfg["temperature"] = 0
++            else:
++                llm_cfg["max_tokens"] = env_int("MEM0OSS_LLM_MAX_TOKENS", 8000, min_value=256)
++                llm_cfg["enable_sampling_parameters"] = False  # 현재 Claude 는 temperature 를 받지 않는다
++            embed_provider = env_str("MEM0OSS_EMBED_PROVIDER", "openai")
++            embed_model = env_str("MEM0OSS_EMBED_MODEL", "text-embedding-3-small")
++            config = {
++                "llm": {"provider": llm_provider, "config": llm_cfg},
++                "embedder": {"provider": embed_provider, "config": {"model": embed_model}},
++                "vector_store": {
++                    "provider": "pgvector",
++                    "config": {
++                        "connection_string": require_env("MEM0OSS_PG_URL"),
++                        "collection_name": env_str("MEM0OSS_COLLECTION", "locomo"),
++                        "embedding_model_dims": env_int("MEM0OSS_EMBED_DIMS", 1536, min_value=1),
++                        "maxconn": 20,
++                    },
++                },
++            }
++            if custom_instructions:
++                config["custom_instructions"] = custom_instructions
++            _MEMORY = Memory.from_config(config)
++        return _MEMORY
++
++
++class Mem0OssClient:
++    def __init__(self):
++        if "openai" in (env_str("MEM0OSS_LLM_PROVIDER", "openai"), env_str("MEM0OSS_EMBED_PROVIDER", "openai")):
++            require_env("OPENAI_API_KEY")
++        self._batch_size = env_int("MEM0_BATCH_SIZE", 20, min_value=1)
++        self._threshold = env_float("MEM0_SEARCH_THRESHOLD", 0.0, min_value=0)
++        self._embed_chat_time = env_bool("MEM0_EMBED_CHAT_TIME", True)
++        self._custom_enabled = env_bool("MEM0_CUSTOM_INSTRUCTIONS", False)
++        self._custom_text = None
++
++    def set_custom_instructions(self, text):
++        self._custom_text = text
++
++    @property
++    def _m(self):
++        return _memory(self._custom_text if self._custom_enabled else None)
++
++    def add(self, messages, user_id, **_kw):
++        msgs = []
++        for m in messages:
++            content = m.get("content", "")
++            if self._embed_chat_time and m.get("chat_time"):
++                content = f"[{m['chat_time']}] {content}"
++            msgs.append({"role": m.get("role", "user"), "content": content})
++        for batch in iter_batches(msgs, self._batch_size):
++            BaseApiClient.sdk_retry(lambda b=batch: self._m.add(b, user_id=user_id))
++
++    def search(self, query, user_id, top_k):
++        res = BaseApiClient.sdk_retry(
++            lambda: self._m.search(query, top_k=int(top_k), filters={"user_id": user_id}, threshold=self._threshold)
++        )
++        items = res.get("results", []) if isinstance(res, dict) else (res or [])
++        return "\n".join(x.get("memory", "") for x in items)
++
++    def delete_all(self, user_id):
++        self._m.delete_all(user_id=user_id)
+diff --git a/scripts/client_factory/registry.py b/scripts/client_factory/registry.py
+index b138180..a97efdc 100644
+--- a/scripts/client_factory/registry.py
++++ b/scripts/client_factory/registry.py
+@@ -42,6 +42,8 @@ _LIB_CLIENT_REGISTRY = {
+     "excellent":   ("excellent_client",   "ExcellentClient"),
+     "aimemorybook": ("aimemorybook_client", "AIMemoryBookClient"),
+     "counterparts": ("counterparts_client", "CounterpartsClient"),
++    "folio":       ("folio_client",       "FolioClient"),
++    "mem0oss":     ("mem0oss_client",     "Mem0OssClient"),
+ }
+ 
+ SUPPORTED_LIBS = list(_LIB_CLIENT_REGISTRY.keys())
+diff --git a/scripts/locomo/locomo_ingestion.py b/scripts/locomo/locomo_ingestion.py
+index 0ea609c..3dc88ec 100644
+--- a/scripts/locomo/locomo_ingestion.py
++++ b/scripts/locomo/locomo_ingestion.py
+@@ -244,6 +244,17 @@ def ingest_session(client, session, frame, metadata):
+                     speakers=(metadata["speaker_a"], metadata["speaker_b"]),
+                     session_key=session_key, chat_time=iso_date)
+ 
++    # ── Folio: one profile per conversation, each session one note episode ─
++    # Both speakers' turns, the session time and shared-photo captions.
++    elif frame == "folio":
++        spoken = [c for c in session if c.get("speaker") in (metadata["speaker_a"], metadata["speaker_b"])]
++        messages = [
++            {**msg, "content": msg["content"] + f" [image: {chat['blip_caption']}]"}
++            if chat.get("blip_caption") else msg
++            for chat, msg in zip(spoken, speaker_a_messages)
++        ]
++        client.add(messages, speaker_a_user_id, session_key=session_key, chat_time=iso_date)
++
+     # ── Excellent: one store per conversation, each session stored once ────
+     # The speaker-A view carries both speakers' turns. The session key names
+     # the session's log file, so it must be unique within the store.
+@@ -374,7 +385,7 @@ def process_user(conv_idx, frame, locomo_df, version, success_records, f, clear=
+ 
+ def main(frame, version="default", num_workers=2, clear=False):
+     load_env()
+-    locomo_df = pd.read_json("data/locomo/locomo10.json")
++    locomo_df = pd.read_json(os.environ.get("LOCOMO_DATA", "data/locomo/locomo10.json"))
+     num_users = len(locomo_df)
+     start_time = time.time()
+     total_time = 0
+diff --git a/scripts/locomo/locomo_responses.py b/scripts/locomo/locomo_responses.py
+index 2189052..22b7811 100644
+--- a/scripts/locomo/locomo_responses.py
++++ b/scripts/locomo/locomo_responses.py
+@@ -150,7 +150,7 @@ async def main(
+     oai_client, answer_model = create_async_openai_client("ANSWER")
+     print(f"[ANSWER] model={answer_model}")
+ 
+-    locomo_df = pd.read_json("data/locomo/locomo10.json")
++    locomo_df = pd.read_json(os.environ.get("LOCOMO_DATA", "data/locomo/locomo10.json"))
+     with open(search_path) as file:
+         locomo_search_results = json.load(file)
+ 
+diff --git a/scripts/locomo/locomo_search.py b/scripts/locomo/locomo_search.py
+index ed66947..c8b595a 100644
+--- a/scripts/locomo/locomo_search.py
++++ b/scripts/locomo/locomo_search.py
+@@ -275,6 +275,8 @@ def search_query(client, query, metadata, frame, top_k=20):
+         "excellent": shared_conv_search,
+         "aimemorybook": shared_conv_search,
+         "counterparts": shared_conv_search,
++        "folio": shared_conv_search,
++        "mem0oss": generic_text_search,
+     }
+     search_fn = _search_dispatch.get(frame)
+     if search_fn is None:
+@@ -480,7 +482,7 @@ def main(
+     skip_failed_search=False,
+ ):
+     load_env()
+-    locomo_df = pd.read_json("data/locomo/locomo10.json")
++    locomo_df = pd.read_json(os.environ.get("LOCOMO_DATA", "data/locomo/locomo10.json"))
+     num_users = len(locomo_df)
+     os.makedirs(f"results/locomo/{frame}-{version}/", exist_ok=True)
+     all_search_results = defaultdict(list)
+diff --git a/scripts/utils/llm_client.py b/scripts/utils/llm_client.py
+index a574391..f61482d 100644
+--- a/scripts/utils/llm_client.py
++++ b/scripts/utils/llm_client.py
+@@ -348,6 +348,71 @@ class _TrackedAsyncOpenAI:
+         return getattr(self._client, name)
+ 
+ 
++# ── Anthropic (Claude) backend ───────────────────────────────────────────────
++# {MODULE}_PROVIDER=anthropic sends the same chat.completions.create() calls to
++# the Messages API through the official anthropic SDK and returns an
++# OpenAI-shaped object, so the pipelines and the token tracker stay unchanged.
++# temperature is dropped (current Claude models reject non-default sampling).
++# {MODULE}_EFFORT (default "low") sets output_config.effort.
++
++from types import SimpleNamespace as _NS
++
++
++def _anthropic_request(module, kwargs):
++    system = "\n\n".join(_content_text(m["content"]) for m in kwargs["messages"] if m["role"] == "system")
++    msgs = [{"role": m["role"], "content": _content_text(m["content"])} for m in kwargs["messages"] if m["role"] != "system"]
++    req = {
++        "model": kwargs["model"],
++        "max_tokens": int(os.getenv(f"{module}_MAX_TOKENS", "8000")),
++        "messages": msgs,
++        "output_config": {"effort": os.getenv(f"{module}_EFFORT", "low")},
++    }
++    if system:
++        req["system"] = system
++    return req
++
++
++def _openai_shape(resp):
++    text = "".join(b.text for b in resp.content if b.type == "text") if resp.stop_reason != "refusal" else ""
++    u = resp.usage
++    prompt = u.input_tokens + (u.cache_read_input_tokens or 0) + (u.cache_creation_input_tokens or 0)
++    usage = {"prompt_tokens": prompt, "completion_tokens": u.output_tokens, "total_tokens": prompt + u.output_tokens}
++    return _NS(
++        model=resp.model,
++        usage=usage,
++        choices=[_NS(message=_NS(content=text, role="assistant"), finish_reason=resp.stop_reason)],
++    )
++
++
++class _AnthropicAsyncCompletions:
++    def __init__(self, client, module):
++        self._client, self._module = client, module
++
++    async def create(self, *args, **kwargs):
++        return _openai_shape(await self._client.messages.create(**_anthropic_request(self._module, kwargs)))
++
++
++class _AnthropicSyncCompletions:
++    def __init__(self, client, module):
++        self._client, self._module = client, module
++
++    def create(self, *args, **kwargs):
++        return _openai_shape(self._client.messages.create(**_anthropic_request(self._module, kwargs)))
++
++
++def _anthropic_client(module, cfg, retry_config, is_async):
++    import anthropic
++
++    cls = anthropic.AsyncAnthropic if is_async else anthropic.Anthropic
++    client = cls(api_key=cfg["api_key"], timeout=retry_config.timeout_seconds, max_retries=6)
++    comp = (_AnthropicAsyncCompletions if is_async else _AnthropicSyncCompletions)(client, module)
++    return _NS(chat=_NS(completions=comp))
++
++
++def _provider(module):
++    return (os.getenv(f"{module}_PROVIDER") or "openai").strip().lower()
++
++
+ # ── Public API ───────────────────────────────────────────────────────────────
+ 
+ 
+@@ -378,6 +443,8 @@ def create_openai_client(module):
+     """
+     cfg = get_llm_config(module)
+     retry_config = get_llm_retry_config(module)
++    if _provider(module) == "anthropic":
++        return _TrackedSyncOpenAI(_anthropic_client(module, cfg, retry_config, False), get_tracker(), retry_config), cfg["model"]
+     client = OpenAI(
+         api_key=cfg["api_key"],
+         base_url=cfg["base_url"],
+@@ -396,6 +463,8 @@ def create_async_openai_client(module):
+     """
+     cfg = get_llm_config(module)
+     retry_config = get_llm_retry_config(module)
++    if _provider(module) == "anthropic":
++        return _TrackedAsyncOpenAI(_anthropic_client(module, cfg, retry_config, True), get_tracker(), retry_config), cfg["model"]
+     client = AsyncOpenAI(
+         api_key=cfg["api_key"],
+         base_url=cfg["base_url"],
+diff --git a/scripts/utils/nlp_metrics.py b/scripts/utils/nlp_metrics.py
+index 07dc321..3ed68af 100644
+--- a/scripts/utils/nlp_metrics.py
++++ b/scripts/utils/nlp_metrics.py
+@@ -69,6 +69,11 @@ def extract_label_json(text: str) -> str | None:
+     match = re.search(pattern, text)
+     if match:
+         return match.group(0)
++    # Graders that add other keys ({"reasoning": ..., "label": "CORRECT"}) or
++    # wrap the object in a code fence: keep only the label.
++    loose = re.findall(r'"label"\s*:\s*"(CORRECT|WRONG)"', text, flags=re.IGNORECASE)
++    if loose:
++        return json.dumps({"label": loose[-1].upper()})
+     return None
+ 
+ 
+diff --git a/scripts/utils/search_helpers.py b/scripts/utils/search_helpers.py
+index bceca73..e9b9ac4 100644
+--- a/scripts/utils/search_helpers.py
++++ b/scripts/utils/search_helpers.py
+@@ -213,6 +213,8 @@ DEFAULT_SEARCH_DISPATCH = {
+     "memorylake": generic_text_search,
+     "mem9": generic_text_search,
+     "lcmx": generic_text_search,
++    "folio": generic_text_search,
++    "mem0oss": generic_text_search,
+     "maasv": generic_text_search,
+     "threadatlas": generic_text_search,
+     "cachly": generic_text_search,
