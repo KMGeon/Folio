@@ -203,28 +203,196 @@
   color-scheme: dark;
 }
 
-/* Decorative stars on the dark screens. */
-@keyframes star-twinkle {
-  0%,
-  100% {
-    opacity: var(--star-dim, 0.25);
-  }
-  50% {
-    opacity: var(--star-bright, 1);
+/*
+ * Landing background (memory-sky.tsx): three slow colour clouds under the
+ * constellation canvas, and a fine grain on top.
+ */
+.aurora {
+  position: absolute;
+  width: 70vmax;
+  height: 70vmax;
+  border-radius: 9999px;
+  filter: blur(90px);
+  opacity: 0.34;
+  will-change: transform;
+}
+
+.aurora-a {
+  top: -25vmax;
+  right: -15vmax;
+  background: radial-gradient(closest-side, #82dc28, transparent);
+  animation: aurora-a 26s ease-in-out infinite alternate;
+}
+
+.aurora-b {
+  bottom: -30vmax;
+  right: 5vmax;
+  background: radial-gradient(closest-side, #5b8cff, transparent);
+  animation: aurora-b 32s ease-in-out infinite alternate;
+}
+
+.aurora-c {
+  top: 10vmax;
+  left: -30vmax;
+  opacity: 0.22;
+  background: radial-gradient(closest-side, #b69bff, transparent);
+  animation: aurora-c 38s ease-in-out infinite alternate;
+}
+
+@keyframes aurora-a {
+  to {
+    transform: translate(-18vmax, 14vmax) scale(1.15);
   }
 }
 
-.star {
-  position: absolute;
+@keyframes aurora-b {
+  to {
+    transform: translate(-22vmax, -12vmax) scale(0.9);
+  }
+}
+
+@keyframes aurora-c {
+  to {
+    transform: translate(26vmax, 8vmax) scale(1.2);
+  }
+}
+
+.grain {
+  opacity: 0.07;
+  mix-blend-mode: overlay;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='2' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
+}
+
+/*
+ * Landing opening: the page starts empty and pieces arrive one after another.
+ * `--d` is each piece's delay.
+ */
+@keyframes intro-in {
+  from {
+    opacity: 0;
+    filter: blur(10px);
+    transform: translateY(14px);
+  }
+  to {
+    opacity: 1;
+    filter: blur(0);
+    transform: none;
+  }
+}
+
+.intro {
+  animation: intro-in 1100ms cubic-bezier(0.2, 0.7, 0.2, 1) var(--d, 0ms) both;
+}
+
+/* Live feed (live-feed.tsx). */
+@keyframes live-pulse {
+  0% {
+    box-shadow: 0 0 0 0 color-mix(in oklab, var(--olive) 70%, transparent);
+  }
+  100% {
+    box-shadow: 0 0 0 7px transparent;
+  }
+}
+
+.live-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 9999px;
+  background: var(--olive);
+  animation: live-pulse 1.6s ease-out infinite;
+}
+
+@keyframes caret-blink {
+  50% {
+    opacity: 0;
+  }
+}
+
+.caret {
+  display: inline-block;
+  width: 1.5px;
+  height: 1em;
+  margin-left: 1px;
+  vertical-align: -0.15em;
+  background: var(--olive);
+  animation: caret-blink 0.9s steps(1) infinite;
+}
+
+@keyframes feed-wait {
+  0%,
+  100% {
+    opacity: 0.25;
+  }
+  50% {
+    opacity: 1;
+  }
+}
+
+.feed-wait {
+  width: 6px;
+  height: 6px;
   border-radius: 9999px;
   background: currentColor;
-  animation: star-twinkle var(--star-period, 4s) ease-in-out var(--star-delay, 0s) infinite;
+  animation: feed-wait 1.2s ease-in-out infinite;
+}
+
+/* A new row grows in from nothing and pushes the older ones down. */
+@keyframes feed-grow {
+  from {
+    grid-template-rows: 0fr;
+    opacity: 0;
+    transform: translateY(-6px) scale(0.98);
+  }
+  to {
+    grid-template-rows: 1fr;
+    opacity: 1;
+    transform: none;
+  }
+}
+
+.feed-row {
+  display: grid;
+  animation: feed-grow 520ms cubic-bezier(0.2, 0.7, 0.2, 1) both;
+}
+
+.feed-mask {
+  mask-image: linear-gradient(to bottom, black 62%, transparent);
+}
+
+@keyframes saved-in {
+  from {
+    opacity: 0;
+    transform: scale(0.6);
+  }
+}
+
+.saved {
+  animation: saved-in 320ms cubic-bezier(0.3, 1.6, 0.5, 1) both;
+}
+
+/* Auto tour (auto-tour.tsx): the bar fills over the time left on this scene. */
+@keyframes tour-bar {
+  from {
+    width: 0;
+  }
+  to {
+    width: 100%;
+  }
+}
+
+.tour-bar {
+  animation: tour-bar var(--hold, 4s) linear both;
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .star {
+  .aurora,
+  .intro,
+  .live-dot,
+  .caret,
+  .feed-wait,
+  .feed-row,
+  .saved {
     animation: none;
-    opacity: var(--star-bright, 1);
   }
 }
 
@@ -270,27 +438,6 @@
   width: calc(var(--p, 0) * 100%);
 }
 
-/* The sign-in form lights up once the story has reached its end. */
-.signin-glow {
-  --glow: clamp(0, (var(--p, 0) - 0.88) / 0.1, 1);
-  border-radius: 10px;
-  box-shadow: 0 0 0 calc(var(--glow) * 6px) color-mix(in oklab, var(--olive) 30%, transparent);
-}
-
-@keyframes nudge {
-  0%,
-  100% {
-    transform: translateX(0);
-  }
-  50% {
-    transform: translateX(10px);
-  }
-}
-
-.nudge {
-  animation: nudge 1.6s ease-in-out infinite;
-}
-
 @keyframes hint-drop {
   0% {
     transform: translateY(0);
@@ -334,7 +481,6 @@
   .scrub-drift {
     transform: translate(-50%, -50%) translate(var(--x), var(--y));
   }
-  .nudge,
   .scroll-hint-dot::after {
     animation: none;
   }

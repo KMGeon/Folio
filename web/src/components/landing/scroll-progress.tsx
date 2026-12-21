@@ -10,7 +10,9 @@ import {
   type RefObject,
 } from "react";
 
-/** How far the page is scrolled, 0 at the top and 1 at the bottom. */
+import { STORY_ATTR } from "./story";
+
+/** How far the scroll story has been scrolled through, 0 at its top and 1 at its end. */
 export type ScrollProgress = RefObject<number>;
 
 const ProgressContext = createContext<ScrollProgress>({ current: 0 });
@@ -20,16 +22,23 @@ export function useScrollProgress(): ScrollProgress {
   return useContext(ProgressContext);
 }
 
-/** Scroll position as a share of the scrollable height, 0..1 (0 when the page does not scroll). */
-export function readProgress(): number {
-  const room = document.documentElement.scrollHeight - window.innerHeight;
+/**
+ * How far `story` has scrolled past the top of the viewport, as a share of the
+ * distance it can scroll (its height minus one screen), 0..1. Without `story`
+ * it is the whole page's scroll share. 0 when there is nothing to scroll.
+ */
+export function readProgress(story?: Element | null): number {
+  const room = story
+    ? story.getBoundingClientRect().height - window.innerHeight
+    : document.documentElement.scrollHeight - window.innerHeight;
   if (room <= 0) return 0;
-  return Math.min(1, Math.max(0, window.scrollY / room));
+  const scrolled = story ? -story.getBoundingClientRect().top : window.scrollY;
+  return Math.min(1, Math.max(0, scrolled / room));
 }
 
 /**
- * The landing page's `<main>`. It writes the scroll progress to the CSS variable
- * `--p` on itself, once per frame at most, so the story's CSS (`.scrub`) can move
+ * The landing page's `<main>`. It writes the progress through the element marked
+ * `data-scroll-story` (or the whole page) to the CSS variable `--p` on itself, once per frame at most, so the story's CSS (`.scrub`) can move
  * without React re-rendering, and shares the same number with the 3D sky.
  */
 export function ScrollRoot({ className, children }: { className?: string; children: ReactNode }) {
@@ -40,13 +49,16 @@ export function ScrollRoot({ className, children }: { className?: string; childr
     let frame = 0;
     const update = () => {
       frame = 0;
-      const p = readProgress();
+      const p = readProgress(root.current?.querySelector(`[${STORY_ATTR}]`));
       progress.current = p;
       root.current?.style.setProperty("--p", p.toFixed(4));
     };
     const schedule = () => {
       if (!frame) frame = window.requestAnimationFrame(update);
     };
+    // The story opens empty and plays from the top: do not land mid-story after a reload.
+    if ("scrollRestoration" in history) history.scrollRestoration = "manual";
+    if (!window.location.hash) window.scrollTo({ top: 0, behavior: "instant" });
     update();
     window.addEventListener("scroll", schedule, { passive: true });
     window.addEventListener("resize", schedule);

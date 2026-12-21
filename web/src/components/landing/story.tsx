@@ -1,4 +1,4 @@
-import { ArrowRight, Mail } from "lucide-react";
+import { Mail } from "lucide-react";
 import type { CSSProperties, ReactNode } from "react";
 
 import { DomainDot } from "@/components/app/domain-tone";
@@ -6,14 +6,20 @@ import { SAMPLE_MEMORIES } from "@/lib/landing/samples";
 import { cn } from "@/lib/utils";
 
 /**
- * The scroll story on the landing spine. Every scene sits in the same sticky
- * stage; the page's scroll progress `--p` (set by `ScrollRoot`) fades each one
+ * The scroll story at the top of the landing page. Every scene sits in the same
+ * sticky stage; the story's scroll progress `--p` (set by `ScrollRoot`) fades each one
  * in and out through the `.scrub` CSS class, so nothing re-renders while
  * scrolling. All content is made up, like the sample memories.
  */
 
+/**
+ * Marks the tall element the story scrolls through. Lives here, not in the
+ * client-only `scroll-progress`, because the server-rendered screen sets it.
+ */
+export const STORY_ATTR = "data-scroll-story";
+
 /** Screens of scrolling: one per scene, the first one already on screen. */
-export const STORY_SCENES = 6;
+export const STORY_SCENES = 5;
 
 /** When a piece shows: fades in over p a→b, out over c→d (scroll progress 0..1). */
 type Span = { a: number; b: number; c?: number; d?: number };
@@ -271,22 +277,6 @@ export function StoryScenes() {
         body="복사해서 나르던 내용을 우편함으로 보냅니다. 답장이 오면 쉬던 세션이 깨어납니다."
       >
         <InboxPicture />
-      </Scene>
-      <Scene
-        index={5}
-        eyebrow="시작하기"
-        title={
-          <>
-            에이전트는 잊어도,
-            <br />
-            <span className="font-serif italic">folio</span>는 기억합니다.
-          </>
-        }
-        body="기억은 내 서버 한 대에만 저장됩니다. 오른쪽에서 등록된 Google 계정으로 로그인하세요."
-      >
-        <span className="scrub" style={scrub(sceneSpan(5))}>
-          <ArrowRight aria-hidden className="nudge size-10 text-brand" />
-        </span>
       </Scene>
     </>
   );
