@@ -136,3 +136,33 @@ def card_pages(kind: str, payload: dict) -> list[tuple[str, str, bool]]:
             shared = k == "target" and payload.get("target_profile") == "shared"
             out.append((r["type"], r["slug"], shared))
     return out
+
+
+# ── 스탠드업 결과 (홈 화면) ──
+
+STANDUP_ITEM_MAX = 300  # 한 줄 글자 수
+STANDUP_ITEMS_MAX = 12  # 한 칸 항목 수
+
+
+class StandupItem(BaseModel):
+    text: str = Field(min_length=1, max_length=STANDUP_ITEM_MAX, description="한 문장 (한국어, ~했다/~한다로 끝남)")
+    tags: list[str] = Field(default_factory=list, max_length=4, description="근거 이름표: 'PR #31', 에이전트 이름, 저장소 이름 등 짧게")
+    episode_ids: list[int] = Field(default_factory=list, max_length=20, description="근거 노트 id")
+
+
+class StandupOutput(BaseModel):
+    yesterday: list[StandupItem] = Field(max_length=STANDUP_ITEMS_MAX, description="어제 한 일")
+    today: list[StandupItem] = Field(max_length=STANDUP_ITEMS_MAX, description="오늘 할 일")
+    blockers: list[StandupItem] = Field(max_length=STANDUP_ITEMS_MAX, description="막힌 일")
+
+
+def standup_prompt(day: str, yesterday: list[dict], today: list[dict], previous: dict | None) -> str:
+    """스탠드업 요청 글. 노트 dict: id, at(시:분), agent, repo, body."""
+
+    def notes(rows: list[dict]) -> str:
+        return "\n".join(f"- id={e['id']} {e['at']} [{e['agent'] or '-'} · {e['repo'] or '-'}] {e['body'][:500]}" for e in rows) or "(없음)"
+
+    prev = "(없음)"
+    if previous:
+        prev = "\n".join(f"- [{k}] {it.get('text', '')}" for k in ("today", "blockers") for it in previous.get(k, [])) or "(없음)"
+    return f"오늘: {day}\n\n## 지난 스탠드업\n{prev}\n\n## 어제 노트\n{notes(yesterday)}\n\n## 오늘 노트 (지금까지)\n{notes(today)}"
