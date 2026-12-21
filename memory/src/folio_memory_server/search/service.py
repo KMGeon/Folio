@@ -6,12 +6,14 @@ import re
 import time
 from datetime import UTC, datetime
 
+from pgvector.sqlalchemy import VECTOR
 from sqlalchemy import ColumnElement, Integer, and_, cast, desc, exists, func, or_, select, text
 
 from folio_memory_server.admin import metering
-from folio_memory_server.db.models import Chunk, Episode, EpisodeMark, Page
+from folio_memory_server.db.models import EMBED_DIM, Chunk, Episode, EpisodeMark, Page
 
 RRF_K = 60
+RELATED_CANDIDATES = 60
 CANDIDATES = 40
 REPO_BOOST = 1.2
 KEPT_PENALTY = 0.8
@@ -24,6 +26,74 @@ def _terms(query: str) -> list[str]:
             seen.add(w)
             out.append(w)
     return out[:8]
+
+
+def _visible(
+    account: str, profiles: list[str], include_shared: bool, include_evidence: bool, types: list[str] | None
+) -> list[ColumnElement[bool]]:
+    """검색·관련 기억이 같이 쓰는 보이는 범위: 계정·profile(+공유), 페이지에 들어간 노트 빼기, 페이지 종류."""
+    C, M = Chunk, EpisodeMark
+    scope = C.profile.in_(profiles)
+    if include_shared:
+        scope = or_(scope, C.profile.is_(None))
+    vis: list[ColumnElement[bool]] = [C.account == account, scope]
+    if not include_evidence:
+        used = exists().where(M.episode_id == C.source_id, M.outcome == "used")
+        vis.append(or_(C.source_type == "page", ~used))
+    if types:
+        vis.append(and_(C.source_type == "page", exists().where(Page.id == C.source_id, Page.type.in_(types))))
+    return vis
+
+
+def _details(s, ids):
+    C, M = Chunk, EpisodeMark
+    kept = exists().where(C.source_type == "episode", M.episode_id == C.source_id, M.outcome == "kept")
+    return (
+        s.execute(
+            select(
+                C.id,
+                C.source_type,
+                C.source_id,
+                C.text,
+                C.profile,
+                C.repo,
+                C.agent,
+                Page.type.label("page_type"),
+                Page.slug,
+                Page.title,
+                Page.updated_at,
+                Page.version,
+                Episode.kind.label("episode_kind"),
+                func.coalesce(Episode.occurred_at, Episode.received_at).label("episode_at"),
+                kept.label("kept"),
+            )
+            .outerjoin(Page, and_(C.source_type == "page", Page.id == C.source_id))
+            .outerjoin(Episode, and_(C.source_type == "episode", Episode.id == C.source_id))
+            .where(C.id.in_(list(ids)))
+        )
+        .mappings()
+        .all()
+    )
+
+
+def _shape(r, now: datetime) -> dict:
+    when = r["updated_at"] if r["source_type"] == "page" else r["episode_at"]
+    return {
+        "id": f"{r['source_type']}:{r['source_id']}",
+        "source_type": r["source_type"],
+        "source_id": r["source_id"],
+        "text": r["text"],
+        "page": f"{r['page_type']}/{r['slug']}" if r["source_type"] == "page" else None,
+        "title": r["title"],
+        "episode_kind": r["episode_kind"],
+        "kept": r["kept"],
+        "profile": r["profile"],
+        "repo": r["repo"],
+        "agent": r["agent"],
+        "date": when.isoformat() if when else None,
+        "age_days": (now - when).days if when else None,
+        "score": round(min(r["score"], 1.0), 4),
+    }
 
 
 def search(
@@ -43,16 +113,8 @@ def search(
     t0 = time.perf_counter()
     qvec = metering.embed(app, [query], "query", account, profiles[0] if profiles else None)[0]
     t_embed = time.perf_counter()
-    C, M = Chunk, EpisodeMark
-    scope = C.profile.in_(profiles)
-    if include_shared:
-        scope = or_(scope, C.profile.is_(None))
-    vis: list[ColumnElement[bool]] = [C.account == account, scope]
-    if not include_evidence:
-        used = exists().where(M.episode_id == C.source_id, M.outcome == "used")
-        vis.append(or_(C.source_type == "page", ~used))
-    if types:
-        vis.append(and_(C.source_type == "page", exists().where(Page.id == C.source_id, Page.type.in_(types))))
+    C = Chunk
+    vis = _visible(account, profiles, include_shared, include_evidence, types)
     terms = _terms(query)
     with app.db.tx() as s:
         s.execute(text("set local hnsw.iterative_scan = relaxed_order"))
@@ -79,33 +141,7 @@ def search(
         kw = app.settings.keyword_weight
         for rank, r in enumerate(kw_rows):
             rrf[r["id"]] = rrf.get(r["id"], 0) + kw / (RRF_K + rank + 1)
-        kept = exists().where(C.source_type == "episode", M.episode_id == C.source_id, M.outcome == "kept")
-        details = (
-            s.execute(
-                select(
-                    C.id,
-                    C.source_type,
-                    C.source_id,
-                    C.text,
-                    C.profile,
-                    C.repo,
-                    C.agent,
-                    Page.type.label("page_type"),
-                    Page.slug,
-                    Page.title,
-                    Page.updated_at,
-                    Page.version,
-                    Episode.kind.label("episode_kind"),
-                    func.coalesce(Episode.occurred_at, Episode.received_at).label("episode_at"),
-                    kept.label("kept"),
-                )
-                .outerjoin(Page, and_(C.source_type == "page", Page.id == C.source_id))
-                .outerjoin(Episode, and_(C.source_type == "episode", Episode.id == C.source_id))
-                .where(C.id.in_(list(rrf)))
-            )
-            .mappings()
-            .all()
-        )
+        details = _details(s, rrf)
     t_db = time.perf_counter()
     src = {d["id"]: (d["source_type"], d["source_id"]) for d in details}
     norm = (1 + app.settings.keyword_weight) / (RRF_K + 1)
@@ -145,25 +181,7 @@ def search(
     now = datetime.now(UTC)
     results = []
     for r in ranked[:top_k]:
-        when = r["updated_at"] if r["source_type"] == "page" else r["episode_at"]
-        results.append(
-            {
-                "id": f"{r['source_type']}:{r['source_id']}",
-                "source_type": r["source_type"],
-                "source_id": r["source_id"],
-                "text": r["text"],
-                "page": f"{r['page_type']}/{r['slug']}" if r["source_type"] == "page" else None,
-                "title": r["title"],
-                "episode_kind": r["episode_kind"],
-                "kept": r["kept"],
-                "profile": r["profile"],
-                "repo": r["repo"],
-                "agent": r["agent"],
-                "date": when.isoformat() if when else None,
-                "age_days": (now - when).days if when else None,
-                "score": round(min(r["score"], 1.0), 4),
-            }
-        )
+        results.append(_shape(r, now))
     t_end = time.perf_counter()
     out_trace = None
     if trace:
@@ -187,3 +205,43 @@ def search(
             "total": round((t_end - t0) * 1000, 1),
         },
     }
+
+
+def related(
+    app,
+    *,
+    account: str,
+    profiles: list[str],
+    include_shared: bool,
+    source_type: str,
+    source_id: int,
+    top_k: int = 5,
+    include_evidence: bool = False,
+) -> dict | None:
+    """기억 하나(페이지·노트)와 뜻이 가까운 다른 기억. 기준 기억 조각들의 평균 벡터로 이웃을 찾는다.
+
+    기준 기억이 보이는 범위 밖이거나 조각이 없으면 None. 바깥 모델을 부르지 않는다 (저장된 벡터만 쓴다).
+    """
+    C = Chunk
+    base = _visible(account, profiles, include_shared, True, None)
+    same = and_(C.source_type == source_type, C.source_id == source_id)
+    with app.db.tx() as s:
+        center = s.scalar(select(func.avg(C.embedding, type_=VECTOR(EMBED_DIM))).where(*base, same))
+        if center is None:
+            return None
+        s.execute(text("set local hnsw.iterative_scan = relaxed_order"))
+        s.execute(text("set local hnsw.ef_search = 100"))
+        dist = C.embedding.cosine_distance(center)
+        vis = _visible(account, profiles, include_shared, include_evidence, None)
+        near = s.execute(select(C.id, dist.label("d")).where(*vis, ~same).order_by(dist).limit(RELATED_CANDIDATES)).mappings().all()
+        sim = {r["id"]: 1 - float(r["d"]) for r in near}
+        details = _details(s, sim) if sim else []
+    best: dict[tuple[str, int], dict] = {}
+    for d in details:
+        key = (d["source_type"], d["source_id"])
+        sc = max(sim[d["id"]], 0.0)
+        if key not in best or sc > best[key]["score"]:
+            best[key] = {**d, "score": sc}
+    ranked = sorted(best.values(), key=lambda r: r["score"], reverse=True)
+    now = datetime.now(UTC)
+    return {"results": [_shape(r, now) for r in ranked[:top_k]]}

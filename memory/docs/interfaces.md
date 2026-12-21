@@ -16,6 +16,7 @@
 |---|---|---|
 | `GET /api/memory/brief` | 1계층 `USER`·`MEMORY` (합계 ≤4,000자, `inject_briefs=false`면 빈 값) | 없음 (새로) |
 | `POST /api/memory/recall` | 매 프롬프트 검색 `{query, top_k≤5, session_id, profile?, repo?, agent?}` → `[{text, page/episode, 날짜, 출처, repo, 점수}]` (같은 `repo` 가점 · `kept` 감점) | `/v3/memories/search` |
+| `POST /api/memory/related` | 기억 하나와 뜻이 가까운 기억 `{id: "page:3" | "episode:12"}` 또는 `{type, slug}`, `top_k≤20`, `profile?`, `include_evidence?` → `{source, results, profile}` (저장된 벡터 평균으로 찾는다, 바깥 모델 호출 없음) | 없음 (새로) |
 | `POST /api/memory/episodes` | 짧은 기록 저장 `{body, idempotency_key, occurred_at, session_id, profile?, repo?, agent?}` (허용 목록 무관) | `/v3/memories/add` |
 | `PUT /api/sessions/{device}/{session_id}/g/{generation}/chunks/{start}` | 세션 원문 업로드 (기존 그대로 · `repo`/메타데이터로 서버가 `profile` 자동 판정) | 그대로 |
 | `GET /api/memory/pages` · `/pages/{type}/{slug}` · `/pages/{id}/history` | 페이지 보기·이력 (`profile?`, `repo?` 선택) | `/v2/memories`, `/memories/{id}/history` |
@@ -25,6 +26,7 @@
 | 도구 | 입력 | 설명 |
 |---|---|---|
 | `memory_search` | `query`, `top_k(≤20)`, `profile?`, `type?`, `repo?`, `include_evidence?` | 깊은 검색. 기본은 페이지+미반영/일회성 노트 |
+| `memory_related` | `id`(검색 결과의 id) 또는 `type`+`slug`, `top_k(≤20)`, `profile?`, `include_evidence?` | 이 기억과 뜻이 가까운 다른 기억 |
 | `memory_page` | `type`, `slug`, `profile?` | 페이지 전체 + 최근 `history` |
 | `memory_remember` | `text`, `profile?`, `repo?` | "기억해"·"틀렸어, 이제 X" → `event` 에피소드(허용 목록 무관) + 해당 프로필 드림을 몇 분 뒤로 예약 |
 | `memory_history` | `type`, `slug`, `profile?`, `version?` | "예전엔?" 질문 |

@@ -1,4 +1,4 @@
-"""MCP (JSON-RPC over HTTP, streamable HTTP의 JSON 응답 방식). 도구 4개."""
+"""MCP (JSON-RPC over HTTP, streamable HTTP의 JSON 응답 방식). 도구 5개."""
 
 from __future__ import annotations
 
@@ -8,6 +8,7 @@ from typing import Any
 
 from fastapi import APIRouter, Depends, HTTPException, Request
 from fastapi.responses import JSONResponse, Response
+from pydantic import ValidationError
 from starlette.concurrency import run_in_threadpool
 
 from folio_memory_server.admin.auth import Principal
@@ -15,8 +16,8 @@ from folio_memory_server.ingest import chunks
 from folio_memory_server.ingest.router import add_episode
 from folio_memory_server.ingest.schemas import EpisodeIn
 from folio_memory_server.pages.router import get_page, page_history
-from folio_memory_server.search.router import _search
-from folio_memory_server.search.schemas import RecallIn
+from folio_memory_server.search.router import _related, _search
+from folio_memory_server.search.schemas import RecallIn, RelatedIn
 from folio_memory_server.shared.deps import principal
 
 router = APIRouter()
@@ -37,6 +38,21 @@ MCP_TOOLS = [
                 "include_evidence": {"type": "boolean"},
             },
             "required": ["query"],
+        },
+    },
+    {
+        "name": "memory_related",
+        "description": "기억 하나와 뜻이 가까운 다른 기억. memory_search 결과의 id(예: page:3) 또는 페이지 type+slug.",
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "id": {"type": "string"},
+                "type": {"type": "string"},
+                "slug": {"type": "string"},
+                "top_k": {"type": "integer", "minimum": 1, "maximum": 20},
+                "profile": {"type": "string"},
+                "include_evidence": {"type": "boolean"},
+            },
         },
     },
     {
@@ -85,6 +101,19 @@ def _mcp_call(p: Principal, name: str, args: dict) -> Any:
             include_evidence=bool(args.get("include_evidence")),
         )
         return _search(p, r)["results"]
+    if name == "memory_related":
+        try:
+            rel = RelatedIn(
+                id=args.get("id"),
+                type=args.get("type"),
+                slug=args.get("slug"),
+                top_k=min(int(args.get("top_k", 5)), 20),
+                profile=args.get("profile"),
+                include_evidence=bool(args.get("include_evidence")),
+            )
+        except ValidationError as e:
+            raise HTTPException(422, "id 는 page:번호 또는 episode:번호") from e
+        return _related(p, rel)["results"]
     if name == "memory_page":
         return get_page(args["type"], args["slug"], args.get("profile"), None, p)
     if name == "memory_history":

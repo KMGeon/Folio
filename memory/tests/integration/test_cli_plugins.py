@@ -197,6 +197,7 @@ def test_mcp_bridge_from_plugin(plugin, cli_env, client):
     assert out[0]["result"]["serverInfo"]["name"] == "folio-memory"
     assert {t["name"] for t in out[1]["result"]["tools"]} == {
         "memory_search",
+        "memory_related",
         "memory_page",
         "memory_remember",
         "memory_history",
