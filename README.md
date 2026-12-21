@@ -84,6 +84,21 @@ make api-types  # server · memory OpenAPI → web 타입
 
 세 서비스는 따로 빌드·배포되고 HTTP로만 대화한다. PostgreSQL은 한 대지만 서비스마다 스키마와 DB 계정을 나눠 서로의 데이터에 손댈 수 없다.
 
+### 기억 계층
+
+<p align="center">
+<img src="docs/assets/memory-layers.png" alt="Folio 기억 계층" width="100%">
+</p>
+
+> 원본: [`docs/assets/memory-layers.drawio`](docs/assets/memory-layers.drawio)
+
+| 층 | 무엇 | 언제 만들어지나 |
+|---|---|---|
+| 0층 원문 줄 | 대화 기록 그대로 | Stop 훅이 새 줄만 올릴 때 |
+| 1층 에피소드 | 사실 · 결정 · 문제 한 줄씩 | 줄이 멈추고 30분 뒤 Haiku가 뽑음 |
+| 2층 페이지 | 주제별 기억 (버전으로 남음) | 그 뒤 5분, 드림(Sonnet)이 정리 |
+| 3층 브리프 | USER · MEMORY 한 장 요약 | 드림이 낸 카드를 사람이 승인할 때 |
+
 ## 성능
 
 실제 질문 27개로 예전 기억 서버(mem0)와 비교했다. 자세한 측정은 [`memory/docs/PERFORMANCE.md`](memory/docs/PERFORMANCE.md).
