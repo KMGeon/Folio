@@ -16,8 +16,28 @@ import { permits } from "@/lib/rbac";
 
 function describe(scope: string): { title: string; blurb: string } {
   return scope === SHARED_SCOPE
-    ? { title: briefTitle(scope), blurb: "모든 에이전트가 세션마다 읽습니다. 호칭, 말투, 비밀값 규칙처럼 어디서나 지킬 것." }
-    : { title: briefTitle(scope), blurb: `${scope}만 공용 다음에 이어서 읽습니다. 이 에이전트에만 맞는 규칙.` };
+    ? {
+        title: briefTitle(scope),
+        blurb: "모든 에이전트가 세션마다 읽습니다. 나에 대한 것(호칭, 말투, 비밀값 규칙)만 둡니다. 나만 고칩니다.",
+      }
+    : {
+        title: briefTitle(scope),
+        blurb: `${scope}가 자기 CLAUDE.md처럼 직접 관리합니다. 이 기기에만 맞는 경로·도구·설정. 드림 제안도 바로 반영됩니다.`,
+      };
+}
+
+/** "마지막 수정: 드림 · 12월 21일 17:40" */
+function editedLine(brief: BriefScope): string | null {
+  if (!brief.edited_by || !brief.approved_at) return null;
+  const who =
+    brief.edited_by === "person" ? "나" : brief.edited_by === "dream" ? "드림" : `${brief.edited_by} 에이전트`;
+  const when = new Date(brief.approved_at).toLocaleString("ko-KR", {
+    month: "long",
+    day: "numeric",
+    hour: "2-digit",
+    minute: "2-digit",
+  });
+  return `마지막 수정: ${who} · ${when} · ${formatNumber(brief.version)}판`;
 }
 
 /**
@@ -33,7 +53,7 @@ export function BriefView() {
     <>
       <PageHeader
         title="브리프"
-        description="에이전트가 세션마다 CLAUDE.md처럼 읽는 지침입니다. 공용 + 자기 칸을 받고, 칸마다 6,000자까지 씁니다."
+        description="에이전트가 세션마다 CLAUDE.md처럼 읽는 지침입니다. 공용 + 자기 칸을 받고, 칸마다 6,000자까지 씁니다. 칸은 에이전트가 처음 브리프를 받아 가면 생깁니다."
       />
       {briefs.isPending ? (
         <LoadingState />
@@ -54,6 +74,7 @@ function BriefCard({ brief, limit, canEdit }: { brief: BriefScope; limit: number
   const queryClient = useQueryClient();
   const [draft, setDraft] = useState<string | null>(null);
   const { title, blurb } = describe(brief.scope);
+  const edited = editedLine(brief);
   const body = brief.body;
   const total = (draft ?? body).length;
   const tooLong = total > limit;
@@ -73,6 +94,7 @@ function BriefCard({ brief, limit, canEdit }: { brief: BriefScope; limit: number
         <div>
           <h2 className="text-[15px] font-semibold">{title}</h2>
           <p className="text-[13px] text-fg-muted">{blurb}</p>
+          {edited ? <p className="mt-1 text-xs text-fg-muted">{edited}</p> : null}
         </div>
         {canEdit && draft === null ? (
           <Button size="sm" label="고치기" icon={<Pencil aria-hidden />} onClick={() => setDraft(body)} />
