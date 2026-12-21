@@ -169,3 +169,48 @@ def test_related_mcp_passes_repo_to_profile(client, app, make_key):
     msg = {"jsonrpc": "2.0", "id": 1, "method": "tools/call", "params": {"name": "memory_related", "arguments": args}}
     out = client.post("/mcp", headers=k, json=msg).json()["result"]
     assert not out["isError"] and f"episode:{b}" in out["content"][0]["text"]
+
+
+def _page(app, slug, current, profile="personal", ptype="work"):
+    with app.db.raw_tx() as conn:
+        return conn.execute(
+            """insert into memory_pages (account, profile, type, slug, title, summary, current)
+               values ('acct', %s, %s, %s, %s, '요약', %s) returning id""",
+            (profile, ptype, slug, slug, current),
+        ).fetchone()["id"]
+
+
+def _use(app, eid, pid):
+    with app.db.raw_tx() as conn:
+        conn.execute("insert into memory_episode_marks (episode_id, outcome, page_id) values (%s,'used',%s)", (eid, pid))
+
+
+def test_used_note_lifts_its_page(app):
+    """페이지 요약에 없는 세부 낱말로 물어도, 그 노트를 담은 페이지가 나오고 노트 자체는 숨는다."""
+    pid = _page(app, "deploy-notes", "오라클 배포 절차를 정리한 페이지")
+    for i in range(5):
+        _page(app, f"other-{i}", f"전혀 다른 주제 {i} 점심 메뉴 기록")
+    eid = ep(app, "배포 실패 코드 ZK-4471 은 헬스 체크 타임아웃", "d")
+    _use(app, eid, pid)
+    reindex_mod.reindex(app, "acct")
+    res = search.search(app, account="acct", profiles=["personal"], include_shared=False, query="ZK-4471", top_k=3)["results"]
+    assert res[0]["id"] == f"page:{pid}"
+    assert all(r["id"] != f"episode:{eid}" for r in res)
+    shown = search.search(app, account="acct", profiles=["personal"], include_shared=False, query="ZK-4471", top_k=3, include_evidence=True)
+    assert shown["results"][0]["id"] == f"episode:{eid}"
+
+
+def test_used_note_follows_merged_page_and_page_scope(app):
+    old = _page(app, "old-notes", "예전 배포 메모")
+    new = _page(app, "new-notes", "합쳐진 배포 메모")
+    eid = ep(app, "배포 실패 코드 QW-1180 은 디스크 부족", "m")
+    _use(app, eid, old)
+    with app.db.raw_tx() as conn:
+        conn.execute("update memory_pages set status='merged', merged_into=%s where id=%s", (new, old))
+    reindex_mod.reindex(app, "acct")
+    res = search.search(app, account="acct", profiles=["personal"], include_shared=False, query="QW-1180", top_k=3)["results"]
+    assert res[0]["id"] == f"page:{new}"
+    other_type = search.search(
+        app, account="acct", profiles=["personal"], include_shared=False, query="QW-1180", top_k=3, types=["playbook"]
+    )["results"]
+    assert all(r["source_type"] == "page" and r["source_id"] != new for r in other_type)

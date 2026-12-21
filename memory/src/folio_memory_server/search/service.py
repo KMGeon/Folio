@@ -8,6 +8,7 @@ from datetime import UTC, datetime
 
 from pgvector.sqlalchemy import VECTOR
 from sqlalchemy import ColumnElement, Integer, and_, cast, desc, exists, func, or_, select, text
+from sqlalchemy.dialects.postgresql import distinct_on
 
 from folio_memory_server.admin import metering
 from folio_memory_server.db.models import EMBED_DIM, Chunk, Episode, EpisodeMark, Page
@@ -29,20 +30,49 @@ def _terms(query: str) -> list[str]:
 
 
 def _visible(
-    account: str, profiles: list[str], include_shared: bool, include_evidence: bool, types: list[str] | None
+    account: str,
+    profiles: list[str],
+    include_shared: bool,
+    include_evidence: bool,
+    types: list[str] | None,
+    *,
+    used_as_page: bool = False,
 ) -> list[ColumnElement[bool]]:
-    """검색·관련 기억이 같이 쓰는 보이는 범위: 계정·profile(+공유), 페이지에 들어간 노트 빼기, 페이지 종류."""
+    """검색·관련 기억이 같이 쓰는 보이는 범위: 계정·profile(+공유), 페이지에 들어간 노트 빼기, 페이지 종류.
+
+    used_as_page: 페이지에 들어간 노트(used)도 후보로 찾는다. 결과에는 그 노트 대신 담은 페이지가 나온다 (_used_pages).
+    """
     C, M = Chunk, EpisodeMark
     scope = C.profile.in_(profiles)
     if include_shared:
         scope = or_(scope, C.profile.is_(None))
     vis: list[ColumnElement[bool]] = [C.account == account, scope]
-    if not include_evidence:
-        used = exists().where(M.episode_id == C.source_id, M.outcome == "used")
-        vis.append(or_(C.source_type == "page", ~used))
+    used = and_(C.source_type == "episode", exists().where(M.episode_id == C.source_id, M.outcome == "used"))
+    if not include_evidence and not used_as_page:
+        vis.append(~used)
     if types:
-        vis.append(and_(C.source_type == "page", exists().where(Page.id == C.source_id, Page.type.in_(types))))
+        typed_page = and_(C.source_type == "page", exists().where(Page.id == C.source_id, Page.type.in_(types)))
+        vis.append(or_(typed_page, used) if used_as_page else typed_page)
     return vis
+
+
+def _used_pages(s, episode_ids: list[int]) -> dict[int, set[int]]:
+    """노트 → 그 노트를 담은 페이지(합쳐진 페이지는 합친 쪽으로 따라간다)."""
+    if not episode_ids:
+        return {}
+    M, P = EpisodeMark, Page
+    chain = (
+        select(M.episode_id, M.page_id)
+        .where(M.episode_id.in_(episode_ids), M.outcome == "used", M.page_id.is_not(None))
+        .cte("used_chain", recursive=True)
+    )
+    prev = chain.alias()
+    chain = chain.union(select(prev.c.episode_id, P.merged_into).join(P, P.id == prev.c.page_id).where(P.merged_into.is_not(None)))
+    rows = s.execute(select(chain.c.episode_id, chain.c.page_id).join(P, P.id == chain.c.page_id).where(P.merged_into.is_(None))).all()
+    out: dict[int, set[int]] = {}
+    for eid, pid in rows:
+        out.setdefault(eid, set()).add(pid)
+    return out
 
 
 def _details(s, ids):
@@ -74,6 +104,11 @@ def _details(s, ids):
         .mappings()
         .all()
     )
+
+
+def _rerank_text(r) -> str:
+    """리랭커에 줄 글: 페이지 조각에, 그 페이지를 찾게 한 노트(숨긴 근거)를 덧붙인다."""
+    return f"{r['text']}\n\n{r['evidence']}" if r.get("evidence") else r["text"]
 
 
 def _shape(r, now: datetime) -> dict:
@@ -114,7 +149,9 @@ def search(
     qvec = metering.embed(app, [query], "query", account, profiles[0] if profiles else None)[0]
     t_embed = time.perf_counter()
     C = Chunk
-    vis = _visible(account, profiles, include_shared, include_evidence, types)
+    # 페이지에 들어간 노트도 찾되 결과에는 그 페이지를 올린다: 페이지는 요약이라 노트의 세부 낱말을 잃을 수 있다.
+    lift_used = not include_evidence
+    vis = _visible(account, profiles, include_shared, include_evidence, types, used_as_page=lift_used)
     terms = _terms(query)
     with app.db.tx() as s:
         s.execute(text("set local hnsw.iterative_scan = relaxed_order"))
@@ -141,27 +178,49 @@ def search(
         kw = app.settings.keyword_weight
         for rank, r in enumerate(kw_rows):
             rrf[r["id"]] = rrf.get(r["id"], 0) + kw / (RRF_K + rank + 1)
-        details = _details(s, rrf)
+        details = list(_details(s, rrf))
+        lift: dict[int, set[int]] = {}
+        page_chunk: dict[int, dict] = {}
+        if lift_used:
+            lift = _used_pages(s, [d["source_id"] for d in details if d["source_type"] == "episode"])
+            want = set().union(*lift.values()) if lift else set()
+            if want:
+                # 담은 페이지마다 질문에 가장 가까운 조각 하나. 페이지 쪽 보이는 범위(profile·종류)를 그대로 건다.
+                page_vis = _visible(account, profiles, include_shared, False, types)
+                picks = s.execute(
+                    select(C.id)
+                    .where(*page_vis, C.source_type == "page", C.source_id.in_(want))
+                    .order_by(C.source_id, C.embedding.cosine_distance(qvec))
+                    .ext(distinct_on(C.source_id))
+                ).scalars()
+                page_chunk = {r["source_id"]: dict(r) for r in _details(s, list(picks))}
     t_db = time.perf_counter()
     src = {d["id"]: (d["source_type"], d["source_id"]) for d in details}
     norm = (1 + app.settings.keyword_weight) / (RRF_K + 1)
     best: dict[tuple[str, int], dict] = {}
     for d in details:
-        s = rrf[d["id"]] / norm
-        if repo and d["repo"] and d["repo"].lower() == repo.lower():
-            s *= REPO_BOOST
-        if d["kept"]:
-            s *= KEPT_PENALTY
-        key = (d["source_type"], d["source_id"])
-        if key not in best or s > best[key]["score"]:
-            best[key] = {**d, "score": s}
+        base = rrf[d["id"]] / norm
+        if d["source_type"] == "episode" and d["source_id"] in lift:
+            # 페이지에 들어간 노트는 숨기고, 그 페이지가 노트의 점수를 받는다. 리랭커는 노트 글을 근거로 같이 본다.
+            targets = [({**page_chunk[p], "evidence": d["text"]}) for p in lift[d["source_id"]] if p in page_chunk]
+        else:
+            targets = [d]
+        for t in targets:
+            sc = base
+            if repo and t["repo"] and t["repo"].lower() == repo.lower():
+                sc *= REPO_BOOST
+            if t["kept"]:
+                sc *= KEPT_PENALTY
+            key = (t["source_type"], t["source_id"])
+            if key not in best or sc > best[key]["score"]:
+                best[key] = {**t, "score": sc, "evidence": t.get("evidence") or best.get(key, {}).get("evidence")}
     ranked = sorted(best.values(), key=lambda r: r["score"], reverse=True)
     fused_order = [(r["source_type"], r["source_id"]) for r in ranked]
     reranked = False
     if rerank and ranked:
         n = app.settings.rerank_candidates
         head, tail = ranked[:n], ranked[n:]
-        order, usage = app.reranker.rerank(query, [h["text"] for h in head], len(head))
+        order, usage = app.reranker.rerank(query, [_rerank_text(h) for h in head], len(head))
         if usage:
             with app.db.tx() as conn:
                 metering.record_usage(conn, usage, account, profiles[0] if profiles else None)
