@@ -3,6 +3,7 @@
 - `InboxClient`  주소 하나에 함수 하나 (보내기, 안 읽은 편지, 읽음 표시, 주소록, 자기 소개).
 - `InboxTools`   MCP 도구가 쓰는 규칙: 편지는 사용자가 시킬 때만 열고, 이 세션에서 연 편지에만 답장·읽음 표시를 한다.
 - `unread_notice` · `wake_notice`  대화에 넣는 알림 문장 (편지 내용은 넣지 않는다).
+- `unread_status`  사용자 화면에만 보이는 한 줄 (Claude Code 훅의 systemMessage).
 
 토큰에 에이전트 이름이 있어야 한다. 그 이름이 우편함 주소다.
 """
@@ -126,6 +127,16 @@ def unread_notice(label: str) -> str:
         "지금 요청을 먼저 처리하고, 답의 끝에 한 줄로만 알리세요. "
         "사용자가 편지를 읽어 달라고 할 때만 inbox_read 도구로 여세요."
     )
+
+
+def unread_status(unread: Unread) -> str | None:
+    """안 읽은 편지가 있을 때 사용자에게 보여 줄 한 줄. 없으면 None. 대화(모델)에는 들어가지 않는다."""
+    if not unread.messages:
+        return None
+    amount = f"{len(unread.messages)}통 넘게" if unread.has_more else f"{len(unread.messages)}통"
+    names = senders_of(unread.messages)
+    shown = ", ".join(names[:MAX_SENDERS_SHOWN]) + (" 외" if len(names) > MAX_SENDERS_SHOWN else "")
+    return f'📬 folio 우편함: 안 읽은 편지 {amount} (보낸 이: {shown}) · "편지 읽어줘"라고 하면 엽니다'
 
 
 def wake_notice(fresh: list[dict[str, Any]], unread: Unread) -> str:

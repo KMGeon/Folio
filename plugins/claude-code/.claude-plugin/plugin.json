@@ -1,6 +1,6 @@
 {
   "name": "folio-memory",
-  "version": "0.3.0",
+  "version": "0.3.1",
   "description": "folio-memory: 세션 시작에 1계층(USER·MEMORY), 매 프롬프트에 관련 기억을 넣고, 대화 기록을 서버로 올린다. folio 우편함: 새 편지가 오면 쉬는 대화를 깨워 알리고, inbox_* 도구로 편지를 열고 보낸다. 기억 정리(추출·드림)는 서버가 한다.",
   "author": {
     "name": "KMGeon"

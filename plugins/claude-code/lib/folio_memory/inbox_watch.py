@@ -7,7 +7,9 @@
    - 사람이 보지 않는 실행(claude -p·Agent SDK = CLAUDE_CODE_ENTRYPOINT=sdk-*, 빼는 폴더 아래 세션)과 하위 에이전트는 맡지 않는다.
    - 편지 번호마다 한 번만 알린다 (모든 세션 공용 기록). 없으면 깨어난 대화가 답을 마칠 때 같은 편지로 또 깨운다.
    - 연결이 안 되면 간격을 늘려(최대 10배) 다시 보고, 우편함을 쓸 수 없는 답(401·403·404·405)이면 끝낸다.
-2. 질문 때 알림 (Claude Code·Antigravity): 안 읽은 편지 수가 세션이 들은 수보다 늘었을 때 한 줄을 넣는다.
+2. 질문 때 알림
+   - Claude Code: 안 읽은 편지가 있으면 세션 시작·질문마다 사용자 화면에 한 줄(systemMessage, `unread_status`). 대화에는 넣지 않는다.
+   - Antigravity: 화면 줄이 없어 안 읽은 수가 세션이 들은 수보다 늘었을 때 대화에 한 줄을 넣는다.
 
 설정 (환경 변수)
   FOLIO_MEMORY_INBOX_WATCH_SECONDS   확인 간격(초), 기본 30. 0이면 지켜보지 않는다
@@ -149,11 +151,16 @@ def notice_due(previous: str, now: Unread) -> bool:
 
 
 # ── 질문 때 알림 ──
-def prompt_notice(inbox: InboxClient, agent: str, inp: dict, timeout: float) -> str | None:
-    sid = inp.get("session_id") or ""
-    if not sid or inp.get("subagent") or not inp.get("first_invocation", True) or not inbox.configured:
+def prompt_unread(inbox: InboxClient, inp: dict, timeout: float) -> Unread | None:
+    """세션 시작·질문 때 볼 안 읽은 편지. 하위 에이전트·세션 없는 입력·우편함 미설정이면 보지 않는다."""
+    if not inp.get("session_id") or inp.get("subagent") or not inp.get("first_invocation", True) or not inbox.configured:
         return None
-    now = inbox.unread(PULL_LIMIT, timeout=timeout)
+    return inbox.unread(PULL_LIMIT, timeout=timeout)
+
+
+def prompt_notice(agent: str, inp: dict, now: Unread) -> str | None:
+    """대화에 넣는 한 줄: 이 세션이 들은 수보다 늘었을 때만."""
+    sid = inp.get("session_id") or ""
     due = notice_due(told(agent, sid), now)
     set_told(agent, sid, now.count_label())
     return unread_notice(now.count_label()) if due else None
