@@ -143,8 +143,11 @@ def format_hits(hits: list[Hit]) -> str | None:
     return "\n".join(lines)
 
 
-RESET_SOURCES = ("clear", "compact")
-INBOX_EVENTS = ("session-start", "user-prompt")  # 우편함도 같이 보는 훅  # 대화가 비워지는 SessionStart source
+RESET_SOURCES = ("clear", "compact")  # 대화가 비워지는 SessionStart source
+# 우편함도 같이 보는 훅. Antigravity는 세션 시작 때 보여 줄 곳이 없어 질문 때만 본다.
+INBOX_EVENTS = {"claude-code": ("session-start", "user-prompt"), "antigravity": ("user-prompt",)}
+# 세션 시작 훅 한도는 5초라 우편함은 짧게 본다 (느려도 브리프를 잃지 않게).
+INBOX_TIMEOUT = {"session-start": 2.0, "user-prompt": RECALL_TIMEOUT}
 
 
 def on_session_start(client: MemoryClient, agent: str, inp: dict) -> str | None:
@@ -220,10 +223,10 @@ def run(event: str, agent: str, stdin_text: str, client: MemoryClient | None = N
         return {}
     inbox = inbox or InboxClient(client.config)
     unread: Unread | None = None
-    if event in INBOX_EVENTS and inbox.configured:
+    if event in INBOX_EVENTS[agent] and inbox.configured:
         # 우편함 확인은 검색과 같이 돌린다 (훅 시간 한도 안에서 하나가 다른 하나를 기다리지 않게).
         with ThreadPoolExecutor(max_workers=1) as pool:
-            pending = pool.submit(_safe, agent, "inbox-notice", inbox_watch.prompt_unread, inbox, inp, RECALL_TIMEOUT)
+            pending = pool.submit(_safe, agent, "inbox-notice", inbox_watch.prompt_unread, inbox, inp, INBOX_TIMEOUT[event])
             context = _safe(agent, event, HANDLERS[event], client, agent, inp)
             unread = pending.result()
     else:
