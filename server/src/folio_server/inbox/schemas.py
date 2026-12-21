@@ -43,6 +43,11 @@ class AgentCard(BaseModel):
     unread: int
     sent: int
     received: int
+    version: str | None = Field(default=None, description="The plugin version the agent last reported")
+    handoff_version: int | None = Field(default=None, description="The instructions version the agent set itself up from")
+    checked_at: str | None = Field(default=None, description="When the agent last reported")
+    check_ok: bool | None = None
+    check_detail: str | None = None
     webhook: WebhookOut | None
 
 
@@ -64,6 +69,21 @@ class ProfileOut(BaseModel):
     receives: str | None
     updated_at: str
     updated_by: str
+    version: str | None = None
+    handoff_version: int | None = None
+    checked_at: str | None = None
+    check_ok: bool | None = None
+    check_detail: str | None = None
+
+
+class ReleaseOut(BaseModel):
+    """The versions the owner wants every agent on. All null before the first [모두 업데이트]."""
+
+    plugin_version: str | None
+    handoff_version: int | None
+    released_at: str | None
+    released_by: str | None
+    latest_plugin_version: str = Field(description="The newest plugin version this server knows")
 
 
 class WebhookCreated(BaseModel):

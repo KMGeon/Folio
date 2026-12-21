@@ -10,7 +10,7 @@ from sqlalchemy.dialects.postgresql import insert as pg_insert
 from folio_server.auth import service as auth
 from folio_server.auth.tokens import SCOPE_MEMORY
 from folio_server.db.engine import Database
-from folio_server.db.models import InboxAgentProfile, InboxMessage, InboxWebhook
+from folio_server.db.models import InboxAgentProfile, InboxMessage, InboxRelease, InboxWebhook
 from folio_server.shared.rows import obj_dict
 
 ME = "me"  # the account's owner, writing from the web
@@ -55,6 +55,21 @@ class Profile:
     receives: str | None
     updated_at: str
     updated_by: str
+    version: str | None = None
+    handoff_version: int | None = None
+    checked_at: str | None = None
+    check_ok: bool | None = None
+    check_detail: str | None = None
+
+
+@dataclass(frozen=True)
+class Release:
+    """The versions every agent of the account should run (one row per account)."""
+
+    plugin_version: str
+    handoff_version: int
+    released_at: str
+    released_by: str
 
 
 def _message(m: InboxMessage) -> Message:
@@ -91,6 +106,21 @@ def _profile(pr: InboxAgentProfile) -> Profile:
         receives=row.get("receives"),
         updated_at=row["updated_at"],
         updated_by=row["updated_by"],
+        version=row.get("version"),
+        handoff_version=row.get("handoff_version"),
+        checked_at=row.get("checked_at"),
+        check_ok=row.get("check_ok"),
+        check_detail=row.get("check_detail"),
+    )
+
+
+def _release(r: InboxRelease) -> Release:
+    row = obj_dict(r)
+    return Release(
+        plugin_version=row["plugin_version"],
+        handoff_version=row["handoff_version"],
+        released_at=row["released_at"],
+        released_by=row["released_by"],
     )
 
 
@@ -238,7 +268,7 @@ class InboxStore:
             return {r.agent: _profile(r) for r in rows}
 
     async def put_profile(self, account_id: str, agent: str, fields: dict, updated_by: str) -> Profile:
-        """Sets the given fields (role, receives) of the agent's line; the others stay as they were."""
+        """Sets the given fields (role, receives, and the report fields) of the agent's line; the others stay as they were."""
         values = {"account_id": uuid.UUID(account_id), "agent": agent, **fields, "updated_at": func.now(), "updated_by": updated_by}
         stmt = pg_insert(InboxAgentProfile).values(**values)
         stmt = stmt.on_conflict_do_update(
@@ -249,6 +279,32 @@ class InboxStore:
             row = await s.scalar(stmt)
             assert row is not None
             return _profile(row)
+
+    # ---------- release ----------
+
+    async def release(self, account_id: str) -> Release | None:
+        async with self._db.tx() as s:
+            row = await s.get(InboxRelease, uuid.UUID(account_id))
+            return None if row is None else _release(row)
+
+    async def put_release(self, account_id: str, plugin_version: str, handoff_version: int, released_by: str) -> Release:
+        """Sets the account's one release row; every press is a new released_at."""
+        values = {
+            "account_id": uuid.UUID(account_id),
+            "plugin_version": plugin_version,
+            "handoff_version": handoff_version,
+            "released_at": func.now(),
+            "released_by": released_by,
+        }
+        stmt = pg_insert(InboxRelease).values(**values)
+        stmt = stmt.on_conflict_do_update(
+            index_elements=[InboxRelease.account_id],
+            set_={k: stmt.excluded[k] for k in ("plugin_version", "handoff_version", "released_at", "released_by")},
+        ).returning(InboxRelease)
+        async with self._db.tx() as s:
+            row = await s.scalar(stmt)
+            assert row is not None
+            return _release(row)
 
     # ---------- webhooks ----------
 
