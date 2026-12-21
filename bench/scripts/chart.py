@@ -43,7 +43,7 @@ def main(src: str, out: str) -> None:
         ("검색 시간 중앙값 (초)", "짧을수록 좋음", [r["search_p50_ms"] / 1000 for _, r in rows], lambda v: f"{v:.1f}", None),
     ]
     fig, axes = plt.subplots(1, 3, figsize=(13.5, 3.9), dpi=200, gridspec_kw={"wspace": 0.08})
-    for i, (ax, (title, sub, vals, fmt, xmax)) in enumerate(zip(axes, panels)):
+    for i, (ax, (title, sub, vals, fmt, xmax)) in enumerate(zip(axes, panels, strict=True)):
         ax.barh(range(len(vals)), vals, color=colors, height=0.62, edgecolor="white", linewidth=2)
         top = xmax or max(vals) * 1.22
         ax.set_xlim(0, top)
@@ -61,7 +61,7 @@ def main(src: str, out: str) -> None:
         for side in ("top", "right", "bottom"):
             ax.spines[side].set_visible(False)
         ax.spines["left"].set_color(AXIS)
-    for lbl, (k, _) in zip(axes[0].get_yticklabels(), rows):
+    for lbl, (k, _) in zip(axes[0].get_yticklabels(), rows, strict=True):
         if k.startswith("Folio"):
             lbl.set_fontweight("bold")
     fig.text(0.005, -0.04, "LoCoMo 질문 1,540개 · 답변·채점 claude-haiku-5-5 · mem0·Hindsight 오픈소스판 · 같은 맥에서 측정 (2026-12-21)",
