@@ -32,7 +32,7 @@ export type NavGroup = { title?: string; items: NavItem[] };
 export type AreaKey = "home" | "agent" | "inbox" | "learn" | "manage";
 
 /**
- * The area's colour, the same in the rail, the panel and the home cards. Theme tokens
+ * The area's colour, the same in the top bar and the home cards. Theme tokens
  * only, class names spelled out in full so Tailwind finds them.
  */
 export type AreaTone = { text: string; soft: string; solid: string };
@@ -46,14 +46,14 @@ const TONE = {
 
 export type NavArea = {
   key: AreaKey;
-  /** The name under the icon in the rail, and the first half of the top bar. */
+  /** The area's name in the menus, and the first half of the top bar. */
   label: string;
-  /** One line under the name at the top of the panel: whose this area is. */
+  /** One line saying whose this area is (read out with the area's section). */
   blurb: string;
   icon: LucideIcon;
   tone: AreaTone;
   groups: NavGroup[];
-  /** Sits at the foot of the rail, away from the four areas of the library. */
+  /** Sits at the foot of the menu, away from the four areas of the library. */
   foot?: boolean;
 };
 
@@ -61,10 +61,10 @@ const shelfRows = (room: RoomKey): NavItem[] =>
   SHELF_LIST.filter((s) => s.room === room).map((s) => ({ href: s.path, label: s.label, icon: s.icon, count: s.kind }));
 
 /**
- * The menu: a rail of five areas (홈, 에이전트, 우편함, 배움, and 관리 at the foot), and
- * beside it a panel with the screens of the area on show. An area with one screen has
- * no panel. Order and names are fixed by the design
- * (docs/superpowers/specs/2026-12-07-folio-rail-nav-design.md).
+ * The menu: five areas (홈, 에이전트, 우편함, 배움, and 관리 at the foot). From 768px one
+ * side menu lists them all: the one-screen areas as rows, the others under their names.
+ * On a phone they are a bar at the foot, with the screens of the area on show in a row
+ * under the top bar (docs/design-system.md).
  */
 export const NAV_AREAS: NavArea[] = [
   {
@@ -166,12 +166,12 @@ export function areaItems(area: NavArea): NavItem[] {
   return area.groups.flatMap((g) => g.items);
 }
 
-/** Where the rail button of an area goes: its first screen. */
+/** Where an area's button in the phone foot bar goes: its first screen. */
 export function areaHref(area: NavArea): string {
   return areaItems(area)[0].href;
 }
 
-/** An area with one screen opens no panel: the rail button is the screen. */
+/** An area with more than one screen: it gets a titled section in the side menu and a screen row on a phone. */
 export function hasPanel(area: NavArea): boolean {
   return areaItems(area).length > 1;
 }

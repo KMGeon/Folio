@@ -1,9 +1,8 @@
 "use client";
 
 import { DropdownMenu } from "@astryxdesign/core/DropdownMenu";
-import { IconButton } from "@astryxdesign/core/IconButton";
 import { useQueryClient } from "@tanstack/react-query";
-import { ChevronDown, ChevronRight, LogOut, PanelLeftClose, PanelLeftOpen } from "lucide-react";
+import { ChevronDown, ChevronRight, LogOut } from "lucide-react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { useState, type ReactNode } from "react";
@@ -65,16 +64,16 @@ function useLogout(): Logout {
 }
 
 /**
- * The signed-in frame (docs/superpowers/specs/2026-12-07-folio-rail-nav-design.md):
+ * The signed-in frame (docs/design-system.md):
  *
- * - a rail of areas on the left: 홈, 에이전트, 우편함, 배움, and 관리 at the foot;
- * - beside it a panel with the screens of the area on show (none for an area with one screen);
- * - a see-through top bar: the area's icon with where you are, unread letters, and the account menu;
+ * - from 768px, one side menu on the left with every area (홈, 우편함, 에이전트, 배움, and
+ *   관리 at the foot); it is the only menu there, so it always shows;
+ * - a 44px top bar: the area's icon with where you are, and the account menu;
  * - the screen, using the full remaining width.
  *
- * On a phone (below 768px) the rail is a bar at the foot of the screen and the panel a
- * scrolling row under the top bar. Which of the two panels shows is left to CSS, so the
- * first paint from the server is already right on a phone.
+ * On a phone (below 768px) the areas are a bar at the foot of the screen and the screens
+ * of the area on show a scrolling row under the top bar. Which menu shows is left to CSS,
+ * so the first paint from the server is already right on a phone.
  */
 export function AppShell({ children }: { children: ReactNode }) {
   const pathname = usePathname();
@@ -107,7 +106,6 @@ function SignedOut({ pathname }: { pathname: string }) {
 
 function Frame({ pathname, me, children }: { pathname: string; me: Me | undefined; children: ReactNode }) {
   const exit = useLogout();
-  const [panelHidden, setPanelHidden] = useState(false);
 
   const areas = visibleAreas(me?.role);
   // The area is found in the full menu, so an admin screen opened before the account has
@@ -125,13 +123,12 @@ function Frame({ pathname, me, children }: { pathname: string; me: Me | undefine
         본문으로 건너뛰기
       </a>
       <Rail areas={areas} current={current} pathname={pathname} />
-      {!panelHidden ? <Sidebar areas={areas} pathname={pathname} role={me?.role} /> : null}
+      <Sidebar areas={areas} pathname={pathname} role={me?.role} />
       <div className="flex min-w-0 flex-1 flex-col pb-16 md:pb-0">
         <TopBar
           pathname={pathname}
           me={me}
           exit={exit}
-          panelToggle={{ hidden: panelHidden, toggle: () => setPanelHidden((v) => !v) }}
         />
         {panel ? <PanelRow area={panel} pathname={pathname} role={me?.role} /> : null}
         {/*
@@ -396,30 +393,16 @@ function TopBar({
   pathname,
   me,
   exit,
-  panelToggle,
 }: {
   pathname: string;
   me: Me | undefined;
   exit: Logout;
-  panelToggle: { hidden: boolean; toggle: () => void } | null;
 }) {
   const where = locate(pathname);
   const area = areaFor(pathname);
   const AreaIcon = area?.icon;
   return (
     <div className="sticky top-0 z-20 flex h-11 shrink-0 items-center gap-2 border-b border-line bg-body px-3 md:px-6">
-      {panelToggle ? (
-        <span className="hidden md:inline-flex">
-          <IconButton
-            label={panelToggle.hidden ? "옆 메뉴 펼치기" : "옆 메뉴 접기"}
-            tooltip={panelToggle.hidden ? "옆 메뉴 펼치기" : "옆 메뉴 접기"}
-            variant="ghost"
-            size="sm"
-            icon={panelToggle.hidden ? <PanelLeftOpen aria-hidden /> : <PanelLeftClose aria-hidden />}
-            onClick={panelToggle.toggle}
-          />
-        </span>
-      ) : null}
       <div role="group" aria-label="현재 위치" className="flex min-w-0 items-center gap-2">
         {area && AreaIcon ? (
           <span
@@ -484,14 +467,17 @@ function Avatar({ handle }: { handle: string | undefined }) {
   );
 }
 
-/** "안 읽은 편지 N" in the top bar, a way to the inbox. Hidden when nothing is unread, and on phones (the rail badge says it). */
+/**
+ * "안 읽은 편지 N" in the top bar, a way to the inbox. Hidden when nothing is unread, on
+ * phones (the foot bar's badge says it) and from 768px (the side menu's 우편함 row says it).
+ */
 function UnreadPill() {
   const { data } = useInboxUnread();
   if (!data) return null;
   return (
     <Link
       href="/inbox"
-      className="hidden h-7 items-center gap-1.5 rounded-md border border-line-strong px-2.5 text-[12px] text-fg outline-none transition-colors hover:text-danger focus-visible:ring-2 focus-visible:ring-fg sm:inline-flex"
+      className="hidden h-7 items-center gap-1.5 rounded-md border border-line-strong px-2.5 text-[12px] text-fg outline-none transition-colors hover:text-danger focus-visible:ring-2 focus-visible:ring-fg sm:inline-flex md:hidden"
     >
       <span aria-hidden className="size-1.5 rounded-full bg-danger" />
       안 읽은 편지 <span className="font-semibold text-fg tabular-nums">{formatNumber(data)}</span>

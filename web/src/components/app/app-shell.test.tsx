@@ -200,8 +200,7 @@ describe("AppShell", () => {
       expect(rail().getByRole("link", { name: area })).toHaveAttribute("aria-current", "page");
       expect(screen.queryByRole("navigation", { name: `${area} 메뉴` })).not.toBeInTheDocument();
       expect(screen.queryByRole("navigation", { name: `${area} 화면` })).not.toBeInTheDocument();
-      // The side menu holds every area, so it can still fold away here.
-      expect(screen.getByRole("button", { name: "옆 메뉴 접기" })).toBeInTheDocument();
+      expect(screen.queryByRole("button", { name: "옆 메뉴 접기" })).not.toBeInTheDocument();
       unmount();
     }
   });
@@ -276,18 +275,12 @@ describe("AppShell", () => {
     expect(panel("관리").getAllByRole("link").map((a) => a.textContent)).toEqual(["시작하기", "토큰", "API 문서"]);
   });
 
-  test("the panel folds away and comes back from the top bar", async () => {
+  test("the side menu is the only menu on a wide screen, so it cannot fold away", () => {
     state.me = { account_id: "a1", handle: "friend", role: "member", email: null };
     renderShell();
-    const user = userEvent.setup();
-
-    await user.click(screen.getByRole("button", { name: "옆 메뉴 접기" }));
-    expect(screen.queryByRole("navigation", { name: "에이전트 메뉴" })).not.toBeInTheDocument();
-    // The rail stays.
-    expect(rail().getByRole("link", { name: "에이전트" })).toBeInTheDocument();
-
-    await user.click(screen.getByRole("button", { name: "옆 메뉴 펼치기" }));
+    expect(screen.queryByRole("button", { name: "옆 메뉴 접기" })).not.toBeInTheDocument();
     expect(screen.getByRole("navigation", { name: "에이전트 메뉴" })).toBeInTheDocument();
+    expect(screen.getByRole("navigation", { name: "관리 메뉴" })).toBeInTheDocument();
   });
 
   test("the top bar has no 넣기 menu; each shelf has its own new button", () => {
