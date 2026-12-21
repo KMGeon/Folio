@@ -231,7 +231,7 @@ describe("pages", () => {
 
   test("one page shows its text, versions and evidence, and loads the full history on demand", async () => {
     const detail: PageDetail = {
-      page: { id: 1, profile: "personal", type: "topic", slug: "deploy", repo: null, title: "배포", summary: "main 푸시", status: "active", version: 2, updated_at: "2026-12-20T00:00:00Z", current: "main에 머지하면 Actions가 배포한다", merged_into: null, created_at: "2026-12-01T00:00:00Z" },
+      page: { id: 1, profile: "personal", type: "topic", slug: "deploy", repo: null, title: "배포", summary: "main 푸시", status: "active", version: 2, pinned: false, updated_at: "2026-12-20T00:00:00Z", current: "main에 머지하면 Actions가 배포한다", merged_into: null, created_at: "2026-12-01T00:00:00Z" },
       history: [
         { version: 2, change: "Actions 추가", created_at: "2026-12-20T00:00:00Z" },
         { version: 1, change: "처음", created_at: "2026-12-01T00:00:00Z" },
@@ -243,7 +243,7 @@ describe("pages", () => {
       "GET /memory/api/memory/pages/1/history": () => ({
         page: detail.page,
         history: [{ version: 2, change: "Actions 추가", previous_current: "손으로 배포한다", fact_changed_at: null, run_id: null, card_id: null, created_at: "2026-12-20T00:00:00Z" }],
-      }),
+      }),      "POST /memory/api/memory/pages/1/pin": () => ({ id: 1, pinned: true }),
     });
     wrap(<PageView type="topic" slug="deploy" profile="personal" />);
     expect(await screen.findByRole("heading", { level: 1, name: "배포" })).toBeInTheDocument();
@@ -254,6 +254,10 @@ describe("pages", () => {
     await userEvent.click(screen.getByRole("button", { name: "모든 버전" }));
     const all = await screen.findByRole("list", { name: "모든 버전" });
     expect(within(all).getByText("손으로 배포한다")).toBeInTheDocument();
+
+    await userEvent.click(screen.getByRole("button", { name: "고정" }));
+    await waitFor(() => expect(calls("POST", "/memory/api/memory/pages/1/pin")).toHaveLength(1));
+    expect(mocks.notify.success).toHaveBeenCalledWith("고정했습니다. 드림이 이 페이지를 고치지 않습니다");
   });
 
   test("a missing page says so", async () => {
@@ -332,6 +336,7 @@ describe("CardsView", () => {
       "POST /memory/api/memory/cards/c2/reject": () => ({ status: "rejected" }),
     });
     wrap(<CardsView />);
+    await userEvent.click(await screen.findByRole("radio", { name: "검토 대기" }));
     const list = await screen.findByRole("list", { name: "카드" });
     const [first, second] = within(list).getAllByRole("listitem");
     expect(within(first).getByText("MEMORY를 이렇게 바꿉니다")).toBeInTheDocument();
@@ -354,10 +359,10 @@ describe("CardsView", () => {
         url.searchParams.get("status") === "applied" ? { cards: [card({ status: "applied" })] } : { cards: [] },
     });
     wrap(<CardsView />);
-    expect(await screen.findByText("검토할 카드가 없습니다")).toBeInTheDocument();
-    await userEvent.click(screen.getByRole("radio", { name: "반영됨" }));
-    const list = await screen.findByRole("list", { name: "카드" });
+    const list = await screen.findByRole("list", { name: "카드" }); // 드림이 바로 반영하니 반영됨이 첫 탭
     expect(within(list).queryByRole("button", { name: "승인" })).not.toBeInTheDocument();
+    await userEvent.click(screen.getByRole("radio", { name: "반영 못 함" }));
+    expect((await screen.findAllByText("반영 못 함 카드가 없습니다")).length).toBeGreaterThan(0);
   });
 
   test("a stale card says the page moved on", async () => {

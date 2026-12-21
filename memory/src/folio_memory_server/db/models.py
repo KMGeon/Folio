@@ -171,6 +171,7 @@ class Page(Base):
     status: Mapped[str] = mapped_column(server_default=text("'active'"))
     merged_into: Mapped[int | None] = mapped_column(BigInteger, ForeignKey("memory_pages.id"))
     version: Mapped[int] = mapped_column(server_default=text("1"))
+    pinned: Mapped[bool] = mapped_column(server_default=text("false"))  # 고정: 드림·카드가 건드리지 않는다 (mem0 immutable)
     created_at: Mapped[datetime] = _now()
     updated_at: Mapped[datetime] = _now()
 

@@ -1,9 +1,12 @@
-"""승인 카드 반영: base_version이 다르면 stale."""
+"""카드 반영: base_version이 다르면 stale. 드림이 끝나면 자동으로, 웹에서는 손으로도 부른다.
+
+내용 모양이 틀렸거나 고정(pinned) 페이지를 건드리는 카드는 CardError."""
 
 from __future__ import annotations
 
 from typing import Any
 
+from pydantic import ValidationError
 from sqlalchemy import delete, func, insert, select, update
 from sqlalchemy.dialects.postgresql import distinct_on
 from sqlalchemy.orm import Session
@@ -11,6 +14,7 @@ from sqlalchemy.orm import Session
 from folio_memory_server.admin import metering
 from folio_memory_server.db.models import Brief, Card, Chunk, Page, PageHistory
 from folio_memory_server.ingest import chunks
+from folio_memory_server.providers.llm.schemas import CARD_PAYLOADS, MAX_CURRENT, card_pages
 
 
 class CardError(ValueError):
@@ -67,6 +71,11 @@ def _set_status(s: Session, card_id, status: str) -> None:
     s.execute(update(Card).where(Card.id == card_id).values(status=status, decided_at=func.now()))
 
 
+def mark(s: Session, card_id, status: str) -> None:
+    """반영하지 못한 카드를 닫는다 (자동 반영에서 invalid)."""
+    _set_status(s, card_id, status)
+
+
 def _stale(s: Session, card_id) -> dict:
     _set_status(s, card_id, "stale")
     return {"status": "stale"}
@@ -87,10 +96,26 @@ def decide(app, account: str, card_id: str, approve: bool) -> dict:
         if not approve:
             _set_status(s, card_id, "rejected")
             return {"status": "rejected"}
-    handler = HANDLERS.get(card.kind)
-    if handler is None:
-        raise CardError(f"unknown card kind {card.kind}")
-    return handler(app, account, card, card.payload)
+        handler, shape = HANDLERS.get(card.kind), CARD_PAYLOADS.get(card.kind)
+        if handler is None or shape is None:
+            raise CardError(f"unknown card kind {card.kind}")
+        try:
+            payload = shape.model_validate(card.payload).model_dump()
+        except ValidationError as e:
+            raise CardError(f"bad {card.kind} payload: {e.error_count()} errors") from None
+        for t, slug in card_pages(card.kind, payload):
+            pinned = s.scalar(
+                select(Page.id).where(
+                    Page.account == account,
+                    Page.profile.is_not_distinct_from(card.profile),
+                    Page.type == t,
+                    Page.slug == slug,
+                    Page.pinned,
+                )
+            )
+            if pinned is not None:
+                raise CardError(f"page {t}/{slug} is pinned")
+    return handler(app, account, card, payload)
 
 
 def _brief_edit(app, account: str, card: Card, p: dict) -> dict:
@@ -240,8 +265,12 @@ def _promote_shared(app, account: str, card: Card, p: dict) -> dict:
         src = _page(s, account, profile, p["page"])
         if src is None or _moved(card, src):
             return _stale(s, card.id)
-        if _page(s, account, None, src, lock=False):
+        shared = _page(s, account, None, src, lock=False)
+        if shared is not None:
             _set_status(s, card.id, "stale")
+            merged = f"{shared.current}\n{src.current}"
+            if len(merged) > MAX_CURRENT:
+                return {"status": "stale"}
             s.execute(
                 insert(Card).values(
                     account=account,
@@ -254,6 +283,7 @@ def _promote_shared(app, account: str, card: Card, p: dict) -> dict:
                         "source": {"type": src.type, "slug": src.slug},
                         "target": {"type": src.type, "slug": src.slug},
                         "target_profile": "shared",
+                        "merged_current": merged,
                     },
                 )
             )

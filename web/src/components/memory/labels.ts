@@ -7,12 +7,15 @@ const CARD_KIND: Record<string, string> = {
   brief_edit: "브리프 고치기",
   page_split: "페이지 나누기",
   page_merge: "페이지 합치기",
+  page_edit: "페이지 이름 바꾸기",
+  promote_shared: "공용으로 올리기",
 };
 const CARD_STATUS: Record<string, string> = {
   pending: "검토 대기",
   applied: "반영됨",
   rejected: "거절됨",
   stale: "지난 제안",
+  invalid: "반영 못 함",
 };
 const SOURCE: Record<string, string> = { page: "페이지", episode: "메모" };
 

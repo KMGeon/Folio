@@ -40,6 +40,7 @@ class Settings(BaseSettings):
 
     extract_quiet_seconds: int = 1800
     dream_delay_seconds: int = 300
+    dream_auto_apply: bool = True  # 드림이 낸 카드를 승인 없이 바로 반영 (끄면 웹에서 손으로 승인)
     job_lease_seconds: int = Field(900, gt=0)  # 작업자가 죽으면 이만큼 뒤 다른 작업자가 다시 가져간다
     worker_idle_seconds: float = Field(2.0, gt=0)  # 할 일이 없을 때 쉬는 시간
     worker_schedule_seconds: float = Field(60.0, gt=0)  # 추출·드림 예약 주기
