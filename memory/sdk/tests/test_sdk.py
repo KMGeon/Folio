@@ -212,6 +212,25 @@ def test_session_start_writes_brief_file_and_injects_until_imported(tmp_path):
     assert hooks.run("session-start", "claude-code", json.dumps({"session_id": "s2", "source": "startup"}), c) == {}
 
 
+def test_session_start_uses_the_tokens_agent_scope():
+    """칸은 토큰의 에이전트(기기)로 정해진다: 맥북 토큰이면 macbook 칸. 에이전트 칸엔 직접 관리 안내가 붙는다."""
+    from folio_memory import brief_file
+
+    class DeviceClient(FakeClient):
+        def brief(self, agent=None):
+            self.calls.append(("brief", agent))
+            return {"shared": "무건님.", "agent": agent or "macbook", "agent_body": "" if agent else "orca 워크트리", "agent_version": 1}
+
+    c = DeviceClient()
+    hooks.run("session-start", "claude-code", json.dumps({"session_id": "d1", "source": "startup"}), c)
+    assert c.calls == [("brief", None)]  # 토큰에 이름이 있으면 플러그인 이름으로 다시 묻지 않는다
+    text = brief_file.path("claude-code").read_text()
+    assert "## macbook 전용\norca 워크트리\n\n" + brief_file.OWN_NOTE in text
+    empty = brief_file.sections({"shared": "", "agent": "macmini", "agent_body": ""}, "claude-code")
+    assert empty == [("macmini 전용", "(비어 있음)\n\n" + brief_file.OWN_NOTE)]  # 비어 있어도 채울 수 있게 안내
+    assert brief_file.sections({"shared": "공용만", "agent": None, "agent_body": ""}, "claude-code") == [("공용", "공용만")]
+
+
 def test_brief_install_keeps_existing_text_and_follows_config_dir(tmp_path, monkeypatch):
     from folio_memory import brief_file
 
