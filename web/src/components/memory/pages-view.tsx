@@ -44,6 +44,12 @@ type Floor = "notes" | "pages" | "brief";
 const PAGE_SIZE = 50;
 const DAY_MS = 24 * 60 * 60 * 1000;
 
+/** How many pages changed in the last `ms` milliseconds. */
+function changedWithin(pages: PageSummary[], ms: number): number {
+  const since = Date.now() - ms;
+  return pages.filter((p) => Date.parse(p.updated_at) >= since).length;
+}
+
 /**
  * The three layers of memory on one admin screen. Tiles on top count each layer and pick
  * which one the table below shows: 1층 메모 (raw notes), 2층 페이지 (topic pages the
@@ -58,8 +64,8 @@ export function PagesView() {
   const brief = useBrief();
 
   const all = pages.data?.pages ?? [];
-  const [now] = useState(() => Date.now());
-  const changedToday = all.filter((p) => now - Date.parse(p.updated_at) < DAY_MS).length;
+  // Only once the pages have loaded: never while the page is prerendered.
+  const changedToday = pages.data ? changedWithin(all, DAY_MS) : 0;
   const pinned = all.filter((p) => p.pinned).length;
   // Pages resolve an empty choice to one profile; notes would read it as "every profile".
   // Use the profile the pages answer names so both tables and the counts show the same one.
