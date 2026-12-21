@@ -89,7 +89,7 @@ export const NAV_AREAS: NavArea[] = [
           { href: "/memories", label: "기억", icon: NotebookText, count: "memories" },
           // Topic pages the dream keeps up to date.
           { href: "/pages", label: "페이지", icon: FileText },
-          // The two notes every session starts with (USER, MEMORY).
+          // The briefs every session starts with: shared + one per agent.
           { href: "/brief", label: "브리프", icon: Pin },
           // Approval cards: the memory server lets admins only decide them.
           { href: "/dream", label: "드림", icon: MoonStar, adminOnly: true },

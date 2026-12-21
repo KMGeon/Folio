@@ -3,7 +3,10 @@
     folio-memory hook <event> --agent claude-code|antigravity   (stdin: 에이전트가 주는 JSON)
 
 이벤트
-- session-start : 1계층 USER·MEMORY 주입, 우편함의 원하는 판과 맞추고 내 판 보고 (release.py)
+- session-start : 1계층 브리프(공용 + 이 에이전트 칸)를 파일로 쓴다 (brief_file.py).
+                  유저 CLAUDE.md가 그 파일을 가져오면(`folio-memory brief install`) 대화에는 따로 넣지 않는다.
+                  안 가져오면(Antigravity 등) 예전처럼 대화에 넣는다.
+                  우편함의 원하는 판과 맞추고 내 판 보고 (release.py)
 - user-prompt   : 프롬프트로 검색해 관련 기억 주입 (짧은 말·슬래시 명령은 건너뜀, 세션 안에서 이미 넣은 기억은 다시 안 넣음)
 - stop          : 대화 기록 파일에서 새 줄만 서버로 올림 (추출은 서버 작업자가 30분 조용해진 뒤)
 - inbox-watch   : (Claude Code, asyncRewake) 새 편지가 오면 쉬는 대화를 깨운다 — inbox_watch.py
@@ -26,7 +29,7 @@ from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 from typing import Any
 
-from . import inbox_watch, release
+from . import brief_file, inbox_watch, release
 from .client import Hit, MemoryClient
 from .inbox import InboxClient, Unread, unread_status
 from .state import log, safe_name, state_dir
@@ -119,8 +122,8 @@ def save_state(agent: str, session_id: str, st: dict) -> None:
 
 
 # ── 동작 ──
-def format_brief(b: dict) -> str | None:
-    parts = [f"## {k}\n{v.strip()}" for k, v in b.items() if v and v.strip()]
+def format_brief(b: dict, agent: str = "") -> str | None:
+    parts = [f"## {t}\n{body}" for t, body in brief_file.sections(b, agent)]
     if not parts:
         return None
     return "<folio-memory-brief>\n" + "\n\n".join(parts) + "\n</folio-memory-brief>"
@@ -153,7 +156,15 @@ INBOX_TIMEOUT = {"session-start": 2.0, "user-prompt": RECALL_TIMEOUT}
 def on_session_start(client: MemoryClient, agent: str, inp: dict) -> str | None:
     if inp["session_id"] and inp["source"] in RESET_SOURCES:
         inbox_watch.reset_told(agent, inp["session_id"])
-    return format_brief(client.brief())
+    data = client.brief(agent=agent)
+    try:
+        brief_file.write(agent, data)
+    except OSError as e:  # 파일을 못 써도 예전처럼 대화에는 넣는다
+        log(f"{agent} brief file: {type(e).__name__}: {e}")
+        return format_brief(data, agent)
+    if brief_file.imported(agent):  # CLAUDE.md가 파일을 가져온다 → 같은 글을 두 번 넣지 않는다
+        return None
+    return format_brief(data, agent)
 
 
 def on_user_prompt(client: MemoryClient, agent: str, inp: dict) -> str | None:

@@ -129,8 +129,10 @@ def client(stack):
 
 @pytest.fixture
 def cli_env(stack, tmp_path):
+    env = {k: v for k, v in os.environ.items() if k != "CLAUDE_CONFIG_DIR"}  # 진짜 유저 CLAUDE.md를 보지 않게
     return {
-        **os.environ,
+        **env,
+        "HOME": str(tmp_path / "home"),
         "FOLIO_MEMORY_URL": stack.url,
         "FOLIO_MEMORY_API_KEY": stack.admin_key,
         "FOLIO_MEMORY_STATE_DIR": str(tmp_path / "state"),

@@ -16,12 +16,12 @@ import { EmptyState, ErrorState, LoadingState } from "@/components/app/states";
 import {
   BRIEF_LIMIT,
   episodeKindFrom,
-  useBrief,
+  useBriefs,
+  briefTitle,
   useEpisodes,
   useMemoryStats,
   usePages,
   useProfiles,
-  type BriefKind,
   type EpisodeKind,
   type PageSummary,
 } from "@/lib/api/memory";
@@ -53,7 +53,7 @@ function changedWithin(pages: PageSummary[], ms: number): number {
 /**
  * The three layers of memory on one admin screen. Tiles on top count each layer and pick
  * which one the table below shows: 1층 메모 (raw notes), 2층 페이지 (topic pages the
- * dream keeps) and 3층 브리프 (the two notes every session starts with).
+ * dream keeps) and 3층 브리프 (shared + per-agent briefs every session starts with).
  */
 export function PagesView() {
   const profiles = useProfiles();
@@ -61,7 +61,7 @@ export function PagesView() {
   const [floor, setFloor] = useState<Floor>("pages");
   const pages = usePages({ profile: profile || undefined });
   const stats = useMemoryStats();
-  const brief = useBrief();
+  const brief = useBriefs();
 
   const all = pages.data?.pages ?? [];
   // Only once the pages have loaded: never while the page is prerendered.
@@ -73,7 +73,9 @@ export function PagesView() {
   const byProfile = stats.data?.by_profile ?? {};
   const singleProfile = Object.keys(byProfile).length <= 1;
   const noteCount = stats.data ? (shownProfile && !singleProfile ? (byProfile[shownProfile] ?? 0) : stats.data.episodes) : null;
-  const briefChars = brief.data ? (brief.data.USER ?? "").length + (brief.data.MEMORY ?? "").length : null;
+  const briefScopes = brief.data?.scopes ?? [];
+  const briefChars = brief.data ? (briefScopes.find((s) => s.scope === "shared")?.body ?? "").length : null;
+  const agentBriefs = briefScopes.filter((s) => s.scope !== "shared" && s.body.trim()).length;
 
   return (
     <>
@@ -124,7 +126,7 @@ export function PagesView() {
           level="3층 · 브리프"
           value={briefChars == null ? "…" : formatNumber(briefChars)}
           unit={`/ ${formatNumber(BRIEF_LIMIT)}자`}
-          note="USER · MEMORY 두 장, 세션 시작 때 읽음"
+          note={`공용 + 에이전트 ${formatNumber(agentBriefs)}칸, CLAUDE.md처럼 읽음`}
         />
       </div>
 
@@ -502,17 +504,17 @@ function NotesTable({
 
 // ---------- 3층 브리프 ----------
 
-type BriefRow = { id: BriefKind; title: string; body: string };
-const BRIEF_TITLES: Record<BriefKind, string> = { USER: "USER · 나에 대해", MEMORY: "MEMORY · 지금 기억할 것" };
+type BriefRow = { id: string; title: string; body: string; chars: number };
 
-function BriefTable({ brief }: { brief: ReturnType<typeof useBrief> }) {
+function BriefTable({ brief }: { brief: ReturnType<typeof useBriefs> }) {
   const router = useRouter();
   const rowClick = useRowClick<BriefRow>(() => router.push("/brief"));
   if (brief.isPending) return <LoadingState />;
   if (brief.isError) return <ErrorState error={brief.error} onRetry={() => void brief.refetch()} />;
 
-  const rows: BriefRow[] = (["USER", "MEMORY"] as const).map((k) => ({ id: k, title: BRIEF_TITLES[k], body: (brief.data[k] ?? "").trim() }));
-  const totalChars = rows.reduce((n, r) => n + (brief.data[r.id] ?? "").length, 0);
+  const limit = brief.data.limit || BRIEF_LIMIT;
+  const rows: BriefRow[] = brief.data.scopes.map((s) => ({ id: s.scope, title: briefTitle(s.scope), body: s.body.trim(), chars: s.body.length }));
+  const overLimit = rows.some((r) => r.chars > limit);
   const columns: TableColumn<BriefRow>[] = [
     {
       key: "title",
@@ -535,7 +537,7 @@ function BriefTable({ brief }: { brief: ReturnType<typeof useBrief> }) {
       key: "chars",
       header: <ColumnLabel icon={Hash} label="글자 수" />,
       width: pixel(104),
-      renderCell: (row) => <span className="text-fg-muted tabular-nums">{formatNumber((brief.data[row.id] ?? "").length)}자</span>,
+      renderCell: (row) => <span className="text-fg-muted tabular-nums">{formatNumber(row.chars)}자</span>,
     },
   ];
 
@@ -544,8 +546,8 @@ function BriefTable({ brief }: { brief: ReturnType<typeof useBrief> }) {
       <TableFrame>
         <Table data={rows} columns={columns} idKey="id" aria-label="브리프 목록" plugins={{ rowClick }} {...TABLE_LOOK} />
       </TableFrame>
-      <p className={cn("mt-3 text-[13px] tabular-nums", totalChars > BRIEF_LIMIT ? "text-danger" : "text-fg-muted")}>
-        두 장 합계 {formatNumber(totalChars)} / {formatNumber(BRIEF_LIMIT)}자 ·{" "}
+      <p className={cn("mt-3 text-[13px] tabular-nums", overLimit ? "text-danger" : "text-fg-muted")}>
+        에이전트는 공용 + 자기 칸을 받습니다. 칸마다 {formatNumber(limit)}자 ·{" "}
         <Link href="/brief" className="hover:text-fg hover:underline">
           브리프 화면에서 고치기 →
         </Link>

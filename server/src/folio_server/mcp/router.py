@@ -57,7 +57,7 @@ TOOLS = [
     },
     {
         "name": "get_brief",
-        "description": "Read the user's standing brief: who they are (USER) and what to keep in mind (MEMORY). "
+        "description": "Read the user's standing brief: instructions for every agent (shared) plus this agent's own part. "
         "Read it once at the start of a conversation.",
         "inputSchema": {"type": "object", "properties": {}},
         "annotations": {"readOnlyHint": True},
@@ -110,7 +110,9 @@ def _format_search(data: Any) -> str:
 def _format_brief(data: Any) -> str:
     if not isinstance(data, dict):
         return "No brief."
-    parts = [f"## {k}\n{data[k]}" for k in ("USER", "MEMORY") if isinstance(data.get(k), str) and data[k].strip()]
+    agent = data.get("agent") or "this agent"
+    pairs = [("Shared", data.get("shared")), (f"For {agent}", data.get("agent_body"))]
+    parts = [f"## {title}\n{body.strip()}" for title, body in pairs if isinstance(body, str) and body.strip()]
     return "\n\n".join(parts) or "No brief yet."
 
 

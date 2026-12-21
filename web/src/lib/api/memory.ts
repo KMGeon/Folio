@@ -153,11 +153,25 @@ export interface PageHistory {
 
 export type PageFilter = { [K in "profile" | "type" | "status"]?: NonNullable<QueryOf<"/api/memory/pages">[K]> };
 
-/** The two always-on notes: about the person (`USER`) and the working memory (`MEMORY`). */
-export type BriefKind = "USER" | "MEMORY";
-export type Brief = Record<BriefKind, string>;
-/** USER and MEMORY together stay under this many characters (the memory server checks it). */
-export const BRIEF_LIMIT = 4000;
+/**
+ * One brief: `shared` goes to every agent, any other scope only to the agent of that name. An agent's
+ * session starts with `shared` + its own scope, loaded like the user's CLAUDE.md.
+ */
+export interface BriefScope {
+  scope: string;
+  body: string;
+  version: number;
+  approved_at: string | null;
+}
+export interface Briefs {
+  limit: number;
+  scopes: BriefScope[];
+}
+export const SHARED_SCOPE = "shared";
+/** How a brief scope is named on screen. */
+export const briefTitle = (scope: string) => (scope === SHARED_SCOPE ? "공용 · 모든 에이전트" : `${scope} 전용`);
+/** Characters per scope (the memory server checks it too). */
+export const BRIEF_LIMIT = 6000;
 
 export type CardKind = "brief_edit" | "page_split" | "page_merge";
 export type CardStatus = "pending" | "applied" | "rejected" | "stale" | "invalid";
@@ -205,7 +219,7 @@ export const memoryKeys = {
   pages: (f: PageFilter) => ["memory", "pages", f] as const,
   page: (type: string, slug: string) => ["memory", "page", type, slug] as const,
   pageHistory: (id: number) => ["memory", "page-history", id] as const,
-  brief: ["memory", "brief"] as const,
+  briefs: ["memory", "briefs"] as const,
   cards: (status: string) => ["memory", "cards", status] as const,
 };
 
@@ -280,10 +294,10 @@ export function usePageHistory(id: number | null) {
   });
 }
 
-export function useBrief() {
+export function useBriefs() {
   return useQuery({
-    queryKey: memoryKeys.brief,
-    queryFn: ({ signal }) => apiFetch<Brief>(`${BASE}/brief`, { signal }),
+    queryKey: memoryKeys.briefs,
+    queryFn: ({ signal }) => apiFetch<Briefs>(`${BASE}/briefs`, { signal }),
   });
 }
 
@@ -310,8 +324,8 @@ export function recall(body: RecallBody, signal?: AbortSignal) {
   return apiFetch<RecallResponse>(`${BASE}/recall`, { ...json("POST", body), signal });
 }
 
-export function saveBrief(kind: BriefKind, body: string) {
-  const request: MemorySchemas["BriefIn"] = { kind, body };
+export function saveBrief(scope: string, body: string) {
+  const request: MemorySchemas["BriefIn"] = { scope, body };
   return apiFetch<{ status: string; brief_version?: number }>(`${BASE}/brief`, json("PUT", request));
 }
 

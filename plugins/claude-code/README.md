@@ -6,7 +6,7 @@ Claude Code에서 folio-memory(개인 기억 서버)를 쓰게 해 주는 플러
 
 | 때 | 하는 일 |
 |---|---|
-| 세션 시작 | 1계층 USER·MEMORY를 대화에 넣는다 |
+| 세션 시작 | 1계층 브리프(공용 + `claude-code` 칸)를 `~/.local/state/folio-memory/brief/claude-code.md`에 쓴다. 유저 CLAUDE.md가 이 파일을 가져오면 CLAUDE.md와 똑같이 들어가고(하위 에이전트까지), 아니면 대화에 바로 넣는다 |
 | 프롬프트마다 | 관련 기억을 검색해 넣는다 (점수 0.5 이상 상위 5개, 날짜·출처 표시, 세션 안에서 같은 기억은 한 번만) |
 | 대답이 끝날 때 | 대화 기록 파일에서 새 줄만 서버로 올린다. 비밀값은 올리기 전에 가린다 |
 | 대답이 끝난 뒤 (뒤에서) | 우편함을 30초마다 보고, 새 편지가 오면 쉬고 있는 대화를 깨워 편지를 처리하고 답장한다 |
@@ -34,6 +34,16 @@ python3 bin/folio-memory login --server https://<도메인>
 키(에이전트 이름이 있는 server 토큰)는 화면에 안 보이게 입력되고 `~/.config/folio-memory/config.json`(권한 600)에 저장된다.
 환경 변수 `FOLIO_MEMORY_URL` · `FOLIO_MEMORY_SERVER_URL` · `FOLIO_MEMORY_API_KEY`로도 줄 수 있다.
 0.2.0 때 만든 설정(우편함 주소 없음)은 `python3 bin/folio-memory set-server https://<도메인>` 한 번이면 된다. 자세한 것은 `plugins/README.md`.
+
+## 브리프를 CLAUDE.md처럼 (한 번)
+
+```
+python3 bin/folio-memory brief install            # $CLAUDE_CONFIG_DIR/CLAUDE.md 또는 ~/.claude/CLAUDE.md 끝에 `@브리프 파일` 한 줄
+python3 bin/folio-memory brief install --file ~/.claude/CLAUDE.md   # 넣을 파일을 고를 때
+```
+
+세션 시작 훅이 CLAUDE.md를 읽기 전에 끝나므로 그 세션부터 새 브리프가 보인다. 서버에 못 닿으면 마지막 파일이 그대로 쓰인다.
+브리프 내용은 Folio 웹 `/brief`(공용 · 에이전트별 칸)에서 고친다.
 
 ## 고치는 법
 

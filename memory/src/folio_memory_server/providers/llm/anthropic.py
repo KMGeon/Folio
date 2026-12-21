@@ -42,7 +42,7 @@ class AnthropicLLM:
         user = f"오늘: {today}\n저장소: {repo or '(없음)'}\n\n세션 기록:\n{body}"
         return self._parse(self.extract_model, EXTRACT_SYSTEM, user, Extraction, "extract", 8000)
 
-    def dream(self, profile: str, episodes: list[dict], pages: list[dict], today: str):
+    def dream(self, profile: str, episodes: list[dict], pages: list[dict], today: str, briefs: dict[str, str] | None = None):
         ep = "\n".join(
             f"- id={e['id']} ({(e['occurred_at'] or e['received_at']).date()}, {e['kind']}, repo={e['repo'] or '-'}): {e['body']}"
             for e in episodes
@@ -51,11 +51,16 @@ class AnthropicLLM:
             "\n\n".join(
                 f"### {p['type']}/{p['slug']} v{p['version']} — {p['title']}\n요약: {p['summary']}"
                 + (f"\n{p['current']}" if p.get("full") else "")
+                + (f"\n근거 노트 id: {', '.join(map(str, p['evidence']))}" if p.get("evidence") else "")
                 for p in pages
             )
             or "(페이지 없음)"
         )
-        user = f"오늘: {today}\nprofile: {profile}\n\n## 지금 페이지\n{pg}\n\n## 새 노트\n{ep}"
+        if briefs is None:
+            br = "(이 프로필 드림은 브리프를 고칠 수 없다)"
+        else:
+            br = "\n\n".join(f"### {k}\n{(v or '').strip() or '(비어 있음)'}" for k, v in briefs.items())
+        user = f"오늘: {today}\nprofile: {profile}\n\n## 지금 브리프 (1계층)\n{br}\n\n## 지금 페이지\n{pg}\n\n## 새 노트\n{ep}"
         return self._parse(self.dream_model, DREAM_SYSTEM, user, DreamOutput, "dream", 32000)
 
 

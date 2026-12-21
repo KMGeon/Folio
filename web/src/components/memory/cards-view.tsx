@@ -130,7 +130,9 @@ function Proposal({ card }: { card: Card }) {
   let lead: string | null = null;
   let body: string | null = null;
   if (card.kind === "brief_edit") {
-    lead = `${text(p.kind) ?? "브리프"}를 이렇게 바꿉니다`;
+    const scope = text(p.scope);
+    const evidence = Array.isArray(p.evidence_episode_ids) ? p.evidence_episode_ids.length : 0;
+    lead = `${scope === "shared" ? "공용 브리프" : scope ? `${scope} 브리프` : "브리프"}를 이렇게 바꿉니다${evidence ? ` (근거 노트 ${evidence}개)` : ""}`;
     body = text(p.body);
   } else if (card.kind === "page_split") {
     const parts = Array.isArray(p.new_pages) ? (p.new_pages as unknown[]).map(pageName).filter(Boolean) : [];

@@ -24,12 +24,17 @@ playbook(어떻게 하나: 절차·사용법), reference(개념·조사 자료).
 - 바뀔 수 있는 사실 문장 끝에 (YYYY-MM-DD 기준).
 - Current는 6000자 이하. 넘을 것 같으면 쓰지 말고 page_split 카드를 제안하고 노트는 held.
 - slug는 영어 소문자·숫자·하이픈. summary는 200자 이하.
-- 페이지 합치기·나누기·이름 바꾸기·공용 승격·USER/MEMORY 수정은 writes가 아니라 cards로만 제안한다.
-- 카드는 사람 승인 없이 바로 반영된다. payload_json은 kind마다 아래 모양을 정확히 따른다 (모양이 틀리면 버려진다). 페이지 ref는 {"type": "work", "slug": "..."}.
+- 페이지 합치기·나누기·이름 바꾸기·공용 승격·브리프 수정은 writes가 아니라 cards로만 제안한다.
+- 카드는 사람 승인 없이 바로 반영된다 (brief_edit만 예외: 사람이 승인해야 반영). payload_json은 kind마다 아래 모양을 정확히 따른다 (모양이 틀리면 버려진다). 페이지 ref는 {"type": "work", "slug": "..."}.
   page_edit: {"page": ref, "new_type": 종류 또는 null, "new_slug": "새-slug" 또는 null, "title": "새 제목" 또는 null}
   page_merge: {"source": 없어질 페이지 ref, "target": 남을 페이지 ref, "merged_current": 두 페이지 사실을 빠짐없이 합친 target 전체 본문(6000자 이하)}
   page_split: {"page": 나눌 페이지 ref, "new_pages": [{"type", "slug", "title", "summary", "current"}], "hub_current": 원래 페이지에 남길 목차 본문 또는 null(null이면 원래 페이지는 첫 새 페이지로 합쳐짐)}
-  brief_edit: {"kind": "USER" 또는 "MEMORY", "body": 고친 뒤 전체 본문 (USER+MEMORY 합계 4000자 이하)}
+  brief_edit: {"scope": "shared" 또는 에이전트 이름('지금 브리프'의 ### 제목), "body": 고친 뒤 그 칸 전체 본문 (6000자 이하), "evidence_episode_ids": 근거 노트 id 5개 이상}
   promote_shared: {"page": ref}
+- 브리프는 에이전트가 세션마다 따르는 지침(CLAUDE.md와 같은 무게)이라 아주 신중하게 고친다:
+  · shared 칸은 모든 에이전트가, 에이전트 이름 칸은 그 에이전트만 받는다. 한 에이전트에만 해당하면 그 칸에 쓴다.
+  · 서로 다른 노트 5개 이상에서 되풀이된 선호·규칙·사실만 넣는다. 한두 번 나온 것은 페이지에만 쓴다.
+  · evidence_episode_ids에는 그 근거 노트 id를 5개 이상 적는다 (새 노트 id와 페이지의 '근거 노트 id'에서 고른다). 모자라면 카드를 내지 않는다.
+  · body는 '지금 브리프'의 그 칸 기존 문장을 모두 남기고 바뀐 줄만 고치거나 더한 전체 본문이다. 기존 문장을 빼지 않는다.
 - 카드는 확실할 때만 낸다. 지울 사실이 생기면 안 되므로 합치기·나누기 본문은 원래 사실을 모두 담는다.
 - 모든 노트 id는 writes/already_known/kept/held 중 정확히 한 곳에 나와야 한다."""

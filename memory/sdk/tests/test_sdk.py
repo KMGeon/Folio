@@ -93,8 +93,9 @@ class FakeClient:
         self.config = Config("http://x", "k")
         self.calls = []
 
-    def brief(self):
-        return {"USER": "무건님. 한국어.", "MEMORY": ""}
+    def brief(self, agent=None):
+        self.calls.append(("brief", agent))
+        return {"shared": "무건님. 한국어.", "agent": agent, "agent_body": "context7로 문서를 찾는다." if agent == "claude-code" else ""}
 
     def recall(self, query, top_k=5, **kw):
         self.calls.append(("recall", query, kw))
@@ -108,6 +109,8 @@ class FakeClient:
 @pytest.fixture(autouse=True)
 def _state(tmp_path, monkeypatch):
     monkeypatch.setenv("FOLIO_MEMORY_STATE_DIR", str(tmp_path / "state"))
+    monkeypatch.setenv("HOME", str(tmp_path / "home"))  # 진짜 ~/.claude/CLAUDE.md를 보지 않게
+    monkeypatch.delenv("CLAUDE_CONFIG_DIR", raising=False)
 
 
 @pytest.mark.parametrize("agent", ["claude-code"])
@@ -187,6 +190,81 @@ def test_hook_unconfigured_is_silent():
     c = FakeClient()
     c.config = Config("http://x", None)
     assert hooks.run("session-start", "claude-code", "{}", c) == {}
+
+
+# ── 브리프 파일 (유저 CLAUDE.md가 가져오기) ──
+def test_session_start_writes_brief_file_and_injects_until_imported(tmp_path):
+    from folio_memory import brief_file
+
+    c = FakeClient()
+    out = hooks.run("session-start", "claude-code", json.dumps({"session_id": "s1", "source": "startup"}), c)
+    ctx = out["hookSpecificOutput"]["additionalContext"]
+    assert "## 공용\n무건님. 한국어." in ctx and "## claude-code 전용\ncontext7" in ctx  # 가져오기 전: 예전처럼 대화에
+    assert ("brief", "claude-code") in c.calls
+    text = brief_file.path("claude-code").read_text()
+    assert text.startswith(brief_file.HEADER) and "## claude-code 전용\ncontext7로 문서를 찾는다." in text
+
+    target, added = brief_file.install("claude-code")
+    assert added and target == tmp_path / "home" / ".claude" / "CLAUDE.md"
+    assert brief_file.install("claude-code") == (target, False)  # 두 번 넣지 않는다
+    assert target.read_text().count(brief_file.import_line("claude-code")) == 1
+    # 가져오게 된 뒤: 파일만 새로 쓰고 대화에는 안 넣는다 (CLAUDE.md로 들어가니까)
+    assert hooks.run("session-start", "claude-code", json.dumps({"session_id": "s2", "source": "startup"}), c) == {}
+
+
+def test_brief_install_keeps_existing_text_and_follows_config_dir(tmp_path, monkeypatch):
+    from folio_memory import brief_file
+
+    cfg = tmp_path / "profile"
+    cfg.mkdir()
+    (cfg / "CLAUDE.md").write_text("@~/.claude/CLAUDE.md")
+    monkeypatch.setenv("CLAUDE_CONFIG_DIR", str(cfg))
+    target, added = brief_file.install("claude-code")
+    assert added and target == cfg / "CLAUDE.md"
+    assert target.read_text() == f"@~/.claude/CLAUDE.md\n\n{brief_file.INSTALL_NOTE}\n{brief_file.import_line('claude-code')}\n"
+    assert brief_file.imported("claude-code")
+    # CLAUDE_CONFIG_DIR가 없으면 Claude Code는 ~/.claude/CLAUDE.md만 읽는다 → 거기엔 아직 없음
+    monkeypatch.delenv("CLAUDE_CONFIG_DIR")
+    assert not brief_file.imported("claude-code")
+    home_md = tmp_path / "home" / ".claude" / "CLAUDE.md"
+    brief_file.install("claude-code", home_md)
+    assert brief_file.imported("claude-code")
+    # 다른 프로필은 자기 CLAUDE.md만 읽는다: ~/.claude/CLAUDE.md를 안 가져오면 가져온 것이 아니다 (대화에 넣어야 함)
+    other = tmp_path / "other"
+    other.mkdir()
+    (other / "CLAUDE.md").write_text("프로필 지침\n")
+    monkeypatch.setenv("CLAUDE_CONFIG_DIR", str(other))
+    assert not brief_file.imported("claude-code")
+    # 가져오기를 따라가서 닿으면 가져온 것이다 (무건님 프로필: @~/.claude/CLAUDE.md)
+    (other / "CLAUDE.md").write_text("@~/.claude/CLAUDE.md\n")
+    assert brief_file.imported("claude-code")
+    with pytest.raises(ValueError):
+        brief_file.install("antigravity")  # 아직 방법 없음
+
+
+def test_brief_file_kept_when_server_fails_and_old_server_shape():
+    from folio_memory import brief_file
+
+    brief_file.write("claude-code", {"shared": "마지막 브리프", "agent": "claude-code", "agent_body": ""})
+
+    class Down(FakeClient):
+        def brief(self, agent=None):
+            raise OSError("down")
+
+    assert hooks.run("session-start", "claude-code", json.dumps({"session_id": "s1"}), Down()) == {}
+    assert "마지막 브리프" in brief_file.path("claude-code").read_text()  # 서버가 죽어도 지우지 않는다
+    assert brief_file.sections({"USER": "예전 서버", "MEMORY": ""}, "claude-code") == [("USER", "예전 서버")]
+
+
+def test_brief_still_injected_when_file_cannot_be_written(monkeypatch):
+    from folio_memory import brief_file
+
+    def broken(*a, **k):
+        raise PermissionError("read-only")
+
+    monkeypatch.setattr(brief_file, "write", broken)
+    out = hooks.run("session-start", "claude-code", json.dumps({"session_id": "s1"}), FakeClient())
+    assert "무건님" in out["hookSpecificOutput"]["additionalContext"]
 
 
 # ── stdio MCP 다리 ──

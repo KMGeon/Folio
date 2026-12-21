@@ -44,7 +44,7 @@ def test_cli_end_to_end(cli_env, stack, tmp_path):
     page = cli(cli_env, "page", "work", "cli-check")
     assert "새벽 4시" in page["page"]["current"]
     assert cli(cli_env, "history", "work", "cli-check")["history"][0]["version"] >= 1
-    assert "USER" in cli(cli_env, "brief")
+    assert "shared" in cli(cli_env, "brief")
     assert any(u["purpose"] == "embed" for u in cli(cli_env, "usage")["usage"])
 
 
@@ -107,7 +107,7 @@ def test_plugin_hooks(plugin, agent, fixture, event_name, prompt_event, cli_env,
         base = {"conversationId": sid, "workspacePaths": [str(tmp_path)], "transcriptPath": str(transcript)}
     else:
         base = {"session_id": sid, "cwd": str(tmp_path), "transcript_path": str(transcript)}
-    client.set_brief("USER", "무건님. 한국어로 답한다.")
+    client.set_brief("shared", "무건님. 한국어로 답한다.")
     out = _hook(plugin, agent, "session-start", base, cli_env)
     ctx = (
         out["injectSteps"][0]["systemMessage"]["systemMessage"]

@@ -237,7 +237,13 @@ describe("pages", () => {
     serve({
       "GET /memory/api/memory/profiles": () => PROFILES,
       "GET /memory/api/memory/pages": () => ({ profile: "personal", pages: [] }),
-      "GET /memory/api/memory/brief": () => ({ USER: "한국어로 답한다", MEMORY: "" }),
+      "GET /memory/api/memory/briefs": () => ({
+        limit: 6000,
+        scopes: [
+          { scope: "shared", body: "한국어로 답한다", version: 1, approved_at: null },
+          { scope: "claude-code", body: "", version: 0, approved_at: null },
+        ],
+      }),
       "GET /memory/api/memory/stats": () => ({ episodes: 1234, pages: 0, by_profile: { personal: 1000, work: 234 }, by_kind: { note: 1000, legacy: 234 }, pending_cards: 0, last_dream_at: null }),
       "GET /memory/api/memory/episodes": () => ({ episodes: [episode(7, { body: "배포는 Actions로 바꿈" })], next_before_id: null }),
     });
@@ -296,43 +302,54 @@ describe("pages", () => {
 });
 
 describe("BriefView", () => {
-  test("shows both notes and lets an admin edit one within the 4,000 limit", async () => {
+  const scopes = (shared: string, claude = "") => ({
+    limit: 6000,
+    scopes: [
+      { scope: "shared", body: shared, version: 1, approved_at: null },
+      { scope: "antigravity", body: "", version: 0, approved_at: null },
+      { scope: "claude-code", body: claude, version: claude ? 1 : 0, approved_at: null },
+    ],
+  });
+
+  test("shows the shared brief and one per agent, and an admin edits one scope", async () => {
     serve({
-      "GET /memory/api/memory/brief": () => ({ USER: "한국어로 답한다", MEMORY: "folio 합치는 중" }),
+      "GET /memory/api/memory/briefs": () => scopes("한국어로 답한다", "context7로 문서를 찾는다"),
       "PUT /memory/api/memory/brief": () => ({ status: "applied", brief_version: 2 }),
     });
     wrap(<BriefView />);
-    const user = await screen.findByRole("region", { name: "USER · 나에 대해" });
-    expect(within(user).getByText("한국어로 답한다")).toBeInTheDocument();
-    expect(screen.getByText("folio 합치는 중")).toBeInTheDocument();
+    const shared = await screen.findByRole("region", { name: "공용 · 모든 에이전트" });
+    expect(within(shared).getByText("한국어로 답한다")).toBeInTheDocument();
+    const claude = screen.getByRole("region", { name: "claude-code 전용" });
+    expect(within(claude).getByText("context7로 문서를 찾는다")).toBeInTheDocument();
+    expect(within(screen.getByRole("region", { name: "antigravity 전용" })).getByText("비어 있습니다")).toBeInTheDocument();
 
-    await userEvent.click(within(user).getByRole("button", { name: "고치기" }));
-    const box = within(user).getByRole("textbox", { name: "USER 내용" });
+    await userEvent.click(within(claude).getByRole("button", { name: "고치기" }));
+    const box = within(claude).getByRole("textbox", { name: "claude-code 전용 내용" });
     await userEvent.clear(box);
     await userEvent.type(box, "표로 보여 준다");
-    expect(within(user).getByText(`두 메모 합계 ${"folio 합치는 중".length + "표로 보여 준다".length} / 4,000자`)).toBeInTheDocument();
-    await userEvent.click(within(user).getByRole("button", { name: "저장" }));
+    expect(within(claude).getByText(`${"표로 보여 준다".length} / 6,000자`)).toBeInTheDocument();
+    await userEvent.click(within(claude).getByRole("button", { name: "저장" }));
 
     await waitFor(() => expect(calls("PUT", "/memory/api/memory/brief")).toHaveLength(1));
-    expect(JSON.parse(String(calls("PUT", "/memory/api/memory/brief")[0].init.body))).toEqual({ kind: "USER", body: "표로 보여 준다" });
-    expect(mocks.notify.success).toHaveBeenCalledWith("USER를 저장했습니다");
+    expect(JSON.parse(String(calls("PUT", "/memory/api/memory/brief")[0].init.body))).toEqual({ scope: "claude-code", body: "표로 보여 준다" });
+    expect(mocks.notify.success).toHaveBeenCalledWith("claude-code 전용을 저장했습니다");
   });
 
   test("too long cannot be saved", async () => {
-    serve({ "GET /memory/api/memory/brief": () => ({ USER: "", MEMORY: "x".repeat(3995) }) });
+    serve({ "GET /memory/api/memory/briefs": () => scopes("x".repeat(5995)) });
     wrap(<BriefView />);
-    const user = await screen.findByRole("region", { name: "USER · 나에 대해" });
-    await userEvent.click(within(user).getByRole("button", { name: "고치기" }));
-    await userEvent.type(within(user).getByRole("textbox", { name: "USER 내용" }), "123456");
-    expect(within(user).getByText("두 메모 합계 4,001 / 4,000자")).toBeInTheDocument();
-    expect(within(user).getByRole("button", { name: "저장" })).toHaveAttribute("aria-disabled", "true");
+    const shared = await screen.findByRole("region", { name: "공용 · 모든 에이전트" });
+    await userEvent.click(within(shared).getByRole("button", { name: "고치기" }));
+    await userEvent.type(within(shared).getByRole("textbox", { name: "공용 · 모든 에이전트 내용" }), "123456");
+    expect(within(shared).getByText("6,001 / 6,000자")).toBeInTheDocument();
+    expect(within(shared).getByRole("button", { name: "저장" })).toHaveAttribute("aria-disabled", "true");
   });
 
   test("a member reads but has no edit button", async () => {
     mocks.role = "member";
-    serve({ "GET /memory/api/memory/brief": () => ({ USER: "a", MEMORY: "" }) });
+    serve({ "GET /memory/api/memory/briefs": () => scopes("a") });
     wrap(<BriefView />);
-    expect(await screen.findByText("비어 있습니다")).toBeInTheDocument();
+    expect(await screen.findByText("a")).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "고치기" })).not.toBeInTheDocument();
   });
 });
@@ -343,9 +360,9 @@ describe("CardsView", () => {
     profile: "personal",
     run_id: null,
     kind: "brief_edit",
-    title: "MEMORY 정리",
+    title: "공용 브리프 정리",
     reason: "지난 프로젝트가 끝남",
-    payload: { kind: "MEMORY", body: "새 MEMORY" },
+    payload: { scope: "shared", body: "새 공용 브리프", evidence_episode_ids: [1, 2, 3, 4, 5] },
     base_version: null,
     status: "pending",
     created_at: "2026-12-20T00:00:00Z",
@@ -367,8 +384,8 @@ describe("CardsView", () => {
     await userEvent.click(await screen.findByRole("radio", { name: "검토 대기" }));
     const list = await screen.findByRole("list", { name: "카드" });
     const [first, second] = within(list).getAllByRole("listitem");
-    expect(within(first).getByText("MEMORY를 이렇게 바꿉니다")).toBeInTheDocument();
-    expect(within(first).getByText("새 MEMORY")).toBeInTheDocument();
+    expect(within(first).getByText("공용 브리프를 이렇게 바꿉니다 (근거 노트 5개)")).toBeInTheDocument();
+    expect(within(first).getByText("새 공용 브리프")).toBeInTheDocument();
     expect(within(second).getByText("topic/a를 topic/b에 합칩니다")).toBeInTheDocument();
     expect(screen.getByText(/마지막 드림: 아직 없음/)).toBeInTheDocument();
 

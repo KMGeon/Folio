@@ -88,10 +88,43 @@ def test_one_running_dream_per_profile(app):
             conn.execute("insert into memory_runs (account, profile) values ('acct','personal')")
 
 
-def test_brief_limit(app):
+def test_brief_limit_and_scope(app):
     with pytest.raises(psycopg.errors.CheckViolation):
         with app.db.raw_tx() as conn:
-            conn.execute("insert into memory_briefs (account, kind, body, version) values ('acct','USER',%s,1)", ("가" * 4001,))
+            conn.execute("insert into memory_briefs (account, scope, body, version) values ('acct','shared',%s,1)", ("가" * 6001,))
+    with pytest.raises(psycopg.errors.CheckViolation):
+        with app.db.raw_tx() as conn:
+            conn.execute("insert into memory_briefs (account, scope, body, version) values ('acct','Claude Code','x',1)")
+
+
+def test_brief_migration_merges_user_and_memory(database_url):
+    """0004: 계정마다 USER·MEMORY 마지막 판을 합쳐 shared 1판. 빈 계정은 만들지 않는다."""
+    import importlib
+
+    from folio_memory_server.db.pool import connect_args
+
+    mig = importlib.import_module("folio_memory_server.db.migrate")  # db 패키지의 migrate는 같은 이름 함수라 모듈을 직접
+
+    schema = "brief_mig"
+    with psycopg.connect(database_url, autocommit=True) as c:
+        c.execute(f"drop schema if exists {schema} cascade")
+    cfg = mig.alembic_config(database_url, schema)
+    with psycopg.connect(database_url, autocommit=True, **connect_args(schema)) as c:
+        mig.ensure_schema(c, schema)
+    from alembic import command
+
+    command.upgrade(cfg, "0003")
+    rows = [("a", "USER", "옛 지침", 1), ("a", "USER", "무건님. 한국어로", 2), ("a", "MEMORY", "folio 작업 중", 1), ("b", "USER", "  ", 1)]
+    with psycopg.connect(database_url, autocommit=True, **connect_args(schema)) as c:
+        for r in rows:
+            c.execute("insert into memory_briefs (account, kind, body, version) values (%s,%s,%s,%s)", r)
+    command.upgrade(cfg, "head")
+    with psycopg.connect(database_url, autocommit=True, **connect_args(schema)) as c:
+        got = c.execute("select account, body, version from memory_briefs where scope='shared' order by account").fetchall()
+        legacy = c.execute("select count(*) from memory_briefs where scope in ('USER','MEMORY')").fetchone()[0]
+        c.execute(f"drop schema {schema} cascade")
+    assert got == [("a", "## 나에 대해\n무건님. 한국어로\n\n## 기억할 것\nfolio 작업 중", 1)]
+    assert legacy == 4  # 예전 행은 기록으로 남는다
 
 
 def test_idempotent_episode(app):
