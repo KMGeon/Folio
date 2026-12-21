@@ -9,6 +9,7 @@
 from __future__ import annotations
 
 import filecmp
+import json
 import shutil
 import sys
 from pathlib import Path
@@ -16,6 +17,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 SDK = ROOT / "memory" / "sdk" / "src" / "folio_memory"
 PLUGINS = ["claude-code", "antigravity"]
+MARKETPLACE = ROOT / ".claude-plugin" / "marketplace.json"
 LAUNCHER = '''#!/usr/bin/env python3
 """플러그인에 묶인 folio-memory CLI (lib/folio_memory 사용, 설치 필요 없음)."""
 import os
@@ -32,8 +34,22 @@ def _files(d: Path) -> list[Path]:
     return sorted(p.relative_to(d) for p in d.rglob("*.py") if "__pycache__" not in p.parts)
 
 
+def _marketplace_versions() -> tuple[dict, list[tuple[dict, str]]]:
+    """마켓플레이스 항목과, 그 항목이 가리키는 plugin.json 의 버전(버전의 원본)을 짝지어 돌려준다."""
+    market = json.loads(MARKETPLACE.read_text())
+    pairs = []
+    for entry in market.get("plugins", []):
+        manifest = (ROOT / entry["source"]).resolve() / ".claude-plugin" / "plugin.json"
+        pairs.append((entry, json.loads(manifest.read_text())["version"]))
+    return market, pairs
+
+
 def check() -> list[str]:
-    problems = []
+    problems = [
+        f"marketplace {entry['name']}: {entry.get('version')} != plugin.json {version}"
+        for entry, version in _marketplace_versions()[1]
+        if entry.get("version") != version
+    ]
     for name in PLUGINS:
         lib = ROOT / "plugins" / name / "lib" / "folio_memory"
         if _files(lib) != _files(SDK):
@@ -57,6 +73,10 @@ def sync() -> None:
         launcher.write_text(LAUNCHER)
         launcher.chmod(0o755)
         print(f"synced {name}")
+    market, pairs = _marketplace_versions()
+    for entry, version in pairs:
+        entry["version"] = version
+    MARKETPLACE.write_text(json.dumps(market, ensure_ascii=False, indent=2) + "\n")
 
 
 if __name__ == "__main__":

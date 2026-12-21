@@ -44,7 +44,7 @@ jobs:
             webenv: ['env/prod/web.env.op']
             db: ['memory/docker/postgres/**']
             env: ['env/prod/**', 'deploy/compose/**']
-            plugins: ['plugins/**', 'memory/sdk/**']
+            plugins: ['plugins/**', 'memory/sdk/**', '.claude-plugin/**']
 
   public-check:
     runs-on: ubuntu-latest
