@@ -8,7 +8,9 @@
 - stop          : 대화 기록 파일에서 새 줄만 서버로 올림 (추출은 서버 작업자가 30분 조용해진 뒤)
 - inbox-watch   : (Claude Code, asyncRewake) 새 편지가 오면 쉬는 대화를 깨운다 — inbox_watch.py
 
-user-prompt 때는 우편함의 안 읽은 편지가 늘었으면 한 줄 알림도 넣는다 (server_url이 있을 때만, 검색과 함께 돈다).
+session-start·user-prompt 때 우편함도 본다 (server_url이 있을 때만, 검색과 함께 돈다).
+- Claude Code: 안 읽은 편지가 있으면 세션 시작·질문마다 응답 JSON의 systemMessage로 사용자 화면에 한 줄 (대화에는 안 넣음).
+- Antigravity: 화면 줄이 없어 안 읽은 수가 늘었을 때만 대화에 한 줄 넣는다.
 
 훅은 절대 에이전트를 막지 않는다: 어떤 오류도 기록 파일에만 남기고 종료 코드 0.
 """
@@ -19,12 +21,14 @@ import json
 import os
 import subprocess
 import sys
+from collections.abc import Callable
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
+from typing import Any
 
 from . import inbox_watch
 from .client import Hit, MemoryClient
-from .inbox import InboxClient
+from .inbox import InboxClient, Unread, unread_status
 from .state import log, safe_name, state_dir
 from .transcripts import PARSERS
 
@@ -64,13 +68,21 @@ def normalize(agent: str, payload: dict) -> dict:
     }
 
 
-def emit(agent: str, event: str, context: str | None) -> dict:
-    if not context:
-        return {}
-    if agent == "antigravity":
-        return {"injectSteps": [{"systemMessage": {"systemMessage": context}}]}
-    name = {"session-start": "SessionStart", "user-prompt": "UserPromptSubmit"}[event]
-    return {"hookSpecificOutput": {"hookEventName": name, "additionalContext": context}}
+def emit(agent: str, event: str, context: str | None, unread: Unread | None = None, inp: dict | None = None) -> dict:
+    """context는 대화(모델)에, 안 읽은 편지는 Claude Code에선 사용자 화면(systemMessage)에만 보인다."""
+    if agent == "antigravity":  # 화면 줄이 없어, 안 읽은 수가 늘었을 때만 대화에 한 줄 붙인다
+        if event == "user-prompt" and unread is not None and inp is not None:
+            notice = _safe(agent, "inbox-notice", inbox_watch.prompt_notice, agent, inp, unread)
+            context = "\n\n".join(x for x in (context, notice) if x) or None
+        return {"injectSteps": [{"systemMessage": {"systemMessage": context}}]} if context else {}
+    out: dict = {}
+    if context:
+        name = {"session-start": "SessionStart", "user-prompt": "UserPromptSubmit"}[event]
+        out["hookSpecificOutput"] = {"hookEventName": name, "additionalContext": context}
+    status = unread_status(unread) if unread else None
+    if status:
+        out["systemMessage"] = status
+    return out
 
 
 def repo_of(cwd: str) -> str | None:
@@ -131,7 +143,8 @@ def format_hits(hits: list[Hit]) -> str | None:
     return "\n".join(lines)
 
 
-RESET_SOURCES = ("clear", "compact")  # 대화가 비워지는 SessionStart source
+RESET_SOURCES = ("clear", "compact")
+INBOX_EVENTS = ("session-start", "user-prompt")  # 우편함도 같이 보는 훅  # 대화가 비워지는 SessionStart source
 
 
 def on_session_start(client: MemoryClient, agent: str, inp: dict) -> str | None:
@@ -180,7 +193,7 @@ def on_stop(client: MemoryClient, agent: str, inp: dict) -> str | None:
 HANDLERS = {"session-start": on_session_start, "user-prompt": on_user_prompt, "stop": on_stop}
 
 
-def _safe(agent: str, event: str, fn, *args) -> str | None:
+def _safe(agent: str, event: str, fn: Callable[..., Any], *args: Any) -> Any:
     try:
         return fn(*args)
     except Exception as e:  # noqa: BLE001 - 훅은 실패해도 에이전트를 막지 않는다
@@ -206,15 +219,16 @@ def run(event: str, agent: str, stdin_text: str, client: MemoryClient | None = N
         log(f"{agent}: unknown hook event {event!r}")
         return {}
     inbox = inbox or InboxClient(client.config)
-    if event == "user-prompt" and inbox.configured:
+    unread: Unread | None = None
+    if event in INBOX_EVENTS and inbox.configured:
         # 우편함 확인은 검색과 같이 돌린다 (훅 시간 한도 안에서 하나가 다른 하나를 기다리지 않게).
         with ThreadPoolExecutor(max_workers=1) as pool:
-            notice = pool.submit(_safe, agent, "inbox-notice", inbox_watch.prompt_notice, inbox, agent, inp, RECALL_TIMEOUT)
+            pending = pool.submit(_safe, agent, "inbox-notice", inbox_watch.prompt_unread, inbox, inp, RECALL_TIMEOUT)
             context = _safe(agent, event, HANDLERS[event], client, agent, inp)
-            context = "\n\n".join(x for x in (context, notice.result()) if x) or None
+            unread = pending.result()
     else:
         context = _safe(agent, event, HANDLERS[event], client, agent, inp)
-    return {} if event == "stop" else emit(agent, event, context)
+    return {} if event == "stop" else emit(agent, event, context, unread, inp)
 
 
 def main(argv: list[str] | None = None) -> int:

@@ -176,33 +176,75 @@ class NoRecall(MemoryClient):
         return []
 
 
-def _prompt(cfg, sid="s1", **extra) -> str:
-    out = hooks.run(
-        "user-prompt", "claude-code", json.dumps({"session_id": sid, "prompt": "지금 할 일 정리해 줄래요?", **extra}), NoRecall(config=cfg)
+def _run_prompt(cfg, sid="s1", agent="claude-code", **extra) -> dict:
+    return hooks.run(
+        "user-prompt", agent, json.dumps({"session_id": sid, "prompt": "지금 할 일 정리해 줄래요?", **extra}), NoRecall(config=cfg)
     )
-    return out.get("hookSpecificOutput", {}).get("additionalContext", "")
 
 
-def test_prompt_notice_only_when_unread_grows(folio, cfg):
-    assert _prompt(cfg) == ""
+def _status(cfg, sid="s1", **extra) -> str:
+    """Claude Code: 사용자 화면 줄 (systemMessage)."""
+    return _run_prompt(cfg, sid, **extra).get("systemMessage", "")
+
+
+def _agy_notice(cfg, sid="s1") -> str:
+    """Antigravity: 대화에 넣는 글."""
+    payload = {"conversationId": sid, "lastUserInput": "지금 할 일 정리해 줄래요?"}
+    steps = hooks.run("pre-invocation", "antigravity", json.dumps(payload), NoRecall(config=cfg)).get("injectSteps") or [{}]
+    return steps[0].get("systemMessage", {}).get("systemMessage", "")
+
+
+def test_prompt_status_shows_while_unread(folio, cfg):
+    assert _run_prompt(cfg) == {}  # 편지 없음: 아무것도 안 냄
     folio.deliver()
-    folio.deliver()
-    assert "안 읽은 편지가 2통" in _prompt(cfg)
-    assert _prompt(cfg) == ""  # 같은 수는 다시 안 알림
+    folio.deliver(sender="hermes")
+    out = _run_prompt(cfg)
+    assert "안 읽은 편지 2통" in out["systemMessage"] and "muse, hermes" in out["systemMessage"]
+    assert "hookSpecificOutput" not in out  # 대화(모델)에는 넣지 않는다
+    assert "2통" in _status(cfg)  # 남아 있는 동안 질문마다 보인다
     InboxClient(cfg).mark_read(1)
-    assert _prompt(cfg) == ""  # 줄어든 것은 안 알림
+    assert "1통" in _status(cfg)
+    InboxClient(cfg).mark_read(2)
+    assert _status(cfg) == ""  # 다 읽으면 사라진다
     folio.deliver()
-    assert "2통" in _prompt(cfg)
-    assert "2통" in _prompt(cfg, sid="other")  # 세션마다 한 번
-    assert _prompt(cfg, agent_id="sub") == ""  # 하위 에이전트에는 안 넣음
-    hooks.run("session-start", "claude-code", json.dumps({"session_id": "s1", "source": "clear"}), NoRecall(config=cfg))
-    assert "2통" in _prompt(cfg)  # 대화가 비워지면 다시 알림
+    assert _status(cfg, agent_id="sub") == ""  # 하위 에이전트에는 안 보임
+
+
+def test_session_start_shows_status(folio, cfg):
+    def start(agent="claude-code", **extra):
+        return hooks.run("session-start", agent, json.dumps({"session_id": "s1", "source": "startup", **extra}), NoRecall(config=cfg))
+
+    assert "systemMessage" not in start()
+    folio.deliver()
+    assert "안 읽은 편지 1통" in start()["systemMessage"]
+    assert "systemMessage" not in start(agent_id="sub")  # 하위 에이전트에는 안 보임
+    assert start(agent="antigravity") == {}  # Antigravity는 질문 때만 대화에 알린다
+
+
+def test_prompt_status_over_limit(folio, cfg):
+    for _ in range(51):
+        folio.deliver()
+    assert "50통 넘게" in _status(cfg)
+
+
+def test_antigravity_notice_only_when_unread_grows(folio, cfg):
+    assert _agy_notice(cfg) == ""
+    folio.deliver()
+    folio.deliver()
+    assert "안 읽은 편지가 2통" in _agy_notice(cfg)
+    assert _agy_notice(cfg) == ""  # 같은 수는 다시 안 알림
+    InboxClient(cfg).mark_read(1)
+    assert _agy_notice(cfg) == ""  # 줄어든 것은 안 알림
+    folio.deliver()
+    assert "2통" in _agy_notice(cfg)
+    assert "2통" in _agy_notice(cfg, sid="other")  # 세션마다 한 번
 
 
 def test_prompt_notice_survives_inbox_failure(folio, cfg):
     folio.fail_status = 503
     folio.deliver()
-    assert _prompt(cfg) == ""
+    assert _run_prompt(cfg) == {}
+    assert _agy_notice(cfg) == ""
 
 
 def test_notice_due_over_limit():
@@ -254,8 +296,9 @@ def test_watch_wakes_once_per_letter(folio, cfg):
     # 깨어난 대화가 답을 마치면 다시 돈다: 같은 편지로는 또 깨우지 않고, 수명이 다하면 끝난다
     code, _ = _watch(cfg, clock, notified)
     assert code == 0 and sum(clock.slept) == 300
-    # 같은 세션은 다음 질문 때 그 편지를 또 듣지 않는다
-    assert _prompt(cfg) == ""
+    # 다음 질문 때 대화에는 다시 넣지 않고, 사용자 화면 줄로만 남는다
+    out = _run_prompt(cfg)
+    assert "hookSpecificOutput" not in out and "1통" in out["systemMessage"]
 
 
 def test_watch_sees_letter_arriving_later(folio, cfg):
