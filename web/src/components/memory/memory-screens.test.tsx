@@ -240,8 +240,8 @@ describe("pages", () => {
       "GET /memory/api/memory/briefs": () => ({
         limit: 6000,
         scopes: [
-          { scope: "shared", body: "한국어로 답한다", version: 1, approved_at: null },
-          { scope: "claude-code", body: "", version: 0, approved_at: null },
+          { scope: "shared", body: "한국어로 답한다", version: 1, approved_at: null, edited_by: "person" },
+          { scope: "macbook", body: "", version: 0, approved_at: null, edited_by: null },
         ],
       }),
       "GET /memory/api/memory/stats": () => ({ episodes: 1234, pages: 0, by_profile: { personal: 1000, work: 234 }, by_kind: { note: 1000, legacy: 234 }, pending_cards: 0, last_dream_at: null }),
@@ -305,9 +305,9 @@ describe("BriefView", () => {
   const scopes = (shared: string, claude = "") => ({
     limit: 6000,
     scopes: [
-      { scope: "shared", body: shared, version: 1, approved_at: null },
-      { scope: "antigravity", body: "", version: 0, approved_at: null },
-      { scope: "claude-code", body: claude, version: claude ? 1 : 0, approved_at: null },
+      { scope: "shared", body: shared, version: 1, approved_at: "2026-12-21T08:40:00Z", edited_by: "person" },
+      { scope: "macmini", body: "", version: 0, approved_at: null, edited_by: null },
+      { scope: "macbook", body: claude, version: claude ? 4 : 0, approved_at: claude ? "2026-12-21T09:10:00Z" : null, edited_by: claude ? "macbook" : null },
     ],
   });
 
@@ -319,20 +319,24 @@ describe("BriefView", () => {
     wrap(<BriefView />);
     const shared = await screen.findByRole("region", { name: "공용 · 모든 에이전트" });
     expect(within(shared).getByText("한국어로 답한다")).toBeInTheDocument();
-    const claude = screen.getByRole("region", { name: "claude-code 전용" });
+    const claude = screen.getByRole("region", { name: "macbook 전용" });
     expect(within(claude).getByText("context7로 문서를 찾는다")).toBeInTheDocument();
-    expect(within(screen.getByRole("region", { name: "antigravity 전용" })).getByText("비어 있습니다")).toBeInTheDocument();
+    expect(within(screen.getByRole("region", { name: "macmini 전용" })).getByText("비어 있습니다")).toBeInTheDocument();
+    // Each agent keeps its own scope like its CLAUDE.md; the screen says who wrote the latest version.
+    expect(within(claude).getByText(/자기 CLAUDE.md처럼 직접 관리합니다/)).toBeInTheDocument();
+    expect(within(claude).getByText(/^마지막 수정: macbook 에이전트 · .* · 4판$/)).toBeInTheDocument();
+    expect(within(shared).getByText(/^마지막 수정: 나 · /)).toBeInTheDocument();
 
     await userEvent.click(within(claude).getByRole("button", { name: "고치기" }));
-    const box = within(claude).getByRole("textbox", { name: "claude-code 전용 내용" });
+    const box = within(claude).getByRole("textbox", { name: "macbook 전용 내용" });
     await userEvent.clear(box);
     await userEvent.type(box, "표로 보여 준다");
     expect(within(claude).getByText(`${"표로 보여 준다".length} / 6,000자`)).toBeInTheDocument();
     await userEvent.click(within(claude).getByRole("button", { name: "저장" }));
 
     await waitFor(() => expect(calls("PUT", "/memory/api/memory/brief")).toHaveLength(1));
-    expect(JSON.parse(String(calls("PUT", "/memory/api/memory/brief")[0].init.body))).toEqual({ scope: "claude-code", body: "표로 보여 준다" });
-    expect(mocks.notify.success).toHaveBeenCalledWith("claude-code 전용을 저장했습니다");
+    expect(JSON.parse(String(calls("PUT", "/memory/api/memory/brief")[0].init.body))).toEqual({ scope: "macbook", body: "표로 보여 준다" });
+    expect(mocks.notify.success).toHaveBeenCalledWith("macbook 전용을 저장했습니다");
   });
 
   test("too long cannot be saved", async () => {

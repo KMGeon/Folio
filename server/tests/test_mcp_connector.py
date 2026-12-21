@@ -54,7 +54,7 @@ async def test_initialize_and_tools_list(client, token):
     unknown = await _rpc(client, token, "initialize", {"protocolVersion": "1999-01-01"})
     assert unknown.json()["result"]["protocolVersion"] == "2025-06-18"
     tools = (await _rpc(client, token, "tools/list")).json()["result"]["tools"]
-    assert [t["name"] for t in tools] == ["search_memories", "add_memory", "get_brief"]
+    assert [t["name"] for t in tools] == ["search_memories", "add_memory", "get_brief", "update_brief"]
 
 
 async def test_search_calls_recall_as_the_token(client, token, memory):
@@ -106,10 +106,22 @@ async def test_add_writes_an_episode(client, token, memory):
 
 
 async def test_get_brief(client, token, memory):
-    body = {"shared": "Mugeon, Korean.", "agent": "claude-code", "agent_body": "Use context7."}
+    body = {"shared": "Mugeon, Korean.", "agent": "claude-code", "agent_body": "Use context7.", "agent_version": 2}
     memory.get(f"{MEM}/brief").mock(return_value=httpx.Response(200, json=body))
     res = await _call(client, token, "get_brief", {})
-    assert res["content"][0]["text"] == "## Shared\nMugeon, Korean.\n\n## For claude-code\nUse context7."
+    assert res["content"][0]["text"] == "## Shared\nMugeon, Korean.\n\n## For claude-code (version 2)\nUse context7."
+
+
+async def test_update_brief_writes_only_this_agents_scope(client, token, memory):
+    route = memory.put(f"{MEM}/brief").mock(return_value=httpx.Response(200, json={"status": "applied", "brief_version": 3}))
+    res = await _call(client, token, "update_brief", {"body": "- Use Aside.", "base_version": 2})
+    assert res == {"content": [{"type": "text", "text": "Updated claude-web's part (version 3)."}], "isError": False}
+    assert json.loads(route.calls[0].request.content) == {"scope": "claude-web", "body": "- Use Aside.", "base_version": 2}
+    route.mock(return_value=httpx.Response(200, json={"status": "stale"}))
+    stale = await _call(client, token, "update_brief", {"body": "x", "base_version": 2})
+    assert stale["isError"] and "get_brief again" in stale["content"][0]["text"]
+    bad = await _call(client, token, "update_brief", {"body": "x"})
+    assert bad["isError"]
 
 
 async def test_memory_unreachable_is_a_tool_error(client, token, memory):

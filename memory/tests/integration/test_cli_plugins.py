@@ -201,6 +201,8 @@ def test_mcp_bridge_from_plugin(plugin, cli_env, client):
         "memory_page",
         "memory_remember",
         "memory_history",
+        "memory_brief",
+        "memory_brief_update",
     } | INBOX_TOOL_NAMES
     assert "리랭커 후보 30개" in out[2]["result"]["content"][0]["text"]
 

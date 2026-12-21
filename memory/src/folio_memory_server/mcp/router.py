@@ -1,4 +1,4 @@
-"""MCP (JSON-RPC over HTTP, streamable HTTP의 JSON 응답 방식). 도구 5개."""
+"""MCP (JSON-RPC over HTTP, streamable HTTP의 JSON 응답 방식). 도구 7개."""
 
 from __future__ import annotations
 
@@ -15,10 +15,13 @@ from folio_memory_server.admin.auth import Principal
 from folio_memory_server.ingest import chunks
 from folio_memory_server.ingest.router import add_episode
 from folio_memory_server.ingest.schemas import EpisodeIn
-from folio_memory_server.pages.router import get_page, page_history
+from folio_memory_server.pages import briefs
+from folio_memory_server.pages.router import get_page, page_history, write_brief
+from folio_memory_server.pages.schemas import BRIEF_LIMIT
 from folio_memory_server.search.router import _related, _search
 from folio_memory_server.search.schemas import RecallIn, RelatedIn
 from folio_memory_server.shared.deps import principal
+from folio_memory_server.shared.state import A
 
 router = APIRouter()
 
@@ -88,6 +91,27 @@ MCP_TOOLS = [
             "required": ["type", "slug"],
         },
     },
+    {
+        "name": "memory_brief",
+        "description": "이 에이전트의 브리프(세션마다 CLAUDE.md처럼 읽는 지침): 공용 칸 + 이 에이전트 칸과 그 판 번호. "
+        "memory_brief_update로 고치기 전에 읽는다.",
+        "inputSchema": {"type": "object", "properties": {}},
+    },
+    {
+        "name": "memory_brief_update",
+        "description": "이 에이전트 칸(이 기기·에이전트에만 맞는 지침: 경로, 도구, 설정)을 고친다. 이 칸은 에이전트가 "
+        "자기 CLAUDE.md처럼 관리한다. 공용 칸(사용자에 대한 것)과 다른 에이전트 칸은 고칠 수 없다. "
+        "body는 고친 뒤 칸 전체 본문이다: memory_brief로 읽은 기존 줄을 남기고 바뀐 줄만 고치거나 더한다. "
+        "다음 세션부터 적용된다.",
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "body": {"type": "string", "maxLength": BRIEF_LIMIT},
+                "base_version": {"type": "integer", "minimum": 0, "description": "memory_brief로 읽은 agent_version"},
+            },
+            "required": ["body", "base_version"],
+        },
+    },
 ]
 
 
@@ -130,6 +154,24 @@ def _mcp_call(p: Principal, name: str, args: dict) -> Any:
             ),
             p,
         )
+    if name == "memory_brief":
+        if not p.agent:
+            raise HTTPException(422, "이 키에는 에이전트 이름이 없어 에이전트 칸이 없습니다.")
+        with A().db.tx() as s:
+            briefs.seen(s, p.account, p.agent)
+            return briefs.for_agent(s, p.account, p.agent)
+    if name == "memory_brief_update":
+        if not p.agent:
+            raise HTTPException(422, "이 키에는 에이전트 이름이 없어 고칠 칸이 없습니다.")
+        body, base = args.get("body"), args.get("base_version")
+        if not isinstance(body, str) or len(body) > BRIEF_LIMIT:
+            raise HTTPException(422, f"body는 {BRIEF_LIMIT:,}자 이하 글이어야 합니다.")
+        if isinstance(base, bool) or not isinstance(base, int) or base < 0:
+            raise HTTPException(422, "base_version은 memory_brief로 읽은 agent_version입니다.")
+        out = write_brief(p, p.agent, body, base)
+        if out.get("status") == "stale":
+            raise HTTPException(409, "그사이 이 칸이 바뀌었습니다. memory_brief로 다시 읽고 고치세요.")
+        return {**out, "scope": p.agent}
     raise HTTPException(404, f"unknown tool {name}")
 
 

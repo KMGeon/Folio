@@ -14,8 +14,9 @@
 ## REST (`folio-api`, API KEY 필수)
 | 주소 | 하는 일 | 대신하는 것 |
 |---|---|---|
-| `GET /api/memory/brief?agent=A` | 1계층 브리프 `{shared, agent, agent_body}`: 공용 + 그 에이전트 칸 (칸마다 ≤6,000자, `agent`가 없으면 키·토큰의 에이전트, `inject_briefs=false`면 빈 값) | 없음 (새로) |
-| `GET /api/memory/briefs` · `PUT /api/memory/brief {scope, body}` | 브리프 칸 전부 보기 · 칸 하나 고치기(관리자). `scope` = `shared` 또는 에이전트 이름 | 없음 (새로) |
+| `GET /api/memory/brief?agent=A` | 1계층 브리프 `{shared, agent, agent_body, agent_version}`: 공용 + 그 에이전트 칸 (칸마다 ≤6,000자, `agent`가 없으면 키·토큰의 에이전트(예: `macbook`), `inject_briefs=false`면 빈 값). 토큰의 에이전트가 받아 가면 그 이름 칸이 생긴다(`memory_brief_agents`, 30일 안에 받아 간 에이전트만 목록에) | 없음 (새로) |
+| `GET /api/memory/briefs` · `PUT /api/memory/brief {scope, body, base_version?}` | 브리프 칸 전부 보기(`edited_by`: person·dream·에이전트 이름) · 칸 하나 고치기. 사람(에이전트 이름 없는 관리자 세션)은 모든 칸, **에이전트 토큰은 자기 칸만**(공용·남의 칸은 403). `base_version`이 지금 판과 다르면 `stale` | 없음 (새로) |
+| MCP `memory_brief` · `memory_brief_update {body, base_version}` | 에이전트가 자기 칸을 CLAUDE.md처럼 읽고 고친다 (server 커넥터는 `get_brief` · `update_brief`) | 없음 (새로) |
 | `POST /api/memory/recall` | 매 프롬프트 검색 `{query, top_k≤5, session_id, profile?, repo?, agent?}` → `[{text, page/episode, 날짜, 출처, repo, 점수}]` (같은 `repo` 가점 · `kept` 감점) | `/v3/memories/search` |
 | `POST /api/memory/related` | 기억 하나와 뜻이 가까운 기억 `{id: "page:3" | "episode:12"}` 또는 `{type, slug}`, `top_k≤20`, `profile?`, `include_evidence?` → `{source, results, profile}` (저장된 벡터 평균으로 찾는다, 바깥 모델 호출 없음) | 없음 (새로) |
 | `POST /api/memory/episodes` | 짧은 기록 저장 `{body, idempotency_key, occurred_at, session_id, profile?, repo?, agent?}` (허용 목록 무관) | `/v3/memories/add` |
@@ -41,7 +42,7 @@
 
 | 훅 | 지금 | 바뀐 뒤 |
 |---|---|---|
-| `SessionStart` | 없음/안내 | `GET /api/memory/brief?agent=A` → 브리프 파일(`~/.local/state/folio-memory/brief/<agent>.md`)에 쓴다. 유저 CLAUDE.md가 `@그 파일`로 가져오면(`folio-memory brief install`) CLAUDE.md와 똑같이 들어가고, 아니면 대화에 바로 넣는다 |
+| `SessionStart` | 없음/안내 | `GET /api/memory/brief` (칸은 토큰의 에이전트, 이름 없는 예전 키면 `?agent=<플러그인>`) → 브리프 파일(`~/.local/state/folio-memory/brief/<agent>.md`)에 쓴다. 유저 CLAUDE.md가 `@그 파일`로 가져오면(`folio-memory brief install`) CLAUDE.md와 똑같이 들어가고, 아니면 대화에 바로 넣는다 |
 | `UserPromptSubmit` | `/v3/memories/search`, 상위 5, 0.5 이상 | `POST /api/memory/recall` (`repo`·`agent` 전달), 결과에 "N일 전 · 출처" |
 | `PostToolUse` · `Stop` | 5턴마다 `/v3/memories/add` (Haiku 추출) | 세션 원문 업로드만 (허용 저장소). 추출은 서버 작업자가 |
 | MCP | `search_memories` 등 4개 | 위 MCP 도구 (`memory_remember`는 허용 목록 무관) |

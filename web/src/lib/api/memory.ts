@@ -155,13 +155,16 @@ export type PageFilter = { [K in "profile" | "type" | "status"]?: NonNullable<Qu
 
 /**
  * One brief: `shared` goes to every agent, any other scope only to the agent of that name. An agent's
- * session starts with `shared` + its own scope, loaded like the user's CLAUDE.md.
+ * session starts with `shared` + its own scope, loaded like the user's CLAUDE.md. The user edits
+ * `shared`; each agent edits its own scope (and the dream applies its proposals there without approval).
  */
 export interface BriefScope {
   scope: string;
   body: string;
   version: number;
   approved_at: string | null;
+  /** Who wrote the latest version: "person", "dream", or the agent's name. null before the first. */
+  edited_by: string | null;
 }
 export interface Briefs {
   limit: number;

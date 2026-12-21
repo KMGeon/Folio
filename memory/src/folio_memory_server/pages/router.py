@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from fastapi import APIRouter, Depends, HTTPException
-from sqlalchemy import func, insert, literal, or_, select, update
+from sqlalchemy import func, literal, or_, select, update
 
 from folio_memory_server.admin.auth import Principal
 from folio_memory_server.db.models import Card, Episode, EpisodeMark, Page, PageHistory, to_dict
@@ -124,49 +124,62 @@ def get_page(type: str, slug: str, profile: str | None = None, repo: str | None 
 
 @router.get("/brief")
 def brief(agent: str | None = None, p: Principal = Depends(principal)):
-    """에이전트가 세션 시작 때 받는 브리프: 공용 + 자기 칸. agent를 안 주면 키·토큰의 에이전트."""
+    """에이전트가 세션 시작 때 받는 브리프: 공용 + 자기 칸. agent를 안 주면 키·토큰의 에이전트.
+
+    토큰의 에이전트가 받아 가면 그 이름으로 칸이 생긴다 (memory는 토큰 목록을 모른다)."""
     who = (agent or p.agent or "").strip() or None
     if not p.inject_briefs:
-        return {"shared": "", "agent": who, "agent_body": ""}
+        return {"shared": "", "agent": who, "agent_body": "", "agent_version": 0}
     with A().db.tx() as s:
+        if p.agent:
+            briefs.seen(s, p.account, p.agent)
         return briefs.for_agent(s, p.account, who)
 
 
 @router.get("/briefs")
 def list_briefs(p: Principal = Depends(principal)):
-    """브리프 화면: 공용 + 에이전트 칸 전부 (없는 칸은 빈 본문, 0판). 브리프 받기가 꺼진 키에는 본문을 비워 준다."""
+    """브리프 화면: 공용 + 에이전트 칸 전부 (없는 칸은 빈 본문, 0판). 브리프 받기가 꺼진 키에는 본문을 비워 준다.
+
+    edited_by: 마지막 판을 누가 썼나 ('person' · 'dream' · 에이전트 이름, 아직 없으면 null)."""
     with A().db.tx() as s:
         have = briefs.latest(s, p.account) if p.inject_briefs else {}
         names = [SHARED, *briefs.agents(s, p.account, have)]
+        by = briefs.editors(s, list(have.values()))
         out = []
         for n in names:
             b = have.get(n)
             out.append(
-                {"scope": n, "body": b.body if b else "", "version": b.version if b else 0, "approved_at": b.approved_at if b else None}
+                {
+                    "scope": n,
+                    "body": b.body if b else "",
+                    "version": b.version if b else 0,
+                    "approved_at": b.approved_at if b else None,
+                    "edited_by": by.get(b.id) if b else None,
+                }
             )
     return {"limit": BRIEF_LIMIT, "scopes": out}
 
 
-@router.put("/brief")
-def put_brief(b: BriefIn, p: Principal = Depends(admin)):
-    """사람이 직접 고치는 경로 (카드 없이). 한 칸 6,000자."""
-    with A().db.tx() as s:
-        cid = s.scalar(
-            insert(Card)
-            .values(
-                account=p.account,
-                profile="personal",
-                kind="brief_edit",
-                title=f"{b.scope} 직접 수정",
-                reason="manual",
-                payload={"scope": b.scope, "body": b.body},
-            )
-            .returning(Card.id)
-        )
+def write_brief(p: Principal, scope: str, body: str, base_version: int | None = None) -> dict:
+    """칸 하나를 고친다. 에이전트 토큰은 자기 칸만, 사람(관리자 세션)은 모든 칸 (briefs.can_write)."""
     try:
-        return cards.decide(A(), p.account, str(cid), True)
+        briefs.can_write(scope, agent=p.agent, admin=p.admin)
+    except briefs.BriefDenied as e:
+        raise HTTPException(403, str(e)) from e
+    with A().db.tx() as s:
+        cid = briefs.edit_card(s, p.account, scope, body, agent=p.agent, base_version=base_version)
+    try:
+        return cards.decide(A(), p.account, cid, True)
     except cards.CardError as e:
         raise HTTPException(422, str(e)) from e
+
+
+@router.put("/brief")
+def put_brief(b: BriefIn, p: Principal = Depends(principal)):
+    """직접 고치기 (카드 없이 바로 반영). 사람은 모든 칸, 에이전트는 자기 칸만. 한 칸 6,000자.
+
+    base_version을 주면 그사이 다른 쪽이 고쳤을 때 덮어쓰지 않고 stale을 돌려준다."""
+    return write_brief(p, b.scope, b.body, b.base_version)
 
 
 # ── 승인 카드 ──

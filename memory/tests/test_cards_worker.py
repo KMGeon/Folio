@@ -348,6 +348,28 @@ def _notes(app, n, key):
     ]
 
 
+def _seen(app, agent):
+    from folio_memory_server.pages import briefs
+
+    with app.db.tx() as s:
+        briefs.seen(s, "acct", agent)
+
+
+def test_agent_scope_brief_card_applied_without_human(app):
+    """에이전트 칸 브리프 카드는 바로 반영하고, 공용 칸 카드만 사람 승인을 기다린다."""
+    _seen(app, "macmini")
+    ids = _notes(app, 5, "ba")
+    r = _dream_with(
+        app, "personal", [_brief_card("macmini", "- 맥미니는 24시간 켜 둔다", ids), _brief_card("shared", "- 호칭", ids)], kept=ids
+    )
+    assert r["cards"] == 2 and r["auto_applied"] == {"applied": 1}
+    with app.db.raw_tx() as conn:
+        rows = conn.execute("select payload->>'scope' as scope, status from memory_cards order by created_at").fetchall()
+        briefs = conn.execute("select scope, body from memory_briefs").fetchall()
+    assert {r["scope"]: r["status"] for r in rows} == {"macmini": "applied", "shared": "pending"}
+    assert [(b["scope"], b["body"]) for b in briefs] == [("macmini", "- 맥미니는 24시간 켜 둔다")]
+
+
 def _brief_card(scope, body, ids):
     from folio_memory_server.providers.llm.schemas import CardProposal
 
@@ -405,6 +427,7 @@ def test_dream_sees_briefs_only_in_personal(app):
     """드림은 지금 브리프와 페이지 근거 노트 id를 보고 카드를 쓴다 (안 보면 기존 문장을 지운다). work 드림은 브리프를 안 받는다."""
     manual = card(app, "brief_edit", {"scope": "shared", "body": "기존 지침"})
     cards.decide(app, "acct", manual, True)
+    _seen(app, "macbook")
     episodes.add_episode(app, account="acct", profile="personal", kind="event", body="[work/a-b] 사실 하나 입니다", idempotency_key="sb1")
     dream.run(app, "acct", "personal")  # 페이지 a-b에 노트가 쓰인다
     episodes.add_episode(app, account="acct", profile="personal", kind="event", body="[work/a-b] 사실 둘 입니다", idempotency_key="sb2")
@@ -423,7 +446,7 @@ def test_dream_sees_briefs_only_in_personal(app):
     finally:
         app.llm.dream = orig
     briefs, evidence = seen["personal"]
-    assert briefs == {"shared": "기존 지침", "antigravity": "", "claude-code": ""}
+    assert briefs == {"shared": "기존 지침", "macbook": ""}  # 브리프를 받아 간 에이전트 칸
     assert evidence["a-b"] and all(isinstance(i, int) for i in evidence["a-b"])
     assert seen["work"][0] is None
 
@@ -431,6 +454,7 @@ def test_dream_sees_briefs_only_in_personal(app):
 def test_brief_card_unknown_scope_dropped_and_agent_scope_kept(app):
     """드림은 공용·알려진 에이전트 칸에만 브리프 카드를 낸다."""
     ids = _notes(app, 5, "bu")
+    _seen(app, "claude-code")
     r = _dream_with(app, "personal", [_brief_card("no-such-agent", "x", ids), _brief_card("claude-code", "- context7", ids)], kept=ids)
     assert r["cards"] == 1
     with app.db.raw_tx() as conn:

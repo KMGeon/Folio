@@ -7,9 +7,10 @@
   folio-memory status                     연결 확인
   folio-memory remember "사실" [--repo R]  기억 하나 저장
   folio-memory search "질문" [-k 5]        검색
-  folio-memory brief [--agent A]          1계층 브리프 (공용 + 에이전트 칸)
-  folio-memory brief all                  모든 칸 (관리자)
-  folio-memory brief set SCOPE < 파일     칸 하나 고치기 (관리자, SCOPE = shared 또는 에이전트 이름)
+  folio-memory brief [--agent A]          1계층 브리프 (공용 + 이 토큰의 에이전트 칸, 예: macbook)
+  folio-memory brief all                  모든 칸
+  folio-memory brief set [SCOPE] < 파일   칸 하나 고치기 (SCOPE 없으면 이 토큰의 에이전트 칸.
+                                          에이전트 토큰은 자기 칸만, 공용은 사람이 웹에서)
   folio-memory brief install [--agent claude-code] [--file 경로]
                                           유저 CLAUDE.md에 `@브리프 파일` 한 줄을 넣고 지금 브리프를 파일로 쓴다
   folio-memory pages / page TYPE SLUG / history TYPE SLUG
@@ -51,10 +52,14 @@ def _hits(hits) -> None:
         print(f"{i}. [{h.score:.2f}] {meta}\n   {h.text.strip()[:400]}")
 
 
+DEFAULT_PLUGIN_AGENT = "claude-code"
+
+
 def _brief(c: MemoryClient, a) -> None:
+    plugin = a.agent or DEFAULT_PLUGIN_AGENT
     if a.action == "show":
-        data = c.brief(agent=a.agent)
-        _print(data, a.json, lambda o: print(brief_file.render(o, a.agent).split("\n", 1)[1].strip() or "(비어 있음)"))
+        data = c.brief(agent=a.agent) if a.agent else hooks.brief_for(c, plugin)
+        _print(data, a.json, lambda o: print(brief_file.render(o, plugin).split("\n", 1)[1].strip() or "(비어 있음)"))
     elif a.action == "all":
         _print(
             c.briefs(),
@@ -62,12 +67,13 @@ def _brief(c: MemoryClient, a) -> None:
             lambda o: [print(f"## {s['scope']} (v{s['version']})\n{s['body'] or '(비어 있음)'}\n") for s in o["scopes"]],
         )
     elif a.action == "set":
-        if not a.scope:
-            raise SystemExit("folio-memory brief set SCOPE < 파일")
-        _print(c.set_brief(a.scope, sys.stdin.read()), a.json, lambda o: print(f"{a.scope}: {o['status']} v{o.get('brief_version', '-')}"))
+        scope = a.scope or c.brief().get("agent")
+        if not scope:
+            raise SystemExit("이 토큰에는 에이전트 이름이 없습니다: folio-memory brief set SCOPE < 파일")
+        _print(c.set_brief(scope, sys.stdin.read()), a.json, lambda o: print(f"{scope}: {o['status']} v{o.get('brief_version', '-')}"))
     else:
-        target, added = brief_file.install(a.agent, a.file)
-        written = brief_file.write(a.agent, c.brief(agent=a.agent))
+        target, added = brief_file.install(plugin, a.file)
+        written = brief_file.write(plugin, hooks.brief_for(c, plugin))
         out = {"file": str(target), "added": added, "brief": str(written)}
         _print(out, a.json, lambda o: print(f"{'넣음' if added else '이미 있음'}: {target}\n브리프 파일: {written}"))
 
@@ -97,7 +103,7 @@ def build_parser() -> argparse.ArgumentParser:
     br = sub.add_parser("brief", help="1계층 브리프")
     br.add_argument("action", nargs="?", default="show", choices=["show", "all", "set", "install"])
     br.add_argument("scope", nargs="?", help="set: shared 또는 에이전트 이름")
-    br.add_argument("--agent", default="claude-code")
+    br.add_argument("--agent", help=f"이 칸을 받는다 (기본: 토큰의 에이전트). install: 플러그인 이름 (기본 {DEFAULT_PLUGIN_AGENT})")
     br.add_argument(
         "--file", type=Path, help="install: 가져오기 줄을 넣을 지침 파일 (기본: $CLAUDE_CONFIG_DIR/CLAUDE.md 또는 ~/.claude/CLAUDE.md)"
     )

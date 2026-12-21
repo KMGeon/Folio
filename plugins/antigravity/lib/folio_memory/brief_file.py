@@ -12,7 +12,13 @@ from pathlib import Path
 
 from .state import safe_name, state_dir
 
-HEADER = "<!-- folio-memory 브리프: 세션마다 자동으로 다시 쓰는 파일입니다. 고치려면 Folio 웹 /brief -->"
+HEADER = "<!-- folio-memory 브리프: 세션마다 자동으로 다시 쓰는 파일입니다. 이 파일을 고치지 말고 아래 방법으로 고치세요 -->"
+# 에이전트 칸 아래에 붙는 안내: 이 칸은 에이전트가 자기 CLAUDE.md처럼 고친다.
+OWN_NOTE = (
+    "_이 칸은 이 에이전트가 관리한다: 이 기기·에이전트에만 맞는 경로·도구·설정이 바뀌거나 사용자가 "
+    "'이 기기에선 앞으로 X'라고 하면 memory_brief로 읽고 memory_brief_update로 고친다. "
+    "공용 칸(사용자에 대한 것)은 사용자가 Folio 웹 /brief에서만 고친다._"
+)
 INSTALL_NOTE = "# Folio 브리프 (공용 + 이 에이전트 칸, folio-memory가 관리)"
 
 
@@ -21,12 +27,21 @@ def path(agent: str) -> Path:
 
 
 def sections(data: dict, agent: str) -> list[tuple[str, str]]:
-    """서버 응답 → (제목, 본문). 예전 서버(USER·MEMORY)도 받는다."""
-    if "shared" in data:
-        out = [("공용", data.get("shared") or ""), (f"{agent} 전용", data.get("agent_body") or "")]
-    else:
-        out = [(k, v) for k, v in data.items() if isinstance(v, str)]
-    return [(t, b.strip()) for t, b in out if b and b.strip()]
+    """서버 응답 → (제목, 본문). 에이전트 칸 이름은 서버가 정한 것(토큰의 에이전트, 예: macbook).
+
+    에이전트 칸은 비어 있어도 관리 안내를 넣는다 (에이전트가 채울 수 있게). 예전 서버(USER·MEMORY)도 받는다."""
+    if "shared" not in data:
+        out = [(k, v.strip()) for k, v in data.items() if isinstance(v, str)]
+        return [(t, b) for t, b in out if b]
+    out = []
+    shared = (data.get("shared") or "").strip()
+    if shared:
+        out.append(("공용", shared))
+    owner = data.get("agent") or agent
+    if data.get("agent"):  # 칸이 있는 에이전트만 (이름 없는 키는 공용만)
+        own = (data.get("agent_body") or "").strip() or "(비어 있음)"
+        out.append((f"{owner} 전용", f"{own}\n\n{OWN_NOTE}"))
+    return out
 
 
 def render(data: dict, agent: str) -> str:

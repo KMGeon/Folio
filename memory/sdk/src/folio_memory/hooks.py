@@ -153,10 +153,20 @@ INBOX_EVENTS = {"claude-code": ("session-start", "user-prompt"), "antigravity": 
 INBOX_TIMEOUT = {"session-start": 2.0, "user-prompt": RECALL_TIMEOUT}
 
 
+def brief_for(client: MemoryClient, agent: str) -> dict:
+    """이 세션이 받을 브리프. 칸은 토큰의 에이전트(기기, 예: macbook)로 정해진다.
+
+    토큰에 에이전트 이름이 없으면(예전 키) 플러그인 이름(claude-code 등) 칸을 받는다."""
+    data = client.brief()
+    if isinstance(data, dict) and "shared" in data and not data.get("agent"):
+        data = client.brief(agent=agent)
+    return data
+
+
 def on_session_start(client: MemoryClient, agent: str, inp: dict) -> str | None:
     if inp["session_id"] and inp["source"] in RESET_SOURCES:
         inbox_watch.reset_told(agent, inp["session_id"])
-    data = client.brief(agent=agent)
+    data = brief_for(client, agent)
     try:
         brief_file.write(agent, data)
     except OSError as e:  # 파일을 못 써도 예전처럼 대화에는 넣는다

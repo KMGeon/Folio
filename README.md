@@ -31,7 +31,7 @@ folio-memory login --server https://<내-도메인>
 ## 써 보기
 
 1. 위 명령을 돌리고 `folio-memory status` 를 친다. 기억과 우편함이 둘 다 정상으로 나오면 끝.
-2. `folio-memory brief install` 로 유저 CLAUDE.md에 브리프 한 줄을 넣는다. 새 Claude Code 세션을 열면 브리프(공용 + claude-code 칸)가 CLAUDE.md처럼 먼저 들어가 있다.
+2. `folio-memory brief install` 로 유저 CLAUDE.md에 브리프 한 줄을 넣는다. 새 Claude Code 세션을 열면 브리프(공용 + 이 기기 칸, 예: macbook)가 CLAUDE.md처럼 먼저 들어가 있다.
 3. "지난주에 이 프로젝트에서 뭘 정했지?" 라고 물어본다. 관련 기억을 찾아 같이 넣어 준다.
 4. "hermes한테 이거 확인해 달라고 보내줘" 라고 해 본다. 우편함으로 편지가 가고, 답장이 오면 쉬던 세션이 깨어난다.
 
