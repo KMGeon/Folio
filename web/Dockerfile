@@ -1,6 +1,7 @@
 # syntax=docker/dockerfile:1
 FROM node:26-alpine AS base
-RUN corepack enable
+# Node 25 부터 이미지에 corepack 이 없다. package.json 의 packageManager(pnpm 판)를 따르려면 직접 설치한다.
+RUN npm install -g corepack@0.37.0 && corepack enable
 
 FROM base AS deps
 WORKDIR /app
