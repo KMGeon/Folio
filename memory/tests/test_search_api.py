@@ -86,7 +86,7 @@ def test_mcp(client, admin_h, app):
     assert init["result"]["serverInfo"]["name"] == "folio-memory"
     assert client.post("/mcp", headers=admin_h, json={"jsonrpc": "2.0", "method": "notifications/initialized"}).status_code == 202
     tools = client.post("/mcp", headers=admin_h, json={"jsonrpc": "2.0", "id": 2, "method": "tools/list"}).json()["result"]["tools"]
-    assert {t["name"] for t in tools} == {"memory_search", "memory_page", "memory_remember", "memory_history"}
+    assert {t["name"] for t in tools} == {"memory_search", "memory_related", "memory_page", "memory_remember", "memory_history"}
 
     def call(name, args):
         return client.post(
@@ -110,3 +110,62 @@ def test_usage(client, admin_h, app):
     u = client.get("/api/memory/usage", headers=admin_h).json()["usage"]
     purposes = {r["purpose"] for r in u}
     assert {"embed", "recall_embed"} <= purposes
+
+
+def _related(client, key, **body):
+    return client.post("/api/memory/related", headers=key, json=body)
+
+
+def test_related_neighbors_exclude_self_and_other_profiles(client, app, make_key):
+    a = ep(app, "오라클 서버 배포는 deploy.sh 스크립트로 한다", "d1")
+    b = ep(app, "오라클 서버 배포 스크립트 deploy.sh 는 CI 뒤에 돈다", "d2")
+    ep(app, "점심 메뉴는 김치찌개와 된장찌개", "l1")
+    ep(app, "오라클 서버 배포 deploy.sh 회사 쪽", "w1", profile="work")
+    k = make_key()
+    r = _related(client, k, id=f"episode:{a}", top_k=3).json()
+    assert r["source"] == f"episode:{a}" and r["profile"] == "personal"
+    ids = [x["id"] for x in r["results"]]
+    assert ids[0] == f"episode:{b}"
+    assert f"episode:{a}" not in ids
+    assert all(x["profile"] == "personal" for x in r["results"])
+    assert r["results"][0]["score"] > r["results"][-1]["score"]
+
+
+def test_related_hidden_or_missing_source_is_404(client, app, make_key):
+    w = ep(app, "회사 비밀 프로젝트 코드명 블루버드", "w", profile="work")
+    k = make_key()
+    assert _related(client, k, id=f"episode:{w}").status_code == 404  # personal 로는 work 기억이 안 보인다
+    assert _related(client, k, id="episode:999999").status_code == 404
+    assert _related(client, k, id="nope:1").status_code == 422
+    assert _related(client, k, id="episode:99999999999999999999").status_code == 422  # bigint 넘는 번호
+    assert _related(client, k).status_code == 422
+    assert _related(client, k, type="work", slug="missing").status_code == 404
+
+
+def test_related_by_page_slug_and_mcp(client, app, make_key):
+    with app.db.raw_tx() as conn:
+        pid = conn.execute("""insert into memory_pages (account, profile, type, slug, title, summary, current)
+                              values ('acct', 'personal', 'playbook', 'oracle-ssh', 'oracle ssh', '접속법',
+                                      'ssh oracle 로 오라클 서버에 접속한다') returning id""").fetchone()["id"]
+    reindex_mod.reindex(app, "acct")
+    near = ep(app, "오라클 서버 ssh 접속은 ssh oracle 별칭을 쓴다", "n")
+    ep(app, "주말 등산 코스는 북한산", "far")
+    k = make_key()
+    r = _related(client, k, type="playbook", slug="oracle-ssh", top_k=2).json()
+    assert r["source"] == f"page:{pid}" and r["results"][0]["id"] == f"episode:{near}"
+    msg = {"jsonrpc": "2.0", "id": 1, "method": "tools/call", "params": {"name": "memory_related", "arguments": {"id": f"page:{pid}"}}}
+    out = client.post("/mcp", headers=k, json=msg).json()["result"]
+    assert not out["isError"] and f"episode:{near}" in out["content"][0]["text"]
+    for args in ({"id": "x"}, {"id": f"page:{pid}", "top_k": "abc"}, {"id": 3}):
+        bad = {**msg, "params": {"name": "memory_related", "arguments": args}}
+        assert client.post("/mcp", headers=k, json=bad).json()["result"]["isError"]
+
+
+def test_related_mcp_passes_repo_to_profile(client, app, make_key):
+    a = ep(app, "회사 배포 스크립트는 deploy.sh 를 쓴다", "w1", profile="work")
+    b = ep(app, "회사 배포 스크립트 deploy.sh 는 CI 뒤에 돈다", "w2", profile="work")
+    k = make_key()
+    args = {"id": f"episode:{a}", "repo": "acme-admin-back"}
+    msg = {"jsonrpc": "2.0", "id": 1, "method": "tools/call", "params": {"name": "memory_related", "arguments": args}}
+    out = client.post("/mcp", headers=k, json=msg).json()["result"]
+    assert not out["isError"] and f"episode:{b}" in out["content"][0]["text"]

@@ -11,7 +11,7 @@ Claude Code에서 folio-memory(개인 기억 서버)를 쓰게 해 주는 플러
 | 대답이 끝날 때 | 대화 기록 파일에서 새 줄만 서버로 올린다. 비밀값은 올리기 전에 가린다 |
 | 대답이 끝난 뒤 (뒤에서) | 우편함을 30초마다 보고, 새 편지가 오면 쉬고 있는 대화를 깨워 한 줄로 알린다 |
 | 프롬프트마다 (우편함) | 안 읽은 편지가 늘었으면 한 줄 알림 |
-| MCP 도구 | `memory_search` · `memory_page` · `memory_remember` · `memory_history` · `inbox_send` · `inbox_read` · `inbox_reply` · `inbox_done` · `inbox_agents` |
+| MCP 도구 | `memory_search` · `memory_related` · `memory_page` · `memory_remember` · `memory_history` · `inbox_send` · `inbox_read` · `inbox_reply` · `inbox_done` · `inbox_agents` |
 
 기억 정리(노트 추출, 페이지 드림)는 서버 작업자가 한다. 플러그인은 올리고, 읽기만 한다.
 서버가 꺼져 있거나 키가 없어도 대화를 막지 않는다. 오류는 `~/.local/state/folio-memory/hook.log`에만 남는다.

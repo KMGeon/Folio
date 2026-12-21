@@ -199,6 +199,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/memory/related": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Related */
+        post: operations["related_api_memory_related_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/memory/stats": {
         parameters: {
             query?: never;
@@ -388,6 +405,32 @@ export interface components {
             phrases?: string[];
             /** Reason */
             reason: string;
+        };
+        /**
+         * RelatedIn
+         * @description 기준 기억: 검색 결과의 `id`("page:3", "episode:12") 또는 페이지 `type`+`slug`.
+         */
+        RelatedIn: {
+            /** Id */
+            id?: string | null;
+            /**
+             * Include Evidence
+             * @default false
+             */
+            include_evidence?: boolean;
+            /** Profile */
+            profile?: string | null;
+            /** Repo */
+            repo?: string | null;
+            /** Slug */
+            slug?: string | null;
+            /**
+             * Top K
+             * @default 5
+             */
+            top_k?: number;
+            /** Type */
+            type?: string | null;
         };
         /** ValidationError */
         ValidationError: {
@@ -863,6 +906,43 @@ export interface operations {
         requestBody: {
             content: {
                 "application/json": components["schemas"]["RecallIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    related_api_memory_related_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                "x-api-key"?: string | null;
+                authorization?: string | null;
+                "x-folio-service-key"?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RelatedIn"];
             };
         };
         responses: {
