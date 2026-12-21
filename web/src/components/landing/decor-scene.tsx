@@ -7,6 +7,7 @@ import type * as THREE from "three";
 import { decorStars } from "@/lib/landing/decor";
 
 import { useMotionAllowed, usePageVisible } from "./hooks";
+import type { ScrollProgress } from "./scroll-progress";
 import { StarField } from "./star-field";
 
 const STAR_COUNT = 2400;
@@ -22,39 +23,71 @@ const DISTANCE = 200;
 /** Looking a little below the centre lifts the bright core up behind the logo. */
 const LOOK_DOWN = 24;
 
+/** At the end of the scroll story the camera has come this share closer. */
+const SCROLL_ZOOM = 0.42;
+/** Extra turn of the galaxy over the whole scroll story, in radians. */
+const SCROLL_TURN = 1.1;
+/** How fast the picture catches up with the scroll (per second). */
+const SCROLL_EASE = 3.5;
+
 /**
  * Pulls the camera back on tall, narrow screens so the galaxy is not only its
- * bright core, and moves the picture `shift` of the width to the right.
+ * bright core, and moves the picture `shift` of the width to the right. While
+ * motion is allowed it also follows the scroll story: the camera eases in
+ * towards the galaxy as `progress` goes from 0 to 1.
  */
-function Framing({ shift }: { shift: number }) {
+function Framing({ shift, progress, motion }: { shift: number; progress?: ScrollProgress; motion: boolean }) {
   const camera = useThree((state) => state.camera);
   const invalidate = useThree((state) => state.invalidate);
   const { width, height } = useThree((state) => state.size);
+  const base = useRef(DISTANCE);
+  const eased = useRef(0);
+
   useLayoutEffect(() => {
     const aspect = width / Math.max(height, 1);
-    const distance = aspect >= 1 ? DISTANCE : DISTANCE + 150 * (1 - aspect);
-    camera.position.set(0, distance * CAMERA_HEIGHT, distance);
-    camera.lookAt(0, -LOOK_DOWN, 0);
+    base.current = aspect >= 1 ? DISTANCE : DISTANCE + 150 * (1 - aspect);
+    place(camera, base.current * (1 - SCROLL_ZOOM * eased.current));
     if (shift) camera.setViewOffset(width, height, -shift * width, 0, width, height);
     invalidate();
   }, [camera, width, height, shift, invalidate]);
+
+  useFrame((_, delta) => {
+    if (!motion || !progress) return;
+    const target = progress.current ?? 0;
+    eased.current += (target - eased.current) * Math.min(1, delta * SCROLL_EASE);
+    place(camera, base.current * (1 - SCROLL_ZOOM * eased.current));
+  });
   return null;
 }
 
-function Galaxy({ motion }: { motion: boolean }) {
+function place(camera: THREE.Camera, distance: number) {
+  camera.position.set(0, distance * CAMERA_HEIGHT, distance);
+  camera.lookAt(0, -LOOK_DOWN, 0);
+}
+
+function Galaxy({ motion, progress }: { motion: boolean; progress?: ScrollProgress }) {
   const group = useRef<THREE.Group>(null);
+  const turn = useRef<THREE.Group>(null);
+  const eased = useRef(0);
   const cloud = useMemo(() => {
     const stars = decorStars(STAR_COUNT, SEED);
     for (let i = 0; i < stars.sizes.length; i++) stars.sizes[i] *= STAR_SCALE;
     return stars;
   }, []);
   useFrame((_, delta) => {
-    if (motion && group.current) group.current.rotation.y += Math.min(delta, 0.1) * TURN_SPEED;
+    if (!motion) return;
+    if (group.current) group.current.rotation.y += Math.min(delta, 0.1) * TURN_SPEED;
+    if (turn.current && progress) {
+      eased.current += ((progress.current ?? 0) - eased.current) * Math.min(1, delta * SCROLL_EASE);
+      turn.current.rotation.y = eased.current * SCROLL_TURN;
+    }
   });
   return (
     <group rotation={[TILT, 0, 0.12]}>
-      <group ref={group}>
-        <StarField cloud={cloud} motion={motion} />
+      <group ref={turn}>
+        <group ref={group}>
+          <StarField cloud={cloud} motion={motion} />
+        </group>
       </group>
     </group>
   );
@@ -71,8 +104,8 @@ class Boundary extends Component<{ fallback: ReactNode; children: ReactNode }, {
 }
 
 /**
- * A made-up galaxy that turns very slowly behind the landing page. No server
- * data, no interaction, no labels. Stops drawing while the tab is hidden and
+ * A made-up galaxy that turns very slowly behind the landing page and follows
+ * the scroll story (`progress`). No server data, no labels. Stops drawing while the tab is hidden and
  * stands still when the visitor asked for less motion. Loaded with
  * `next/dynamic` (`ssr: false`) so three.js stays out of the first load.
  * `shift` moves the galaxy right by that share of the width, away from text on the left.
@@ -80,9 +113,12 @@ class Boundary extends Component<{ fallback: ReactNode; children: ReactNode }, {
 export default function DecorScene({
   fallback = null,
   shift = 0,
+  progress,
 }: {
   fallback?: ReactNode;
   shift?: number;
+  /** The page's scroll progress; the galaxy turns and comes closer with it. */
+  progress?: ScrollProgress;
 }) {
   // One source for the backdrop colour: the `--space` variable the page itself paints.
   const [background] = useState(
@@ -108,8 +144,8 @@ export default function DecorScene({
           onCreated={() => setShown(true)}
         >
           <color attach="background" args={[background]} />
-          <Framing shift={shift} />
-          <Galaxy motion={motion} />
+          <Framing shift={shift} progress={progress} motion={motion} />
+          <Galaxy motion={motion} progress={progress} />
         </Canvas>
       </div>
     </Boundary>

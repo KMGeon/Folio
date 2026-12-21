@@ -4,6 +4,7 @@ import dynamic from "next/dynamic";
 import { useEffect, useState } from "react";
 
 import { useMediaMatch } from "./hooks";
+import { useScrollProgress } from "./scroll-progress";
 import { Starfield } from "./starfield";
 import { canUseWebGL } from "./webgl";
 
@@ -17,11 +18,13 @@ const cssSky = <Starfield count={160} />;
  * backdrop; once the browser is idle it checks for WebGL and loads the turning
  * galaxy, or falls back to the CSS stars. With `media`, nothing loads until
  * that query matches (the sky's column is hidden on narrow screens). `shift`
- * moves the galaxy right by that share of the width.
+ * moves the galaxy right by that share of the width. The galaxy follows the
+ * page's scroll progress (from `ScrollRoot`): it turns and the camera moves in.
  */
 export function LandingSky({ media, shift }: { media?: string; shift?: number }) {
   const [sky, setSky] = useState<"wait" | "webgl" | "css">("wait");
   const shown = useMediaMatch(media);
+  const progress = useScrollProgress();
 
   useEffect(() => {
     if (!shown || sky !== "wait") return;
@@ -35,7 +38,7 @@ export function LandingSky({ media, shift }: { media?: string; shift?: number })
   }, [shown, sky]);
 
   if (!shown) return null;
-  if (sky === "webgl") return <DecorScene fallback={cssSky} shift={shift} />;
+  if (sky === "webgl") return <DecorScene fallback={cssSky} shift={shift} progress={progress} />;
   if (sky === "css") return cssSky;
   return null;
 }
