@@ -272,3 +272,70 @@ def test_auto_apply_off(app, monkeypatch):
     edit = {"page": {"type": "work", "slug": "a-one"}, "title": "새 제목"}
     r = _dream_with(app, "personal", [CardProposal(kind="page_edit", title="t", reason="r", payload_json=json.dumps(edit))], kept=(eid,))
     assert r["auto_applied"] == {} and _card_status(app) == {"page_edit": "pending"}
+
+
+def test_card_on_page_written_same_dream_dropped(app):
+    """같은 드림이 B에 새 사실을 쓰면, 쓰기 전 B를 보고 만든 합치기 카드는 버린다 (새 사실을 덮어쓰지 않게)."""
+    from folio_memory_server.providers.llm.schemas import CardProposal, PageWrite
+
+    page(app, "a-one", "A 내용")
+    b = page(app, "b-two", "B 내용")
+    eid = episodes.add_episode(app, account="acct", profile="personal", kind="event", body="B 새 사실", idempotency_key="w2")[0]
+    w = PageWrite(type="work", slug="b-two", title="b", summary="s", current="B 내용\nB 새 사실", change="추가", episode_ids=[eid])
+    merge = {"source": {"type": "work", "slug": "a-one"}, "target": {"type": "work", "slug": "b-two"}, "merged_current": "A 내용\nB 내용"}
+    r = _dream_with(
+        app, "personal", [CardProposal(kind="page_merge", title="t", reason="r", payload_json=json.dumps(merge))], writes=[w], kept=()
+    )
+    assert r["cards"] == 0
+    with app.db.raw_tx() as conn:
+        assert "B 새 사실" in conn.execute("select current from memory_pages where id=%s", (b,)).fetchone()["current"]
+
+
+def test_merge_stale_when_target_moved_and_shared_merge_from_model_dropped(app):
+    from folio_memory_server.providers.llm.schemas import CardProposal
+
+    page(app, "a-one", "A 내용")
+    page(app, "b-two", "B 내용")
+    merge = {
+        "source": {"type": "work", "slug": "a-one"},
+        "target": {"type": "work", "slug": "b-two"},
+        "merged_current": "A\nB",
+        "target_version": 1,
+    }
+    cid = card(app, "page_merge", merge, base=1)
+    with app.db.raw_tx() as conn:
+        conn.execute("update memory_pages set version=2 where slug='b-two'")
+    assert cards.decide(app, "acct", cid, True)["status"] == "stale"
+
+    eid = episodes.add_episode(app, account="acct", profile="personal", kind="event", body="일회성", idempotency_key="s1")[0]
+    shared = {**merge, "target_profile": "shared"}
+    shared.pop("target_version")
+    r = _dream_with(app, "personal", [CardProposal(kind="page_merge", title="t", reason="r", payload_json=json.dumps(shared))], kept=(eid,))
+    assert r["cards"] == 0
+
+
+def test_pinned_shared_target_refused(app):
+    import pytest
+
+    page(app, "a-one", "A 내용")
+    sid = page(app, "a-one", "공용 본문", profile=None)
+    with app.db.raw_tx() as conn:
+        conn.execute("update memory_pages set pinned=true where id=%s", (sid,))
+    merge = {
+        "source": {"type": "work", "slug": "a-one"},
+        "target": {"type": "work", "slug": "a-one"},
+        "target_profile": "shared",
+        "merged_current": "x",
+    }
+    cid = card(app, "page_merge", merge, base=1)
+    with pytest.raises(cards.CardError, match="pinned"):
+        cards.decide(app, "acct", cid, True)
+
+
+def test_mark_only_closes_pending(app):
+    page(app, "a-one")
+    cid = card(app, "page_edit", {"page": {"type": "work", "slug": "a-one"}, "title": "새"}, base=1)
+    assert cards.decide(app, "acct", cid, True)["status"] == "applied"
+    with app.db.tx() as s:
+        assert cards.mark(s, cid, "invalid") is False
+    assert _card_status(app) == {"page_edit": "applied"}
