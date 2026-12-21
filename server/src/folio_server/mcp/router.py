@@ -3,7 +3,8 @@
 `POST /mcp/connector` speaks JSON-RPC 2.0. Auth is a folio token (`Authorization: Bearer folio_...`
 or `X-API-Key`) with the `memory` scope. The tools call the memory service as that token
 (memory_gateway/service.py): search → POST /api/memory/recall, add → POST /api/memory/episodes,
-brief → GET /api/memory/brief. The token's profile lock holds there too.
+brief → GET /api/memory/brief, update_brief → PUT /api/memory/brief (this agent's own scope only).
+The token's profile lock holds there too.
 """
 
 import hashlib
@@ -25,6 +26,7 @@ SUPPORTED_VERSIONS = ("2025-06-18", "2025-03-26", "2024-11-05")
 DEFAULT_AGENT = "claude-connector"
 MAX_TOP_K = 20  # memory's recall takes 1..20
 MAX_BODY = 1024 * 1024
+BRIEF_LIMIT = 6000  # memory's limit for one brief scope
 
 TOOLS = [
     {
@@ -61,6 +63,22 @@ TOOLS = [
         "Read it once at the start of a conversation.",
         "inputSchema": {"type": "object", "properties": {}},
         "annotations": {"readOnlyHint": True},
+    },
+    {
+        "name": "update_brief",
+        "description": "Rewrite this agent's own part of the brief (rules that fit only this agent: paths, tools, settings), "
+        "the way you would edit your own CLAUDE.md. The shared part is about the user and only they edit it. "
+        "Read get_brief first; `body` is the whole new text of this agent's part: keep the lines you read and "
+        "change or add only what changed. It applies from the next conversation.",
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "body": {"type": "string", "maxLength": BRIEF_LIMIT, "description": "The whole new text of this agent's part."},
+                "base_version": {"type": "integer", "minimum": 0, "description": "The version get_brief showed for this agent's part."},
+            },
+            "required": ["body", "base_version"],
+        },
+        "annotations": {"readOnlyHint": False, "destructiveHint": False},
     },
 ]
 
@@ -111,8 +129,11 @@ def _format_brief(data: Any) -> str:
     if not isinstance(data, dict):
         return "No brief."
     agent = data.get("agent") or "this agent"
-    pairs = [("Shared", data.get("shared")), (f"For {agent}", data.get("agent_body"))]
+    version = data.get("agent_version") or 0
+    pairs = [("Shared", data.get("shared")), (f"For {agent} (version {version})", data.get("agent_body"))]
     parts = [f"## {title}\n{body.strip()}" for title, body in pairs if isinstance(body, str) and body.strip()]
+    if data.get("agent") and not (data.get("agent_body") or "").strip():
+        parts.append(f"## For {agent} (version {version})\n(empty: update_brief can fill it)")
     return "\n\n".join(parts) or "No brief yet."
 
 
@@ -152,6 +173,21 @@ async def _call_tool(request: Request, p: Principal, name: str, args: dict) -> d
         if status != 200:
             return _tool_text(f"Reading the brief failed (HTTP {status}).", True)
         return _tool_text(_format_brief(data))
+
+    if name == "update_brief":
+        if not p.agent:
+            return _tool_text("This token has no agent name, so it has no part of the brief to edit.", True)
+        text, base = args.get("body"), args.get("base_version")
+        if not isinstance(text, str) or len(text) > BRIEF_LIMIT:
+            return _tool_text(f"`body` must be text of at most {BRIEF_LIMIT:,} characters.", True)
+        if isinstance(base, bool) or not isinstance(base, int) or base < 0:
+            return _tool_text("`base_version` is the version get_brief showed.", True)
+        status, data = await _memory(request, p, "PUT", "/brief", {"scope": p.agent, "body": text, "base_version": base})
+        if status != 200:
+            return _tool_text(f"Updating the brief failed (HTTP {status}).", True)
+        if isinstance(data, dict) and data.get("status") == "stale":
+            return _tool_text("This part changed meanwhile. Read get_brief again and redo the edit.", True)
+        return _tool_text(f"Updated {p.agent}'s part (version {data.get('brief_version') if isinstance(data, dict) else '?'}).")
 
     raise KeyError(name)
 
