@@ -37,7 +37,9 @@ folio-memory login --server https://<내-도메인>
 
 > 에이전트는 잊어도, 폴리오는 기억한다. 아무것도 지우지 않는다.
 
-**성능 하이라이트** (실제 질문 27개, 예전 기억 서버 mem0와 비교 · [자세히](memory/docs/PERFORMANCE.md))
+**성능 하이라이트** · 공개 시험지 LoCoMo(질문 1,540개)에서 정답률 **82.7%**, Hindsight(88.4%)보다 질문당 넘기는 기억이 1/5, 검색은 13배 빠르다 · mem0 61.0% · [자세히](#성능)
+
+실제 질문 27개, 예전 기억 서버 mem0와 비교 ([자세히](memory/docs/PERFORMANCE.md)):
 
 | | 정답이 1위 | 정답이 10위 안 | 응답 시간 (중앙값) |
 |---|---:|---:|---:|
@@ -55,6 +57,7 @@ Folio는 여러 에이전트의 대화를 한 곳에 모아 두고, 정리해 �
 - [빠른 시작](#빠른-시작)
 - [도구와 명령](#도구와-명령)
 - [기억 구조](#기억-구조)
+- [성능](#성능)
 
 ## 왜 Folio인가
 
@@ -189,6 +192,74 @@ folio-memory status
 | 3층 요약 | 나는 누구고 지금 뭘 하는지 한 장 (사람이 승인한 것만) |
 
 세션 시작에는 3층 요약이, 질문마다는 검색으로 고른 기억이 에이전트에 들어간다.
+
+## 성능
+
+### 공개 시험지: LoCoMo (mem0 · Hindsight와 같은 조건)
+
+긴 대화 10개를 넣고 질문 1,540개를 물었다. 공개 채점 도구 [OmniMemEval](https://github.com/MemTensor/OmniMemEval)로 세 기억 시스템을 같은 조건에서 돌렸다.
+답변과 채점은 모두 `claude-haiku-5-5`가 했다. mem0와 Hindsight는 오픈소스판을 같은 맥에서 돌렸다 (2026-12-21).
+
+<p align="center">
+<img src="docs/assets/benchmark-locomo-flow.png" alt="LoCoMo 벤치마크 측정 흐름" width="100%">
+</p>
+
+| 시스템 | 정답률 | 한 번에 찾기 | 여러 개 엮기 | 시간 | 상식 섞기 | 질문당 넘긴 기억 (토큰) | 검색 시간 (중앙값) |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| Hindsight | **88.4%** | 94.4 | 82.3 | 84.4 | 66.7 | 45,312 | 7.9초 |
+| **Folio** (페이지 + 원문 근거) | **82.7%** | 88.5 | 74.8 | 79.8 | 65.6 | **8,726** | **0.6초** |
+| Folio (원문만) | 80.5% | 86.9 | 67.7 | 79.4 | 64.6 | 8,147 | 0.6초 |
+| mem0 | 61.0% | 76.2 | 64.9 | 19.3 | 55.2 | 2,885 | 0.2초 |
+| Folio (페이지만) | 36.6% | 36.2 | 41.5 | 33.3 | 36.5 | 2,573 | 0.5초 |
+
+<p align="center">
+<img src="docs/assets/benchmark-locomo.png" alt="LoCoMo 정답률 · 질문당 토큰 · 검색 시간 비교" width="100%">
+</p>
+
+- **Hindsight가 가장 높지만** 질문마다 Folio의 5배가 넘는 기억을 넘기고, 검색은 13배 느리다.
+- **Folio는 드림 페이지와 원문 근거를 같이 찾을 때 가장 좋다.** 원문만 찾을 때보다 2.3점 높고, 여러 사실을 엮는 질문에서는 7점 높다.
+- **드림 페이지만으로는 부족하다 (36.6%).** 드림이 대화 87만 자를 페이지 18장으로 약 40배 줄이면서 날짜·이름 같은 세부 사실이 빠진다.
+- **mem0는 시간 질문이 약하다 (19.3%).** 오픈소스판은 대화 시각을 따로 받지 못해서 "어제"를 기억을 넣은 날 기준으로 풀어 버린다.
+
+> 원 도구의 공개 점수(mem0 77.68, Hindsight 81.99)는 OpenAI 모델로 채점한 클라우드판이라 이 표와 섞어 비교하지 않는다.
+> 기억을 정리한 모델은 Folio 드림 `claude-sonnet-5-5`, mem0 `claude-haiku-5-5`, Hindsight `gpt-4.1-mini`이다. 시스템마다 한 번씩만 돌렸으니 1~2점 차이는 흔들림으로 본다.
+> 측정 방법, 주의점, 다시 돌리는 법은 [`bench/README.md`](bench/README.md)에 있다.
+> 그림 원본: [`docs/assets/benchmark-locomo-flow.drawio`](docs/assets/benchmark-locomo-flow.drawio) (draw.io), 막대그림은 `uv run --with matplotlib python bench/scripts/chart.py bench/results/locomo-2026-12-21.json docs/assets/benchmark-locomo.png`로 다시 만든다.
+
+#### 측정 설정
+
+**공통 (세 시스템 모두 같음)**
+
+| 항목 | 값 |
+|---|---|
+| 채점 도구 | [OmniMemEval](https://github.com/MemTensor/OmniMemEval) 커밋 `a396a2e` + 우리 패치 [`bench/omnimemeval/omnimemeval.patch`](bench/omnimemeval/omnimemeval.patch) |
+| 시험지 | LoCoMo `locomo10.json`: 대화 10개, 회차 272개, 채점 질문 1,540개 (함정 질문 갈래는 원 도구 규칙대로 뺌) |
+| 찾기 | 질문마다 기억 **20개** (top-k 20) |
+| 답변 | `claude-haiku-5-5`, effort `low`, 원 도구의 답변 지시문 그대로 |
+| 채점 | `claude-haiku-5-5`, effort `low`, 원 도구의 채점 지시문 그대로, 질문당 1번 |
+| 동시 호출 | 기억 시스템 2개씩, 답변·채점 10개씩 (Hindsight 답변만 분당 토큰 한도 때문에 4개) |
+| 기계 | Apple M3 Pro 노트북 (메모리 36GB), 세 시스템 모두 이 맥의 Docker·Python에서 실행 |
+
+**시스템별**
+
+| | Folio | mem0 | Hindsight |
+|---|---|---|---|
+| 판 | 이 저장소 `memory/` (커밋 `11535d8`) | `mem0ai` 2.2.1 (오픈소스 라이브러리) | Docker `hindsight` v1.3.3 (오픈소스 서버) |
+| 저장소 | PostgreSQL 17 + pgvector + pg_bigm (임시 컨테이너) | 같은 컨테이너의 별도 DB, pgvector | 이미지 안의 내장 Postgres |
+| 넣는 단위 | 대화 1개 = 프로필 1개, 회차 1개 = 노트 1개 (두 사람 말 + 회차 시각 + 사진 설명), 1,200자 조각으로 나눔 | 사람마다 따로, 메시지 20개씩, `[시각] 내용` | 대화 1개 = 기억 은행 1개, 회차 원문(JSON) + 시각 |
+| 기억 정리 모델 | 드림 `claude-sonnet-5-5` | 사실 뽑기 `claude-haiku-5-5` | 사실 뽑기 `gpt-4.1-mini` |
+| 임베딩 | `voyage-4-lite` | `BAAI/bge-small-en-v1.5` (맥에서 직접) | `BAAI/bge-small-en-v1.5` (맥에서 직접) |
+| 찾기 | 뜻 검색 + 글자 검색(가중치 0.5) → 후보 30개를 `rerank-3-lite`로 재정렬 | 뜻 검색 + 키워드 + 개체 연결, 최소 점수 0 | recall 예산 `high`, 사실 32,768토큰 + 원문 조각 16,384토큰까지, 재정렬 `hs-rerank-1` (맥에서 직접) |
+| 그 밖 | 드림은 넣기 다음에 대화마다 한 번 (`bench/scripts/folio_dream_all.py`) | 사용자 지시문 끔 (원 도구 예시 설정과 같음), 원격 통계 끔 | 넣기를 동기로 (추출이 끝난 뒤 찾기) |
+
+### 실제 질문: 내 기억에서 찾기
+
+실제로 쓰는 질문 27개로 예전 기억 서버(mem0)와 비교했다. 자세한 측정은 [`memory/docs/PERFORMANCE.md`](memory/docs/PERFORMANCE.md)에 있다.
+
+| | 정답이 1위 | 정답이 10위 안 | 응답 시간 (중앙값) |
+|---|---:|---:|---:|
+| **Folio** | **74.1%** | **88.9%** | **432ms** |
+| mem0 | 63.0% | 70.4% | 497ms |
 
 ---
 
