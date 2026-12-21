@@ -1,8 +1,8 @@
 """드림: 표시 없는 노트 + held 노트 → 페이지 고치기 (지우지 않고 버전으로).
 
 카드(합치기·나누기·이름 바꾸기·공용 승격)도 드림이 끝나면 바로 반영한다 (`dream_auto_apply`).
-브리프 카드(`brief_edit`)만은 모든 에이전트가 따르는 지침이라 사람이 승인해야 반영하고,
-서로 다른 노트 5개 이상(`BRIEF_MIN_EVIDENCE`)을 근거로 댄 카드만 만든다.
+브리프 카드(`brief_edit`)는 서로 다른 노트 5개 이상(`BRIEF_MIN_EVIDENCE`)을 근거로 댄 것만 만들고,
+에이전트 칸 카드는 바로 반영하지만 공용 칸 카드는 모든 에이전트가 따르는 무건님 지침이라 사람이 승인해야 반영한다.
 고정(pinned) 페이지는 드림도 카드도 건드리지 않는다."""
 
 from __future__ import annotations
@@ -107,14 +107,14 @@ def run(app, account: str, profile: str, job_id: int | None = None, include_lega
 
 
 def apply_pending(app, account: str, profile: str) -> dict:
-    """이 프로필의 대기 카드를 오래된 것부터 반영한다 (mem0처럼 승인 없이). 브리프 카드는 사람 몫이라 빼고.
+    """이 프로필의 대기 카드를 오래된 것부터 반영한다 (mem0처럼 승인 없이). 공용 칸 브리프 카드는 사람 몫이라 빼고.
 
     모양이 틀린 카드는 invalid, 그사이 페이지가 바뀐 카드는 stale로 닫는다.
     임베딩 실패 같은 일시 오류는 pending으로 두고 다음 드림에서 다시 한다."""
     with app.db.tx() as s:
         ids = s.scalars(
             select(Card.id)
-            .where(Card.account == account, Card.profile == profile, Card.status == "pending", Card.kind != "brief_edit")
+            .where(Card.account == account, Card.profile == profile, Card.status == "pending", brief_ops.agent_scope_filter())
             .order_by(Card.created_at)
         ).all()
     out: dict[str, int] = {}

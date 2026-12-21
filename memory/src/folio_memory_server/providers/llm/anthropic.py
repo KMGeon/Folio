@@ -44,7 +44,8 @@ class AnthropicLLM:
 
     def dream(self, profile: str, episodes: list[dict], pages: list[dict], today: str, briefs: dict[str, str] | None = None):
         ep = "\n".join(
-            f"- id={e['id']} ({(e['occurred_at'] or e['received_at']).date()}, {e['kind']}, repo={e['repo'] or '-'}): {e['body']}"
+            f"- id={e['id']} ({(e['occurred_at'] or e['received_at']).date()}, {e['kind']}, "
+            f"repo={e['repo'] or '-'}, agent={e.get('agent') or '-'}): {e['body']}"
             for e in episodes
         )
         pg = (

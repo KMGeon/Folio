@@ -228,6 +228,16 @@ class Brief(Base):
     approved_at: Mapped[datetime] = _now()
 
 
+class BriefAgent(Base):
+    """An agent that has fetched its brief: it gets its own brief scope."""
+
+    __tablename__ = "memory_brief_agents"
+    account: Mapped[str] = mapped_column(primary_key=True)
+    agent: Mapped[str] = mapped_column(primary_key=True)
+    first_seen: Mapped[datetime] = _now()
+    last_seen: Mapped[datetime] = _now()
+
+
 class Chunk(Base):
     __tablename__ = "memory_chunks"
     __table_args__ = (

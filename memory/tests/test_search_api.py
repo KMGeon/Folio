@@ -1,3 +1,5 @@
+import json
+
 from folio_memory_server.ingest import episodes
 from folio_memory_server.search import reindex as reindex_mod
 from folio_memory_server.search import service as search
@@ -57,7 +59,7 @@ def test_auth_and_brief(client, make_key, admin_h):
     assert client.post("/api/memory/recall", json={"query": "x"}).status_code == 401
     assert client.post("/api/memory/recall", headers={"Authorization": "Bearer nope"}, json={"query": "x"}).status_code == 401
     k = make_key()
-    assert client.get("/api/memory/brief", headers=k).json() == {"shared": "", "agent": None, "agent_body": ""}
+    assert client.get("/api/memory/brief", headers=k).json() == {"shared": "", "agent": None, "agent_body": "", "agent_version": 0}
     assert client.put("/api/memory/brief", headers=k, json={"scope": "shared", "body": "x"}).status_code == 403
 
     def put(scope, body):
@@ -71,7 +73,12 @@ def test_auth_and_brief(client, make_key, admin_h):
     put("shared", "무건님. 한국어로 답한다.")
     inj = make_key(inject_briefs=True)
     got = client.get("/api/memory/brief?agent=claude-code", headers=inj).json()
-    assert got == {"shared": "무건님. 한국어로 답한다.", "agent": "claude-code", "agent_body": "context7로 문서를 찾는다."}
+    assert got == {
+        "shared": "무건님. 한국어로 답한다.",
+        "agent": "claude-code",
+        "agent_body": "context7로 문서를 찾는다.",
+        "agent_version": 1,
+    }
     assert client.get("/api/memory/brief?agent=antigravity", headers=inj).json()["agent_body"] == ""  # 다른 에이전트 칸은 안 받는다
     assert (
         client.get("/api/memory/brief", headers=make_key(inject_briefs=True, agent="claude-code"))
@@ -81,9 +88,65 @@ def test_auth_and_brief(client, make_key, admin_h):
     assert client.get("/api/memory/brief?agent=claude-code", headers=k).json()["shared"] == ""  # 브리프 받기 꺼진 키
     listed = client.get("/api/memory/briefs", headers=admin_h).json()
     assert listed["limit"] == 6000
-    assert [s["scope"] for s in listed["scopes"]][:3] == ["shared", "antigravity", "claude-code"]
+    assert [s["scope"] for s in listed["scopes"]] == ["shared", "claude-code"]
     assert {s["scope"]: s["version"] for s in listed["scopes"]}["shared"] == 3
     assert all(s["body"] == "" for s in client.get("/api/memory/briefs", headers=k).json()["scopes"])  # 브리프 받기 꺼진 키
+
+
+def _service(agent=None, admin=True):
+    """server가 토큰 대신 보내는 머리글 (서비스 키 방식). 마스터 계정 토큰은 admin도 붙는다."""
+    h = {"X-Folio-Service-Key": "service-test-key", "X-Folio-Account": "acct", "X-Folio-Inject-Briefs": "1"}  # allow-secret
+    if agent:
+        h["X-Folio-Agent"] = agent
+    if admin:
+        h["X-Folio-Admin"] = "1"
+    return h
+
+
+def test_agent_manages_only_its_own_brief(client, app):
+    """에이전트 토큰(관리자 계정이어도)은 자기 칸만 고친다. 공용·남의 칸은 사람(에이전트 이름 없는 세션)만."""
+    person, macbook, macmini = _service(), _service("macbook"), _service("macmini", admin=False)
+
+    def put(h, scope, body, base=None):
+        return client.put("/api/memory/brief", headers=h, json={"scope": scope, "body": body, "base_version": base})
+
+    assert put(person, "shared", "무건님").json()["status"] == "applied"
+    assert put(macbook, "shared", "몰래 고침").status_code == 403
+    assert put(macbook, "macmini", "남의 칸").status_code == 403
+    assert put(macmini, "macmini", "맥미니는 ~/geon-lab 아래").json() == {"status": "applied", "brief_version": 1}
+    assert put(macbook, "macbook", "orca 워크트리", 0).json()["brief_version"] == 1
+    assert put(macbook, "macbook", "옛 판을 보고 고침", 0).json() == {"status": "stale"}  # 그사이 바뀜 → 덮어쓰지 않는다
+
+    # 칸 목록: 브리프를 받아 간 에이전트 칸이 생긴다 (memory는 server 토큰 목록을 모른다)
+    assert client.get("/api/memory/brief", headers=_service("hermes", admin=False)).json()["agent_body"] == ""
+    listed = {s["scope"]: s for s in client.get("/api/memory/briefs", headers=person).json()["scopes"]}
+    assert list(listed) == ["shared", "hermes", "macbook", "macmini"]
+    assert (listed["shared"]["edited_by"], listed["macbook"]["edited_by"], listed["hermes"]["edited_by"]) == ("person", "macbook", None)
+    got = client.get("/api/memory/brief", headers=macbook).json()
+    assert got == {"shared": "무건님", "agent": "macbook", "agent_body": "orca 워크트리", "agent_version": 1}
+    with app.db.raw_tx() as conn:
+        assert conn.execute("select body from memory_briefs where scope='shared' order by version desc").fetchone()["body"] == "무건님"
+
+
+def test_mcp_brief_update_own_scope(client, app):
+    h = _service("macbook")
+
+    def call(name, args):
+        msg = {"jsonrpc": "2.0", "id": 1, "method": "tools/call", "params": {"name": name, "arguments": args}}
+        return client.post("/mcp", headers=h, json=msg).json()["result"]
+
+    names = [
+        t["name"]
+        for t in client.post("/mcp", headers=h, json={"jsonrpc": "2.0", "id": 1, "method": "tools/list"}).json()["result"]["tools"]
+    ]
+    assert {"memory_brief", "memory_brief_update"} <= set(names)
+    first = json.loads(call("memory_brief", {})["content"][0]["text"])
+    assert (first["agent"], first["agent_version"]) == ("macbook", 0)
+    ok = call("memory_brief_update", {"body": "- 브라우저는 Aside", "base_version": 0})
+    assert not ok["isError"] and json.loads(ok["content"][0]["text"])["scope"] == "macbook"
+    stale = call("memory_brief_update", {"body": "옛 판", "base_version": 0})
+    assert stale["isError"] and "다시 읽고" in stale["content"][0]["text"]
+    assert json.loads(call("memory_brief", {})["content"][0]["text"])["agent_body"] == "- 브라우저는 Aside"
 
 
 def test_episodes_api_idempotent_and_dream_scheduled(client, admin_h, app):
@@ -103,7 +166,15 @@ def test_mcp(client, admin_h, app):
     assert init["result"]["serverInfo"]["name"] == "folio-memory"
     assert client.post("/mcp", headers=admin_h, json={"jsonrpc": "2.0", "method": "notifications/initialized"}).status_code == 202
     tools = client.post("/mcp", headers=admin_h, json={"jsonrpc": "2.0", "id": 2, "method": "tools/list"}).json()["result"]["tools"]
-    assert {t["name"] for t in tools} == {"memory_search", "memory_related", "memory_page", "memory_remember", "memory_history"}
+    assert {t["name"] for t in tools} == {
+        "memory_search",
+        "memory_related",
+        "memory_page",
+        "memory_remember",
+        "memory_history",
+        "memory_brief",
+        "memory_brief_update",
+    }
 
     def call(name, args):
         return client.post(
