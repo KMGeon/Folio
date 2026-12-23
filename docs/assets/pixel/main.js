@@ -1,12 +1,14 @@
 // @ts-check
 // Folio README figures as pixel UI screens over a lit library backdrop (the banner's room).
-// ?fig=layers | flow | chart picks the figure; each has its own plan-<fig>.json backdrop.
+// ?fig=banner | agents | inbox | layers | flow | chart picks the figure (anything else falls back to layers); each has its own plan-<fig>.json backdrop.
 // Korean text: Galmuri (OFL) rasterised once per character into engine glyph bitmaps, so the engine's own
 // text drawing (draw / wrap / measure) lays it out on the pixel grid.
 import { createApp, setFrame, withUrlEnv, bakeScene, blockoutScene, buildPalette, registerPalette, hexToLinear, rampFrom, createBiped, Z } from './engine/pixelcore.js';
 import { draw, measure, wrap } from './engine/ui/font.js';
 
-const FIG = new URLSearchParams(location.search).get('fig') || 'layers';
+const FIG_NAMES = /** @type {const} */ (['layers', 'flow', 'chart', 'banner', 'agents', 'inbox']);
+const asked = new URLSearchParams(location.search).get('fig');
+const FIG = FIG_NAMES.find((n) => n === asked) ?? 'layers';
 const plan = (await import(`./plan-${FIG}.json`, { with: { type: 'json' } })).default;
 
 // ---- fonts ---------------------------------------------------------------------------------------
@@ -338,8 +340,6 @@ function drawInbox(ui, W, H) {
   draw(ui, '알림 · 깨우기', lx + 38, ly + 18, { font: FS, color: C.dim, shadow: C.ink });
 }
 
-const FIGURES = { layers: drawLayers, flow: drawFlow, chart: drawChart, banner: drawBanner, agents: drawAgents, inbox: drawInbox };
-
 // ---- backdrop: the plan, lit, as in the ui page --------------------------------------------------------------------
 const [W, H] = plan.size;
 setFrame(W, H);
@@ -353,7 +353,16 @@ const scene = (app) => ({
   camera: { x: B.first[0], y: B.first[1] },
   update() {},
   /** @param {any} ui */
-  drawUi(ui) { FIGURES[FIG](ui, W, H); },
+  drawUi(ui) {
+    switch (FIG) {
+      case 'layers': return drawLayers(ui, W, H);
+      case 'flow': return drawFlow(ui, W, H);
+      case 'chart': return drawChart(ui, W, H);
+      case 'banner': return drawBanner(ui, W, H);
+      case 'agents': return drawAgents(ui, W, H);
+      case 'inbox': return drawInbox(ui, W, H);
+    }
+  },
   enter() {
     const baked = bakeScene({ layers: B.stack.layers, stages: B.stages, view: [W, H], size: B.size, seed: B.seed });
     app.renderer.setEnvironment(ENV);
