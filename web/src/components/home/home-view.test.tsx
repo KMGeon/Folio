@@ -1,9 +1,10 @@
 import { render, screen, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
 import { renderToString } from "react-dom/server";
 import { beforeEach, describe, expect, test, vi } from "vitest";
 
 import type { InboxAgent, InboxAgents, InboxMessage } from "@/lib/api/inbox";
-import type { Episode, MemoryStats, ProfileInfo } from "@/lib/api/memory";
+import type { Episode, MemoryStats, ProfileInfo, Trend, TrendSpan } from "@/lib/api/memory";
 import type { JobsOverview, ScheduledJob } from "@/lib/api/types";
 
 const mocks = vi.hoisted(() => ({
@@ -17,11 +18,35 @@ const mocks = vi.hoisted(() => ({
   stats: undefined as MemoryStats | undefined,
   statsError: false,
   profiles: undefined as ProfileInfo[] | undefined,
+  trendError: false,
+  trendCalls: [] as [string, string | undefined][],
   jobs: undefined as JobsOverview | undefined,
   jobsCalls: [] as boolean[],
 }));
 
+/** Seven saved and nine looked up today; ten times that over any longer span. */
+function trendOf(span: TrendSpan): Trend {
+  const n = span === "today" ? 1 : 10;
+  return {
+    span,
+    unit: span === "today" ? "hour" : "day",
+    timezone: "Asia/Seoul",
+    buckets: span === "today" ? ["09", "10"] : ["2026-12-23", "2026-12-24"],
+    agents: [
+      { agent: "antigravity", counts: [n * 4, 0], total: n * 4 },
+      { agent: "claude-code", counts: [n, n * 2], total: n * 3 },
+    ],
+    total: n * 7,
+    searches: [0, n * 9],
+    searches_total: n * 9,
+  };
+}
+
 vi.mock("@/lib/api/memory", () => ({
+  useTrend: (span: TrendSpan, profile?: string) => {
+    mocks.trendCalls.push([span, profile]);
+    return { data: mocks.trendError ? undefined : trendOf(span), isError: mocks.trendError };
+  },
   useEpisodes: (filter: unknown) => {
     mocks.episodesQuery(filter);
     return {
@@ -52,10 +77,6 @@ vi.mock("@/lib/api/inbox", async (orig) => ({
 
 vi.mock("@/components/home/standup-panel", () => ({
   StandupPanel: ({ day }: { day: string }) => <div data-testid="standup">{day}</div>,
-}));
-vi.mock("@/components/home/activity-panel", () => ({
-  ActivityPanel: ({ day }: { day: string }) => <div data-testid="activity">{day}</div>,
-  AgentSharePanel: () => <div data-testid="agent-share" />,
 }));
 
 import { HomeView } from "./home-view";
@@ -110,11 +131,14 @@ function job(over: Partial<ScheduledJob>): ScheduledJob {
 }
 
 const region = (name: string) => within(screen.getByRole("region", { name }));
-const tiles = () => region("한눈에 보는 숫자");
+const flow = () => region("기억 흐름");
+const now = () => region("지금");
 beforeEach(() => {
   mocks.episodesError = false;
   mocks.episodesQuery.mockReset();
   mocks.statsError = false;
+  mocks.trendError = false;
+  mocks.trendCalls = [];
   mocks.lettersError = false;
   mocks.role = "master";
   mocks.jobsCalls = [];
@@ -159,60 +183,93 @@ beforeEach(() => {
 });
 
 describe("HomeView", () => {
-  test("a row of numbers, each a door to the screen it comes from", () => {
+  test("the two numbers are the switch of one chart", async () => {
     render(<HomeView />);
-    expect(screen.getByRole("heading", { level: 1, name: "홈" })).toBeInTheDocument();
-    const door = (name: string) => tiles().getByRole("link", { name });
-    expect(door("전체 기억 7,452")).toHaveAttribute("href", "/memories");
-    expect(door("전체 기억 7,452")).toHaveTextContent("페이지 38개");
-    expect(door("안 읽은 편지 3")).toHaveAttribute("href", "/inbox");
-    expect(door("안 읽은 편지 3")).toHaveTextContent("연결된 에이전트 1개");
-    expect(door("드림 · 검토할 카드 4")).toHaveAttribute("href", "/dream");
-    expect(door("드림 · 검토할 카드 4")).toHaveTextContent("마지막 드림 2시간 전");
-    expect(tiles().getAllByRole("link")).toHaveLength(4);
+    expect(screen.getByRole("heading", { level: 1 })).toHaveTextContent(/^\d+월 \d+일 .요일$/);
+    const saved = flow().getByRole("button", { name: /^쌓인 기억/ });
+    const searches = flow().getByRole("button", { name: /^기억 검색/ });
+    expect(saved).toHaveTextContent("70개오늘 7개");
+    expect(searches).toHaveTextContent("90번오늘 9번");
+    expect(saved).toHaveAttribute("aria-pressed", "true");
+    expect(flow().getByRole("table", { name: "쌓인 기억" })).toBeInTheDocument();
+    await userEvent.click(searches);
+    expect(searches).toHaveAttribute("aria-pressed", "true");
+    expect(flow().getByRole("table", { name: "기억 검색" })).toBeInTheDocument();
+    expect(flow().queryByRole("table", { name: "쌓인 기억" })).not.toBeInTheDocument();
   });
 
-  test("an admin also sees the jobs", () => {
+  test("what stands now, each a door to its screen; cards only while some wait", () => {
+    const { unmount } = render(<HomeView />);
+    expect(now().getByRole("link", { name: "정리된 페이지 38" })).toHaveAttribute("href", "/pages");
+    expect(now().getByRole("link", { name: "안 읽은 편지 3" })).toHaveAttribute("href", "/inbox");
+    expect(now().getByRole("link", { name: "검토할 드림 카드 4" })).toHaveAttribute("href", "/dream");
+    unmount();
+    if (mocks.stats) mocks.stats.pending_cards = 0;
     render(<HomeView />);
-    const door = (name: string) => tiles().getByRole("link", { name });
-    // The job switched off does not count; the failed one is named.
-    expect(door("예약 작업 1 / 2")).toHaveAttribute("href", "/jobs");
-    expect(door("예약 작업 1 / 2")).toHaveTextContent("살펴볼 작업 1개 · X 게시");
+    expect(now().queryByRole("link", { name: /드림 카드/ })).not.toBeInTheDocument();
   });
 
-  test("today's standup and activity sit between the numbers and the recent lists", () => {
+  test("the span and the profile rule the numbers and the charts", async () => {
+    render(<HomeView />);
+    await userEvent.click(screen.getByRole("radio", { name: "오늘" }));
+    expect(flow().getByRole("button", { name: /^쌓인 기억/ })).toHaveTextContent(/7개$/);
+    await userEvent.selectOptions(screen.getByRole("combobox", { name: "칸" }), "work");
+    expect(mocks.trendCalls.at(-1)).toEqual(["today", "work"]);
+    expect(now().getByRole("link", { name: "정리된 페이지 8" })).toBeInTheDocument();
+    expect(flow().getByRole("rowheader", { name: "오전 9시" })).toBeInTheDocument();
+  });
+
+  test("the saved chart can be split by agent, in a fixed order with totals", async () => {
+    render(<HomeView />);
+    const chart = flow();
+    expect(chart.queryByRole("list")).not.toBeInTheDocument();
+    await userEvent.click(chart.getByRole("checkbox", { name: "에이전트별로 나눠 보기" }));
+    const legend = within(chart.getByRole("list", { name: "쌓인 기억 범례" }));
+    expect(legend.getAllByRole("listitem").map((li) => li.textContent)).toEqual(["claude-code 30", "antigravity 40"]);
+  });
+
+  test("an admin sees a red line while a job needs a look, and nothing when all is well", () => {
+    const { unmount } = render(<HomeView />);
+    expect(screen.getByRole("alert")).toHaveTextContent("예약 작업 1개를 살펴봐야 합니다: X 게시");
+    expect(screen.getByRole("link", { name: "작업 보기" })).toHaveAttribute("href", "/jobs");
+    unmount();
+    if (mocks.jobs) mocks.jobs.jobs = [job({})];
+    render(<HomeView />);
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+  });
+
+  test("today's standup is for today whatever the span", () => {
     render(<HomeView />);
     expect(screen.getByTestId("standup")).toHaveTextContent(/^\d{4}-\d{2}-\d{2}$/);
-    expect(screen.getByTestId("activity")).toHaveTextContent(screen.getByTestId("standup").textContent ?? "");
-    expect(screen.getByTestId("agent-share")).toBeInTheDocument();
   });
 
   test("memories by profile, each a door to its memories", () => {
     render(<HomeView />);
     const profiles = within(region("칸별 기억").getByRole("list", { name: "칸별 기억 수" })).getAllByRole("link");
     expect(profiles.map((a) => a.getAttribute("href"))).toEqual(["/memories?profile=personal", "/memories?profile=work"]);
-    expect(profiles[1]).toHaveTextContent("work452페이지 8");
+    expect(profiles[1]).toHaveTextContent("work452");
   });
 
   test("when the memory engine is down the numbers say so instead of showing zeros", () => {
     mocks.statsError = true;
+    mocks.trendError = true;
     render(<HomeView />);
-    expect(tiles().getByRole("link", { name: "전체 기억 -" })).toHaveTextContent("기억 엔진에서 읽지 못했습니다");
+    expect(flow().getByRole("button", { name: /^쌓인 기억/ })).toHaveTextContent("-개");
+    expect(flow().getByText("기억 엔진에서 읽지 못했습니다")).toBeInTheDocument();
     expect(region("칸별 기억").getByText("칸을 불러오지 못했습니다")).toBeInTheDocument();
   });
 
   test("a member never asks for the jobs", () => {
     mocks.role = "member";
     render(<HomeView />);
-    expect(mocks.jobsCalls.every((on) => !on)).toBe(true);
-    expect(tiles().queryByRole("link", { name: /예약 작업/ })).not.toBeInTheDocument();
-    expect(tiles().getByRole("link", { name: "전체 기억 7,452" })).toBeInTheDocument();
+    expect(mocks.jobsCalls).toEqual([]);
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
   });
 
   test("the server HTML holds no numbers, since the shell may already have them cached before hydration", () => {
     const html = renderToString(<HomeView />);
     expect(html).toContain("홈");
-    expect(html).not.toContain("전체 기억");
+    expect(html).not.toContain("쌓인 기억");
     expect(html).not.toContain("안 읽은 편지");
   });
 
@@ -222,7 +279,7 @@ describe("HomeView", () => {
     const newest = within(region("최근 기억").getByRole("list", { name: "최근 기억" }));
     expect(newest.getAllByRole("listitem")).toHaveLength(2);
     expect(newest.getByRole("link", { name: "folio 배포는 main 푸시로 한다" })).toHaveAttribute("href", "/memories?id=2");
-    expect(newest.getAllByText(/claude-code/).length).toBe(2);
+    expect(newest.getAllByRole("listitem")[0]).toHaveTextContent("claude-code");
   });
 
   test("the newest letters, who wrote to whom, and which wait to be read", () => {
@@ -230,7 +287,7 @@ describe("HomeView", () => {
     const items = within(region("최근 편지").getByRole("list", { name: "최근 편지" })).getAllByRole("listitem");
     expect(items).toHaveLength(4);
     expect(items[0]).toHaveTextContent("내일 게시 예약 확인");
-    expect(items[0]).toHaveTextContent(/hermes → 나 · .* · 안 읽음/);
+    expect(items[0]).toHaveTextContent(/안 읽음.*hermes → 나/);
     expect(items[1]).toHaveTextContent("확인했습니다");
     expect(items[1]).not.toHaveTextContent("안 읽음");
     // Only the first line of a letter.
@@ -255,7 +312,7 @@ describe("HomeView", () => {
     render(<HomeView />);
     expect(region("최근 기억").getByText("기억을 불러오지 못했습니다")).toBeInTheDocument();
     expect(region("최근 편지").getByText("편지를 불러오지 못했습니다")).toBeInTheDocument();
-    expect(tiles().getByRole("link", { name: "전체 기억 -" })).toHaveAttribute("href", "/memories");
-    expect(tiles().getByRole("link", { name: "안 읽은 편지 3" })).toBeInTheDocument();
+    expect(now().getByRole("link", { name: "정리된 페이지 -" })).toHaveAttribute("href", "/pages");
+    expect(now().getByRole("link", { name: "안 읽은 편지 3" })).toBeInTheDocument();
   });
 });
