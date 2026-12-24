@@ -1,8 +1,17 @@
-# 사용법
+# 파이썬
 
-## 파이썬
+파이썬에서 기억을 저장하고 찾습니다. 다른 묶음에 기대지 않아 어디에나 붙일 수 있습니다.
 
-파이썬에서 기억을 저장하고, 찾은 기억을 프롬프트에 넣는 예입니다. 접속 정보는 `folio-memory login`이 저장한 것을 씁니다.
+## 설치와 연결
+
+```bash
+pip install "git+https://github.com/KMGeon/Folio#subdirectory=memory/sdk"
+folio-memory login --server <내 Folio 주소>
+```
+
+`MemoryClient()`는 `login`이 저장한 접속 정보를 씁니다. 서버에 올릴 프로그램이라면 환경 변수로 줍니다. 이름은 [명령줄](cli.md#스크립트에서-쓰기)에 있습니다.
+
+## 저장하고 찾기
 
 ```python
 from folio_memory import MemoryClient
@@ -20,12 +29,85 @@ context = "\n".join(f"- {hit.text}" for hit in hits)
 system_prompt = f"아래 기억을 참고해 답하세요.\n{context}"
 ```
 
-더 많은 예는 [`memory/examples`](../memory/examples/README.md)에 있습니다.
+실제 챗봇에 붙이는 전체 코드는 [내 챗봇에 기억 붙이기](cookbook-chatbot.md)에 있습니다.
 
-## 에이전트가 쓰는 MCP 도구
+## MemoryClient
 
-기억 도구 7개와 우편함 도구 5개가 있습니다. 전체 목록과 붙이는 방법은 [MCP 연결](mcp.md)에 있습니다.
+| 인자 | 처음 값 | 뜻 |
+|---|---|---|
+| `url` | 저장된 값 | 서버 주소 뒤에 `/memory`를 붙인 것 |
+| `api_key` | 저장된 값 | 토큰 |
+| `profile` | 없음 | 늘 이 [칸](profiles.md)을 쓴다. 비우면 서버가 고른다 |
+| `timeout` | `10` | 답을 기다리는 시간(초) |
 
-## 사람이 쓰는 명령
+## remember
 
-`folio-memory` 명령의 설치와 전체 목록은 [명령줄](cli.md)에 있습니다.
+기억 하나를 남깁니다. `{"id": 1, "created": True, "profile": "personal"}`을 돌려줍니다.
+
+| 인자 | 뜻 |
+|---|---|
+| `text` | 내용. 20,000자까지 |
+| `repo` | 저장소 이름. 찾을 때 이 저장소의 기억이 먼저 나온다 |
+| `kind` | `event`(처음 값)는 5분 뒤 정리를 예약한다. `note`는 다음 정리 때 읽는다 |
+| `idempotency_key` | 중복을 막는 이름. 비우면 저장소와 글로 만든다 |
+| `occurred_at` | 일이 있었던 때 (예: `2026-12-24T09:00:00Z`) |
+| `session_id` | 묶을 대화의 이름 |
+| `agent` | 남긴 에이전트. 비우면 토큰의 이름 |
+| `profile` | 넣을 칸 |
+
+## recall
+
+뜻이 가까운 기억을 찾아 `Hit`의 목록으로 돌려줍니다. 없으면 빈 목록입니다.
+
+| 인자 | 처음 값 | 뜻 |
+|---|---|---|
+| `query` | | 찾을 말 |
+| `top_k` | `5` | 결과 개수. 20까지 |
+| `min_score` | `0.0` | 이보다 낮은 결과를 뺀다 |
+| `repo` | 없음 | 이 저장소의 기억을 앞에 둔다 |
+| `type` | 없음 | `work`, `entity`, `playbook`, `reference` 가운데 이 종류의 페이지만 |
+| `include_evidence` | `False` | 페이지에 들어간 노트까지 |
+| `profile` | 없음 | 찾을 칸 |
+| `timeout` | `10` | 이번 검색만 기다리는 시간(초) |
+
+`Hit`에는 이런 값이 있습니다.
+
+| 값 | 뜻 |
+|---|---|
+| `text` | 기억의 글 |
+| `score` | 0에서 1. 높을수록 가깝다 |
+| `page` · `title` | 페이지라면 `종류/이름`과 제목. 노트면 `None` |
+| `source` | 페이지 이름, `기록`, `일회성 기록` 가운데 하나 |
+| `date` · `age_days` | 마지막으로 고친 때와 지난 날수 |
+| `repo` · `profile` | 저장소와 칸 |
+| `id` | `page:3`이나 `episode:12` |
+
+## 나머지 함수
+
+| 함수 | 하는 일 |
+|---|---|
+| `upload_lines(session_id, lines)` | 대화를 올린다. 줄마다 `uuid`, `role`, `text`, `ts` |
+| `pages()` | 페이지 목록 |
+| `page(type, slug)` | 페이지 하나의 내용, 최근 버전, 근거 |
+| `history(page_id)` | 모든 버전 |
+| `brief()` | 공용 칸과 이 토큰의 칸 |
+| `set_brief(scope, body)` | 브리프 칸 고치기 |
+| `usage(days=30)` | AI를 부른 횟수 |
+| `health()` | 서버가 답하는지 |
+
+## 오류
+
+실패하면 `FolioMemoryError`가 납니다. `status`에 HTTP 번호가 있고, 서버에 닿지 못했으면 `0`입니다.
+
+```python
+from folio_memory import FolioMemoryError, MemoryClient
+
+try:
+    hits = MemoryClient(timeout=3).recall("배포 순서")
+except FolioMemoryError as error:
+    if error.status == 401:
+        raise SystemExit("토큰을 확인하세요")
+    hits = []  # 서버가 꺼져 있어도 하던 일은 계속한다
+```
+
+보내는 검색어에서 비밀값처럼 보이는 글은 이 컴퓨터를 떠나기 전에 가립니다. `remember`와 `upload_lines`로 보낸 글은 서버가 저장하기 전에 가립니다.

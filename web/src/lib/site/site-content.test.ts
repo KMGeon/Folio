@@ -54,7 +54,7 @@ describe("locateDoc", () => {
   test("knows the tab, and the page before and after across tabs", () => {
     const here = locateDoc("/docs/how-it-works");
     expect(here?.tab.label).toBe("핵심 개념");
-    expect(here?.previous?.href).toBe("/docs/faq");
+    expect(here?.previous?.href).toBe("/docs/glossary");
     expect(here?.next?.href).toBe("/docs/memory-layers");
     expect(locateDoc(DOC_LINKS[0].href)?.previous).toBeUndefined();
     expect(locateDoc("/docs")).toBeNull();

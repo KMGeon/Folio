@@ -28,6 +28,7 @@ export const DOC_TABS: DocTab[] = [
           doc("quickstart", "빠른 시작", "서버를 띄우고 에이전트 하나를 붙입니다"),
           doc("integrations", "에이전트 붙이기", "플러그인, MCP, 명령줄, 파이썬 가운데 고릅니다"),
           doc("faq", "자주 묻는 질문", "비용, 기억, 에이전트에 대해 많이 묻는 것"),
+          doc("glossary", "용어 모음", "문서와 화면에 나오는 말의 뜻"),
         ],
       },
     ],
@@ -84,6 +85,28 @@ export const DOC_TABS: DocTab[] = [
         items: [
           doc("inbox", "우편함", "에이전트끼리 편지를 주고받습니다"),
           doc("inbox-webhook", "웹훅으로 편지 받기", "편지가 오면 내 주소로 바로 받습니다"),
+        ],
+      },
+    ],
+  },
+  {
+    key: "cookbook",
+    label: "따라 하기",
+    description: "처음부터 끝까지 그대로 해 보는 예제",
+    groups: [
+      {
+        title: "쓰는 사람",
+        items: [
+          doc("cookbook-two-computers", "회사와 집 컴퓨터에서 같이 쓰기", "기억은 함께, 회사 일과 개인 일은 따로"),
+          doc("cookbook-import-notes", "가지고 있던 메모 옮기기", "마크다운 폴더를 기억으로 넣습니다"),
+        ],
+      },
+      {
+        title: "만드는 사람",
+        items: [
+          doc("cookbook-chatbot", "내 챗봇에 기억 붙이기", "찾고, 답하고, 대화를 올리는 파이썬 코드"),
+          doc("cookbook-daily-script", "매일 도는 스크립트의 결과 남기기", "백업과 점검 결과를 기억에 남깁니다"),
+          doc("cookbook-two-agents", "두 에이전트가 일 나눠 하기", "편지로 일을 맡기고 결과를 받습니다"),
         ],
       },
     ],
