@@ -1,6 +1,6 @@
 """LoCoMo 를 넣은 뒤 Folio 드림을 대화(profile)마다 돌린다. 안 읽은 노트가 없어질 때까지.
 
-    op run --env-file=bench/scripts/folio.env.op -- uv run --project memory python bench/scripts/folio_dream_all.py [--prefix lm] [--jobs 4]
+    uv run --project memory --env-file bench/.env python bench/scripts/folio_dream_all.py [--prefix lm] [--jobs 4]
 
 bench/.state/folio.env (folio_up.sh 가 만든다) 를 읽어 같은 임시 DB 에 붙는다.
 """

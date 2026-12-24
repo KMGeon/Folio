@@ -27,7 +27,7 @@
 ## DB (CONTRACTS §1)
 
 - 스키마 `MEMORY_DB_SCHEMA`(기본 `memory`). 연결은 `search_path=memory,public`, Alembic 기록표도 `memory`. 빈 값이면 예전처럼 public.
-- 확장(vector·pg_bigm)은 public에 미리(운영은 `deploy/db/init.sql`). 이미 있으면 마이그레이션이 건드리지 않아 일반 계정으로도 `migrate`가 된다.
+- 확장(vector·pg_bigm)은 public에 미리(운영은 `selfhost/db/init.sh`). 이미 있으면 마이그레이션이 건드리지 않아 일반 계정으로도 `migrate`가 된다.
 - 예전 배치(public.memory_*)는 `folio-memory-server move-to-schema`로 `MEMORY_DB_SCHEMA`에 한 번 옮긴다 (표·시퀀스·함수·도메인·트리거·기록표, 다시 실행해도 안전). public에 예전 표가 남아 있으면 `migrate`가 멈추고 이 명령을 알려 준다.
 - 표를 바꾸면: `db/models.py` 고침 → `db/alembic/versions/`에 새 마이그레이션 → `tests/test_models.py`(모델 = DB) 통과 확인.
 - 트리거·도메인·검사 규칙(덧붙이기만, R1 등)은 마이그레이션 SQL에 둔다. 모델로 옮기지 않는다. 트리거 함수는 search_path를 고정해 둔다(0002).
@@ -51,7 +51,7 @@
 - `MEMORY_TIMEZONE`: 스탠드업·활동의 하루 경계. server의 `FOLIO_TIMEZONE`과 같게 둔다.
 - `MEMORY_LANGUAGE`: 기억을 쓰는 말. 기본(한국어)이면 재 둔 지시문 그대로다.
 - 주인 본인 페이지는 누구에게나 `entity/me`다. 사람 이름을 코드·지시문에 넣지 않는다.
-- 배포의 DB 계정은 권한이 좁다(`deploy/db/init.sh`: 임시 표도 못 만든다). 마이그레이션은 그 권한으로 시험한다.
+- 배포의 DB 계정은 권한이 좁다(`selfhost/db/init.sh`: 임시 표도 못 만든다). 마이그레이션은 그 권한으로 시험한다.
 
 ## 작업자
 

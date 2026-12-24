@@ -7,7 +7,6 @@ node_modules/
 .next/
 .env
 *.env
-!env/test.env
 secrets.env
 *.jsonl
 !memory/sdk/tests/fixtures/*.jsonl

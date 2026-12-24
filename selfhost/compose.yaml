@@ -1,4 +1,5 @@
 # Folio 전체를 내 컴퓨터나 서버 한 대에 띄운다. 처음에는 ./setup.sh 를 쓴다 (.env 를 만들고 이 파일을 띄운다).
+# 이미지는 릴리스마다 GHCR 에 올라간다. 소스에서 직접 빌드하는 설정은 compose.build.yaml 에 있다.
 # 바깥에 여는 것은 proxy 하나다. DB·memory·server·web 은 이 안에서만 서로 닿는다.
 name: folio
 
@@ -8,8 +9,7 @@ x-logs: &logs
 
 services:
   db:
-    build: ../memory/docker/postgres
-    image: folio-selfhost-db
+    image: ghcr.io/kmgeon/folio-db:${FOLIO_VERSION:?run ./setup.sh first}
     restart: unless-stopped
     environment:
       POSTGRES_DB: folio
@@ -18,7 +18,7 @@ services:
       MEMORY_DB_PASSWORD: ${MEMORY_DB_PASSWORD:?}
     volumes:
       - db:/var/lib/postgresql/data
-      - ../deploy/db/init.sh:/docker-entrypoint-initdb.d/init.sh:ro
+      - ./db/init.sh:/docker-entrypoint-initdb.d/init.sh:ro
     shm_size: 256mb
     healthcheck:
       # -h: 첫 준비 때 잠깐 뜨는 서버는 소켓으로만 받으므로, 준비가 끝난 뒤에만 건강하다고 답한다
@@ -28,8 +28,7 @@ services:
     logging: *logs
 
   memory-migrate: &memory
-    build: ../memory
-    image: folio-selfhost-memory
+    image: ghcr.io/kmgeon/folio-memory:${FOLIO_VERSION}
     environment:
       MEMORY_DATABASE_URL: postgresql://folio_memory:${MEMORY_DB_PASSWORD}@db:5432/folio  # allow-secret
       MEMORY_DEFAULT_ACCOUNT: default
@@ -68,8 +67,7 @@ services:
     depends_on: *memory-ready
 
   server-migrate: &server
-    build: {context: .., dockerfile: server/Dockerfile}
-    image: folio-selfhost-server
+    image: ghcr.io/kmgeon/folio-server:${FOLIO_VERSION}
     environment:
       SERVER_DATABASE_URL: postgresql://folio_server:${SERVER_DB_PASSWORD}@db:5432/folio  # allow-secret
       MEMORY_SERVICE_KEY: ${MEMORY_SERVICE_KEY}
@@ -100,8 +98,7 @@ services:
       retries: 24
 
   web:
-    build: ../web
-    image: folio-selfhost-web
+    image: ghcr.io/kmgeon/folio-web:${FOLIO_VERSION}
     restart: unless-stopped
     healthcheck:
       test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:3000/login').then(r=>process.exit(r.status===200?0:1)).catch(()=>process.exit(1))"]

@@ -1,5 +1,5 @@
 # folio-memory 단독 실행: Postgres(vector+pg_bigm) + 서버 + 작업자
-# 비밀값은 .env 대신 op run --env-file=deploy/env.op -- docker compose up 으로 넣는다(1Password).
+# 전체를 띄우려면 selfhost/ 를 쓴다. 비밀값은 이 폴더의 .env (git 에 올라가지 않음)나 환경 변수로 넣는다.
 services:
   postgres:
     build: ./docker/postgres

@@ -1,0 +1,149 @@
+# 태그를 올리면 릴리스한다. 방법은 CONTRIBUTING.md.
+#   v0.3.0         서버 묶음: 전체 시험 → 이미지(amd64·arm64) → 올린 이미지로 설치 시험 → latest · GitHub Release
+#   plugin-v0.6.2  플러그인: 전체 시험 → GitHub Release (파일은 main 에서 바로 설치된다)
+# 저장해 둔 비밀값은 없다. GitHub 가 실행마다 주는 토큰만 쓴다.
+name: release
+on:
+  push:
+    tags: ['v*', 'plugin-v*']
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    outputs:
+      version: ${{ steps.v.outputs.version }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: {persist-credentials: false, fetch-depth: 0}
+      - name: 태그가 버전 파일·변경 기록과 맞고 main 에 있는지
+        id: v
+        env:
+          TAG: ${{ github.ref_name }}
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          version=$(python3 scripts/release.py tag "$TAG")
+          git merge-base --is-ancestor HEAD origin/main || { echo "main 에 없는 커밋입니다"; exit 1; }
+          if gh release view "$TAG" -R "$GITHUB_REPOSITORY" > /dev/null 2>&1; then echo "이미 나간 버전입니다"; exit 1; fi
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+
+  test:
+    needs: verify
+    permissions:
+      contents: read
+      actions: read
+    uses: ./.github/workflows/ci.yml
+    with:
+      all: true
+
+  image:
+    needs: [verify, test]
+    if: startsWith(github.ref_name, 'v')
+    permissions:
+      contents: read
+      packages: write
+    strategy:
+      matrix:
+        arch: [amd64, arm64]
+        image:
+          - {name: server, context: ., dockerfile: server/Dockerfile}
+          - {name: memory, context: memory, dockerfile: memory/Dockerfile}
+          - {name: web, context: web, dockerfile: web/Dockerfile}
+          - {name: db, context: memory/docker/postgres, dockerfile: memory/docker/postgres/Dockerfile}
+    runs-on: ${{ matrix.arch == 'arm64' && 'ubuntu-24.04-arm' || 'ubuntu-24.04' }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: {persist-credentials: false}
+      - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+      - name: GHCR 로그인
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: echo "$GH_TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
+      - uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        with:
+          context: ${{ matrix.image.context }}
+          file: ${{ matrix.image.dockerfile }}
+          platforms: linux/${{ matrix.arch }}
+          push: true
+          tags: ghcr.io/kmgeon/folio-${{ matrix.image.name }}:${{ needs.verify.outputs.version }}-${{ matrix.arch }}
+          labels: |
+            org.opencontainers.image.source=https://github.com/${{ github.repository }}
+            org.opencontainers.image.revision=${{ github.sha }}
+            org.opencontainers.image.version=${{ needs.verify.outputs.version }}
+            org.opencontainers.image.licenses=Apache-2.0
+          provenance: false
+
+  # 두 CPU 의 이미지를 버전 태그 하나로 묶는다. latest 는 설치 시험이 끝난 뒤에 옮긴다.
+  manifest:
+    needs: [verify, image]
+    runs-on: ubuntu-latest
+    permissions:
+      packages: write
+    steps:
+      - env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ needs.verify.outputs.version }}
+        run: |
+          set -euo pipefail
+          echo "$GH_TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
+          for n in server memory web db; do
+            i=ghcr.io/kmgeon/folio-$n
+            docker buildx imagetools create -t "$i:$VERSION" "$i:$VERSION-amd64" "$i:$VERSION-arm64"
+          done
+
+  # 로그인하지 않은 새 컴퓨터에서, 받는 사람과 똑같은 묶음으로 설치해 본다.
+  install:
+    needs: [verify, manifest]
+    strategy:
+      matrix:
+        runner: [ubuntu-24.04, ubuntu-24.04-arm]
+    runs-on: ${{ matrix.runner }}
+    env:
+      MEMORY_FAKE_MODELS: "1"
+      VERSION: ${{ needs.verify.outputs.version }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: {persist-credentials: false}
+      - run: scripts/bundle.sh "$VERSION" dist && tar xzf dist/folio-selfhost.tar.gz -C "$RUNNER_TEMP"
+      - name: 설치 (이미지를 못 받으면 GitHub Packages 에서 folio-* 가 Public 인지 본다)
+        run: '"$RUNNER_TEMP/folio/setup.sh"'
+      - run: scripts/smoke.sh "$RUNNER_TEMP/folio" "$VERSION"
+      - if: failure()
+        run: cd "$RUNNER_TEMP/folio" && docker compose logs --tail 80
+
+  publish:
+    needs: [verify, test, install]
+    if: ${{ !cancelled() && needs.test.result == 'success' && (needs.install.result == 'success' || startsWith(github.ref_name, 'plugin-v')) }}
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      packages: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      TAG: ${{ github.ref_name }}
+      VERSION: ${{ needs.verify.outputs.version }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: {persist-credentials: false}
+      - run: python3 scripts/release.py notes "$TAG" > notes.md
+      - name: 서버 묶음 릴리스
+        if: startsWith(github.ref_name, 'v')
+        run: |
+          set -euo pipefail
+          scripts/bundle.sh "$VERSION" dist
+          (cd dist && sha256sum folio-selfhost.tar.gz > folio-selfhost.tar.gz.sha256)
+          echo "$GH_TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
+          for n in server memory web db; do
+            docker buildx imagetools create -t "ghcr.io/kmgeon/folio-$n:latest" "ghcr.io/kmgeon/folio-$n:$VERSION"
+          done
+          gh release create "$TAG" dist/* -R "$GITHUB_REPOSITORY" --verify-tag --latest --title "Folio $VERSION" --notes-file notes.md
+      - name: 플러그인 릴리스
+        if: startsWith(github.ref_name, 'plugin-v')
+        run: gh release create "$TAG" -R "$GITHUB_REPOSITORY" --verify-tag --latest=false --title "Folio 플러그인 $VERSION" --notes-file notes.md

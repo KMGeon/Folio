@@ -39,7 +39,7 @@ def test_korean_prompts_stay_as_measured_and_others_name_the_language():
 
 
 def test_the_owner_page_is_renamed_and_still_private(database_url):
-    """운영과 같은 좁은 권한의 계정으로 (deploy/db/init.sh: DB에는 접속만, 스키마 memory의 주인)."""
+    """운영과 같은 좁은 권한의 계정으로 (selfhost/db/init.sh: DB에는 접속만, 스키마 memory의 주인)."""
     db, role = f"me_{uuid.uuid4().hex[:8]}", f"mem_{uuid.uuid4().hex[:8]}"
     p = conninfo_to_dict(database_url)
     with psycopg.connect(database_url, autocommit=True) as admin:

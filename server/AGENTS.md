@@ -55,7 +55,7 @@ uv run folio-server openapi  # OpenAPI 문서(JSON). web 타입이 여기서 나
 
 `SERVER_DATABASE_URL`, `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`(둘 다 넣거나 둘 다 비움), `FOLIO_SETUP_CODE`, `FOLIO_OWNER_NAME`·`FOLIO_HUMAN_DESK`·`FOLIO_TIMEZONE`(에이전트 규칙과 화면이 쓰는 주인 이름·사람 창구·시간대), `FOLIO_PUBLIC_URL`, `FOLIO_ALLOWED_EMAILS`,
 `MEMORY_URL`(기본 `http://memory:8000`), `MEMORY_SERVICE_KEY`, `FOLIO_SLOT`·`FOLIO_ROUTER_MAP`(blue/green, map 줄은 `server <slot>`),
-`FOLIO_JOBS_FILE`, `MEM0_COMPAT_PROFILES`(JSON, agent_id → profile), 그 밖은 `config.py`. 값은 1Password(`op run`)로만 넣는다.
+`FOLIO_JOBS_FILE`, `MEM0_COMPAT_PROFILES`(JSON, agent_id → profile), 그 밖은 `config.py`. 값은 환경 변수로만 넣는다 (`selfhost/setup.sh`가 `selfhost/.env`에 만든다).
 
 ## 지킬 것
 

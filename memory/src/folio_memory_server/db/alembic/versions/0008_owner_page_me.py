@@ -25,7 +25,7 @@ def _guard(slugs: str) -> None:
 
 
 def _rename(old: str, new: str) -> None:
-    # 임시 표를 쓰지 않는다: 배포의 DB 계정(deploy/db/init.sh)에는 임시 표를 만들 권한이 없다
+    # 임시 표를 쓰지 않는다: 배포의 DB 계정(selfhost/db/init.sh)에는 임시 표를 만들 권한이 없다
     op.execute(
         f"""
         do $$ declare ids bigint[]; begin

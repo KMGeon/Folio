@@ -51,8 +51,8 @@ export function hostDisplay(host: JobHost): HostDisplay {
 /** What needs doing on a machine, in words; empty when nothing does. */
 export function hostNotes(host: JobHost): string[] {
   const notes: string[] = [];
-  if (host.drift) notes.push("설치된 예약이 작업표와 다릅니다. deploy/apply-jobs.sh 를 다시 실행하세요");
-  if (host.outdated) notes.push("보고 스크립트가 오래됐습니다. deploy/apply-jobs.sh 를 다시 실행하세요");
+  if (host.drift) notes.push("설치된 예약이 작업표와 다릅니다. server/host/apply-jobs.sh 를 다시 실행하세요");
+  if (host.outdated) notes.push("보고 스크립트가 오래됐습니다. server/host/apply-jobs.sh 를 다시 실행하세요");
   return notes;
 }
 

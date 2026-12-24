@@ -6,15 +6,15 @@
  Claude Code ─훅─┐                                                                              ingest/router ── ingest/episodes ─────────▶ memory_raw_lines · memory_episodes
                  ├─▶ bin/folio-memory → folio_memory.hooks ─HTTP─▶ /memory/* ─서비스 키─▶     mcp/router    search/service ◀──────────── memory_chunks (HNSW+bigm)
  Antigravity ─훅─┘      (normalize / emit 만 에이전트별)                                         search/router
- (두 에이전트) ─MCP stdio─▶ folio_memory.mcp_stdio ─HTTP─▶ /memory/mcp ──────────────────▶     worker/runner ─▶ extract/service ─▶ (Haiku) memory_pages(+history)
-                                                                                               (memory_jobs)    pages/dream ─▶ (Sonnet)     memory_episode_marks
+ (두 에이전트) ─MCP stdio─▶ folio_memory.mcp_stdio ─HTTP─▶ /memory/mcp ──────────────────▶     worker/runner ─▶ extract/service ─▶ (AI)    memory_pages(+history)
+                                                                                               (memory_jobs)    pages/dream ─▶ (AI)         memory_episode_marks
  사람 ── web · folio-memory CLI ──────────────────────HTTP─▶ /memory/api/memory/* ────────▶     pages/router · pages/cards ◀─ 승인          memory_cards · memory_briefs
 ```
 
 ## 쓰기 흐름
 1. Stop 훅이 대화 기록 파일의 새 줄만 `POST /api/sessions/{id}/lines`로 올린다. 같은 uuid는 DB 유일 제약으로 한 번만 저장된다. 비밀값은 플러그인과 서버 두 곳에서 가린다.
 2. 서버는 `extract` 작업을 30분 뒤로 예약한다(줄이 더 오면 더 미룬다).
-3. 작업자가 Haiku로 노트를 뽑는다(`note:<세션>:<첫 줄 uuid>` 키로 중복 없음). 그다음 `dream`을 5분 뒤로 예약한다.
+3. 작업자가 설정에서 고른 AI로 노트를 뽑는다(`note:<세션>:<첫 줄 uuid>` 키로 중복 없음). 그다음 `dream`을 5분 뒤로 예약한다.
 4. 드림은 안 읽은 노트를 먼저, 보류 노트를 나중에 최대 150개 읽는다. 임베딩을 먼저 받은 뒤 한 트랜잭션에서 아래를 처리한다.
    - 페이지 version+1, 이력 남기기
    - 조각 교체

@@ -8,7 +8,7 @@
 적용 (맥북에 psql 이 없어서 오라클의 postgres 컨테이너에 든 psql 을 빌려 쓴다):
 
 ```bash
-doppler run --project folio --config dev -- sh -c \
+sh -c \
   'ssh oracle "sudo docker exec -i -e U=\"$DATABASE_URL\" geon-mem0-postgres-1 sh -c '"'"'psql \"\$U\" -v ON_ERROR_STOP=1'"'"'" < supabase/migrations/0001_accounts_tokens.sql'
 ```
 

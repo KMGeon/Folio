@@ -20,7 +20,7 @@ class Settings(BaseSettings):
     model_config = SettingsConfigDict(env_prefix="MEMORY_", hide_input_in_errors=True, frozen=True, validate_by_name=True, extra="ignore")
 
     database_url: str
-    default_account: str  # 관리자 키·CLI가 쓰는 계정. 운영 값은 1Password에서
+    default_account: str  # 관리자 키·CLI가 쓰는 계정. 값은 환경 변수로
     admin_key: str | None = None
     service_key: str | None = None  # server → memory 서비스 키 (X-Folio-Service-Key)
     voyage_api_key: str | None = Field(None, validation_alias=AliasChoices("VOYAGE_API_KEY", "voyage_api_key"))

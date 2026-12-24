@@ -20,7 +20,7 @@ def include_name(name, type_, parent_names):
 def run_migrations_online() -> None:
     engine = engine_from_config(config.get_section(config.config_ini_section, {}), prefix="sqlalchemy.", poolclass=pool.NullPool)
     with engine.connect() as connection:
-        # 배포에서는 deploy/db/init.sql 이 schema 를 만들어 folio_server 에게 준다. 없을 때만 만든다
+        # 배포에서는 selfhost/db/init.sh 이 schema 를 만들어 folio_server 에게 준다. 없을 때만 만든다
         # (CREATE SCHEMA IF NOT EXISTS 도 DB의 CREATE 권한을 먼저 확인하므로 쓰지 않는다).
         if connection.scalar(text("select to_regnamespace(:s) is null"), {"s": SCHEMA}):
             connection.execute(text(f"create schema {SCHEMA}"))
