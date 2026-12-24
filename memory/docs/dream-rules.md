@@ -93,8 +93,10 @@
 redact 작업 (한 트랜잭션, set local folio.redact='on')
  1. 에피소드 body 교체 + redacted_at · 이유
  2. 그 에피소드의 조각 지우고 다시 만듦
- 3. marks로 연결된 페이지의 current · history.previous_current에서 같은 문장 가림 → 그 페이지 조각 다시 만듦
- 4. 세션 원문 파일은 기존 서버 가리기 경로로
+ 3. marks로 연결된 페이지와 거기서 이어진 페이지(merged_into · 같은 card_id로 나뉜 것)의 title · summary · current,
+    history.change · previous_current에서 같은 문구 가림 → 살아 있는 페이지는 조각 다시 만듦
+ 4. 이 메모를 읽은 runs의 summary, 이어진 cards와 pending cards 전부, 메모보다 나중에 쓴 briefs · standups에서도 가림
+ 5. 세션 원문 파일은 기존 서버 가리기 경로로
 ```
 
 ## 지우기 (계정 삭제 · 프로필 통째 삭제)

@@ -351,7 +351,7 @@ export const API_SECTIONS: ApiSection[] = [
         id: "episode-redact",
         method: "POST",
         path: "/memory/api/memory/episodes/{id}/redact",
-        summary: "메모 하나와 그 메모로 만든 페이지 본문, 대화 원문에서 문구를 가립니다. 되돌릴 수 없습니다.",
+        summary: "메모 하나와 거기서 옮겨 적힌 페이지, 이력, 카드, 브리프, 대화 원문에서 문구를 가립니다. 되돌릴 수 없습니다.",
         adminOnly: true,
         body: [
           { name: "phrases", type: "array", description: "가릴 문구 목록." },

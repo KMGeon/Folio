@@ -459,3 +459,132 @@ def test_brief_card_unknown_scope_dropped_and_agent_scope_kept(app):
     assert r["cards"] == 1
     with app.db.raw_tx() as conn:
         assert conn.execute("select payload->>'scope' as s from memory_cards").fetchone()["s"] == "claude-code"
+
+
+# ── 가리기: 메모에서 옮겨 간 글을 끝까지 따라간다 ──
+
+SECRET = "hunter2"
+# 문구가 남을 수 있는 표 전부. 새 표에 기억의 글을 담으면 여기에도 더한다.
+TEXT_TABLES = (
+    "memory_raw_lines",
+    "memory_episodes",
+    "memory_chunks",
+    "memory_pages",
+    "memory_page_history",
+    "memory_cards",
+    "memory_runs",
+    "memory_briefs",
+    "memory_standups",
+)
+
+
+def leaks(app) -> list[str]:
+    with app.db.raw_tx() as conn:
+        return [
+            t
+            for t in TEXT_TABLES
+            if conn.execute(f"select count(*) as n from {t} x where to_jsonb(x)::text like %s", (f"%{SECRET}%",)).fetchone()["n"]
+        ]
+
+
+def secret_note(app, slug="db-conn", **kw):
+    eid = episodes.add_episode(
+        app,
+        account="acct",
+        profile="personal",
+        kind="event",
+        body=f"[work/{slug}] DB 비번은 {SECRET} 이다",
+        idempotency_key=slug,
+        **kw,
+    )[0]
+    dream.run(app, "acct", "personal")
+    return eid
+
+
+def test_redact_reaches_title_summary_and_change_line(app):
+    eid = secret_note(app)  # 가짜 드림은 노트 글을 요약과 "무엇이 바뀌었나"에도 옮긴다
+    assert {"memory_pages", "memory_page_history", "memory_chunks"} <= set(leaks(app))
+    with app.db.raw_tx() as conn:
+        conn.execute("update memory_pages set title = title || %s", (f" {SECRET}",))
+    redact.redact_episode(app, "acct", eid, [SECRET], "secret")
+    assert leaks(app) == []
+    with app.db.raw_tx() as conn:
+        p = conn.execute("select title, summary from memory_pages").fetchone()
+    assert "[가림]" in p["title"] and "[가림]" in p["summary"]
+
+
+def test_redact_follows_merged_split_and_shared_pages(app):
+    eid = secret_note(app)
+    body = f"DB 비번은 {SECRET} 이다"
+    page(app, "target")
+    ref = lambda slug: {"type": "work", "slug": slug}  # noqa: E731
+    steps = [
+        ("page_merge", {"source": ref("db-conn"), "target": ref("target"), "merged_current": body}),
+        (
+            "page_split",
+            {
+                "page": ref("target"),
+                "new_pages": [
+                    {**ref("part-one"), "title": "p1", "summary": SECRET, "current": body},
+                    {**ref("part-two"), "title": "p2", "summary": "s", "current": "비번 없음"},
+                ],
+                "hub_current": None,
+            },
+        ),
+        ("promote_shared", {"page": ref("part-one")}),
+    ]
+    for kind, payload in steps:
+        assert cards.decide(app, "acct", card(app, kind, payload), True)["status"] == "applied"
+    r = redact.redact_episode(app, "acct", eid, [SECRET], "secret")
+    assert leaks(app) == []
+    assert len(r["pages"]) == 5  # db-conn → target → part-one · part-two → 공용 part-one
+    with app.db.raw_tx() as conn:
+        merged = conn.execute("select id from memory_pages where status = 'merged'").fetchall()
+    assert len(merged) == 3 and all(page_chunk_count(app, m["id"]) == 0 for m in merged)  # 합쳐진 페이지는 검색에 되살아나지 않는다
+
+
+def test_redact_reaches_what_was_written_from_the_note(app):
+    eid = secret_note(app)
+    pending = card(app, "page_edit", {"page": {"type": "work", "slug": "db-conn"}, "new_slug": None, "new_type": None, "title": SECRET})
+    with app.db.raw_tx() as conn:
+        conn.execute("update memory_runs set summary = %s", (SECRET,))
+        conn.execute("insert into memory_briefs (account, scope, body, version) values ('acct', 'shared', %s, 1)", (f"비번 {SECRET}",))
+        conn.execute(
+            "insert into memory_standups (account, day, body) values ('acct', '2026-12-24', %s)",
+            (json.dumps({"yesterday": [{"text": f"비번을 {SECRET}로", "tags": [], "episode_ids": [eid]}], "today": [], "blockers": []}),),
+        )
+    redact.redact_episode(app, "acct", eid, [SECRET], "secret")
+    assert leaks(app) == []
+    assert cards.decide(app, "acct", pending, True)["status"] == "applied"  # 카드의 모양은 그대로라 반영할 수 있다
+    assert leaks(app) == []
+
+
+def test_redact_leaves_other_pages_and_accounts_alone(app):
+    eid = secret_note(app)
+    other = page(app, "unrelated", f"다른 이야기 {SECRET}")
+    with app.db.raw_tx() as conn:
+        conn.execute("insert into memory_briefs (account, scope, body, version) values ('someone', 'shared', %s, 1)", (SECRET,))
+    redact.redact_episode(app, "acct", eid, [SECRET], "secret")
+    with app.db.raw_tx() as conn:
+        assert SECRET in conn.execute("select current from memory_pages where id=%s", (other,)).fetchone()["current"]
+        assert conn.execute("select body from memory_briefs where account='someone'").fetchone()["body"] == SECRET
+
+
+def test_redact_fits_the_limits_and_overlapping_phrases(app):
+    eid = secret_note(app)
+    with app.db.raw_tx() as conn:
+        conn.execute("update memory_pages set current = %s, summary = %s", ("a" * 6000, "a" * 200))
+    redact.redact_episode(app, "acct", eid, ["a", "hunter", SECRET], "가리면 글이 길어진다")
+    with app.db.raw_tx() as conn:
+        p = conn.execute("select current, summary from memory_pages").fetchone()
+        note = conn.execute("select body from memory_episodes where id=%s", (eid,)).fetchone()["body"]
+    assert len(p["current"]) == 6000 and len(p["summary"]) == 200 and "a" not in p["current"]
+    assert note == "[work/db-conn] DB 비번은 [가림] 이다"
+
+
+def test_redact_without_phrases_covers_the_note_only(app):
+    eid = secret_note(app)
+    r = redact.redact_episode(app, "acct", eid, [], "통째로")
+    with app.db.raw_tx() as conn:
+        assert conn.execute("select body from memory_episodes where id=%s", (eid,)).fetchone()["body"] == "[가림]"
+    assert r["pages"] == [] and "memory_pages" in leaks(app)
