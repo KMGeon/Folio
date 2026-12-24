@@ -9,3 +9,5 @@ class AccountOut(BaseModel):
     id: str
     handle: str
     role: Role
+    disabled: bool
+    has_password: bool

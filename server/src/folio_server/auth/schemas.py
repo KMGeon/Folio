@@ -17,6 +17,14 @@ class Me(BaseModel):
     picture_url: str | None = None
 
 
+class LoginMethods(BaseModel):
+    """`GET /api/auth/methods`: which sign-in the screen offers. Password sign-in is there only without Google."""
+
+    google: bool
+    password: bool
+    setup_required: bool
+
+
 class TokenInfo(BaseModel):
     """One API token, never its raw text."""
 

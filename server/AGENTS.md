@@ -9,7 +9,7 @@ Folio의 바깥 문(`folio-server`). 로그인·토큰·권한, 우편함, 예�
 |---|---|
 | `src/folio_server/main.py` · `config.py` | 앱 조립 · 환경 변수 |
 | `db/` | 비동기 엔진(psycopg 3, `search_path=app,public`) · 모델 · Alembic (기록표도 schema app) |
-| `auth/` | Google 로그인(code+PKCE) · 쿠키 세션 · API 토큰 · 권한 · `/api/me` · `/api/tokens` |
+| `auth/` | Google 로그인(code+PKCE), Google 키가 없으면 아이디·비밀번호(`password_router.py` · `passwords.py` · `throttle.py`) · 쿠키 세션 · API 토큰 · 권한 · `/api/me` · `/api/tokens` |
 | `accounts/` | 계정 목록 · 역할 바꾸기 · 마스터 지정 (`python -m folio_server.accounts.bootstrap EMAIL`) |
 | `memory_gateway/` | `/memory/{path}` → memory, 서비스 머리글(`X-Folio-*`) 붙이기 |
 | `inbox/` | 에이전트 우편함 (`/mcp/inbox*`, `/api/inbox/*`, 웹훅) |
@@ -18,7 +18,7 @@ Folio의 바깥 문(`folio-server`). 로그인·토큰·권한, 우편함, 예�
 | `usage/` | `/api/usage` = memory `/api/memory/usage` |
 | `mcp/` | 클라우드 커넥터 MCP (`/mcp/connector`) |
 | `mem0_compat/` | **없앨 예정.** 옛 mem0ai 클라이언트(Hermes)용 mem0 경로 4개 → memory. 부를 때마다 `app.mem0_compat_calls`에 세고 `mem0_compat_used` 로그를 남긴다. 0이 이어지면 패키지·`main.py` 한 줄·0002 표를 지운다 |
-| `cli.py` | `folio-server migrate` (배포가 copy를 바꾸기 전에 일회용 컨테이너로 돌림) |
+| `cli.py` | `folio-server reset-password` · `folio-server migrate` (배포가 copy를 바꾸기 전에 일회용 컨테이너로 돌림) |
 | `shared/` | 이 앱 안에서만 쓰는 공통 코드 (오류, 행 변환, 비밀값 검사). 비밀값 가리기는 memory SDK(`folio_memory.redaction`) 것을 쓴다 |
 | `scripts/import_supabase.py` | 옛 Supabase 자료 → schema app (한 번 쓰는 이전 도구) |
 | `jobs.example.toml` | 작업 파일 예시 (실제 파일은 배포 쪽, `FOLIO_JOBS_FILE`) |
@@ -53,7 +53,7 @@ uv run folio-server openapi  # OpenAPI 문서(JSON). web 타입이 여기서 나
 
 ## 환경 변수
 
-`SERVER_DATABASE_URL`, `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`, `FOLIO_PUBLIC_URL`, `FOLIO_ALLOWED_EMAILS`,
+`SERVER_DATABASE_URL`, `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`(둘 다 넣거나 둘 다 비움), `FOLIO_SETUP_CODE`, `FOLIO_PUBLIC_URL`, `FOLIO_ALLOWED_EMAILS`,
 `MEMORY_URL`(기본 `http://memory:8000`), `MEMORY_SERVICE_KEY`, `FOLIO_SLOT`·`FOLIO_ROUTER_MAP`(blue/green, map 줄은 `server <slot>`),
 `FOLIO_JOBS_FILE`, `MEM0_COMPAT_PROFILES`(JSON, agent_id → profile), 그 밖은 `config.py`. 값은 1Password(`op run`)로만 넣는다.
 

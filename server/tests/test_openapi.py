@@ -8,6 +8,10 @@ from folio_server.main import create_app, openapi_schema
 # Every route the web reads an answer from, with the schema that answer must have.
 WEB_ANSWERS = {
     ("/api/me", "get"): "Me",
+    ("/api/auth/methods", "get"): "LoginMethods",
+    ("/api/accounts", "post"): "AccountOut",
+    ("/api/accounts/{account_id}/password", "put"): "AccountOut",
+    ("/api/accounts/{account_id}/disabled", "patch"): "AccountOut",
     ("/api/tokens", "post"): "CreatedToken",
     ("/api/accounts/{account_id}/role", "patch"): "AccountOut",
     ("/api/jobs", "get"): "JobsOverview",

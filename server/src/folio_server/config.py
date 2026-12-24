@@ -1,7 +1,7 @@
 import re
-from typing import Literal
+from typing import Literal, Self
 
-from pydantic import SecretStr, field_validator
+from pydantic import SecretStr, field_validator, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 _PROFILE = re.compile(r"^[a-z0-9][a-z0-9-]{0,39}$")  # memory's profile_name rule
@@ -24,6 +24,8 @@ class Settings(BaseSettings):
     folio_public_url: str = "http://localhost:3000"
     folio_allowed_emails: str = ""  # 쉼표로 나눈 목록. 비어 있으면 새 계정을 만들지 않는다
     session_days: int = 30
+    # Google 키가 둘 다 비면 아이디·비밀번호로 로그인한다. 첫 관리자를 만들 때 이 코드를 묻는다 (16자 이상).
+    folio_setup_code: SecretStr = SecretStr("")
 
     # CONTRACTS 2·4장: memory 서비스.
     memory_url: str = "http://memory:8000"
@@ -63,6 +65,14 @@ class Settings(BaseSettings):
     alert_smtp_port: int = 587
     alert_smtp_security: Literal["starttls", "ssl", "none"] = "starttls"  # none: tests only
 
+    @field_validator("folio_setup_code")
+    @classmethod
+    def _setup_code_is_long(cls, v: SecretStr) -> SecretStr:
+        code = v.get_secret_value().strip()
+        if code and len(code) < 16:
+            raise ValueError("FOLIO_SETUP_CODE: 16자 이상이어야 합니다")
+        return SecretStr(code)
+
     @field_validator("mem0_compat_profiles")
     @classmethod
     def _profiles_are_profile_names(cls, v: dict[str, str]) -> dict[str, str]:
@@ -70,6 +80,13 @@ class Settings(BaseSettings):
         if bad:
             raise ValueError(f"MEM0_COMPAT_PROFILES: not a profile name: {', '.join(bad)}")
         return v
+
+    @model_validator(mode="after")
+    def _google_is_whole_or_absent(self) -> Self:
+        # Half a Google setup must not quietly become password sign-in.
+        if bool(self.google_client_id) != bool(self.google_client_secret.get_secret_value()):
+            raise ValueError("GOOGLE_CLIENT_ID와 GOOGLE_CLIENT_SECRET은 둘 다 넣거나 둘 다 비워 주세요")
+        return self
 
     @property
     def public_url(self) -> str:

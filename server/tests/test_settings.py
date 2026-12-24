@@ -9,6 +9,7 @@ SECRETS = ("postgresql://u:pw-zzz@db/folio", "google-secret-zzz", "service-key-z
 def test_repr_hides_secrets():
     s = Settings(
         server_database_url=SecretStr(SECRETS[0]),
+        google_client_id="id",
         google_client_secret=SecretStr(SECRETS[1]),
         memory_service_key=SecretStr(SECRETS[2]),
     )

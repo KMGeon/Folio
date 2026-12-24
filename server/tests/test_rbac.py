@@ -27,7 +27,11 @@ async def test_master_role_changes_are_constrained(client, make, sql):
     target = make.account("member", "member")
     h = await make.login(master)
     listed = (await client.get("/api/accounts", headers=h)).json()
-    assert listed == [{"id": master, "handle": "owner", "role": "master"}, {"id": target, "handle": "member", "role": "member"}]
+    rest = {"disabled": False, "has_password": False}
+    assert listed == [
+        {"id": master, "handle": "owner", "role": "master", **rest},
+        {"id": target, "handle": "member", "role": "member", **rest},
+    ]
     result = await client.patch(f"/api/accounts/{target}/role", json={"role": "admin"}, headers=h)
     assert result.status_code == 200 and result.json()["role"] == "admin"
     assert sql.execute("select role from app.accounts where id = %s", (target,)).fetchone()[0] == "admin"

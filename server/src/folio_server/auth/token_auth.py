@@ -64,6 +64,7 @@ class TokenAuthenticator:
 
     def clear_permissions(self) -> None:
         self._cache.clear()
+        self._negative.clear()  # an account put back in use must not wait
 
     def forget_negative(self, token_hash: str) -> None:
         self._negative.pop(token_hash, None)

@@ -15,6 +15,7 @@ dependencies = [
     "cronsim>=2.8",
     "tzdata>=2026.6",
     "folio-memory",  # memory의 약속(SDK): 가리기 규칙 folio_memory.redaction 을 함께 쓴다
+    "argon2-cffi>=25.1.0",
 ]
 
 [project.scripts]

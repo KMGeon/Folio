@@ -12,6 +12,7 @@ from fastapi.responses import RedirectResponse
 
 from folio_server.accounts import service as accounts
 from folio_server.auth import repo
+from folio_server.auth.cookies import drop_cookie, set_cookie, set_session
 from folio_server.auth.deps import same_origin, session_principal
 from folio_server.auth.google import GoogleOAuth, LoginFailed, new_verifier
 from folio_server.auth.principal import Principal
@@ -49,7 +50,7 @@ def _google(request: Request) -> GoogleOAuth:
 
 def _back_to_login(request: Request, reason: str) -> RedirectResponse:
     resp = RedirectResponse(f"{request.app.state.settings.public_url}/login?error={reason}", status_code=302, headers=_NO_STORE)
-    resp.delete_cookie(STATE_COOKIE, path="/api/auth", secure=True, httponly=True, samesite="lax")
+    drop_cookie(request, resp, STATE_COOKIE, path="/api/auth")
     return resp
 
 
@@ -65,9 +66,7 @@ async def google_start(request: Request, next: str | None = None) -> Response:
         raise HTTPException(status_code=503, detail="인증 서버에 연결할 수 없습니다") from None
     resp = RedirectResponse(google.authorize_url(state, verifier, nonce), status_code=302, headers=_NO_STORE)
     # Binds the flow to this browser: a callback carrying someone else's state is refused.
-    resp.set_cookie(
-        STATE_COOKIE, state, max_age=int(STATE_TTL.total_seconds()), path="/api/auth", secure=True, httponly=True, samesite="lax"
-    )
+    set_cookie(request, resp, STATE_COOKIE, state, path="/api/auth", max_age=STATE_TTL.total_seconds())
     return resp
 
 
@@ -104,16 +103,8 @@ async def google_callback(request: Request, state: str = "", code: str = "", err
     except StoreUnavailable:
         raise HTTPException(status_code=503, detail="인증 서버에 연결할 수 없습니다") from None
     resp = RedirectResponse(settings.public_url + safe_next(flow.next_path), status_code=302, headers=_NO_STORE)
-    resp.delete_cookie(STATE_COOKIE, path="/api/auth", secure=True, httponly=True, samesite="lax")
-    resp.set_cookie(
-        COOKIE,
-        raw,
-        max_age=int(request.app.state.session_auth.lifetime.total_seconds()),
-        path="/",
-        secure=True,
-        httponly=True,
-        samesite="lax",
-    )
+    drop_cookie(request, resp, STATE_COOKIE, path="/api/auth")
+    set_session(request, resp, raw)
     return resp
 
 
@@ -127,7 +118,7 @@ async def logout(request: Request) -> Response:
     except StoreUnavailable:
         raise HTTPException(status_code=503, detail="인증 서버에 연결할 수 없습니다") from None
     resp = Response(status_code=204, headers=_NO_STORE)
-    resp.delete_cookie(COOKIE, path="/", secure=True, httponly=True, samesite="lax")
+    drop_cookie(request, resp, COOKIE, path="/")
     return resp
 
 
