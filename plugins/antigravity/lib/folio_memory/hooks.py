@@ -32,6 +32,7 @@ from typing import Any
 from . import brief_file, inbox_watch, release
 from .client import Hit, MemoryClient
 from .inbox import InboxClient, Unread, unread_status
+from .redaction import redact
 from .state import log, safe_name, state_dir
 from .transcripts import PARSERS
 
@@ -184,7 +185,7 @@ def on_user_prompt(client: MemoryClient, agent: str, inp: dict) -> str | None:
     st = load_state(agent, inp["session_id"])
     seen = set(st.get("injected", []))
     hits = client.recall(
-        prompt[:4000],
+        redact(prompt)[:4000],  # 자르기 전에 가린다: 자른 자리에 걸린 키는 모양이 깨져 못 알아본다
         top_k=TOP_K,
         repo=repo_of(inp["cwd"]),
         agent=agent,
