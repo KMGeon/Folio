@@ -21,7 +21,7 @@ from folio_memory_server.db.models import Card, Chunk, Episode, EpisodeMark, Pag
 from folio_memory_server.ingest import chunks
 from folio_memory_server.pages import briefs as brief_ops
 from folio_memory_server.pages import cards as card_ops
-from folio_memory_server.pages.schemas import ME, SHARED
+from folio_memory_server.pages.schemas import OWNER_SLUGS, SHARED
 from folio_memory_server.providers.base import OutputTruncated
 from folio_memory_server.providers.llm.schemas import BRIEF_MIN_EVIDENCE, CARD_PAYLOADS, card_pages, card_payload
 from folio_memory_server.worker import queue as jobs
@@ -87,7 +87,14 @@ def run(app, account: str, profile: str, job_id: int | None = None, include_lega
                 .where(*_scope(account, profile, include_legacy), ~exists().where(EpisodeMark.episode_id == Episode.id))
             )
             if unread:  # 한 번도 안 읽은 노트가 남았으면 바로 이어서 (보류 노트만 남았으면 이어 하지 않음 → 무한 반복 방지)
-                jobs.enqueue(s, account, "dream", {"profile": profile, "include_legacy": include_legacy}, f"dream:{account}:{profile}")
+                jobs.enqueue(
+                    s,
+                    account,
+                    "dream",
+                    {"profile": profile, "include_legacy": include_legacy},
+                    f"dream:{account}:{profile}",
+                    after_success=True,
+                )
             s.execute(
                 update(Run)
                 .where(Run.id == run_id)
@@ -218,7 +225,7 @@ def _run(app, account, profile, run_id, job_id, include_legacy=False) -> dict:
         ids = [i for i in w.episode_ids if i in ep_ids and i not in assigned]
         if not ids:
             continue
-        bad = (not SLUG_RE.match(w.slug)) or (w.type == "entity" and w.slug == ME and profile != "personal")
+        bad = (not SLUG_RE.match(w.slug)) or (w.type == "entity" and w.slug in OWNER_SLUGS and profile != "personal")
         if bad:
             held.update(claim(ids))
             continue
@@ -260,7 +267,7 @@ def _run(app, account, profile, run_id, job_id, include_legacy=False) -> dict:
         tg = payload.get("target")
         if tg and (tg["type"], tg["slug"]) in seen_page:
             payload["target_version"] = seen_page[(tg["type"], tg["slug"])]["version"]
-        if c.kind == "promote_shared" and pg and pg.get("slug") == ME:
+        if c.kind == "promote_shared" and pg and pg.get("slug") in OWNER_SLUGS:
             continue
         if c.kind == "brief_edit":
             ids = _real_evidence(app, account, payload["evidence_episode_ids"])

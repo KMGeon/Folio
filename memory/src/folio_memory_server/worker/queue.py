@@ -33,11 +33,20 @@ def _cooldown(s: Session, dedupe_key: str) -> datetime | None:
 
 
 def enqueue(
-    s: Session, account: str, kind: str, payload: dict[str, Any], dedupe_key: str | None, delay_seconds: float = 0, push_later: bool = False
+    s: Session,
+    account: str,
+    kind: str,
+    payload: dict[str, Any],
+    dedupe_key: str | None,
+    delay_seconds: float = 0,
+    push_later: bool = False,
+    after_success: bool = False,
 ) -> None:
-    """같은 dedupe_key가 대기 중이면 새로 만들지 않는다. push_later면 실행 시각을 뒤로 미룬다."""
+    """같은 dedupe_key가 대기 중이면 새로 만들지 않는다. push_later면 실행 시각을 뒤로 미룬다.
+
+    after_success: 방금 성공한 작업이 이어서 거는 것. 그 작업은 아직 running이라 옛 실패가 남아 보이지만 쉬지 않는다."""
     run_after = func.now() + timedelta(seconds=delay_seconds)
-    until = _cooldown(s, dedupe_key) if dedupe_key else None
+    until = _cooldown(s, dedupe_key) if dedupe_key and not after_success else None
     if until is not None:
         run_after = func.greatest(run_after, until)
     stmt = insert(Job).values(account=account, kind=kind, payload=payload, dedupe_key=dedupe_key, run_after=run_after)

@@ -27,6 +27,8 @@ def _check(table: str, column: str, values: str) -> None:
 
 
 def upgrade() -> None:
+    # 드림이 쓰는 순서(페이지 → 조각)대로 미리 잠근다. 배포 중에 옛 작업자가 돌고 있어도 서로 물고 기다리지 않는다
+    op.execute("lock table memory_pages, memory_chunks in access exclusive mode")
     op.execute(
         f"""
         create table memory_ai_settings (

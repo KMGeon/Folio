@@ -13,6 +13,8 @@ from pydantic import ValidationError
 from folio_memory_server import config
 from folio_memory_server.db import migrate
 from folio_memory_server.db.migrate import alembic_config
+from folio_memory_server.ingest import episodes
+from folio_memory_server.pages import dream
 from folio_memory_server.providers.llm.prompts import EXTRACT_SYSTEM, in_language
 from folio_memory_server.standup import service
 
@@ -66,12 +68,12 @@ def test_the_owner_page_is_renamed_and_still_private(database_url):
                     (account, pid, f"[entity/{old}] 나", str([0.1] * 1024)),
                 )
             c.execute(
-                "insert into memory_pages (account, profile, type, slug, title, summary, current) values ('b','personal','entity','me','x','s','c')"
+                "insert into memory_pages (account, profile, type, slug, title, summary, current) values ('b','personal','entity','me','x','s','c'), ('c','work','entity','me','x','s','c'), ('c',null,'entity','me','x','s','c')"
             )
         migrate(url, "memory")
         with psycopg.connect(url, autocommit=True, options="-c search_path=memory,public") as c:
             rows = c.execute("select account, slug from memory_pages order by account, slug").fetchall()
-            assert rows == [("a", "me"), ("b", old), ("b", "me")]  # 이미 있으면 합치지 않고 둔다
+            assert rows == [("a", "me"), ("b", old), ("b", "me"), ("c", "me-shared"), ("c", "me-work")]  # 이미 있으면 합치지 않고 둔다
             assert c.execute(
                 "select text, content_hash = encode(sha256(convert_to(text,'UTF8')),'hex') from memory_chunks where account='a'"
             ).fetchone() == ("[entity/me] 나", True)
@@ -89,3 +91,10 @@ def test_the_owner_page_is_renamed_and_still_private(database_url):
         with psycopg.connect(database_url, autocommit=True) as admin:
             admin.execute(f"drop database if exists {db} with (force)")
             admin.execute(f"drop role if exists {role}")
+
+
+def test_the_owner_page_outside_personal_is_held_not_fatal(app):
+    """DB 규칙에 걸려 드림 전체가 되돌아가면, 같은 유료 호출을 되풀이한다."""
+    for i, slug in enumerate(("me", "kim-" + "mugeon", "voyage")):
+        episodes.add_episode(app, account="acct", profile="work", kind="event", body=f"[entity/{slug}] 사실 {i}", idempotency_key=f"o{i}")
+    assert dream.run(app, "acct", "work")["pages_changed"] == 1

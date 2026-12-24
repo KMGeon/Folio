@@ -187,7 +187,7 @@ def on_user_prompt(client: MemoryClient, agent: str, inp: dict) -> str | None:
     st = load_state(agent, inp["session_id"])
     seen = set(st.get("injected", []))
     hits = client.recall(
-        redact(prompt)[:4000],  # 자르기 전에 가린다: 자른 자리에 걸린 키는 모양이 깨져 못 알아본다
+        redact(prompt[:8000])[:4000],  # 넉넉히 자른 글을 가린 뒤 자른다: 자른 자리에 걸린 키는 모양이 깨져 못 알아본다
         top_k=TOP_K,
         repo=repo_of(inp["cwd"]),
         agent=agent,

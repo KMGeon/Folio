@@ -62,6 +62,23 @@ def test_new_input_does_not_skip_the_wait_and_success_clears_it(app):
     assert _wait_hours(app) == 0
 
 
+def test_a_dream_that_worked_goes_straight_on(app, monkeypatch):
+    """오래 쉬다 성공한 드림이 남은 노트를 이어 읽을 때, 옛 실패 때문에 또 하루를 쉬지 않는다."""
+    for i in range(3):
+        episodes.add_episode(app, account="acct", profile="personal", kind="event", body=f"[work/q{i}] 사실 {i}", idempotency_key=f"q{i}")
+    with app.db.raw_tx() as c:
+        for _ in range(6):
+            c.execute(
+                "insert into memory_jobs (account, kind, payload, dedupe_key, status, finished_at) "
+                "values ('acct','dream','{\"profile\":\"personal\"}','dream:acct:personal','failed', now())"
+            )
+        c.execute(
+            "insert into memory_jobs (account, kind, payload, dedupe_key) values ('acct','dream','{\"profile\":\"personal\"}','dream:acct:personal')"
+        )
+    monkeypatch.setattr(dream, "MAX_EPISODES", 1)
+    assert len(runner.drain(app)) == 3
+
+
 def _truncating(real, limit, purpose, size):
     """입력이 limit보다 크면 잘린 답을 흉내 낸다."""
     calls = []

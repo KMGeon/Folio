@@ -54,6 +54,11 @@ def upgrade() -> None:
         end $$
         """
     )
+    # 다른 칸에 우연히 있던 entity/me는 본인 페이지가 아니다. 새 규칙에 걸리므로 이름을 비켜 준다
+    op.execute(
+        "update memory_pages set slug = 'me-' || coalesce(profile, 'shared') "
+        "where type = 'entity' and slug = 'me' and profile is distinct from 'personal'"
+    )
     _rename(OLD, "me")
     _guard(f"'me','{OLD}'")
 
