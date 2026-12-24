@@ -16,7 +16,7 @@ command -v openssl > /dev/null || die "openssl이 필요합니다"
 value() { sed -n "s/^$1=//p" .env | tail -1; }
 
 if [ -f .env ]; then
-  [ $# -eq 0 ] || [ "$1" = "$(value FOLIO_PUBLIC_URL)" ] || die "주소는 이미 $(value FOLIO_PUBLIC_URL) 입니다. 바꾸려면 README의 '주소 바꾸기'를 보세요"
+  [ $# -eq 0 ] || [ "${1%/}" = "$(value FOLIO_PUBLIC_URL)" ] || die "주소는 이미 $(value FOLIO_PUBLIC_URL) 입니다. 바꾸려면 README의 '주소 바꾸기'를 보세요"
 else
   # DB 가 이미 있는데 .env 만 없으면, 새 비밀번호로는 그 DB 를 열 수 없다
   docker volume inspect folio_db > /dev/null 2>&1 && die "이전 설치의 DB(도커 볼륨 folio_db)가 있는데 .env가 없습니다. 그때의 .env를 selfhost/에 돌려놓으세요"
@@ -30,9 +30,10 @@ else
     files=compose.yaml:compose.https.yaml site=$host http=80
   else
     site=:80 http=${port:-80}
+    [ "$http" != 80 ] || url=http://$host # 브라우저는 기본 포트를 빼고 보낸다. 남겨 두면 주소가 달라 보여 로그인이 막힌다
     case $host in localhost | 127.0.0.1) http=127.0.0.1:$http ;; esac
   fi
-  zone=$(readlink /etc/localtime 2> /dev/null | sed -n 's#.*/zoneinfo/##p')
+  zone=$(readlink /etc/localtime 2> /dev/null | sed -n 's#.*/zoneinfo/##p') || zone= # 링크가 아닌 리눅스도 있다
   [ -n "$zone" ] || zone=$(cat /etc/timezone 2> /dev/null || true)
   secret() { openssl rand -hex 32; }
   cat > .env.new << EOF

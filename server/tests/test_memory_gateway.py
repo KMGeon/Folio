@@ -141,7 +141,9 @@ async def test_body_too_large_is_refused_before_memory(client, app, make, owner,
     assert r.status_code == 413 and not route.called
 
 
-@pytest.mark.parametrize("path", ["/memory/api/%2e%2e/admin", "/memory/api/memory%2fbrief", "/memory/a/%2e/b", "/memory/a%5cb"])
+@pytest.mark.parametrize(
+    "path", ["/memory/api/%2e%2e/admin", "/memory/api/memory%2fbrief", "/memory/a/%2e/b", "/memory/a%5cb", "/memory/api/memory/ai%0A"]
+)
 async def test_odd_paths_are_refused(client, make, owner, mock, path):
     token = make.token(owner)
     r = await client.get(path, headers=bearer(token))

@@ -300,7 +300,7 @@ ${FENCE}
 토큰은 **클립보드에서 바로** 넣습니다. 토큰을 명령에 적거나 화면에 출력하지 마세요. 리눅스에서는 \`pbpaste\` 대신 \`wl-paste\`나 \`xclip -selection clipboard -o\`를 씁니다.
 
 ${FENCE}bash
-pbpaste | python3 ~/.claude/plugins/cache/folio-memory/folio-memory/*/bin/folio-memory login --server ${base}
+pbpaste | python3 "$(ls -d ~/.claude/plugins/cache/folio-memory/folio-memory/*/bin/folio-memory | sort -V | tail -1)" login --server ${base}
 ${FENCE}
 
 - 설정은 \`~/.config/folio-memory/config.json\`(권한 600)에 저장됩니다: \`server_url\` = \`${base}\`, \`url\` = \`${base}/memory\`.

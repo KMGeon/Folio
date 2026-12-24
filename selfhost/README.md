@@ -61,3 +61,9 @@ docker compose exec -T db pg_restore -U postgres -d folio --clean --if-exists < 
 ### Google로 로그인하기
 
 Google Cloud에서 OAuth 클라이언트(웹)를 만들고, 돌아올 주소에 `https://<내 주소>/api/auth/google/callback`을 넣습니다. `.env`의 `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`, `FOLIO_ALLOWED_EMAILS`를 모두 채우고 `./setup.sh`를 돌립니다. 이때부터는 Google로만 로그인합니다. 새 서버라면 처음 로그인한 허용 계정이 마스터가 됩니다.
+
+**이미 아이디로 쓰던 서버라면** 바꾸기 전에 계정마다 Google 이메일을 이어 둡니다. 잇지 않으면 빈 새 계정으로 들어가게 됩니다.
+
+```bash
+docker compose exec server folio-server set-email <아이디> <Google 이메일>
+```

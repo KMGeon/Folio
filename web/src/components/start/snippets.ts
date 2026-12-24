@@ -38,8 +38,8 @@ const MAKE_TOKEN: StartStep = {
   href: "/tokens?new=1",
 };
 
-/** The CLI ships inside the plugin and is not on a terminal's PATH. */
-const CLI = "python3 ~/.claude/plugins/cache/folio-memory/folio-memory/*/bin/folio-memory";
+/** The CLI ships inside the plugin and is not on a terminal's PATH. Old versions stay on disk: take the newest. */
+const CLI = 'python3 "$(ls -d ~/.claude/plugins/cache/folio-memory/folio-memory/*/bin/folio-memory | sort -V | tail -1)"';
 
 const PLUGIN_INSTALL = `claude plugin marketplace add KMGeon/Folio
 claude plugin install folio-memory@folio-memory`;

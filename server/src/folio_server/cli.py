@@ -2,6 +2,7 @@
 
     folio-server migrate    apply the schema app migrations (Alembic upgrade head) and exit
     folio-server reset-password HANDLE   set a new password (asked for, or the first line of stdin)
+    folio-server set-email HANDLE EMAIL  link a password account to a Google identity
     folio-server openapi    print the OpenAPI document (JSON) the web generates its API types from
 
 The deploy controller runs `migrate` in a one-off container before it switches slots.
@@ -13,6 +14,7 @@ import argparse
 import asyncio
 import getpass
 import json
+import re
 import sys
 
 from folio_server.accounts import service as accounts
@@ -29,6 +31,9 @@ def main(argv: list[str] | None = None) -> int:
     sub.add_parser("openapi", help="OpenAPI 문서(JSON)를 표준 출력에 쓴다. 설정·DB 없이 돈다")
     reset = sub.add_parser("reset-password", help="계정의 비밀번호를 새로 정한다 (묻거나, 표준 입력의 첫 줄을 읽는다)")
     reset.add_argument("handle")
+    link = sub.add_parser("set-email", help="아이디로 쓰던 계정에 Google 이메일을 잇는다 (Google 로그인으로 바꾸기 전에)")
+    link.add_argument("handle")
+    link.add_argument("email")
     args = parser.parse_args(argv)
     if args.command == "openapi":
         from folio_server.main import openapi_schema
@@ -41,6 +46,24 @@ def main(argv: list[str] | None = None) -> int:
         print(f"schema app: {current_revision(url)}")
     if args.command == "reset-password":
         return asyncio.run(_reset_password(args.handle.strip().lower()))
+    if args.command == "set-email":
+        return asyncio.run(_set_email(args.handle.strip().lower(), args.email.strip()))
+    return 0
+
+
+async def _set_email(handle: str, email: str) -> int:
+    if not re.fullmatch(r"[^@\s]+@[^@\s]+\.[^@\s]+", email):
+        print("이메일 모양이 아닙니다", file=sys.stderr)
+        return 1
+    db = Database(Settings().server_database_url.get_secret_value(), pool_size=1, max_overflow=0)  # pyright: ignore[reportCallIssue]
+    try:
+        account = await accounts.set_email(db, handle, email)
+    finally:
+        await db.close()
+    if account is None:
+        print("계정이 없거나, 이미 Google과 이어졌거나, 다른 계정이 쓰는 이메일입니다", file=sys.stderr)
+        return 1
+    print(f"이었습니다: {account.handle}. 다음에 이 Google 계정으로 로그인하면 이 계정으로 들어옵니다")
     return 0
 
 

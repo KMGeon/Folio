@@ -151,6 +151,26 @@ async def reset_password(db: Database, target: str, password_hash: str) -> Accou
             return None
         a.password_hash = password_hash
         await auth_repo.delete_sessions_of(s, a.id)
+        await throttle.clear(s, [throttle.per_user(a.handle)])
+        return account_row(a)
+
+
+async def sign_out(db: Database, account_id: str) -> None:
+    async with db.tx() as s:
+        await auth_repo.delete_sessions_of(s, uuid.UUID(account_id))
+
+
+async def set_email(db: Database, handle: str, email: str) -> AccountRow | None:
+    """Operator action (`folio-server set-email`): the Google identity with this email takes over the account
+    at its next sign-in (`for_google`, step 2). None when there is no such account, it already has a Google
+    identity, or another account carries the email."""
+    async with db.tx() as s:
+        await repo.lock(s)
+        a = await repo.by_handle(s, handle)
+        other = await repo.by_email(s, email)
+        if a is None or a.google_sub is not None or (other is not None and other.id != a.id):
+            return None
+        a.email = email
         return account_row(a)
 
 
@@ -174,7 +194,7 @@ async def recover(db: Database, handle: str, password_hash: str) -> AccountRow |
             return None
         a.password_hash = password_hash
         await auth_repo.delete_sessions_of(s, a.id)
-        await throttle.clear(s, [throttle.user_key(handle)])
+        await throttle.clear_all(s)  # the operator is at the server: whoever was waiting may try again
         return account_row(a)
 
 

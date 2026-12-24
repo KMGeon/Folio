@@ -28,7 +28,7 @@ cd Folio/selfhost
 ```bash
 claude plugin marketplace add KMGeon/Folio
 claude plugin install folio-memory@folio-memory
-python3 ~/.claude/plugins/cache/folio-memory/folio-memory/*/bin/folio-memory login --server <내 Folio 주소>
+python3 "$(ls -d ~/.claude/plugins/cache/folio-memory/folio-memory/*/bin/folio-memory | sort -V | tail -1)" login --server <내 Folio 주소>
 ```
 
 셋째 줄은 웹의 **관리 > 토큰**에서 만든 토큰을 묻습니다. 토큰에 적은 에이전트 이름이 그대로 우편함 주소가 됩니다.

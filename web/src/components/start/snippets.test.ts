@@ -32,7 +32,7 @@ describe("start snippets", () => {
   test("plugin installs folio-memory and logs in to the site (the CLI adds /memory itself)", () => {
     const codes = stepsFor("plugin", ORIGIN).flatMap((s) => (s.code ? [s.code] : []));
     expect(codes[0]).toBe("claude plugin marketplace add KMGeon/Folio\nclaude plugin install folio-memory@folio-memory");
-    expect(codes[1]).toMatch(/\/bin\/folio-memory login --server https:\/\/folio\.example\.com$/);
+    expect(codes[1]).toMatch(/\/bin\/folio-memory \| sort -V \| tail -1\)" login --server https:\/\/folio\.example\.com$/);
   });
 
   test("mcp points at /memory/mcp with the token placeholder", () => {
