@@ -2,7 +2,7 @@ import { ShieldCheck } from "lucide-react";
 import { Fragment, type CSSProperties } from "react";
 
 import { LoginForm } from "@/app/login/login-form";
-import { Brand } from "@/components/app/brand";
+import { SiteHeader } from "@/components/site/site-header";
 
 import { AutoTour } from "./auto-tour";
 import { LiveFeed } from "./live-feed";
@@ -29,7 +29,8 @@ const LABEL = "text-[11px] font-medium tracking-[0.12em] text-fg-muted";
  * typing made-up memories. A scroll story follows: a stage
  * `STORY_SCENES` screens tall that sticks to the viewport while its scenes
  * change, and that plays by itself (`AutoTour`) until the visitor takes over.
- * The sign-in comes last; a link at the top jumps straight to it. Uses no
+ * The sign-in comes last; the header's 로그인 jumps straight to it, beside the menus of
+ * the public pages (docs, use cases, status). Uses no
  * server data and calls no `/api/*`. On phones the story plays too, with each
  * picture under its copy instead of beside it.
  */
@@ -43,17 +44,6 @@ export function MainScreen() {
   );
 }
 
-function Wordmark() {
-  return (
-    <div className="flex items-center gap-2.5">
-      <span className="flex size-8 items-center justify-center">
-        <Brand decorative className="size-6" />
-      </span>
-      <span className="font-serif text-xl italic leading-none">folio</span>
-    </div>
-  );
-}
-
 function ScrollStory() {
   return (
     <section
@@ -63,17 +53,9 @@ function ScrollStory() {
     >
       <div className="sticky top-0 h-svh overflow-hidden">
         <div className="relative flex h-full flex-col p-5 sm:p-8 lg:p-12 xl:p-16">
-          <div className="flex items-center justify-between">
-            <div className="intro" style={delay(200)}>
-              <Wordmark />
-            </div>
-            <a
-              href="#sign-in"
-              className="intro rounded-full border border-line px-4 py-1.5 text-xs text-fg-muted transition-colors hover:border-fg-muted hover:text-fg"
-              style={delay(1400)}
-            >
-              로그인
-            </a>
+          {/* `intro` leaves a filter behind, which starts a new layer: z-20 keeps the opened menus above the scenes. */}
+          <div className="intro relative z-20 -my-3" style={delay(200)}>
+            <SiteHeader tone="night" signInHref="#sign-in" />
           </div>
 
           <div className="relative flex flex-1 flex-col justify-center py-6 lg:py-12">
