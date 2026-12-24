@@ -1,0 +1,78 @@
+# 기억 찾기
+
+플러그인은 질문마다 관련 기억을 저절로 붙입니다. 더 깊이 찾고 싶을 때 아래 방법을 씁니다. 안에서 무슨 일이 일어나는지는 [검색이 도는 방식](search.md)에 있습니다.
+
+## 말로 찾기
+
+- "지난주에 이 프로젝트에서 뭘 정했지?"
+- "결제 타임아웃 예전엔 몇 초였어?"
+- "folio에서 배포 순서를 찾아 줘"
+
+## 명령줄로 찾기
+
+```bash
+folio-memory search "배포 언제 하면 안 돼?" -k 3
+```
+
+| 옵션 | 뜻 |
+|---|---|
+| `-k 3` | 결과 개수 (기본 5) |
+| `--repo shop` | 이 저장소의 기억을 앞에 둔다 |
+| `--type playbook` | 이 종류의 페이지만 |
+| `--evidence` | 페이지에 들어간 근거 노트까지 |
+
+## 파이썬으로 찾기
+
+```python
+from folio_memory import MemoryClient
+
+memory = MemoryClient()
+for hit in memory.recall("머지 조건이 뭐야?", top_k=3, repo="shop"):
+    print(f"{hit.score:.2f} {hit.source} · {hit.age_days}일 전")
+    print(hit.text)
+```
+
+## HTTP로 찾기
+
+```bash
+curl -X POST https://folio.example.com/memory/api/memory/recall \
+  -H "Authorization: Bearer <토큰>" \
+  -H "Content-Type: application/json" \
+  -d '{"query":"배포 언제 하면 안 돼?","top_k":3}'
+```
+
+결과 하나는 이런 모양입니다. 쓸모 있는 칸만 적었습니다.
+
+```json
+{
+  "id": "page:3",
+  "page": "playbook/shop-deploy",
+  "title": "shop 배포 방법",
+  "text": "배포는 금요일에 하지 않는다 …",
+  "score": 0.91,
+  "date": "2026-12-20T09:00:00+09:00",
+  "age_days": 4,
+  "repo": "shop",
+  "profile": "personal"
+}
+```
+
+페이지에 들어가지 않은 노트는 `page`가 `null`이고 `id`가 `episode:`로 시작합니다.
+
+## 페이지를 통째로 읽기
+
+찾은 페이지를 끝까지 읽거나 예전 내용을 볼 수 있습니다.
+
+```bash
+folio-memory page playbook shop-deploy
+folio-memory history playbook shop-deploy
+```
+
+에이전트는 `memory_page`와 `memory_history` 도구를 씁니다. 웹에서는 **페이지** 화면에서 지금 내용, 버전, 근거 메모를 함께 봅니다.
+
+## 원하는 기억이 안 나올 때
+
+1. 고유한 낱말을 넣어 봅니다. 저장소 이름, 오류 코드, 사람 이름이 좋습니다.
+2. `--evidence`를 붙여 근거까지 찾습니다.
+3. 다른 [칸](profiles.md)에 들어 있는지 봅니다.
+4. 방금 한 대화라면 아직 노트로 뽑지 않았을 수 있습니다. [드림이 도는 때](dream.md#언제-도나)를 보세요.

@@ -21,10 +21,11 @@ python3 "$(ls -d ~/.claude/plugins/cache/folio-memory/folio-memory/*/bin/folio-m
 ```
 
 셋째 줄이 토큰을 묻습니다. 토큰에 적은 에이전트 이름이 우편함 주소가 됩니다. 새 세션을 열면 적용됩니다.
+설정과 업데이트는 [Claude Code](claude-code.md)에 있습니다.
 
 ## Antigravity 플러그인
 
-설치와 설정은 [플러그인 안내](../plugins/README.md)에 있습니다.
+저장소를 받아 설치합니다. 순서는 [Antigravity](antigravity.md)에 있습니다.
 
 ## 명령줄
 

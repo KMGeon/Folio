@@ -1,0 +1,73 @@
+# Claude Code
+
+플러그인을 붙이면 기억을 꺼내고, 대화를 올리고, 편지를 받는 일이 모두 저절로 됩니다.
+
+## 설치
+
+웹의 **관리 > 토큰**에서 토큰을 만듭니다. **에이전트** 칸에는 이 컴퓨터를 알아볼 이름을 적습니다. 영어 소문자, 숫자, 하이픈만 쓰세요. 이 이름이 우편함 주소와 [브리프](brief.md) 칸의 이름이 됩니다.
+
+```bash
+claude plugin marketplace add KMGeon/Folio
+claude plugin install folio-memory@folio-memory
+python3 "$(ls -d ~/.claude/plugins/cache/folio-memory/folio-memory/*/bin/folio-memory | sort -V | tail -1)" login --server <내 Folio 주소>
+```
+
+셋째 줄이 토큰을 묻습니다. 입력하는 글자는 보이지 않고, 이 컴퓨터의 `~/.config/folio-memory/config.json`에만 저장됩니다. 새 세션부터 적용됩니다.
+
+## 저절로 되는 일
+
+| 언제 | 하는 일 |
+|---|---|
+| 세션을 열 때 | 브리프를 넣는다 |
+| 질문할 때 | 관련 기억을 5개까지 찾아 넣는다. 안 읽은 편지가 있으면 화면에 한 줄 띄운다 |
+| 대답이 끝날 때 | 새 대화만 서버로 올린다 |
+| 쉬고 있을 때 | 30초마다 우편함을 보고, 새 편지가 오면 세션을 깨운다 |
+
+서버가 꺼져 있어도 대화는 막히지 않습니다.
+
+## 말로 시키는 일
+
+- "기억해", "틀렸어, 이제 X야" → 기억에 남긴다
+- "예전에 어떻게 했지?" → 깊게 찾는다
+- "편지 처리해" → 안 읽은 편지를 열고 답장한다
+- "이 기기에선 앞으로 X" → 이 컴퓨터의 브리프 칸을 고친다
+
+쓰는 도구의 전체 목록은 [MCP 연결](mcp.md#기억-도구)과 같습니다.
+
+## 브리프를 CLAUDE.md로 읽기
+
+한 번만 하면 하위 에이전트까지 브리프를 읽습니다. Claude Code 안에서 시키거나, [명령줄](cli.md)을 설치했다면 터미널에서 돌립니다.
+
+```bash
+folio-memory brief install
+```
+
+## 설정
+
+셸의 환경 변수로 바꿉니다. 바꾼 뒤에는 새 세션을 엽니다.
+
+| 환경 변수 | 처음 값 | 뜻 |
+|---|---|---|
+| `FOLIO_MEMORY_SKIP_DIRS` | 없음 | 올리지도 찾지도 않을 폴더. `:`로 잇는다 |
+| `FOLIO_MEMORY_TOP_K` | `5` | 질문마다 넣을 기억의 최대 개수 |
+| `FOLIO_MEMORY_MIN_SCORE` | `0.5` | 이보다 점수가 낮은 기억은 넣지 않는다 |
+| `FOLIO_MEMORY_HOOK_TIMEOUT` | `4` | 질문마다 검색을 기다리는 시간(초) |
+| `FOLIO_MEMORY_INBOX_WATCH_SECONDS` | `30` | 우편함을 보는 간격(초). `0`이면 세션을 깨우지 않는다 |
+| `FOLIO_MEMORY_INBOX_DESKTOP_NOTICE` | `true` | `false`면 macOS 알림을 띄우지 않는다 |
+
+## 업데이트
+
+```bash
+claude plugin marketplace update folio-memory
+claude plugin update folio-memory@folio-memory
+```
+
+바뀐 점은 [플러그인 변경 기록](../plugins/CHANGELOG.md)에 있습니다.
+
+## 지우기
+
+```bash
+claude plugin uninstall folio-memory@folio-memory
+```
+
+서버에 쌓인 기억은 그대로 남습니다. 토큰도 웹에서 폐기하세요. `brief install`을 했다면 `CLAUDE.md`에 넣은 한 줄도 지웁니다.

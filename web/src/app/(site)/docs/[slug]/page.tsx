@@ -24,5 +24,5 @@ export default async function DocPage({ params }: PageProps<"/docs/[slug]">) {
   const { slug } = await params;
   if (!isSlug(slug)) notFound();
   const { title, body, source } = DOC_PAGES[slug];
-  return <DocArticle title={title} body={body} sourceUrl={`${GITHUB_URL}/blob/main/${source}`} />;
+  return <DocArticle href={`/docs/${slug}`} title={title} body={body} sourceUrl={`${GITHUB_URL}/blob/main/${source}`} />;
 }

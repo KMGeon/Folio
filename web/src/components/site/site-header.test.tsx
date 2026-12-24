@@ -45,7 +45,7 @@ describe("SiteHeader", () => {
     button("개발자").focus();
     await user.keyboard("{Enter}");
     await user.tab();
-    expect(screen.getByRole("link", { name: /설치부터 사용법까지/ })).toHaveFocus();
+    expect(screen.getByRole("link", { name: /API 문서/ })).toHaveFocus();
     await user.keyboard("{Escape}");
     expect(button("개발자")).toHaveAttribute("aria-expanded", "false");
     expect(button("개발자")).toHaveFocus();
@@ -62,7 +62,7 @@ describe("SiteHeader", () => {
     const user = setup();
     await user.click(button("메뉴 열기"));
     const menu = within(screen.getByRole("navigation", { name: "전체 메뉴" }));
-    for (const name of ["문서", "API 문서", "상태", "에이전트끼리 일 넘기기", "벤치마크", "GitHub"]) {
+    for (const name of ["전체 보기", "핵심 개념", "API 문서", "상태", "에이전트끼리 일 넘기기", "벤치마크", "GitHub"]) {
       expect(menu.getByRole("link", { name })).toBeVisible();
     }
   });

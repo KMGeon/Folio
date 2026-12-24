@@ -43,7 +43,7 @@ export type ApiEndpoint = {
   example?: string;
 };
 
-export type ApiSection = { id: string; title: string; endpoints: ApiEndpoint[] };
+export type ApiSection = { id: string; title: string; summary: string; endpoints: ApiEndpoint[] };
 
 const SCOPE_PARAMS: ApiParam[] = [
   { name: "profile", type: "string", description: "기억 칸(예: personal, work). 비우면 토큰·저장소에 맞는 칸이 정해집니다." },
@@ -54,6 +54,7 @@ export const API_SECTIONS: ApiSection[] = [
   {
     id: "basics",
     title: "연결 확인",
+    summary: "서버가 답하는지 봅니다",
     endpoints: [
       {
         id: "health",
@@ -66,6 +67,7 @@ export const API_SECTIONS: ApiSection[] = [
   {
     id: "write",
     title: "기억 넣기",
+    summary: "메모와 대화를 올립니다",
     endpoints: [
       {
         id: "episode-add",
@@ -111,6 +113,7 @@ export const API_SECTIONS: ApiSection[] = [
   {
     id: "read",
     title: "기억 찾기",
+    summary: "검색, 페이지, 브리프, 통계를 읽습니다",
     endpoints: [
       {
         id: "recall",
@@ -127,6 +130,24 @@ export const API_SECTIONS: ApiSection[] = [
         ],
         example: `{
   "query": "배포는 어떻게 하지",
+  "top_k": 5
+}`,
+      },
+      {
+        id: "related",
+        method: "POST",
+        path: "/memory/api/memory/related",
+        summary: "기억 하나와 뜻이 가까운 다른 기억을 찾습니다. id 또는 type과 slug로 기준을 정합니다.",
+        body: [
+          { name: "id", type: "string", description: "검색 결과의 id (예: page:3, episode:12)." },
+          { name: "type", type: "string", description: "기준 페이지의 종류. slug와 함께 씁니다." },
+          { name: "slug", type: "string", description: "기준 페이지의 이름." },
+          { name: "top_k", type: "number", description: "결과 수(기본 5, 1~20)." },
+          { name: "include_evidence", type: "boolean", description: "페이지에 들어간 근거 메모도 함께 받습니다." },
+          ...SCOPE_PARAMS,
+        ],
+        example: `{
+  "id": "page:3",
   "top_k": 5
 }`,
       },
@@ -211,13 +232,14 @@ export const API_SECTIONS: ApiSection[] = [
         id: "mcp",
         method: "POST",
         path: "/memory/mcp",
-        summary: "MCP(JSON-RPC over HTTP) 입구. memory_search · memory_page · memory_history · memory_remember 도구를 줍니다.",
+        summary: "MCP(JSON-RPC over HTTP) 입구. 검색, 페이지, 이력, 기억 남기기, 브리프 도구 7개를 줍니다.",
       },
     ],
   },
   {
     id: "inbox",
     title: "우편함",
+    summary: "편지를 보내고 가져옵니다",
     endpoints: [
       {
         id: "inbox-send",
@@ -279,6 +301,7 @@ export const API_SECTIONS: ApiSection[] = [
   {
     id: "admin",
     title: "관리자 전용",
+    summary: "카드 승인, 브리프 고치기, 가리기",
     endpoints: [
       {
         id: "cards",
@@ -364,6 +387,19 @@ function paramLines(title: string, params: ApiParam[] | undefined): string[] {
   ];
 }
 
+/** One section's addresses in plain markdown. */
+export function sectionLines(section: ApiSection, origin: string): string[] {
+  const out = [`## ${section.title}`, ""];
+  for (const ep of section.endpoints) {
+    out.push(`### ${ep.method} ${ep.path}${ep.adminOnly ? " (관리자 전용)" : ""}`, ep.summary);
+    if (ep.description) out.push(ep.description);
+    out.push(...paramLines("Query", ep.query), ...paramLines("Body (JSON)", ep.body));
+    if (ep.example) out.push("", curlFor(ep, origin));
+    out.push("");
+  }
+  return out;
+}
+
 /** The text served at /llms.txt: everything an agent needs, in plain markdown. */
 export function buildLlmsTxt(origin: string): string {
   const base = memoryBaseUrl(origin);
@@ -394,16 +430,7 @@ export function buildLlmsTxt(origin: string): string {
     "",
   ];
 
-  for (const section of API_SECTIONS) {
-    out.push(`## ${section.title}`, "");
-    for (const ep of section.endpoints) {
-      out.push(`### ${ep.method} ${ep.path}${ep.adminOnly ? " (관리자 전용)" : ""}`, ep.summary);
-      if (ep.description) out.push(ep.description);
-      out.push(...paramLines("Query", ep.query), ...paramLines("Body (JSON)", ep.body));
-      if (ep.example) out.push("", curlFor(ep, origin));
-      out.push("");
-    }
-  }
+  for (const section of API_SECTIONS) out.push(...sectionLines(section, origin));
 
   out.push(
     "## Errors",

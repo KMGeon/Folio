@@ -1,4 +1,4 @@
-import { docLink, type DocLink } from "./docs";
+import { DOC_TABS, docLink, tabLinks, type DocLink } from "./docs";
 import { USE_CASES, caseHref } from "./use-cases";
 
 export const GITHUB_URL = "https://github.com/KMGeon/Folio";
@@ -8,9 +8,16 @@ export type SiteMenu = { label: string; items: DocLink[] } | { label: string; hr
 
 export const SITE_MENUS: SiteMenu[] = [
   {
+    label: "문서",
+    items: [
+      { href: "/docs", label: "전체 보기", description: "모든 문서를 한 화면에서 훑어봅니다" },
+      // One entry per tab of the docs: it opens the tab's first page.
+      ...DOC_TABS.map((tab) => ({ href: tabLinks(tab)[0].href, label: tab.label, description: tab.description })),
+    ],
+  },
+  {
     label: "개발자",
     items: [
-      { href: "/docs", label: "문서", description: "설치부터 사용법까지 한곳에서 봅니다" },
       docLink("api"),
       docLink("mcp"),
       docLink("cli"),

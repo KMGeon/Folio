@@ -1,13 +1,15 @@
 "use client";
 
-import { Heading } from "@astryxdesign/core/Heading";
 import { Markdown, type MarkdownComponents } from "@astryxdesign/core/Markdown";
 import { createMarkdownHeadingLinks } from "@astryxdesign/core/Markdown/plugins";
-import { Outline, useOutlineFromMarkdown } from "@astryxdesign/core/Outline";
+import { useOutlineFromMarkdown } from "@astryxdesign/core/Outline";
+import { Info } from "lucide-react";
 
 import { CodeBlock } from "@/components/app/code-block";
 import { parseSequence } from "@/lib/site/sequence";
+import { useSiteOrigin } from "@/lib/site-origin";
 
+import { DocFrame } from "./doc-frame";
 import { SequenceDiagram } from "./sequence-diagram";
 
 /** One plugin entry shared by Markdown and the outline, so heading ids agree. */
@@ -18,33 +20,44 @@ const COMPONENTS: Partial<MarkdownComponents> = {
     const sequence = language === "mermaid" ? parseSequence(code) : null;
     return sequence ? <SequenceDiagram sequence={sequence} /> : <CodeBlock code={code} language={language} />;
   },
+  // The docs quote nobody: a quote block is always a notice (> [!IMPORTANT] in the source).
+  blockquote: function DocNotice({ children }) {
+    return (
+      <div role="note" className="flex gap-3 border border-notice/30 bg-notice-muted px-4 py-3">
+        <Info aria-hidden className="mt-0.5 size-4 shrink-0 text-notice" />
+        <div className="min-w-0 flex-1">{children}</div>
+      </div>
+    );
+  },
 };
 
-/** One public doc: its text, and beside it (from 1280px) the list of its headings. */
-export function DocArticle({ title, body, sourceUrl }: { title: string; body: string; sourceUrl: string }) {
+/** One public doc written in markdown. */
+export function DocArticle({
+  href,
+  title,
+  body,
+  sourceUrl,
+}: {
+  href: string;
+  title: string;
+  body: string;
+  sourceUrl: string;
+}) {
   const outline = useOutlineFromMarkdown(body, { plugins: HEADING_LINKS });
+  const origin = useSiteOrigin() ?? "";
+  // Pasted elsewhere (into an agent, say), a link must still lead back to this site.
+  const copyText = `# ${title}\n\n${body.replace(/\]\(\//g, `](${origin}/`)}`;
   return (
-    <div className="grid grid-cols-1 gap-10 xl:grid-cols-[minmax(0,1fr)_200px]">
-      <article className="min-w-0">
-        <div className="mb-6">
-          <Heading level={1}>{title}</Heading>
-        </div>
-        <Markdown plugins={HEADING_LINKS} components={COMPONENTS} contentWidth={760} autolink="gfm">
-          {body}
-        </Markdown>
-        <p className="mt-12 border-t border-line pt-4 text-sm text-fg-muted">
-          <a href={sourceUrl} className="underline underline-offset-2 hover:text-fg">
-            GitHub에서 이 문서 고치기
-          </a>
-        </p>
-      </article>
-      <aside className="hidden xl:block">
-        {outline.length > 1 ? (
-          <div className="sticky top-24">
-            <Outline items={outline} label="이 글의 목차" density="compact" />
-          </div>
-        ) : null}
-      </aside>
-    </div>
+    <DocFrame href={href} title={title} copyText={copyText} outline={outline} sourceUrl={sourceUrl}>
+      <Markdown
+        plugins={HEADING_LINKS}
+        components={COMPONENTS}
+        contentWidth={760}
+        autolink="gfm"
+        className="doc-text"
+      >
+        {body}
+      </Markdown>
+    </DocFrame>
   );
 }
