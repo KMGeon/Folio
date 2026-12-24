@@ -21,6 +21,7 @@ import {
   type ApiSection,
   type HttpMethod,
 } from "@/lib/api-docs";
+import { API_RESPONSES } from "@/lib/api-responses";
 import { useSiteOrigin } from "@/lib/site-origin";
 
 const METHOD_VARIANT: Record<HttpMethod, BadgeVariant> = {
@@ -92,6 +93,12 @@ function EndpointCard({ endpoint, origin }: { endpoint: ApiEndpoint; origin: str
       <ParamTable title="쿼리" params={endpoint.query} />
       <ParamTable title="본문 (JSON)" params={endpoint.body} />
       {detailed ? <CodeBlock code={curlFor(endpoint, origin)} language="bash" /> : null}
+      <details>
+        <summary className="cursor-pointer text-sm font-medium">응답 예시</summary>
+        <div className="mt-2">
+          <CodeBlock code={API_RESPONSES[endpoint.id]} language="json" />
+        </div>
+      </details>
     </article>
   );
 }

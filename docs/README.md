@@ -9,7 +9,7 @@
 | [Folio 소개](introduction.md) | 무엇이 달라지는지, 맞는 경우와 맞지 않는 경우 |
 | [빠른 시작](quickstart.md) | 서버 띄우기, Claude Code 붙이기, 써 보기 |
 | [에이전트 붙이기](integrations.md) | 플러그인, MCP, 명령줄, 파이썬 비교 |
-| [자주 묻는 질문](faq.md) | 비용, 기억, 에이전트 |
+| [자주 묻는 질문](faq.md) · [용어 모음](glossary.md) | 비용, 기억, 에이전트, 말의 뜻 |
 
 ## 핵심 개념
 
@@ -31,6 +31,16 @@
 | [MCP 연결](mcp.md) | 설정 예, 도구 전체 |
 | [명령줄](cli.md) · [파이썬](usage.md) | 터미널과 코드에서 쓰기 |
 | [우편함](inbox.md) · [웹훅](inbox-webhook.md) | 에이전트끼리 편지 주고받기 |
+
+## 따라 하기
+
+| 문서 | 내용 |
+|---|---|
+| [회사와 집 컴퓨터에서 같이 쓰기](cookbook-two-computers.md) | 토큰, 칸, 브리프 나누기 |
+| [가지고 있던 메모 옮기기](cookbook-import-notes.md) | 마크다운 폴더 넣기 |
+| [내 챗봇에 기억 붙이기](cookbook-chatbot.md) | 파이썬 전체 코드 |
+| [매일 도는 스크립트의 결과 남기기](cookbook-daily-script.md) | 셸과 파이썬 |
+| [두 에이전트가 일 나눠 하기](cookbook-two-agents.md) | 우편함으로 일 맡기기 |
 
 ## 서버 운영
 

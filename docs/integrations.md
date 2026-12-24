@@ -42,4 +42,4 @@ folio-memory login --server http://localhost:8080
 
 ## 파이썬 SDK
 
-위 명령줄을 설치하면 함께 들어 있습니다. 예제는 [사용법](usage.md#파이썬)에 있습니다.
+위 명령줄을 설치하면 함께 들어 있습니다. 예제는 [파이썬](usage.md)에 있습니다.
