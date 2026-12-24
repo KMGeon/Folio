@@ -6,7 +6,7 @@ import fake_secrets
 import pytest
 
 from folio_memory import hooks, mcp_stdio, transcripts
-from folio_memory.client import Hit
+from folio_memory.client import Hit, MemoryClient
 from folio_memory.config import Config, load_config, save_config
 from folio_memory.redaction import MASK, redact
 
@@ -39,6 +39,32 @@ def test_redact_assignments_and_urls():
     assert redact(f"Authorization: Bearer {fs.BEARER}") == "Authorization: Bearer " + MASK
     plain = "포트는 8890, 모델은 voyage-4-lite, 커밋 9448aae"
     assert redact(plain) == plain
+
+
+@pytest.mark.parametrize(
+    "name",
+    ["SERVER_DB_PASSWORD", "MY_API_KEY", "AWS_SECRET_ACCESS_KEY", "SECRET_KEY", "clientSecret", "dbPassword", "x-auth-token", "GH_TOKEN"],
+)
+@pytest.mark.parametrize("sep", ["=", ": ", '": "'])
+def test_redact_assignment_with_longer_names(name, sep):
+    value = fake_secrets.PASSWORD
+    assert redact(f"export {name}{sep}{value} 끝") == f"export {name}{sep}{MASK} 끝"
+
+
+@pytest.mark.parametrize("text", ["max_tokens: 32000000", "folio_memory_server.worker.runner", "비밀번호를 바꿨다", "a-b-" * 5000])
+def test_redact_leaves_ordinary_text(text):
+    assert redact(text) == text
+
+
+def test_prompt_is_redacted_before_it_leaves(monkeypatch, tmp_path):
+    monkeypatch.setenv("FOLIO_MEMORY_STATE_DIR", str(tmp_path))
+    client, sent = MemoryClient(config=Config(url="http://x", api_key="k", profile=None, timeout=1)), []
+    monkeypatch.setattr(client, "request", lambda m, p, body=None, **kw: sent.append(body) or {"results": []})
+    # 키가 4,000자 경계에 걸쳐도 앞부분이 새지 않는다
+    prompt = "가" * 3980 + " " + fake_secrets.GITHUB
+    inp = {"prompt": prompt, "subagent": False, "first_invocation": True, "session_id": "s", "cwd": str(tmp_path)}
+    hooks.on_user_prompt(client, "claude-code", inp)
+    assert sent and fake_secrets.GITHUB[:12] not in sent[0]["query"]
 
 
 # ── 대화 기록 ──

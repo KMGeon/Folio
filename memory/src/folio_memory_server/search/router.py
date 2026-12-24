@@ -5,6 +5,7 @@ from __future__ import annotations
 from fastapi import APIRouter, Depends, HTTPException
 from sqlalchemy import or_, select
 
+from folio_memory.redaction import redact
 from folio_memory_server.admin.auth import Principal
 from folio_memory_server.db.models import Page
 from folio_memory_server.search import service as searchmod
@@ -22,7 +23,7 @@ def _search(p: Principal, r: RecallIn):
         account=p.account,
         profiles=[prof],
         include_shared=p.reads_shared,
-        query=r.query,
+        query=redact(r.query),
         top_k=r.top_k,
         repo=r.repo,
         types=[r.type] if r.type else None,

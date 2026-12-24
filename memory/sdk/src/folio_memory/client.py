@@ -8,6 +8,7 @@ from dataclasses import dataclass
 from typing import Any
 
 from .config import Config, load_config
+from .redaction import redact
 from .transport import FolioMemoryError, call_json
 
 __all__ = ["FolioMemoryError", "Hit", "MemoryClient"]
@@ -107,7 +108,7 @@ class MemoryClient:
         timeout: float | None = None,
     ) -> list[Hit]:
         body = {
-            "query": query,
+            "query": redact(query),  # 검색어도 기기를 떠나기 전에 가린다 (서버는 이것을 임베딩 회사에 보낸다)
             "top_k": top_k,
             "type": type,
             "include_evidence": include_evidence,

@@ -36,6 +36,16 @@ TOKENS = {
     "FAKE_AWS_ACCESS_KEY": AWS_ACCESS_KEY,
     "FAKE_SLACK_BOT_TOKEN": SLACK_BOT,
     "FAKE_VOYAGE_KEY": VOYAGE,
+    "FAKE_FOLIO_TOKEN": _fill("folio" + "_", 43),
+    "FAKE_FOLIO_MEMORY_KEY": _fill("f" + "m_", 43),
+    "FAKE_STRIPE_KEY": _fill("sk" + "_live_", 24),
+    "FAKE_WEBHOOK_SECRET": _fill("whsec" + "_", 32),
+    "FAKE_GITLAB_TOKEN": _fill("gl" + "pat-", 20),
+    "FAKE_NPM_TOKEN": _fill("np" + "m_", 36),
+    "FAKE_HUGGINGFACE_TOKEN": _fill("h" + "f_", 34),
+    "FAKE_ONEPASSWORD_TOKEN": _fill("op" + "s_", 60),
+    "FAKE_DOPPLER_TOKEN": _fill("dp." + "pt.", 43),
+    "FAKE_GOOGLE_OAUTH_SECRET": _fill("GOC" + "SPX-", 28),
 }
 
 

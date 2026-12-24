@@ -22,6 +22,7 @@ from folio_memory_server.ingest import chunks
 from folio_memory_server.pages import briefs as brief_ops
 from folio_memory_server.pages import cards as card_ops
 from folio_memory_server.pages.schemas import SHARED
+from folio_memory_server.providers.base import OutputTruncated
 from folio_memory_server.providers.llm.schemas import BRIEF_MIN_EVIDENCE, CARD_PAYLOADS, card_pages, card_payload
 from folio_memory_server.worker import queue as jobs
 
@@ -186,9 +187,19 @@ def _run(app, account, profile, run_id, job_id, include_legacy=False) -> dict:
         evidence = _page_evidence(app, [p["id"] for p in page_list if p["full"]])
         page_list = [{**p, "evidence": evidence.get(p["id"], [])} for p in page_list]
     today = datetime.now(UTC).date().isoformat()
-    out, usage = app.llm.dream(profile, episodes, page_list, today, briefs=briefs)
-    with app.db.tx() as s:
-        metering.record_usage(s, usage, account, profile, job_id)
+    while True:  # 답이 출력 한도에서 잘리면 노트를 반으로 줄여 다시. 뺀 노트는 표시가 없어 다음 드림이 읽는다
+        try:
+            out, usage = app.llm.dream(profile, episodes, page_list, today, briefs=briefs)
+        except OutputTruncated as e:
+            with app.db.tx() as s:
+                metering.record_usage(s, e.usage, account, profile, job_id)
+            if len(episodes) == 1:
+                raise
+            episodes = episodes[: len(episodes) // 2]
+            continue
+        with app.db.tx() as s:
+            metering.record_usage(s, usage, account, profile, job_id)
+        break
 
     ep_ids = {e["id"] for e in episodes}
     held_before = _held(app, ep_ids)
