@@ -294,7 +294,7 @@ def main(argv=None) -> int:
                 json.dump({"meta": meta, "before": before, "after": after}, f, ensure_ascii=False, indent=1)
     finally:
         if name and not a.keep:
-            subprocess.run(["docker", "rm", "-f", name], capture_output=True)
+            subprocess.run(["docker", "rm", "-f", "-v", name], capture_output=True)
     return 0
 
 
