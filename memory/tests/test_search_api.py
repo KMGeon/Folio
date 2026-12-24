@@ -1,5 +1,10 @@
 import json
+from datetime import datetime, time, timedelta
+from zoneinfo import ZoneInfo
 
+from sqlalchemy import insert
+
+from folio_memory_server.db.models import UsageRow
 from folio_memory_server.ingest import episodes
 from folio_memory_server.search import reindex as reindex_mod
 from folio_memory_server.search import service as search
@@ -198,6 +203,23 @@ def test_usage(client, admin_h, app):
     u = client.get("/api/memory/usage", headers=admin_h).json()["usage"]
     purposes = {r["purpose"] for r in u}
     assert {"embed", "recall_embed"} <= purposes
+
+
+def test_usage_days_follow_the_set_time_zone(client, admin_h, app):
+    zone = ZoneInfo("Asia/Seoul")
+    today = datetime.now(zone).date()
+    midnight = datetime.combine(today, time.min, zone)
+    with app.db.tx() as s:
+        for at in (midnight, midnight - timedelta(minutes=1), midnight - timedelta(days=1, minutes=1)):
+            s.execute(insert(UsageRow).values(account="acct", provider="fake", model="m", purpose="dream", created_at=at))
+
+    def days(n):
+        rows = client.get(f"/api/memory/usage?days={n}", headers=admin_h).json()["usage"]
+        return {r["day"]: r["calls"] for r in rows}
+
+    yesterday = (today - timedelta(days=1)).isoformat()
+    assert days(2) == {today.isoformat(): 1, yesterday: 1}
+    assert days(1) == {today.isoformat(): 1}
 
 
 def _related(client, key, **body):

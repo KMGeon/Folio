@@ -19,7 +19,7 @@ export const TABLE_LOOK = { density: "spacious", dividers: "rows", hasHover: tru
  */
 export function TableFrame({ children, className }: { children: ReactNode; className?: string }) {
   return (
-    <div className={cn("data-table relative max-w-full overflow-x-auto border border-line bg-surface", className)}>
+    <div className={cn("data-table relative max-w-full overflow-x-auto rounded-xl border border-line bg-surface", className)}>
       {children}
     </div>
   );

@@ -24,7 +24,7 @@ export default function DocsPage() {
             <li key={item.href}>
               <Link
                 href={item.href}
-                className="group flex h-full flex-col border border-line p-5 outline-none transition-colors hover:border-fg focus-visible:ring-2 focus-visible:ring-fg"
+                className="group flex h-full flex-col rounded-xl border border-line p-5 outline-none transition-colors hover:border-fg focus-visible:ring-2 focus-visible:ring-fg"
               >
                 <Icon aria-hidden className="size-5 text-brand" />
                 <span className="mt-4 flex items-center gap-1.5 text-lg font-bold">

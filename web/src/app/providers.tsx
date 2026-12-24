@@ -12,6 +12,7 @@ import { useState, type ReactNode } from "react";
 import { NotifyOutlet } from "@/components/app/notify";
 import { ApiError, isSignedOut } from "@/lib/api/client";
 import { meQueryKey } from "@/lib/api/me";
+import { useThemeMode } from "@/lib/theme-mode";
 import { folioTheme } from "@/themes/folio/built/folio";
 
 /** Retry once, except for answers that will not change on retry (4xx). */
@@ -54,8 +55,9 @@ const MESSAGES = { "ko-KR": koKR };
 
 export function Providers({ children }: { children: ReactNode }) {
   const [queryClient] = useState(makeQueryClient);
+  const mode = useThemeMode();
   return (
-    <Theme theme={folioTheme} mode="light">
+    <Theme theme={folioTheme} mode={mode}>
       <InternationalizationProvider locale="ko-KR" messages={MESSAGES}>
         <LinkProvider component={Link}>
           <LayerProvider toast={{ position: "bottomEnd" }}>

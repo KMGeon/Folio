@@ -26,6 +26,7 @@ import {
   type PageSummary,
 } from "@/lib/api/memory";
 import { formatNumber, formatRelative } from "@/lib/format";
+import { useHydrated } from "@/lib/use-hydrated";
 import { cn } from "@/lib/utils";
 
 import { SELECT_CLASS, episodeKindLabel, pageHref, profileLabel } from "./labels";
@@ -56,6 +57,11 @@ function changedWithin(pages: PageSummary[], ms: number): number {
  * dream keeps) and 3층 브리프 (shared + per-agent briefs every session starts with).
  */
 export function PagesView() {
+  // The side menu may already hold the counts and the briefs when this screen hydrates; the server HTML never does.
+  return useHydrated() ? <Floors /> : <LoadingState />;
+}
+
+function Floors() {
   const profiles = useProfiles();
   const [profile, setProfile] = useState("");
   const [floor, setFloor] = useState<Floor>("pages");
@@ -174,8 +180,8 @@ function FloorTile({
       aria-selected={active}
       onClick={onClick}
       className={cn(
-        "relative flex flex-col items-start rounded-md border bg-surface px-4 py-3.5 text-left outline-none transition-colors focus-visible:ring-2 focus-visible:ring-brand",
-        active ? "border-fg shadow-[inset_0_-3px_0_0_var(--color-fg)]" : "border-line hover:border-line-strong",
+        "relative flex flex-col items-start rounded-xl border bg-surface px-4 py-3.5 text-left outline-none transition-colors focus-visible:ring-2 focus-visible:ring-brand",
+        active ? "border-brand shadow-[inset_0_0_0_1px_var(--color-brand)]" : "border-line hover:border-line-strong",
       )}
     >
       <span className="text-xs text-fg-muted">{level}</span>

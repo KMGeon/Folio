@@ -235,12 +235,20 @@ export interface StandupAnswer {
   standup: Standup | null;
 }
 
-/** How many memories each agent left in each hour (Seoul time) of one day. */
-export interface Activity {
-  day: string;
+/** `today` in hours, the others in days; `all` in months once it is longer than two months. */
+export type TrendSpan = NonNullable<QueryOf<"/api/memory/trend">["span"]>;
+
+/** Memories saved (by agent) and searches made over a span, one number per bucket, oldest first. */
+export interface Trend {
+  span: TrendSpan;
+  unit: "hour" | "day" | "month";
   timezone: string;
-  agents: { agent: string; hours: number[]; total: number }[];
+  /** "09", "2026-12-24" or "2026-12", empty ones included. */
+  buckets: string[];
+  agents: { agent: string; counts: number[]; total: number }[];
   total: number;
+  searches: number[];
+  searches_total: number;
 }
 
 // ---------- keys ----------
@@ -257,7 +265,7 @@ export const memoryKeys = {
   briefs: ["memory", "briefs"] as const,
   cards: (status: string) => ["memory", "cards", status] as const,
   standup: (day: string) => ["memory", "standup", day] as const,
-  activity: (day: string) => ["memory", "activity", day] as const,
+  trend: (span: TrendSpan, profile?: string) => ["memory", "trend", span, profile ?? null] as const,
 };
 
 // ---------- reads ----------
@@ -355,10 +363,12 @@ export function useStandup(day: string) {
   });
 }
 
-export function useActivity(day: string) {
+export function useTrend(span: TrendSpan, profile?: string) {
   return useQuery({
-    queryKey: memoryKeys.activity(day),
-    queryFn: ({ signal }) => apiFetch<Activity>(`${BASE}/activity${buildQuery({ day })}`, { signal }),
+    queryKey: memoryKeys.trend(span, profile),
+    queryFn: ({ signal }) => apiFetch<Trend>(`${BASE}/trend${buildQuery({ span, profile })}`, { signal }),
+    // The old picture stays up while the next span loads; it names its own buckets.
+    placeholderData: keepPreviousData,
     refetchInterval: 5 * 60_000,
   });
 }

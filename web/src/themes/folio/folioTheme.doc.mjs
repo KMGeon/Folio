@@ -3,7 +3,7 @@ const folioThemeDoc = {
   type: "theme",
   name: "folio",
   displayName: "folio",
-  description: "White Olive Young-style theme: black-to-grey text, 1px lines, square cards, olive green marks.",
+  description: "Black canvas with charcoal cards and olive green, plus a light twin: 1px lines, soft corners, Pretendard.",
   maintained: false,
 };
 

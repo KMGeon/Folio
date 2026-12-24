@@ -42,6 +42,8 @@ Next.js 16 · React 19 · TanStack Query · Tailwind 4 · Astryx 디자인 · vi
 | `src/lib/api/client.ts` | `apiFetch`, `ApiError`, `buildQuery`, `pathSegment` |
 | `src/lib/api/memory.ts` | memory API 모양과 훅: 에피소드(무한 스크롤), recall, 페이지, 브리프, 카드, stats, profiles, `/api/usage` |
 | `src/lib/api/{me,tokens,inbox,jobs}.ts` | server 자체 경로 |
+| `src/components/app/{metric-panel,bar-chart,section}.tsx` | 홈과 사용량이 함께 쓰는 큰 숫자와 그래프 판, 막대 그래프, 제목 있는 구역 |
+| `src/lib/theme-mode.ts` · `theme-script.ts` | 어두운·밝은 화면. 서버(`layout.tsx`)는 `theme-script.ts`만 부른다 (`theme-mode.ts`는 브라우저용이라 서버에서 부르면 화면이 500이 된다) |
 | `src/components/memory/` | 기억(`/memories`), 페이지(`/pages`, `/pages/[type]/[slug]`), 브리프(`/brief`), 드림 카드(`/dream`, 관리자), 사용량(`/usage`, 관리자) |
 | `src/app/(site)/` · `src/components/site/` · `src/lib/site/` | 공개 화면: 문서, 쓰임새, 상태와 그 위 메뉴. 메뉴 항목은 `lib/site/menu.ts`, 문서의 갈래·순서는 `lib/site/docs.ts`. 새 문서는 `docs/*.md` → `scripts/sync_site_docs.py`의 `PAGES` → `docs.ts` 차례로 더한다 |
 | `src/content/docs.gen.ts` · `public/docs/` | 공개 문서의 글과 그림. **손으로 고치지 않는다.** 원본은 저장소의 `.md`이고 루트에서 `make site-docs`로 다시 만든다 |

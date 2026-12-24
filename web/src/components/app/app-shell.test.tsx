@@ -22,6 +22,7 @@ const spies = vi.hoisted(() => ({
   logout: vi.fn(),
   changePassword: vi.fn(),
   replace: vi.fn(),
+  push: vi.fn(),
   refresh: vi.fn(),
   clear: vi.fn(),
   notifyError: vi.fn(),
@@ -42,9 +43,12 @@ vi.mock("@/lib/api/auth", () => ({
 }));
 
 vi.mock("@/lib/api/memory", () => ({
+  BRIEF_LIMIT: 6000,
+  SHARED_SCOPE: "shared",
+  useBriefs: () => ({ data: { limit: 6000, scopes: [{ scope: "shared", body: "가".repeat(3000) }] } }),
   useMemoryStats: () => {
     spies.summary();
-    return { data: state.total === null ? undefined : { episodes: state.total } };
+    return { data: state.total === null ? undefined : { episodes: state.total, last_dream_at: null } };
   },
 }));
 
@@ -54,7 +58,7 @@ vi.mock("@/lib/api/inbox", () => ({
 
 vi.mock("next/navigation", () => ({
   usePathname: () => state.pathname,
-  useRouter: () => ({ replace: spies.replace, refresh: spies.refresh }),
+  useRouter: () => ({ push: spies.push, replace: spies.replace, refresh: spies.refresh }),
 }));
 
 vi.mock("@/lib/api/client", async (orig) => ({
@@ -310,6 +314,30 @@ describe("AppShell", () => {
     state.unread = 2;
     renderShell();
     expect(screen.getByRole("link", { name: "안 읽은 편지 2" })).toHaveAttribute("href", "/inbox");
+  });
+
+  test("the foot of the side menu says how full the shared brief is", () => {
+    renderShell();
+    expect(screen.getByText("공용 브리프").parentElement).toHaveTextContent("50%");
+  });
+
+  test("the top bar looks a word up in the memories, except on the memory screen", async () => {
+    state.pathname = "/home";
+    const { unmount } = renderShell();
+    await userEvent.type(screen.getByRole("searchbox", { name: "기억 검색" }), "배포 방법{Enter}");
+    expect(spies.push).toHaveBeenCalledWith(`/memories?q=${encodeURIComponent("배포 방법")}`);
+    unmount();
+    state.pathname = "/memories";
+    renderShell();
+    expect(screen.queryByRole("searchbox", { name: "기억 검색" })).not.toBeInTheDocument();
+  });
+
+  test("the theme button turns the screen light and back, and this browser keeps the choice", async () => {
+    renderShell();
+    await userEvent.click(screen.getByRole("button", { name: "밝은 화면으로" }));
+    expect(localStorage.getItem("folio-theme")).toBe("light");
+    await userEvent.click(screen.getByRole("button", { name: "어두운 화면으로" }));
+    expect(localStorage.getItem("folio-theme")).toBe("dark");
   });
 
   test("the top-bar account menu names the account and logs out", async () => {

@@ -6,12 +6,11 @@ import userEvent from "@testing-library/user-event";
 import type { ReactNode } from "react";
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 
-import type { Activity, Standup } from "@/lib/api/memory";
+import type { Standup } from "@/lib/api/memory";
 
 const mocks = vi.hoisted(() => ({ notify: { success: vi.fn(), error: vi.fn() } }));
 vi.mock("@/components/app/notify", () => ({ notify: mocks.notify }));
 
-import { ActivityPanel, AgentSharePanel } from "./activity-panel";
 import { StandupPanel, standupText } from "./standup-panel";
 
 type Route = (url: URL, init: RequestInit) => unknown;
@@ -73,7 +72,7 @@ describe("StandupPanel", () => {
     serve({ [`GET ${BASE}/standup`]: () => ({ day: DAY, standup: standup() }) });
     wrap(<StandupPanel day={DAY} />);
     const panel = within(screen.getByRole("region", { name: "오늘 스탠드업" }));
-    expect(panel.getByRole("heading", { name: "오늘, 12월 21일 스탠드업" })).toBeInTheDocument();
+    expect(panel.getByRole("heading", { name: "오늘 스탠드업" })).toBeInTheDocument();
     await panel.findByText("브리프를 공용 칸으로 나눴다");
     const done = within(panel.getByRole("list", { name: "어제 한 일" }));
     expect(done.getByText("PR #31")).toBeInTheDocument();
@@ -134,47 +133,11 @@ describe("StandupPanel", () => {
     Object.defineProperty(navigator, "clipboard", { value: { writeText }, configurable: true });
     wrap(<StandupPanel day={DAY} />);
     await screen.findByText("브리프를 공용 칸으로 나눴다");
-    await userEvent.click(screen.getByRole("button", { name: "스탠드업 업데이트 복사" }));
+    await userEvent.click(screen.getByRole("button", { name: "스탠드업 복사" }));
     expect(writeText).toHaveBeenCalledWith(standupText(standup()));
     expect(standupText(standup())).toBe(
       "[12월 21일 스탠드업]\n\n어제 한 일\n- 브리프를 공용 칸으로 나눴다\n\n오늘 할 일\n- 홈 대시보드를 만든다\n\n막힌 일\n- 없음",
     );
     expect(await screen.findByRole("button", { name: "복사했습니다" })).toBeInTheDocument();
-  });
-});
-
-describe("ActivityPanel", () => {
-  const activity: Activity = {
-    day: DAY,
-    timezone: "Asia/Seoul",
-    agents: [
-      { agent: "claude-code", hours: Array.from({ length: 24 }, (_, h) => (h === 9 ? 4 : h === 10 ? 1 : 0)), total: 5 },
-      { agent: "antigravity", hours: Array.from({ length: 24 }, (_, h) => (h === 14 ? 2 : 0)), total: 2 },
-    ],
-    total: 7,
-  };
-
-  test("one row per agent, one cell per hour, and today's totals", async () => {
-    serve({ [`GET ${BASE}/activity`]: () => activity });
-    wrap(<ActivityPanel day={DAY} />);
-    const table = within(await screen.findByRole("table", { name: "에이전트별 시간대 기억 수" }));
-    expect(table.getAllByRole("rowheader").map((r) => r.textContent)).toEqual(["claude-code", "antigravity"]);
-    const first = within(table.getAllByRole("row")[0]);
-    expect(first.getAllByRole("cell")).toHaveLength(24);
-    expect(first.getByRole("cell", { name: "오전 9시 4" })).toHaveAttribute("title", "claude-code · 오전 9시 · 기억 4개");
-    expect(screen.getByLabelText("오늘 현재까지 합계")).toHaveTextContent("claude-code 5antigravity 2");
-  });
-
-  test("an empty day says so", async () => {
-    serve({ [`GET ${BASE}/activity`]: () => ({ ...activity, agents: [], total: 0 }) });
-    wrap(<ActivityPanel day={DAY} />);
-    expect(await screen.findByText("오늘은 아직 쌓인 기억이 없습니다")).toBeInTheDocument();
-  });
-
-  test("the agent share lists each agent with its count", async () => {
-    serve({ [`GET ${BASE}/activity`]: () => activity });
-    wrap(<AgentSharePanel day={DAY} />);
-    const list = within(await screen.findByRole("list", { name: "에이전트별 오늘 기억 수" }));
-    expect(list.getAllByRole("listitem").map((li) => li.textContent)).toEqual(["claude-code5", "antigravity2"]);
   });
 });
