@@ -62,7 +62,7 @@ Folio 는 한 번 넣고 세 가지로 찾았다.
  │   │               임시 Postgres 컨테이너 fm-locomo-pg:5544              │
  │   ├─ mem0oss    → mem0ai 라이브러리 (같은 컨테이너의 mem0 DB, pgvector)  │
  │   └─ hindsight  → http://127.0.0.1:8888  (bench/scripts/hindsight_up.sh)│
- │ 답변·채점: Claude API (claude-haiku-5-5), 키는 1Password               │
+ │ 답변·채점: Claude API (claude-haiku-5-5), 키는 bench/.env             │
  └──────────────────────────────────────────────────────────────────────┘
 ```
 
@@ -76,31 +76,32 @@ Folio 는 한 번 넣고 세 가지로 찾았다.
    uv pip install -p .venv "en_core_web_sm @ https://github.com/explosion/spacy-models/releases/download/en_core_web_sm-3.8.0/en_core_web_sm-3.8.0-py3-none-any.whl"
    .venv/bin/python data/locomo/prepare_locomo.py
    ```
-2. 기억 시스템 띄우기 (Folio 저장소 뿌리에서)
+2. 키 넣기: `bench/.env`에 `VOYAGE_API_KEY=`, `ANTHROPIC_API_KEY=`, `OPENAI_API_KEY=` 세 줄을 적는다 (git에 올라가지 않음)
+3. 기억 시스템 띄우기 (Folio 저장소 뿌리에서)
    ```bash
    bench/scripts/folio_up.sh
    docker exec fm-locomo-pg psql -U postgres -c "create database mem0" -c "\c mem0" -c "create extension vector"
-   bench/scripts/hindsight_up.sh          # OpenAI 키 필요 (Doppler kmgeon/dev)
+   bench/scripts/hindsight_up.sh          # OpenAI 키 필요
    ```
-3. 돌리기 (`V` 는 아무 이름)
+4. 돌리기 (`V` 는 아무 이름)
    ```bash
    bench/scripts/run_locomo.sh mem0oss  $V
    bench/scripts/run_locomo.sh hindsight $V
    # Folio: 넣기 → 원문 채점 → 드림 → 드림 뒤 두 변형 (원문 채점이 드림 전에 끝나야 한다)
    bench/scripts/run_locomo.sh folio $V --to-step 1
    bench/scripts/run_locomo.sh folio $V --from-step 2
-   op run --env-file=bench/scripts/folio.env.op -- uv run --project memory python bench/scripts/folio_dream_all.py
+   uv run --project memory --env-file bench/.env python bench/scripts/folio_dream_all.py
    FOLIO_PROFILE_VERSION=$V bench/scripts/run_locomo.sh folio $V-dream --from-step 2
    FOLIO_PROFILE_VERSION=$V VARIANT=evidence bench/scripts/run_locomo.sh folio $V-dreamev --from-step 2
    ```
    대화 1개로 먼저 보려면 앞에 `LOCOMO_DATA=data/locomo/locomo_pilot1.json` 을 붙인다 (첫 대화만 잘라 둔 파일).
-4. 표 만들기
+5. 표 만들기
    ```bash
    python3 bench/scripts/summarize.py --out bench/results/locomo-$V \
      "Folio (드림+원문 근거)=folio-$V-dreamev" "Folio (원문 검색)=folio-$V" "Folio (드림 페이지만)=folio-$V-dream" \
      "Hindsight=hindsight-$V" "mem0=mem0oss-$V"
    ```
-5. 끄기: `bench/scripts/folio_up.sh down`, `bench/scripts/hindsight_up.sh down`
+6. 끄기: `bench/scripts/folio_up.sh down`, `bench/scripts/hindsight_up.sh down`
 
 ## 채점 도구에 고친 것 (`omnimemeval/omnimemeval.patch`)
 
