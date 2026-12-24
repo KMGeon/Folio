@@ -2,6 +2,7 @@
 # 벤치마크용 Folio 기억 서버를 내 맥에 띄운다: 임시 Postgres 컨테이너 + uvicorn (작업자 없음, 드림은 손으로).
 #   bench/scripts/folio_up.sh          # 띄우기 (이미 떠 있으면 그대로)
 #   bench/scripts/folio_up.sh down     # 끄고 DB 버리기
+# AI 키는 bench/.env 에서 읽는다. 운영과 같은 모델: voyage-4-lite 임베딩, rerank-3-lite, 드림 claude-sonnet-5-5.
 # 접속 정보는 bench/.state/folio.env 에 남는다 (관리자 키는 이 맥에서만 쓰는 무작위 값).
 set -euo pipefail
 ROOT="$(cd "$(dirname "$0")/../.." && pwd)"
@@ -44,8 +45,7 @@ if [[ -f "$STATE/folio.pid" ]] && kill -0 "$(cat "$STATE/folio.pid")" 2>/dev/nul
   echo "folio bench: already up at $FOLIO_BENCH_URL"
   exit 0
 fi
-nohup op run --env-file="$ROOT/bench/scripts/folio.env.op" -- \
-  uv run -q uvicorn folio_memory_server.api.app:app --host 127.0.0.1 --port "$API_PORT" --workers 4 \
+nohup uv run -q --env-file "$ROOT/bench/.env" uvicorn folio_memory_server.api.app:app --host 127.0.0.1 --port "$API_PORT" --workers 4 \
   >"$STATE/folio.log" 2>&1 &
 echo $! >"$STATE/folio.pid"
 for _ in $(seq 60); do curl -sf "$FOLIO_BENCH_URL/health" >/dev/null && break; sleep 1; done
