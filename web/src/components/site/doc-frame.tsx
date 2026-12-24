@@ -87,7 +87,7 @@ function Step({ link, side }: { link: DocLink; side: "previous" | "next" }) {
     <Link
       href={link.href}
       className={cn(
-        "group flex items-center gap-3 border border-line p-4 outline-none transition-colors hover:border-fg focus-visible:ring-2 focus-visible:ring-fg",
+        "group flex items-center gap-3 rounded-xl border border-line p-4 outline-none transition-colors hover:border-fg focus-visible:ring-2 focus-visible:ring-fg",
         next && "flex-row-reverse text-right",
       )}
     >

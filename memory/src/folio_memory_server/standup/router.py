@@ -7,6 +7,7 @@ from datetime import date
 from fastapi import APIRouter, Depends, HTTPException
 
 from folio_memory_server.admin.auth import Principal
+from folio_memory_server.pages.profile import ProfileError, check
 from folio_memory_server.shared.deps import principal
 from folio_memory_server.shared.state import A
 from folio_memory_server.standup import service
@@ -48,3 +49,15 @@ def put_standup(b: StandupIn, day: date | None = None, p: Principal = Depends(pr
 @router.get("/activity")
 def get_activity(day: date | None = None, p: Principal = Depends(principal)):
     return service.activity(A(), p.account, p.profile, _day(day))
+
+
+@router.get("/trend")
+def get_trend(span: service.Span = "7d", profile: str | None = None, p: Principal = Depends(principal)):
+    if profile:
+        try:
+            check(profile)
+        except ProfileError as e:
+            raise HTTPException(422, str(e)) from e
+        if p.profile and p.profile != profile:
+            raise HTTPException(403, "profile locked")
+    return service.trend(A(), p.account, p.profile or profile, span)

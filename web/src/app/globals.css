@@ -13,9 +13,8 @@
 /* The built folio theme (src/themes/folio/built/folio.css) is imported in layout.tsx. */
 
 /*
- * Light only (Olive Young white canvas). The folio theme is set on <html>
- * (data-astryx-theme="folio", data-theme="light"). `dark:` utilities never apply,
- * except inside a `.on-space` block (the landing sky), which is dark on purpose.
+ * Dark first, light on request (src/lib/theme-mode.ts): `data-theme` on <html> picks one half
+ * of every light-dark() token. A `.on-space` block (the landing sky) is always dark.
  */
 @custom-variant dark (&:where([data-theme="dark"], [data-theme="dark"] *, .on-space, .on-space *));
 
@@ -23,10 +22,11 @@
  * folio names for Tailwind classes in new code. Every one points at an Astryx
  * theme token, so colors come from the theme only.
  *   bg-surface / bg-raised / bg-body       surfaces
+ *   bg-panel                               the one filled surface of a dashboard (no border)
  *   border-line / border-line-strong       lines
  *   text-fg / text-fg-muted / text-fg-faint  text
- *   bg-brand / text-brand / text-on-brand / bg-brand-muted  deep olive (readable on white)
- *   bg-olive / text-on-olive               Olive Young green #82dc28, fills only (marks, bars)
+ *   bg-brand / text-brand / text-on-brand / bg-brand-muted  olive that reads as text in either mode
+ *   bg-olive / text-on-olive               olive green #82dc28, fills only (marks, bars)
  *   text-danger / bg-danger-muted / border-danger           red
  *   text-caution / bg-caution-muted        amber (warning)
  *   text-notice / bg-notice-muted          blue (information)
@@ -36,6 +36,8 @@
   --color-surface: var(--color-background-surface);
   --color-raised: var(--color-background-muted);
   --color-body: var(--color-background-body);
+  /* The one surface of a dashboard: a fill, no border. */
+  --color-panel: light-dark(#f5f6f4, #121414);
   --color-line: var(--color-border);
   --color-line-strong: var(--color-border-emphasized);
   --color-fg: var(--color-text-primary);
@@ -53,9 +55,16 @@
   --color-study: var(--color-text-purple);
   --color-study-muted: var(--color-background-purple);
   --color-olive: var(--olive);
-  /* The storefront's "current" fill (#2f3030): chosen pill, primary button. */
+  /* The chosen pill: near-black with white text on light, olive with ink text on dark. */
   --color-current-fill: var(--color-background-inverted);
-  --color-on-olive: var(--color-text-primary);
+  --color-on-current: var(--color-on-accent);
+  --color-on-olive: #131518;
+  /* Chart series, in this fixed order (docs/design-system.md: checked for colour blindness). */
+  --color-chart-1: light-dark(#58a312, #62ab1b);
+  --color-chart-2: light-dark(#2563d9, #3f86ee);
+  --color-chart-3: #e0559a;
+  --color-chart-4: light-dark(#b87400, #c98a10);
+  --color-chart-rest: light-dark(#8a8f8d, #7d8381);
 }
 
 @theme inline {
@@ -80,26 +89,34 @@
   --color-space: var(--space);
 
   /*
-   * Corners (Olive Young): controls 4px (rounded-md/lg), the search field 5px,
-   * cards and panels square (rounded-xl = 0), the "current" pill 12px (rounded-2xl).
+   * Corners: controls 6px (rounded-md), cards and panels 10px (rounded-lg/xl),
+   * the "current" pill 12px (rounded-2xl).
    */
-  --radius-sm: 2px;
+  --radius-sm: 4px;
   --radius-md: var(--radius);
-  --radius-lg: var(--radius);
-  --radius-xl: 0px;
+  --radius-lg: 10px;
+  --radius-xl: 10px;
   --radius-2xl: 12px;
   --radius-3xl: 12px;
   --radius-4xl: 12px;
 }
 
 :root {
-  --radius: 4px;
+  --radius: 6px;
 
-  /* Olive Young green. Fills only: 1.7:1 on white, so never text. */
+  /* Olive green. Fills only: 1.7:1 on white, so text uses text-brand. */
   --olive: #82dc28;
 
   /* Background of the intro (/). The WebGL sky reads this same variable. */
   --space: #05060f;
+}
+
+/*
+ * The server always renders the dark theme; the script in <head> may already have picked light.
+ * Until React catches up, the provider's own wrapper must not hold the dark scheme (unlayered on purpose).
+ */
+html[data-theme="light"] > body > [data-astryx-theme] {
+  color-scheme: light;
 }
 
 @layer base {
@@ -108,9 +125,12 @@
   }
   html {
     @apply font-sans;
-    color-scheme: light;
+    color-scheme: dark;
     -webkit-font-smoothing: antialiased;
     -moz-osx-font-smoothing: grayscale;
+  }
+  html[data-theme="light"] {
+    color-scheme: light;
   }
   /* Thin, quiet scrollbars: the page scrollbar takes as little width from the content as it can. */
   * {

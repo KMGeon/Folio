@@ -43,4 +43,4 @@ export function scorePercent(score: number): string {
 
 /** A plain native select, styled like the rest; native so it works with keyboards and tests alike. */
 export const SELECT_CLASS =
-  "h-9 rounded-md border border-line bg-surface px-2.5 text-sm text-fg outline-none focus-visible:ring-2 focus-visible:ring-brand";
+  "h-8 rounded-md border border-line bg-surface px-2.5 text-sm text-fg outline-none focus-visible:ring-2 focus-visible:ring-brand";

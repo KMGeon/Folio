@@ -23,10 +23,10 @@ import { formatNumber } from "@/lib/format";
 import { cn } from "@/lib/utils";
 import { timeZone } from "@/lib/time-zone";
 
-const SECTION: Record<StandupSection, { title: string; dot: string; empty: string; add: string }> = {
-  yesterday: { title: "어제 한 일", dot: "bg-olive", empty: "어제 남은 기억이 없습니다", add: "항목 추가" },
-  today: { title: "오늘 할 일", dot: "bg-notice", empty: "아직 정한 일이 없습니다", add: "항목 추가" },
-  blockers: { title: "막힌 일", dot: "bg-danger", empty: "막힌 일이 없습니다", add: "진행을 막는 문제 입력" },
+const SECTION: Record<StandupSection, { title: string; empty: string; add: string }> = {
+  yesterday: { title: "어제 한 일", empty: "어제 남은 기억이 없습니다", add: "항목 추가" },
+  today: { title: "오늘 할 일", empty: "아직 정한 일이 없습니다", add: "항목 추가" },
+  blockers: { title: "막힌 일", empty: "막힌 일이 없습니다", add: "진행을 막는 문제 입력" },
 };
 
 /** "12월 21일" for a `YYYY-MM-DD` day. */
@@ -111,10 +111,10 @@ export function StandupPanel({ day }: { day: string }) {
         : "불러오는 중입니다";
 
   return (
-    <section aria-label="오늘 스탠드업" className="overflow-hidden rounded-xl border border-line bg-surface">
-      <header className="flex flex-wrap items-center justify-between gap-3 border-b border-line px-5 py-4">
+    <section aria-label="오늘 스탠드업" className="min-w-0">
+      <header className="flex flex-wrap items-center justify-between gap-3 pb-4">
         <div className="min-w-0">
-          <h2 className="text-lg font-semibold">오늘, {dayLabel(day)} 스탠드업</h2>
+          <h2 className="text-[15px] font-semibold">오늘 스탠드업</h2>
           <p role="status" className={cn("mt-0.5 text-[12px]", standup.isError ? "text-danger" : "text-fg-muted")}>
             {meta}
           </p>
@@ -122,14 +122,14 @@ export function StandupPanel({ day }: { day: string }) {
         <div className="flex shrink-0 items-center gap-2">
           <Button
             size="sm"
-            variant="primary"
-            label={copied ? "복사했습니다" : "스탠드업 업데이트 복사"}
+            label={copied ? "복사했습니다" : "스탠드업 복사"}
             icon={copied ? <Check aria-hidden /> : <Copy aria-hidden />}
             isDisabled={!st}
             onClick={() => void copy()}
           />
           <Button
             size="sm"
+            variant="ghost"
             label={st ? "다시 생성" : "만들기"}
             icon={<RefreshCw aria-hidden className={cn(generate.isPending && "animate-spin")} />}
             isDisabled={busy || standup.isPending}
@@ -137,7 +137,7 @@ export function StandupPanel({ day }: { day: string }) {
           />
         </div>
       </header>
-      <div className="grid md:grid-cols-[1.15fr_1fr_0.85fr]">
+      <div className="grid gap-x-12 gap-y-8 md:grid-cols-3">
         {STANDUP_SECTIONS.map((key) => (
           <Column
             key={key}
@@ -183,18 +183,15 @@ function Column({
     <div
       role="group"
       aria-label={info.title}
-      className={cn(
-        "flex min-w-0 flex-col border-line px-5 py-4 not-last:border-b md:not-last:border-r md:not-last:border-b-0",
-        section === "blockers" && "bg-danger-muted/40",
-      )}
+      className="flex min-w-0 flex-col"
     >
-      <h3 className="mb-2 flex items-center gap-2 text-[13px] font-semibold">
-        <span aria-hidden className={cn("size-2 rounded-full", info.dot)} />
+      <h3 className="flex items-baseline gap-2 border-b border-line pb-2 text-[13px] text-fg-muted">
         {info.title}
-        {ready ? <span className="font-normal text-fg-faint tabular-nums">{formatNumber(items.length)}</span> : null}
+        {/* Something is stuck: the one count here that asks for a look. */}
+        {ready ? <span className={cn("tabular-nums", section === "blockers" && items.length ? "font-semibold text-danger" : "text-fg-faint")}>{formatNumber(items.length)}</span> : null}
       </h3>
-      {ready && items.length === 0 ? <p className="py-2 text-[13px] text-fg-faint">{info.empty}</p> : null}
-      <ul aria-label={info.title} className="flex flex-col divide-y divide-dashed divide-line">
+      {ready && items.length === 0 ? <p className="pt-2.5 text-[13px] text-fg-faint">{info.empty}</p> : null}
+      <ul aria-label={info.title} className="flex flex-col divide-y divide-line">
         {items.map((it, i) => (
           <li key={`${i}-${it.text}`} className="group flex gap-2 py-2.5">
             <div className="min-w-0 flex-1">
@@ -223,7 +220,7 @@ function Column({
             onChange={(e) => setText(e.target.value)}
             onKeyDown={(e) => e.key === "Escape" && setAdding(false)}
             placeholder="한 줄로 적고 Enter"
-            className="min-w-0 flex-1 rounded-[5px] border border-line bg-surface px-2.5 py-1.5 text-sm outline-none focus:border-line-strong"
+            className="min-w-0 flex-1 rounded-md border border-line bg-surface px-2.5 py-1.5 text-sm outline-none focus:border-line-strong"
           />
           <Button size="sm" label="넣기" type="submit" isDisabled={busy || !text.trim()} />
         </form>

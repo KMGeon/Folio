@@ -54,7 +54,7 @@ export default async function UseCasePage({ params }: PageProps<"/use-cases/[slu
                 <span
                   className={cn(
                     "rounded-2xl px-4 py-2.5 text-base",
-                    line.mine ? "bg-current-fill text-white" : "border border-line bg-surface",
+                    line.mine ? "bg-current-fill text-on-current" : "border border-line bg-surface",
                   )}
                 >
                   {line.text}
@@ -77,14 +77,14 @@ export default async function UseCasePage({ params }: PageProps<"/use-cases/[slu
         </ol>
       </section>
 
-      <section className="mt-8 flex flex-col gap-6 border border-line p-6 md:flex-row md:items-center">
+      <section className="mt-8 flex flex-col gap-6 rounded-xl border border-line p-6 md:flex-row md:items-center">
         <div className="flex-1">
           <h2 className="text-base font-bold">알아 두세요</h2>
           <p className="mt-1.5 text-base text-fg-muted">{useCase.limit}</p>
         </div>
         <Link
           href={useCase.next.href}
-          className="inline-flex h-10 shrink-0 items-center justify-center rounded-md bg-current-fill px-5 text-base font-medium text-white"
+          className="inline-flex h-10 shrink-0 items-center justify-center rounded-md bg-current-fill px-5 text-base font-medium text-on-current"
         >
           {useCase.next.label} 보기
         </Link>

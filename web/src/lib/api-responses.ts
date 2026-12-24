@@ -216,6 +216,46 @@ export const API_RESPONSES: Record<string, string> = {
     }
   ]
 }`,
+  "trend": `{
+  "span": "7d",
+  "unit": "day",
+  "timezone": "Asia/Seoul",
+  "buckets": [
+    "2026-12-18",
+    "2026-12-19",
+    "2026-12-20",
+    "2026-12-21",
+    "2026-12-22",
+    "2026-12-23",
+    "2026-12-24"
+  ],
+  "agents": [
+    {
+      "agent": "claude-code",
+      "counts": [
+        4,
+        0,
+        2,
+        9,
+        3,
+        0,
+        5
+      ],
+      "total": 23
+    }
+  ],
+  "total": 23,
+  "searches": [
+    12,
+    3,
+    8,
+    20,
+    9,
+    0,
+    14
+  ],
+  "searches_total": 66
+}`,
   "usage": `{
   "usage": [
     {

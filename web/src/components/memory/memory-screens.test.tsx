@@ -29,7 +29,8 @@ import { EpisodesView, type EpisodeParams } from "./episodes-view";
 import { PageView } from "./page-view";
 import { PagesView } from "./pages-view";
 import { RecallSearch } from "./recall-search";
-import { UsageView, callsByDay, totalsByModel } from "./usage-view";
+import { dayRange, totalsByModel, workSeries } from "./usage-stats";
+import { UsageView } from "./usage-view";
 
 type Route = (url: URL, init: RequestInit) => unknown;
 let routes: Record<string, Route> = {};
@@ -438,18 +439,32 @@ describe("usage", () => {
       ["voyage", 15, 1500, 1],
       ["anthropic", 2, 300, 0],
     ]);
-    expect(callsByDay(rows)).toEqual([
-      { day: "2026-12-19", calls: 10 },
-      { day: "2026-12-20", calls: 7 },
+    // Weighted by calls: (10×80 + 5×90) / 15.
+    expect(totalsByModel(rows)[0].latency).toBeCloseTo(83.3, 1);
+  });
+
+  test("every day of the span is a bar, also the days without calls and across a month", () => {
+    expect(dayRange("2026-03-01", 3)).toEqual(["2026-02-27", "2026-02-28", "2026-03-01"]);
+    const days = dayRange("2026-12-21", 4);
+    const values = (measure: "calls" | "tokens") => workSeries(rows, days, measure).map((s) => [s.name, s.values]);
+    expect(values("tokens")).toEqual([
+      ["색인", [0, 1000, 500, 0]],
+      ["정리", [0, 0, 400, 0]],
+    ]);
+    expect(values("calls")).toEqual([
+      ["색인", [0, 10, 5, 0]],
+      ["정리", [0, 0, 2, 0]],
     ]);
   });
 
   test("the screen reads /api/usage for the picked span", async () => {
     serve({ "GET /api/usage": () => ({ usage: rows, jobs: [{ kind: "dream", status: "failed", n: 1 }] }) });
     wrap(<UsageView />);
-    expect(await screen.findByText("17번")).toBeInTheDocument();
+    expect(await screen.findByRole("button", { name: /^AI 호출/ })).toHaveTextContent("17번");
+    expect(screen.getByText("AI 회사의 속도 제한에 1번 걸렸습니다")).toBeInTheDocument();
     expect(calls("GET", "/api/usage")[0].url.search).toBe("?days=30");
-    expect(screen.getByText(/dream · failed/)).toBeInTheDocument();
+    const queue = within(screen.getByRole("region", { name: "작업 대기줄" })).getAllByRole("row");
+    expect(queue.map((r) => r.textContent)).toEqual(["작업대기도는 중끝남실패", "드림0001"]);
     await userEvent.click(screen.getByRole("radio", { name: "7일" }));
     await waitFor(() => expect(calls("GET", "/api/usage").at(-1)?.url.search).toBe("?days=7"));
   });

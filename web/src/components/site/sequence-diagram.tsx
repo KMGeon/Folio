@@ -12,7 +12,7 @@ export function SequenceDiagram({ sequence }: { sequence: Sequence }) {
   const x = (i: number) => COLUMN * (i + 0.5);
   const told = messages.map((m) => `${people[m.from]}에서 ${people[m.to]}(으)로: ${m.text}`).join(". ");
   return (
-    <div className="overflow-x-auto border border-line p-1">
+    <div className="overflow-x-auto rounded-xl border border-line p-1">
       <svg role="img" aria-label={told} viewBox={`0 0 ${width} ${height}`} width={width} height={height} className="mx-auto block text-fg">
         {people.map((name, i) => (
           <g key={name}>

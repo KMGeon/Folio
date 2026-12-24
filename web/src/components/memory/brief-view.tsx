@@ -11,6 +11,7 @@ import { PageHeader } from "@/components/app/page-header";
 import { ErrorState, LoadingState, errorMessage } from "@/components/app/states";
 import { useMe } from "@/lib/api/me";
 import { BRIEF_LIMIT, SHARED_SCOPE, briefTitle, memoryKeys, saveBrief, useBriefs, type BriefScope } from "@/lib/api/memory";
+import { useHydrated } from "@/lib/use-hydrated";
 import { formatNumber } from "@/lib/format";
 import { permits } from "@/lib/rbac";
 
@@ -47,6 +48,8 @@ function editedLine(brief: BriefScope): string | null {
  */
 export function BriefView() {
   const briefs = useBriefs();
+  // The side menu may already hold the briefs when this screen hydrates; the server HTML never does.
+  const hydrated = useHydrated();
   const canEdit = permits(useMe()?.role, "system:manage");
 
   return (
@@ -55,7 +58,7 @@ export function BriefView() {
         title="브리프"
         description="에이전트가 세션마다 CLAUDE.md처럼 읽는 지침입니다. 공용 + 자기 칸을 받고, 칸마다 6,000자까지 씁니다. 칸은 에이전트가 처음 브리프를 받아 가면 생깁니다."
       />
-      {briefs.isPending ? (
+      {!hydrated || briefs.isPending ? (
         <LoadingState />
       ) : briefs.isError ? (
         <ErrorState error={briefs.error} onRetry={() => void briefs.refetch()} />
