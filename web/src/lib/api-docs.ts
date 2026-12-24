@@ -222,6 +222,16 @@ export const API_SECTIONS: ApiSection[] = [
         summary: "기억 칸 목록과 칸마다 메모·페이지 수.",
       },
       {
+        id: "trend",
+        method: "GET",
+        path: "/memory/api/memory/trend",
+        summary: "기간 안에 쌓인 기억(에이전트별)과 검색 횟수. 오늘은 시간마다, 나머지는 날마다(전체가 길면 달마다).",
+        query: [
+          { name: "span", type: "string", description: "today · 7d · 30d · all (기본 7d)." },
+          { name: "profile", type: "string", description: "한 칸만 볼 때 칸 이름." },
+        ],
+      },
+      {
         id: "usage",
         method: "GET",
         path: "/memory/api/memory/usage",

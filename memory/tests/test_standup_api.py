@@ -91,3 +91,47 @@ def test_activity_by_agent_and_hour(client, app, make_key):
     assert by["claude-code"]["hours"][9] == 2 and by["claude-code"]["total"] == 2
     assert by["antigravity"]["hours"][14] == 1
     assert by["(이름 없음)"]["hours"][23] == 1
+
+
+def test_trend_fills_empty_days_and_splits_by_agent(client, app, make_key):
+    _add(app, 1, "a", _today_at(9))
+    _add(app, 2, "b", _today_at(9, 2), agent="antigravity")
+    _add(app, 3, "c", _today_at(9, 2), profile="work")
+    _add(app, 4, "기간 밖", _today_at(9, 7))
+    _add(app, 5, "다른 계정", _today_at(9), account="other")
+    _add(app, 6, "옛 기억", _today_at(9, 6), kind="legacy", agent=None)
+    h = make_key()
+    client.post("/api/memory/recall", headers=h, json={"query": "아무거나"})
+    r = client.get("/api/memory/trend?span=7d", headers=h).json()
+    today = datetime.now(KST).date()
+    assert r["unit"] == "day" and r["buckets"] == [(today - timedelta(days=d)).isoformat() for d in range(6, -1, -1)]
+    by = {a["agent"]: a["counts"] for a in r["agents"]}
+    assert by == {"claude-code": [0, 0, 0, 0, 1, 0, 1], "antigravity": [0, 0, 0, 0, 1, 0, 0], "(이름 없음)": [1, 0, 0, 0, 0, 0, 0]}
+    assert r["total"] == 4 and r["searches"][-1] == 1 and r["searches_total"] == 1
+
+    assert client.get("/api/memory/trend?span=7d&profile=work", headers=h).json()["total"] == 1
+    hours = client.get("/api/memory/trend?span=today", headers=h).json()
+    assert hours["unit"] == "hour" and len(hours["buckets"]) == 24 and hours["agents"][0]["counts"][9] == 1
+
+
+def test_trend_all_goes_back_to_the_first_memory(client, app, make_key):
+    h = make_key()
+    empty = client.get("/api/memory/trend?span=all", headers=h).json()
+    assert len(empty["buckets"]) == 1 and empty["total"] == 0
+    _add(app, 1, "열흘 전", _today_at(0, 10))
+    r = client.get("/api/memory/trend?span=all", headers=h).json()
+    assert r["unit"] == "day" and len(r["buckets"]) == 11 and r["agents"][0]["counts"][0] == 1
+    _add(app, 2, "오래전", _today_at(0, 400))
+    r = client.get("/api/memory/trend?span=all", headers=h).json()
+    assert r["unit"] == "month" and r["buckets"][0] == (datetime.now(KST).date() - timedelta(days=400)).isoformat()[:7]
+    assert r["buckets"] == sorted(set(r["buckets"])) and r["total"] == 2
+
+
+def test_trend_rules(client, app, make_key):
+    _add(app, 1, "개인", _today_at(0), profile="personal")
+    _add(app, 2, "회사", _today_at(0), profile="work")
+    locked = make_key(profile="work")
+    assert client.get("/api/memory/trend", headers=locked).json()["total"] == 1
+    assert client.get("/api/memory/trend?profile=personal", headers=locked).status_code == 403
+    assert client.get("/api/memory/trend?span=year", headers=locked).status_code == 422
+    assert client.get("/api/memory/trend").status_code == 401

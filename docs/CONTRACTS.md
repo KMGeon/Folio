@@ -44,6 +44,7 @@
 | `GET /standup?day=YYYY-MM-DD` | `{"day", "standup": {day, yesterday, today, blockers, episodes_read, model, generated_at, edited_at}|null}` 날짜는 서울 시간, 빼면 오늘. 항목 = `{text, tags, episode_ids}` |
 | `POST /standup/generate?day=` | 위와 같은 모양. 어제·오늘 노트(옛 기억·가린 것 제외)와 지난 스탠드업으로 AI가 새로 쓴다 (덮어씀, 사용량 `standup`) |
 | `PUT /standup?day=` | 본문 `{yesterday, today, blockers}` (칸마다 12개, 한 줄 300자). 사람이 고친 판, `edited_at` 기록 |
+| `GET /trend?span=today\|7d\|30d\|all&profile=` | `{"span", "unit": "hour"\|"day"\|"month", "timezone", "buckets":[...], "agents":[{agent, counts, total}], "total", "searches":[...], "searches_total"}` 막대마다 쌓인 기억(옛 기억 포함, 가린 것 제외)과 검색 횟수. 빈 막대도 준다. `all`은 첫 기억부터, 62일보다 길면 달로 묶는다. 검색용 AI 없이 낱말로만 찾은 것은 세지 않는다 |
 | `GET /activity?day=` | `{"day", "timezone": "Asia/Seoul", "agents":[{agent, hours:[24], total}], "total"}` 그날 시간마다 에이전트별 기억 수 (옛 기억 제외) |
 
 기존: `GET/PUT /brief`, `POST /recall`, `POST /related`, `POST /episodes`, `GET /usage`, `GET /pages`, `GET /pages/{id}/history`, `GET /pages/{type}/{slug}`, `POST /pages/{id}/{pin|unpin}`, `GET /cards`, `POST /cards/{id}/{approve|reject}`, `POST /episodes/{id}/redact`, `POST /api/sessions/{id}/lines`, `POST /mcp`, `GET /health`.
