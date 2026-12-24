@@ -7,6 +7,13 @@ export const SESSION_COOKIE = "folio_session";
 /** Pages a visitor may open without a session: both show the same sign-in screen. */
 const PUBLIC_PATHS = new Set(["/", "/login"]);
 
+/** The public site (app/(site)): these pages and everything under them, pictures included. */
+const PUBLIC_SECTIONS = ["/docs", "/use-cases", "/status"];
+
+function isPublic(pathname: string): boolean {
+  return PUBLIC_PATHS.has(pathname) || PUBLIC_SECTIONS.some((s) => pathname === s || pathname.startsWith(`${s}/`));
+}
+
 /**
  * Returns `raw` only when it is a path on this site (other than /login and the
  * server's own /api and /memory addresses), otherwise HOME_PATH. Guards the
@@ -49,7 +56,7 @@ export function authRedirect(pathname: string, search: string, hasSession: boole
   if (hasSession) {
     return pathname === "/" ? HOME_PATH : null;
   }
-  if (PUBLIC_PATHS.has(pathname)) {
+  if (isPublic(pathname)) {
     return null;
   }
   return loginPath(pathname + search);

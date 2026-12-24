@@ -30,6 +30,7 @@ plugins(에이전트 쪽) ──HTTP──▶ server      (schema app = server, 
 |---|---|---|
 | server·memory의 API 모양 | `make api-types` | `web/src/lib/api/*.gen.ts` |
 | `memory/sdk` | `make sync` | `plugins/*/lib/` |
+| `docs/*.md` · `selfhost/README.md` · `CHANGELOG.md` | `make site-docs` | `web/src/content/docs.gen.ts` · `web/public/docs/` (공개 화면 `/docs`) |
 
 ## 명령 (저장소 루트에서)
 

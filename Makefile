@@ -1,5 +1,5 @@
 # Folio 개발 명령 (폴더마다 따로 설치·시험한다)
-.PHONY: setup hooks check check-memory check-server check-web api-types check-api-types public sync test-integration
+.PHONY: setup hooks check check-memory check-server check-web api-types check-api-types public sync site-docs test-integration
 
 setup:            ## 세 폴더 설치 + git 훅
 	cd memory && uv sync
@@ -36,12 +36,16 @@ check-api-types: api-types  ## 다시 만든 web API 타입이 커밋된 것과 
 
 check: public check-memory check-server check-web   ## 커밋 전 전체 검사
 	python3 plugins/sync.py --check
+	python3 scripts/sync_site_docs.py --check
 	python3 scripts/release.py check
 	python3 -m unittest discover -s scripts/tests
 	python3 -m unittest plugins/tests/test_sync_versions.py
 
 sync:             ## memory/sdk → 플러그인 lib 복사
 	python3 plugins/sync.py
+
+site-docs:        ## docs/*.md → 공개 화면 /docs (web/src/content, web/public/docs)
+	python3 scripts/sync_site_docs.py
 
 test-integration: ## memory 통합 시험 (docker compose)
 	cd memory && uv run pytest -q tests/integration

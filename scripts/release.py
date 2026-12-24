@@ -130,6 +130,8 @@ def main(argv: list[str]) -> int:
                 bump(LINES[name], version)
                 if name == "plugin":  # 플러그인 안의 SDK 복사본도 새 버전이 되게
                     subprocess.run([sys.executable, str(ROOT / "plugins" / "sync.py")], check=True)
+                if name == "folio":  # 공개 화면 /docs/changelog 에도 새 버전이 보이게
+                    subprocess.run([sys.executable, str(ROOT / "scripts" / "sync_site_docs.py")], check=True)
                 print(f"{name} {version}. 커밋해서 main에 합친 뒤: git tag {LINES[name].prefix}{version}")
             case ["check"]:
                 print(", ".join(f"{name} {current(line)}" for name, line in LINES.items()))

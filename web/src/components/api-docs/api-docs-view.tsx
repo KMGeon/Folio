@@ -149,6 +149,21 @@ function Docs({ origin }: { origin: string }) {
         </div>
       </section>
 
+      <Reference origin={origin} />
+    </>
+  );
+}
+
+/** The addresses alone, without the signed-in screen's header and llms.txt: also the public /docs/api. */
+export function ApiReference() {
+  const origin = useSiteOrigin();
+  if (!origin) return <LoadingState />;
+  return <Reference origin={origin} />;
+}
+
+function Reference({ origin }: { origin: string }) {
+  return (
+    <>
       <nav aria-label="목차" className="mb-8 flex flex-wrap gap-2">
         {[{ id: "auth", title: "인증" }, ...API_SECTIONS, { id: "errors", title: "오류" }].map((s) => (
           <a

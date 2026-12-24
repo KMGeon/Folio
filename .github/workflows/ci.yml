@@ -87,6 +87,7 @@ jobs:
           if [ -n "$bad" ]; then echo "실제 이메일이 담긴 커밋이 있습니다"; exit 1; fi
       - name: 버전 파일·변경 기록·스크립트
         run: |
+          python3 scripts/sync_site_docs.py --check
           python3 scripts/release.py check
           python3 -m unittest discover -s scripts/tests -v
           python3 -m unittest plugins/tests/test_sync_versions.py

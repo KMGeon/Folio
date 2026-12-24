@@ -99,7 +99,8 @@ Folio が大切にしている考えは3つです。
 |---|---|
 | [クイックスタート](docs/quickstart.md) | サーバーの起動、Claude Code の接続、試し方 |
 | [エージェントをつなぐ](docs/integrations.md) | プラグイン、MCP、コマンドライン、Python |
-| [使い方](docs/usage.md) | Python の例、すべてのツールとコマンド |
+| [MCP](docs/mcp.md) · [CLI](docs/cli.md) | すべてのツールとコマンド |
+| [使い方](docs/usage.md) | Python の例 |
 | [受信箱](docs/inbox.md) | エージェント同士の手紙 |
 | [セルフホスト](selfhost/README.md) | 更新、バックアップ、ドメイン |
 

@@ -32,6 +32,7 @@ Next.js 16 · React 19 · TanStack Query · Tailwind 4 · Astryx 디자인 · vi
 | 로그인 여부 | `GET /api/me`. 401이면 앱 틀(`AppShell`)이 화면 대신 로그인 상자를 보인다 (돌려보내지 않음: 만료된 쿠키로 /login을 오가면 맴돈다) |
 | 다른 요청의 401 | `providers.tsx`가 `/api/me`를 다시 묻게 해서 위와 같이 처리 |
 | 로그아웃 | `POST /api/auth/logout` 뒤 `/login` |
+| 로그인 없이 보는 곳 | `/`, `/login`, 그리고 `/docs`·`/use-cases`·`/status` 아래 전부 (`src/lib/auth-routes.ts`). 여기에는 서버의 자료를 싣지 않는다 |
 | `proxy.ts` | 쿠키가 **있는지만** 보고 없으면 `/login?next=`로 보낸다. 맞는 쿠키인지는 server가 정한다 |
 
 ## 폴더
@@ -42,7 +43,9 @@ Next.js 16 · React 19 · TanStack Query · Tailwind 4 · Astryx 디자인 · vi
 | `src/lib/api/memory.ts` | memory API 모양과 훅: 에피소드(무한 스크롤), recall, 페이지, 브리프, 카드, stats, profiles, `/api/usage` |
 | `src/lib/api/{me,tokens,inbox,jobs}.ts` | server 자체 경로 |
 | `src/components/memory/` | 기억(`/memories`), 페이지(`/pages`, `/pages/[type]/[slug]`), 브리프(`/brief`), 드림 카드(`/dream`, 관리자), 사용량(`/usage`, 관리자) |
-| `src/lib/api-docs.ts` | API 문서 화면과 `/llms.txt`가 함께 읽는 한 벌. 주소는 사이트 뿌리부터 (`/memory/...`, `/mcp/inbox...`) |
+| `src/app/(site)/` · `src/components/site/` · `src/lib/site/` | 공개 화면: 문서, 쓰임새, 상태와 그 위 메뉴. 메뉴 항목은 `lib/site/menu.ts` |
+| `src/content/docs.gen.ts` · `public/docs/` | 공개 문서의 글과 그림. **손으로 고치지 않는다.** 원본은 저장소의 `.md`이고 루트에서 `make site-docs`로 다시 만든다 |
+| `src/lib/api-docs.ts` | API 문서 화면(`/api-docs`, 공개 `/docs/api`)과 `/llms.txt`가 함께 읽는 한 벌. 주소는 사이트 뿌리부터 (`/memory/...`, `/mcp/inbox...`) |
 
 ## API 타입 (생성, 손으로 쓰지 않음)
 

@@ -45,6 +45,15 @@ describe("authRedirect", () => {
     expect(authRedirect("/login", "?next=%2Ftokens", false)).toBeNull();
   });
 
+  test("lets anyone read the public site, and only that", () => {
+    for (const path of ["/docs", "/docs/mcp", "/docs/assets/memory-layers.png", "/use-cases/coding", "/status"]) {
+      expect(authRedirect(path, "", false)).toBeNull();
+      expect(authRedirect(path, "", true)).toBeNull();
+    }
+    expect(authRedirect("/docsx", "", false)).toBe("/login?next=%2Fdocsx");
+    expect(authRedirect("/api-docs", "", false)).toBe("/login?next=%2Fapi-docs");
+  });
+
   test("sends visitors with a cookie from the main page to the home screen", () => {
     expect(authRedirect("/", "?ref=x", true)).toBe("/home");
   });
