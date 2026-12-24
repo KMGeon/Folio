@@ -21,6 +21,7 @@ import {
 } from "@/lib/api/memory";
 import { formatNumber } from "@/lib/format";
 import { cn } from "@/lib/utils";
+import { timeZone } from "@/lib/time-zone";
 
 const SECTION: Record<StandupSection, { title: string; dot: string; empty: string; add: string }> = {
   yesterday: { title: "어제 한 일", dot: "bg-olive", empty: "어제 남은 기억이 없습니다", add: "항목 추가" },
@@ -34,9 +35,9 @@ function dayLabel(day: string): string {
   return `${m}월 ${d}일`;
 }
 
-/** "오전 9:02", Seoul time. */
+/** "오전 9:02", the server's time zone. */
 function clock(at: string): string {
-  return new Date(at).toLocaleTimeString("ko-KR", { hour: "numeric", minute: "2-digit", timeZone: "Asia/Seoul" });
+  return new Date(at).toLocaleTimeString("ko-KR", { hour: "numeric", minute: "2-digit", timeZone: timeZone() });
 }
 
 /** The standup as plain text, ready to paste into a chat. */

@@ -7,7 +7,7 @@ import { useId, useLayoutEffect, useMemo, useRef, useState, type ReactNode } fro
 import { EmptyState, ErrorState, LoadingState } from "@/components/app/states";
 import type { InboxAgent, InboxMessage } from "@/lib/api/inbox";
 import { displayName, statusLabel, type InboxSummary } from "@/lib/inbox/letters";
-import { dayLabel, isLong, isMine, kstTime, threadDays } from "@/lib/inbox/thread";
+import { dayLabel, isLong, isMine, clockTime, threadDays } from "@/lib/inbox/thread";
 import { formatDateTime, formatNumber } from "@/lib/format";
 import { cn } from "@/lib/utils";
 
@@ -74,7 +74,7 @@ function Letter({
           <ArrowRight aria-label="에게" className="size-3 shrink-0 text-fg-faint" />
           <span>{displayName(m.to_agent)}</span>
           <time dateTime={m.created_at} title={formatDateTime(m.created_at)} className="text-fg-faint tabular-nums">
-            {kstTime(m.created_at)}
+            {clockTime(m.created_at)}
           </time>
         </div>
         <div

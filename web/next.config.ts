@@ -24,9 +24,11 @@ const nextConfig: NextConfig = {
       { source: "/library/new", destination: "/notes/new", permanent: false },
     ];
   },
-  // Development convenience only: in production Caddy sends /api/* and /memory/* to
+  // Development convenience only: in production the reverse proxy sends /api/* and /memory/* to
   // the server before a request ever reaches Next.js.
   async rewrites() {
+    // These are fixed when the image is built, so in production they could only point at the wrong place.
+    if (process.env.NODE_ENV !== "development") return [];
     return [
       { source: "/api/:path*", destination: `${folioApiOrigin}/api/:path*` },
       { source: "/memory/:path*", destination: `${folioApiOrigin}/memory/:path*` },
