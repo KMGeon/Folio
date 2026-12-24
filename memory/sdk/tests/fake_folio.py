@@ -17,6 +17,11 @@ ME = "claude-code"
 MEMORY_TOOLS = [{"name": "memory_search", "description": "검색", "inputSchema": {"type": "object"}}]
 
 
+class Server(ThreadingHTTPServer):
+    # close()가 답하던 스레드까지 기다린다. 남겨 두면 pytest 가 끝나는 순간과 겹쳐 파이썬이 비정상 종료한다.
+    daemon_threads = False
+
+
 class FakeFolio:
     def __init__(self) -> None:
         self.letters: list[dict[str, Any]] = []
@@ -37,11 +42,14 @@ class FakeFolio:
         class Handler(BaseHTTPRequestHandler):
             def _answer(self, status: int, body: Any) -> None:
                 data = json.dumps(body, ensure_ascii=False).encode()
-                self.send_response(status)
-                self.send_header("Content-Type", "application/json")
-                self.send_header("Content-Length", str(len(data)))
-                self.end_headers()
-                self.wfile.write(data)
+                try:
+                    self.send_response(status)
+                    self.send_header("Content-Type", "application/json")
+                    self.send_header("Content-Length", str(len(data)))
+                    self.end_headers()
+                    self.wfile.write(data)
+                except ConnectionError:
+                    pass  # 늦은 답(delay)을 기다리지 않고 SDK 가 먼저 끊었다
 
             def _body(self) -> Any:
                 n = int(self.headers.get("Content-Length") or 0)
@@ -76,7 +84,7 @@ class FakeFolio:
             def log_message(self, *args: Any) -> None:
                 pass
 
-        self.server = ThreadingHTTPServer(("127.0.0.1", 0), Handler)
+        self.server = Server(("127.0.0.1", 0), Handler)
         self.thread = threading.Thread(target=self.server.serve_forever, args=(0.05,), daemon=True)
         self.thread.start()
         self.url = f"http://127.0.0.1:{self.server.server_port}"
