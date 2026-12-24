@@ -10,6 +10,8 @@ from sqlalchemy.dialects.postgresql import insert
 from folio_memory_server.admin import metering
 from folio_memory_server.db.models import RawLine, SessionExtract
 from folio_memory_server.ingest import episodes
+from folio_memory_server.providers.base import OutputTruncated
+from folio_memory_server.providers.llm.schemas import ExtractedNote
 from folio_memory_server.worker import queue as jobs
 
 BATCH = 300
@@ -29,6 +31,22 @@ def enqueue_due(app) -> int:
         for account, session_id in rows:
             jobs.enqueue(s, account, "extract", {"session_id": session_id}, f"extract:{account}:{session_id}")
     return len(rows)
+
+
+def _notes(app, lines: list[dict], repo: str | None, today: str, account: str, profile: str, job_id: int | None) -> list[ExtractedNote]:
+    """줄 묶음에서 노트를 뽑는다. 답이 출력 한도에서 잘리면 묶음을 반으로 나눠 다시 뽑는다."""
+    try:
+        out, usage = app.llm.extract(lines, repo, today)
+    except OutputTruncated as e:
+        with app.db.tx() as s:
+            metering.record_usage(s, e.usage, account, profile, job_id)
+        if len(lines) == 1:
+            raise
+        mid = len(lines) // 2
+        return [n for part in (lines[:mid], lines[mid:]) for n in _notes(app, part, repo, today, account, profile, job_id)]
+    with app.db.tx() as s:
+        metering.record_usage(s, usage, account, profile, job_id)
+    return out.notes
 
 
 def run(app, account: str, session_id: str, job_id: int | None = None) -> dict:
@@ -60,11 +78,9 @@ def run(app, account: str, session_id: str, job_id: int | None = None) -> dict:
             groups.setdefault(line["profile"], []).append(line)
         for profile, group in groups.items():
             repo = next((x["repo"] for x in reversed(group) if x["repo"]), None)
-            out, usage = app.llm.extract(group, repo, today)
-            with app.db.tx() as s:
-                metering.record_usage(s, usage, account, profile, job_id)
+            notes = _notes(app, group, repo, today, account, profile, job_id)
             by_uuid = {x["line_uuid"]: x for x in group}
-            for note in out.notes:
+            for note in notes:
                 uuids = [u for u in note.line_uuids if u in by_uuid]
                 if not uuids or not note.body.strip():
                     skipped += 1

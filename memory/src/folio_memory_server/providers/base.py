@@ -19,6 +19,16 @@ class Usage:
     latency_ms: int = 0
 
 
+class OutputTruncated(RuntimeError):
+    """답이 출력 한도에서 잘렸다. 같은 입력으로는 또 잘리므로 부르는 쪽이 입력을 줄여 다시 한다.
+
+    돈은 이미 냈으므로 usage를 들고 간다."""
+
+    def __init__(self, purpose: str, usage: Usage):
+        super().__init__(f"{purpose}: output limit reached")
+        self.usage = usage
+
+
 class Embedder(Protocol):
     model: str
 

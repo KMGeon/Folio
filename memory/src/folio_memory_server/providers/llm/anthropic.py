@@ -1,34 +1,33 @@
-"""Anthropic 구조화 출력(messages.parse)으로 추출·드림."""
+"""Anthropic 구조화 출력(json_schema)으로 추출·드림."""
 
 from __future__ import annotations
 
 import time
 
-from ..base import Usage
+import anthropic
+
+from ..base import OutputTruncated, Usage
 from .prompts import DREAM_SYSTEM, EXTRACT_SYSTEM, STANDUP_SYSTEM
 from .schemas import DreamOutput, Extraction, StandupOutput, standup_prompt
 
 
 class AnthropicLLM:
     def __init__(self, api_key: str, extract_model: str, dream_model: str):
-        import anthropic
-
         self.client = anthropic.Anthropic(api_key=api_key, max_retries=3, timeout=300)
         self.extract_model = extract_model
         self.dream_model = dream_model
 
     def _parse(self, model, system, user, schema, purpose, max_tokens):
         started = time.perf_counter()
-        resp = self.client.messages.parse(
+        # messages.parse는 잘린 답을 stop_reason을 보기 전에 형식 오류로 던진다 → 직접 부르고 끝난 까닭부터 본다
+        resp = self.client.messages.create(
             model=model,
             max_tokens=max_tokens,
             system=system,
             messages=[{"role": "user", "content": user}],
-            output_format=schema,
+            output_config={"format": {"type": "json_schema", "schema": anthropic.transform_schema(schema)}},
         )
-        if resp.stop_reason in ("refusal", "max_tokens") or resp.parsed_output is None:
-            raise RuntimeError(f"{purpose}: stop_reason={resp.stop_reason}")
-        return resp.parsed_output, Usage(
+        usage = Usage(
             "anthropic",
             model,
             purpose,
@@ -36,6 +35,12 @@ class AnthropicLLM:
             resp.usage.output_tokens,
             latency_ms=int((time.perf_counter() - started) * 1000),
         )
+        if resp.stop_reason == "max_tokens":
+            raise OutputTruncated(purpose, usage)
+        answer = "".join(b.text for b in resp.content if b.type == "text")
+        if resp.stop_reason == "refusal" or not answer:
+            raise RuntimeError(f"{purpose}: stop_reason={resp.stop_reason}")
+        return schema.model_validate_json(answer), usage
 
     def extract(self, lines: list[dict], repo: str | None, today: str):
         body = "\n".join(f"[{ln['line_uuid']}] {ln['role']}: {ln['text'][:4000]}" for ln in lines)
