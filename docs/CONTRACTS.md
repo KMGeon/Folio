@@ -63,12 +63,20 @@
 |---|---|
 | `GET /api/auth/google/start?next=/path` | state·PKCE 만들고 Google로 302 |
 | `GET /api/auth/google/callback` | 코드 교환 → id_token 확인(iss, aud, exp, email_verified) → 계정 찾기(`google_sub`, 없으면 허용 이메일이면 만들기) → 세션 쿠키 → `next`로 302 |
+| `GET /api/auth/methods` | `{google, password, setup_required}`. Google 키가 있으면 Google만, 없으면 아이디·비밀번호만 |
+| `POST /api/auth/setup` | 계정이 하나도 없을 때만. `{code, handle, password}` → 마스터 계정 + 세션. `code` = `FOLIO_SETUP_CODE` |
+| `POST /api/auth/password/login` | `{handle, password}` → 세션. 틀리면 401, 여러 번 틀리면 429 + `Retry-After` |
+| `POST /api/auth/password` | 내 비밀번호 바꾸기 `{current, new}`. 다른 브라우저는 로그아웃 |
+| `POST /api/accounts` · `PUT /api/accounts/{id}/password` · `PATCH /api/accounts/{id}/disabled` | 마스터만: 계정 추가 · 비밀번호 재설정 · 정지(로그인과 토큰 모두) |
 | `POST /api/auth/logout` | 세션 지우고 쿠키 만료 |
 | `GET /api/me` | `{account_id, handle, role, email}` |
 
 - 쿠키 `folio_session`: 무작위 32바이트, DB에는 sha256만, 30일, `HttpOnly; Secure; SameSite=Lax; Path=/`.
 - 쿠키로 오는 상태 변경 요청(POST/PUT/PATCH/DELETE)은 `Origin`이 `FOLIO_PUBLIC_URL`과 같아야 한다.
-- 환경 변수: `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`, `FOLIO_PUBLIC_URL`, `FOLIO_ALLOWED_EMAILS`(쉼표), `SERVER_DATABASE_URL`, `MEMORY_URL`(기본 `http://memory:8000`), `MEMORY_SERVICE_KEY`.
+- 비밀번호는 Argon2id 해시로만 둔다(되돌릴 수 없음). 12자 이상. 틀린 횟수는 아이디와 IP마다 DB(`app.login_attempts`)에 세고, 10번부터 30초 → 최대 15분 기다리게 한다.
+- 쿠키의 `Secure`는 `FOLIO_PUBLIC_URL`이 https일 때만 붙는다. 집 안 `http://` 주소에서도 로그인이 유지된다.
+- 비밀번호를 잊으면 서버에서 `folio-server reset-password <아이디>`.
+- 환경 변수: `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`, `FOLIO_PUBLIC_URL`, `FOLIO_ALLOWED_EMAILS`(쉼표), `FOLIO_SETUP_CODE`(16자 이상, 비밀번호 로그인일 때 첫 관리자용), `SERVER_DATABASE_URL`, `MEMORY_URL`(기본 `http://memory:8000`), `MEMORY_SERVICE_KEY`.
 
 ## 6. web
 

@@ -12,6 +12,7 @@ from datetime import UTC, datetime, timedelta
 from fastapi import FastAPI
 
 from folio_server.auth import repo as auth_repo
+from folio_server.auth import throttle
 from folio_server.jobs import slot, watch
 from folio_server.jobs.catalog import CLEANUP
 from folio_server.jobs.table import EARLY, previous_slot
@@ -33,6 +34,7 @@ async def daily_cleanup(app: FastAPI, now: datetime) -> Outcome:
     await store.forget([job.key for job in catalog.jobs], [host.key for host in catalog.hosts])
     async with app.state.db.tx() as s:
         removed = await auth_repo.delete_expired(s, now)
+        await throttle.delete_old(s, now)
     return True, f"끝난 로그인 {removed}개 정리"
 
 

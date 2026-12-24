@@ -4,9 +4,12 @@ from __future__ import annotations
 
 import re
 import uuid
+from datetime import UTC, datetime
 
 from folio_server.accounts import repo
 from folio_server.accounts.repo import AccountRow, account_row
+from folio_server.auth import repo as auth_repo
+from folio_server.auth import throttle
 from folio_server.db.engine import Database
 from folio_server.shared.errors import StoreConflict
 
@@ -52,6 +55,8 @@ async def for_google(db: Database, *, sub: str, email: str, allowed: frozenset[s
     async with db.tx() as s:
         found = await repo.by_google_sub(s, sub)
         if found is not None:
+            if found.disabled_at is not None:
+                raise NotAllowed()
             if email and found.email != email:
                 found.email = email
             found.picture_url = picture
@@ -60,6 +65,8 @@ async def for_google(db: Database, *, sub: str, email: str, allowed: frozenset[s
             raise NotAllowed()
         unlinked = await repo.unlinked_by_email(s, email)
         if unlinked is not None:
+            if unlinked.disabled_at is not None:
+                raise NotAllowed()
             unlinked.google_sub = sub
             unlinked.picture_url = picture
             return account_row(unlinked)
@@ -78,6 +85,93 @@ async def for_google(db: Database, *, sub: str, email: str, allowed: frozenset[s
                 if found is not None:
                     return account_row(found)
     raise NotAllowed()
+
+
+# ---------- accounts with a password ----------
+
+
+async def any_account(db: Database) -> bool:
+    async with db.tx() as s:
+        return await repo.count(s) > 0
+
+
+async def create_first(db: Database, handle: str, password_hash: str) -> AccountRow | None:
+    """The master of a fresh server; None when any account exists (two at once: the table lock lets one through)."""
+    async with db.tx() as s:
+        await repo.lock(s)
+        if await repo.count(s):
+            return None
+        return account_row(await repo.create(s, handle=handle, role="master", password_hash=password_hash))
+
+
+async def create_with_password(db: Database, handle: str, password_hash: str, role: str) -> AccountRow | None:
+    """None when the name is taken."""
+    async with db.tx() as s:
+        await repo.lock(s)
+        if await repo.handle_taken(s, handle):
+            return None
+        return account_row(await repo.create(s, handle=handle, role=role, password_hash=password_hash))
+
+
+async def password_of(db: Database, handle: str) -> tuple[str | None, str | None]:
+    """(account id, hash) of an account that may sign in with a password, else (None, None)."""
+    async with db.tx() as s:
+        a = await repo.by_handle(s, handle)
+        if a is None or a.disabled_at is not None or a.password_hash is None:
+            return None, None
+        return str(a.id), a.password_hash
+
+
+async def rehash(db: Database, account_id: str, old: str, new: str) -> None:
+    """The same password under newer settings. Left alone if the password changed meanwhile."""
+    async with db.tx() as s:
+        a = await repo.by_id(s, account_id)
+        if a is not None and a.password_hash == old:
+            a.password_hash = new
+
+
+async def set_password(db: Database, account_id: str, password_hash: str, keep_session: str | None = None) -> None:
+    async with db.tx() as s:
+        a = await repo.by_id(s, account_id)
+        if a is None:
+            raise LookupError("계정이 없습니다")
+        a.password_hash = password_hash
+        await auth_repo.delete_sessions_of(s, a.id, keep_session)
+
+
+async def reset_password(db: Database, target: str, password_hash: str) -> AccountRow | None:
+    """The master gives another account a new password. Never the master's own (that one needs the current password)."""
+    async with db.tx() as s:
+        a = await repo.by_id(s, target)
+        if a is None or a.role == "master":
+            return None
+        a.password_hash = password_hash
+        await auth_repo.delete_sessions_of(s, a.id)
+        return account_row(a)
+
+
+async def set_disabled(db: Database, target: str, disabled: bool) -> AccountRow | None:
+    """Stops or restores an account (sign-in and tokens). Its memories stay. Never the master."""
+    async with db.tx() as s:
+        a = await repo.by_id(s, target)
+        if a is None or a.role == "master":
+            return None
+        a.disabled_at = datetime.now(UTC) if disabled else None
+        if disabled:
+            await auth_repo.delete_sessions_of(s, a.id)
+        return account_row(a)
+
+
+async def recover(db: Database, handle: str, password_hash: str) -> AccountRow | None:
+    """Operator action (`folio-server reset-password HANDLE`): any account, the master too, and its wait is lifted."""
+    async with db.tx() as s:
+        a = await repo.by_handle(s, handle)
+        if a is None:
+            return None
+        a.password_hash = password_hash
+        await auth_repo.delete_sessions_of(s, a.id)
+        await throttle.clear(s, [throttle.user_key(handle)])
+        return account_row(a)
 
 
 async def bootstrap_master(db: Database, email: str) -> AccountRow:

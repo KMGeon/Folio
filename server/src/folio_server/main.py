@@ -7,11 +7,16 @@ from datetime import UTC, datetime
 from http.cookiejar import CookieJar, DefaultCookiePolicy
 
 import httpx
-from fastapi import APIRouter, FastAPI
+from fastapi import APIRouter, FastAPI, Request, Response
+from fastapi.exception_handlers import request_validation_exception_handler
+from fastapi.exceptions import RequestValidationError
+from fastapi.responses import JSONResponse
 
 from folio_server.accounts.router import router as accounts_router
 from folio_server.auth.deps import parse_tailnet_signal_map
 from folio_server.auth.google import GoogleOAuth
+from folio_server.auth.password_router import router as password_router
+from folio_server.auth.passwords import Passwords
 from folio_server.auth.router import router as auth_router
 from folio_server.auth.session import SessionAuthenticator
 from folio_server.auth.token_auth import TokenAuthenticator
@@ -44,6 +49,7 @@ async def health() -> dict[str, str]:
 ROUTERS = (
     health_router,
     auth_router,
+    password_router,
     tokens_router,
     accounts_router,
     jobs_router,
@@ -56,9 +62,18 @@ ROUTERS = (
 )
 
 
+async def refused_body(request: Request, exc: RequestValidationError) -> Response:
+    """The usual 422, without repeating what was sent: these bodies carry passwords and keys."""
+    if not request.url.path.startswith("/api/"):
+        return await request_validation_exception_handler(request, exc)
+    errors = [{k: v for k, v in e.items() if k in ("type", "loc", "msg")} for e in exc.errors()]
+    return JSONResponse({"detail": errors}, status_code=422)
+
+
 def _new_app(lifespan=None) -> FastAPI:
     """The app with every route and no state: what create_app runs and what the OpenAPI document describes."""
     app = FastAPI(title="folio-server", lifespan=lifespan, docs_url=None, redoc_url=None, openapi_url="/api/openapi.json")
+    app.add_exception_handler(RequestValidationError, refused_body)  # pyright: ignore[reportArgumentType]
     for router in ROUTERS:
         app.include_router(router)
     return app
@@ -91,6 +106,7 @@ def create_app(settings: Settings | None = None, *, run_scheduler: bool = True) 
         )
         app.state.token_auth = TokenAuthenticator(app.state.db, settings.token_cache_ttl)
         app.state.session_auth = SessionAuthenticator(app.state.db, settings.session_days)
+        app.state.passwords = Passwords()
         app.state.google = GoogleOAuth(
             app.state.http,
             settings.google_client_id,

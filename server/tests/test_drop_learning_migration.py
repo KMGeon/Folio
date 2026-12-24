@@ -7,7 +7,7 @@ import psycopg
 from alembic import command
 from psycopg.conninfo import conninfo_to_dict
 
-from folio_server.db.migrate import alembic_config, current_revision, migrate
+from folio_server.db.migrate import alembic_config, current_revision, head_revision, migrate
 
 BOOK_COLUMNS = ("author", "reading_status", "finished_on", "source_id", "source_note")
 
@@ -42,7 +42,7 @@ def test_migration_0005_drops_books_and_principles(database_url):
             conn.execute("insert into app.library_docs (account_id, title, kind, files) values (%s, '스킬', 'skill', %s)", (acc, files))
 
         migrate(url)
-        assert current_revision(url) == "0005"
+        assert current_revision(url) == head_revision()
         with psycopg.connect(url, autocommit=True) as conn:
             assert conn.execute("select kind from app.library_docs").fetchall() == [("skill",)]
             try:
@@ -55,7 +55,7 @@ def test_migration_0005_drops_books_and_principles(database_url):
         command.downgrade(alembic_config(url), "0004")
         assert set(BOOK_COLUMNS) <= _columns(url)
         migrate(url)
-        assert current_revision(url) == "0005" and not _columns(url) & set(BOOK_COLUMNS)
+        assert current_revision(url) == head_revision() and not _columns(url) & set(BOOK_COLUMNS)
     finally:
         with psycopg.connect(database_url, autocommit=True) as admin:
             admin.execute(f"drop database if exists {db} with (force)")

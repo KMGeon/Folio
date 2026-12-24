@@ -50,6 +50,10 @@ class Account(Base):
     # Google 프로필 사진 주소. 로그인할 때마다 새로 적는다.
     picture_url: Mapped[str | None]
     memory_account: Mapped[str]
+    # Argon2id 해시 (auth/passwords.py). Google 로만 로그인하는 계정은 비어 있다.
+    password_hash: Mapped[str | None]
+    # 정지한 계정: 로그인도 토큰도 받지 않는다.
+    disabled_at: Mapped[datetime | None]
     # 옛 Supabase auth.users id. 이전 때 짝을 맞추는 데만 쓴다.
     legacy_auth_user_id: Mapped[uuid.UUID | None] = mapped_column(unique=True)
     created_at: Mapped[datetime] = _now()
@@ -92,6 +96,16 @@ class LoginState(Base):
     next_path: Mapped[str]
     created_at: Mapped[datetime] = _now()
     expires_at: Mapped[datetime]
+
+
+class LoginAttempt(Base):
+    """비밀번호를 틀린 횟수. key 는 아이디나 IP 의 sha256 (auth/throttle.py)."""
+
+    __tablename__ = "login_attempts"
+    key: Mapped[str] = mapped_column(primary_key=True)
+    failures: Mapped[int]
+    last_at: Mapped[datetime] = _now()
+    blocked_until: Mapped[datetime | None]
 
 
 class LibraryDoc(Base):

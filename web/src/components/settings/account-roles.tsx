@@ -1,13 +1,21 @@
 "use client";
 
+import { Button } from "@astryxdesign/core/Button";
+import { TextInput } from "@astryxdesign/core/TextInput";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useState } from "react";
+
+import { FormDialog } from "@/components/app/form-dialog";
+import { PasswordInput } from "@/components/app/password-input";
+import { ErrorState, errorMessage, LoadingState } from "@/components/app/states";
+import { PASSWORD_MIN, useLoginMethods, type Account } from "@/lib/api/auth";
 import { apiFetch } from "@/lib/api/client";
 import { useMe } from "@/lib/api/me";
-import { permits, type Role } from "@/lib/rbac";
-import { ErrorState, LoadingState } from "@/components/app/states";
+import { permits } from "@/lib/rbac";
 
-type Account = { id: string; handle: string; role: Role };
 const key = ["accounts"];
+const send = (path: string, method: string, body: unknown) =>
+  apiFetch<Account>(`/api/accounts${path}`, { method, body: JSON.stringify(body) });
 
 export function AccountRoles() {
   const me = useMe();
@@ -18,41 +26,133 @@ export function AccountRoles() {
 function RoleEditor() {
   const client = useQueryClient();
   const accounts = useQuery({ queryKey: key, queryFn: () => apiFetch<Account[]>("/api/accounts") });
+  const refresh = () => client.invalidateQueries({ queryKey: key });
   const change = useMutation({
-    mutationFn: ({ id, role }: { id: string; role: string }) => apiFetch<Account>(`/api/accounts/${id}/role`, {
-      method: "PATCH", body: JSON.stringify({ role }),
-    }),
-    onSuccess: () => client.invalidateQueries({ queryKey: key }),
+    mutationFn: ({ id, role }: { id: string; role: string }) => send(`/${id}/role`, "PATCH", { role }),
+    onSuccess: refresh,
   });
+  const stop = useMutation({
+    mutationFn: ({ id, disabled }: { id: string; disabled: boolean }) => send(`/${id}/disabled`, "PATCH", { disabled }),
+    onSuccess: refresh,
+  });
+  // With Google sign-in there are no passwords to give out; people come in by the allowed-email list.
+  const hasPasswords = useLoginMethods().data?.password === true;
+  const [adding, setAdding] = useState(false);
+  const [resetting, setResetting] = useState<Account | null>(null);
+  const busy = change.isPending || stop.isPending;
+
   return (
     <section className="mt-8 rounded-lg border border-line bg-surface p-5" aria-labelledby="account-roles-title">
-      <h2 id="account-roles-title" className="text-lg font-semibold">계정 권한</h2>
-      <p className="mt-1 text-sm text-fg-muted">마스터만 역할을 변경할 수 있습니다. 마스터 역할은 이 화면에서 변경할 수 없습니다.</p>
-      {accounts.isPending ? <LoadingState /> : accounts.isError ? (
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <h2 id="account-roles-title" className="text-lg font-semibold">
+          계정 권한
+        </h2>
+        {hasPasswords ? <Button label="계정 추가" onClick={() => setAdding(true)} /> : null}
+      </div>
+      <p className="mt-1 text-sm text-fg-muted">
+        마스터만 역할을 변경할 수 있습니다. 정지한 계정은 로그인과 토큰이 모두 막히고, 기억은 지워지지 않습니다.
+      </p>
+      {accounts.isPending ? (
+        <LoadingState />
+      ) : accounts.isError ? (
         <ErrorState error={accounts.error} onRetry={() => void accounts.refetch()} />
       ) : (
         <ul className="mt-4 divide-y divide-line">
           {accounts.data.map((account) => (
-            <li key={account.id} className="flex items-center justify-between gap-4 py-3">
-              <span>{account.handle}</span>
-              {account.role === "master" ? <span>마스터</span> : (
-                <select
-                  aria-label={`${account.handle} 역할`}
-                  className="rounded border border-line bg-surface px-3 py-2 text-fg"
-                  value={account.role}
-                  disabled={change.isPending}
-                  onChange={(event) => change.mutate({ id: account.id, role: event.target.value })}
-                >
-                  <option value="member">구성원</option>
-                  <option value="admin">관리자</option>
-                </select>
+            <li key={account.id} className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2 py-3">
+              <span className={account.disabled ? "text-fg-muted" : undefined}>
+                {account.handle}
+                {account.disabled ? " (정지됨)" : ""}
+              </span>
+              {account.role === "master" ? (
+                <span>마스터</span>
+              ) : (
+                <div className="flex flex-wrap items-center gap-2">
+                  <select
+                    aria-label={`${account.handle} 역할`}
+                    className="rounded border border-line bg-surface px-3 py-2 text-fg"
+                    value={account.role}
+                    disabled={busy}
+                    onChange={(event) => change.mutate({ id: account.id, role: event.target.value })}
+                  >
+                    <option value="member">구성원</option>
+                    <option value="admin">관리자</option>
+                  </select>
+                  {hasPasswords ? (
+                    <Button label="비밀번호 재설정" size="sm" isDisabled={busy} onClick={() => setResetting(account)} />
+                  ) : null}
+                  <Button
+                    label={account.disabled ? "다시 쓰기" : "정지"}
+                    size="sm"
+                    isDisabled={busy}
+                    onClick={() => stop.mutate({ id: account.id, disabled: !account.disabled })}
+                  />
+                </div>
               )}
             </li>
           ))}
         </ul>
       )}
-      {change.isError ? <p role="alert" className="mt-3 text-danger">권한을 변경하지 못했습니다. 다시 시도해 주세요.</p> : null}
-      {change.isSuccess ? <p role="status" className="mt-3 text-fg-muted">권한이 변경되었습니다. 다른 서버의 에이전트 토큰에는 최대 5분 뒤 반영됩니다.</p> : null}
+      {change.isError || stop.isError ? (
+        <p role="alert" className="mt-3 text-danger">
+          {errorMessage(change.error ?? stop.error)}
+        </p>
+      ) : null}
+      {change.isSuccess || stop.isSuccess ? (
+        <p role="status" className="mt-3 text-fg-muted">
+          변경되었습니다. 다른 서버의 에이전트 토큰에는 최대 5분 뒤 반영됩니다.
+        </p>
+      ) : null}
+      {adding ? <AddAccount onDone={refresh} onClose={() => setAdding(false)} /> : null}
+      {resetting ? <ResetPassword account={resetting} onDone={refresh} onClose={() => setResetting(null)} /> : null}
     </section>
+  );
+}
+
+type DialogProps = { onDone: () => Promise<void>; onClose: () => void };
+
+function AddAccount({ onDone, onClose }: DialogProps) {
+  const [handle, setHandle] = useState("");
+  const [password, setPassword] = useState("");
+  return (
+    <FormDialog
+      title="계정 추가"
+      subtitle="구성원으로 만들어집니다. 아이디와 비밀번호를 그 사람에게 전하고, 로그인한 뒤 비밀번호를 바꾸게 하세요."
+      submitLabel="추가"
+      ready={/^[A-Za-z0-9]{2,32}$/.test(handle.trim()) && password.length >= PASSWORD_MIN}
+      onSubmit={async () => {
+        await send("", "POST", { handle: handle.trim(), password });
+        await onDone();
+      }}
+      onClose={onClose}
+    >
+      <TextInput
+        label="아이디"
+        description="영문자와 숫자 2~32자"
+        value={handle}
+        onChange={(v) => setHandle(v)}
+        autoComplete="off"
+      />
+      <PasswordInput value={password} onChange={setPassword} label="비밀번호" />
+    </FormDialog>
+  );
+}
+
+function ResetPassword({ account, onDone, onClose }: DialogProps & { account: Account }) {
+  const [password, setPassword] = useState("");
+  return (
+    <FormDialog
+      title={`${account.handle} 비밀번호 재설정`}
+      subtitle="이 계정은 모든 브라우저에서 로그아웃됩니다."
+      submitLabel="재설정"
+      ready={password.length >= PASSWORD_MIN}
+      onSubmit={async () => {
+        await send(`/${account.id}/password`, "PUT", { password });
+        await onDone();
+      }}
+      onClose={onClose}
+    >
+      <PasswordInput value={password} onChange={setPassword} />
+    </FormDialog>
   );
 }

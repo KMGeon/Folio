@@ -2,7 +2,7 @@
 
 import { DropdownMenu } from "@astryxdesign/core/DropdownMenu";
 import { useQueryClient } from "@tanstack/react-query";
-import { ChevronDown, ChevronRight, LogOut } from "lucide-react";
+import { ChevronDown, ChevronRight, KeyRound, LogOut } from "lucide-react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { useState, type ReactNode } from "react";
@@ -11,6 +11,7 @@ import { LoginForm } from "@/app/login/login-form";
 import { isSignedOut } from "@/lib/api/client";
 import { useInboxUnread } from "@/lib/api/inbox";
 import { useLibraryCounts, type LibraryCounts } from "@/lib/api/library";
+import { useLoginMethods } from "@/lib/api/auth";
 import { logout as endSession, useMeQuery, type Me } from "@/lib/api/me";
 import { useMemoryStats } from "@/lib/api/memory";
 import { HOME_PATH } from "@/lib/auth-routes";
@@ -30,6 +31,7 @@ import {
   type NavArea,
   type NavItem,
 } from "./nav-items";
+import { ChangePasswordDialog } from "./change-password-dialog";
 import { notify } from "./notify";
 
 const ROLE_LABEL = { master: "마스터", admin: "관리자", member: "구성원" } as const;
@@ -401,6 +403,8 @@ function TopBar({
   const where = locate(pathname);
   const area = areaFor(pathname);
   const AreaIcon = area?.icon;
+  const hasPassword = useLoginMethods().data?.password === true;
+  const [changing, setChanging] = useState(false);
   return (
     <div className="sticky top-0 z-20 flex h-11 shrink-0 items-center gap-2 border-b border-line bg-body px-3 md:px-6">
       <div role="group" aria-label="현재 위치" className="flex min-w-0 items-center gap-2">
@@ -442,6 +446,9 @@ function TopBar({
           items={[
             ...(me ? [{ label: `${me.handle} · ${ROLE_LABEL[me.role]}`, isDisabled: true }] : []),
             { type: "divider" as const },
+            ...(me && hasPassword
+              ? [{ label: "비밀번호 바꾸기", icon: <KeyRound aria-hidden />, onClick: () => setChanging(true) }]
+              : []),
             {
               label: "로그아웃",
               icon: <LogOut aria-hidden />,
@@ -450,6 +457,7 @@ function TopBar({
             },
           ]}
         />
+        {changing ? <ChangePasswordDialog onClose={() => setChanging(false)} /> : null}
       </div>
     </div>
   );

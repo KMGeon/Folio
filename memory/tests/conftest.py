@@ -66,7 +66,7 @@ def database_url():
         migrate(url, SCHEMA)
         yield url
     finally:
-        subprocess.run(["docker", "rm", "-f", name], capture_output=True)
+        subprocess.run(["docker", "rm", "-f", "-v", name], capture_output=True)
 
 
 @pytest.fixture(scope="session")

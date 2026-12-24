@@ -160,7 +160,7 @@ function SignInPanel() {
         <h2 className="mt-2.5 text-2xl font-medium leading-[1.2] tracking-tight">
           <span className="font-serif italic">folio</span> 시작하기
         </h2>
-        <p className="mt-3 text-sm leading-relaxed text-fg-muted">등록된 Google 계정으로 로그인합니다.</p>
+        <p className="mt-3 text-sm leading-relaxed text-fg-muted">등록된 계정으로 로그인합니다.</p>
 
         <div className="mt-8">
           <LoginForm />

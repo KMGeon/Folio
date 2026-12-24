@@ -77,7 +77,11 @@ def _info(t: ApiToken) -> TokenInfo:
 
 async def find_token(s: AsyncSession, token_hash: str) -> TokenRow | None:
     row = (
-        await s.execute(select(ApiToken, Account).join(Account, Account.id == ApiToken.account_id).where(ApiToken.token_hash == token_hash))
+        await s.execute(
+            select(ApiToken, Account)
+            .join(Account, Account.id == ApiToken.account_id)
+            .where(ApiToken.token_hash == token_hash, Account.disabled_at.is_(None))
+        )
     ).first()
     if row is None:
         return None
@@ -176,7 +180,7 @@ async def find_session(s: AsyncSession, token_hash: str, now: datetime) -> Sessi
         await s.execute(
             select(LoginSession, Account)
             .join(Account, Account.id == LoginSession.account_id)
-            .where(LoginSession.token_hash == token_hash, LoginSession.expires_at > now)
+            .where(LoginSession.token_hash == token_hash, LoginSession.expires_at > now, Account.disabled_at.is_(None))
         )
     ).first()
     if row is None:
@@ -200,6 +204,11 @@ async def touch_session(s: AsyncSession, token_hash: str, now: datetime) -> None
 
 async def delete_session(s: AsyncSession, token_hash: str) -> None:
     await s.execute(delete(LoginSession).where(LoginSession.token_hash == token_hash))
+
+
+async def delete_sessions_of(s: AsyncSession, account_id: uuid.UUID, keep: str | None = None) -> None:
+    """Signs the account out everywhere, but for the session whose hash is `keep`."""
+    await s.execute(delete(LoginSession).where(LoginSession.account_id == account_id, LoginSession.token_hash != (keep or "")))
 
 
 async def delete_expired(s: AsyncSession, now: datetime) -> int:
