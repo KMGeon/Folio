@@ -15,13 +15,11 @@ import {
   type LucideIcon,
 } from "lucide-react";
 
-import type { LibraryKind } from "@/lib/api/library";
 import { HOME_PATH } from "@/lib/auth-routes";
-import { MEMORY_ROOM, ROOMS, SHELF_LIST, type RoomKey } from "@/lib/library/shelves";
 import { permits, type Role } from "@/lib/rbac";
 
-/** Which number sits beside an item: all memory episodes, or the docs on one shelf. */
-export type CountKey = "memories" | LibraryKind;
+/** Which number sits beside an item: all memory episodes. */
+export type CountKey = "memories";
 
 export type NavItem = { href: string; label: string; icon: LucideIcon; adminOnly?: boolean; count?: CountKey };
 
@@ -51,12 +49,9 @@ export type NavArea = {
   icon: LucideIcon;
   tone: AreaTone;
   groups: NavGroup[];
-  /** Sits at the foot of the menu, away from the four areas of the library. */
+  /** Sits at the foot of the menu, away from the other areas. */
   foot?: boolean;
 };
-
-const shelfRows = (room: RoomKey): NavItem[] =>
-  SHELF_LIST.filter((s) => s.room === room).map((s) => ({ href: s.path, label: s.label, icon: s.icon, count: s.kind }));
 
 /**
  * The menu: four areas (홈, 에이전트, 우편함, and 관리 at the foot). From 768px one
@@ -81,7 +76,6 @@ export const NAV_AREAS: NavArea[] = [
     tone: TONE.brand,
     groups: [
       {
-        title: MEMORY_ROOM.label,
         items: [
           // Raw notes and events, newest first, with semantic search.
           { href: "/memories", label: "기억", icon: NotebookText, count: "memories" },
@@ -93,7 +87,6 @@ export const NAV_AREAS: NavArea[] = [
           { href: "/dream", label: "드림", icon: MoonStar, adminOnly: true },
         ],
       },
-      { title: ROOMS.docs.label, items: shelfRows("docs") },
     ],
   },
   {

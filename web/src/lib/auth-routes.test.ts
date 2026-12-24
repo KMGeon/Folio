@@ -8,7 +8,7 @@ describe("safeNextPath", () => {
     expect(safeNextPath("/memories")).toBe("/memories");
   });
 
-  test("falls back to the library home for missing, foreign or server targets", () => {
+  test("falls back to the home screen for missing, foreign or server targets", () => {
     for (const raw of [
       null,
       "",
@@ -45,7 +45,7 @@ describe("authRedirect", () => {
     expect(authRedirect("/login", "?next=%2Ftokens", false)).toBeNull();
   });
 
-  test("sends visitors with a cookie from the main page to the library home", () => {
+  test("sends visitors with a cookie from the main page to the home screen", () => {
     expect(authRedirect("/", "?ref=x", true)).toBe("/home");
   });
 

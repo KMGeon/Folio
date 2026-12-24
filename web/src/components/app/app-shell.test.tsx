@@ -5,18 +5,15 @@ import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 
 import { ApiError } from "@/lib/api/client";
-import type { LibraryCounts } from "@/lib/api/library";
 import type { Me } from "@/lib/api/me";
 
 const SITE: Me["site"] = { owner_name: "사용자님", human_desk: null, timezone: "Asia/Seoul" };
-const COUNTS: LibraryCounts = { skill: 5, guide: 1234, note: 0 };
 
 const state = vi.hoisted(() => ({
   me: undefined as Me | undefined,
   meError: null as Error | null,
   pathname: "/memories",
   total: 7366 as number | null,
-  counts: undefined as Record<string, number> | undefined,
   unread: undefined as number | undefined,
   password: false,
 }));
@@ -49,10 +46,6 @@ vi.mock("@/lib/api/memory", () => ({
     spies.summary();
     return { data: state.total === null ? undefined : { episodes: state.total } };
   },
-}));
-
-vi.mock("@/lib/api/library", () => ({
-  useLibraryCounts: () => ({ data: state.counts }),
 }));
 
 vi.mock("@/lib/api/inbox", () => ({
@@ -109,7 +102,6 @@ const names = (list: HTMLElement) => within(list).getAllByRole("link").map((a) =
 beforeEach(() => {
   state.pathname = "/memories";
   state.total = 7366;
-  state.counts = undefined;
   state.unread = undefined;
 });
 
@@ -160,7 +152,7 @@ describe("AppShell", () => {
     expect(home.querySelector('img[src*="folio-mark"]')).not.toBeNull();
   });
 
-  test("on a memory screen 에이전트 is marked and its panel shows 기억 and 자료", () => {
+  test("on a memory screen 에이전트 is marked and its panel shows the memory screens", () => {
     state.me = { account_id: "a1", handle: "friend", role: "member", email: null, site: SITE };
     renderShell();
 
@@ -168,20 +160,18 @@ describe("AppShell", () => {
     expect(rail().getByRole("link", { name: "홈" })).not.toHaveAttribute("aria-current");
     const agent = panel("에이전트");
     expect(agent.getByText("에이전트가 읽고 쓰는 것")).toBeInTheDocument();
-    expect(names(agent.getByRole("list", { name: "기억" })).map((n) => n?.replace(/[\d,\s]+개?/g, ""))).toEqual([
+    expect(names(agent.getByRole("list")).map((n) => n?.replace(/[\d,\s]+개?/g, ""))).toEqual([
       "기억",
       "페이지",
       "브리프",
     ]);
-    expect(names(agent.getByRole("list", { name: "자료" }))).toEqual(["스킬", "지침", "메모"]);
     expect(agent.getByRole("link", { name: "기억, 7,366개" })).toHaveAttribute("aria-current", "page");
-    expect(agent.getByRole("link", { name: "스킬" })).toHaveAttribute("href", "/skills");
   });
 
   test("an admin also finds the memory tools in the panel", () => {
     state.me = { account_id: "a1", handle: "geon", role: "admin", email: null, site: SITE };
     renderShell();
-    const list = panel("에이전트").getByRole("list", { name: "기억" });
+    const list = panel("에이전트").getByRole("list");
     expect(names(list).map((n) => n?.replace(/[\d,\s]+개?/g, ""))).toEqual(["기억", "페이지", "브리프", "드림"]);
   });
 
@@ -199,7 +189,7 @@ describe("AppShell", () => {
     state.total = null;
     renderShell();
     const row = within(screen.getByRole("navigation", { name: "에이전트 화면" }));
-    expect(row.getAllByRole("link").map((a) => a.textContent)).toEqual(["기억", "페이지", "브리프", "스킬", "지침", "메모"]);
+    expect(row.getAllByRole("link").map((a) => a.textContent)).toEqual(["기억", "페이지", "브리프"]);
     expect(row.getByRole("link", { name: "페이지" })).toHaveAttribute("aria-current", "page");
   });
 
@@ -232,25 +222,13 @@ describe("AppShell", () => {
     }
   });
 
-  test("each shelf shows how many docs it holds, and the memory count from the stats", () => {
+  test("기억 shows the memory count from the stats", () => {
     state.me = { account_id: "a1", handle: "geon", role: "admin", email: null, site: SITE };
-    state.counts = COUNTS;
     renderShell();
     const agent = panel("에이전트");
     expect(agent.getByRole("link", { name: "기억, 7,366개" })).toHaveAttribute("href", "/memories");
-    expect(agent.getByRole("link", { name: "스킬, 5개" })).toBeInTheDocument();
-    expect(agent.getByRole("link", { name: "메모, 0개" })).toBeInTheDocument();
     // No count for a screen that is not a pile of things.
     expect(agent.getByRole("link", { name: "드림" })).toBeInTheDocument();
-  });
-
-  test("a member sees shelf counts too", () => {
-    state.me = { account_id: "a1", handle: "friend", role: "member", email: null, site: SITE };
-    state.counts = COUNTS;
-    state.pathname = "/guides";
-    renderShell();
-    expect(panel("에이전트").getByRole("link", { name: "스킬, 5개" })).toBeInTheDocument();
-    expect(panel("에이전트").getByRole("link", { name: "지침, 1,234개" })).toBeInTheDocument();
   });
 
   test("the 우편함 button says how many letters wait to be read", () => {
@@ -267,18 +245,18 @@ describe("AppShell", () => {
     expect(rail().getByRole("link", { name: "우편함" })).toBeInTheDocument();
   });
 
-  test("marks the shelf of the doc being read and names the area in the top bar", () => {
+  test("marks the screen of the page being read and names the area in the top bar", () => {
     state.me = { account_id: "a1", handle: "geon", role: "admin", email: null, site: SITE };
-    state.pathname = "/notes/abc/edit";
+    state.pathname = "/pages/topic/deploy";
     renderShell();
 
     // The area is marked, but only the panel row is the current page.
     expect(rail().getByRole("link", { name: "에이전트" })).toHaveAttribute("aria-current", "true");
-    expect(panel("에이전트").getByRole("link", { name: "메모" })).toHaveAttribute("aria-current", "page");
-    expect(panel("에이전트").getByRole("link", { name: "지침" })).not.toHaveAttribute("aria-current");
+    expect(panel("에이전트").getByRole("link", { name: "페이지" })).toHaveAttribute("aria-current", "page");
+    expect(panel("에이전트").getByRole("link", { name: "브리프" })).not.toHaveAttribute("aria-current");
     const where = within(screen.getByRole("group", { name: "현재 위치" }));
     expect(where.getByText("에이전트")).toBeInTheDocument();
-    expect(where.getByText("메모")).toBeInTheDocument();
+    expect(where.getByText("페이지")).toBeInTheDocument();
   });
 
   test("관리 sits at the foot; its panel splits connecting from running screens", () => {
@@ -308,12 +286,6 @@ describe("AppShell", () => {
     expect(screen.queryByRole("button", { name: "옆 메뉴 접기" })).not.toBeInTheDocument();
     expect(screen.getByRole("navigation", { name: "에이전트 메뉴" })).toBeInTheDocument();
     expect(screen.getByRole("navigation", { name: "관리 메뉴" })).toBeInTheDocument();
-  });
-
-  test("the top bar has no 넣기 menu; each shelf has its own new button", () => {
-    state.me = { account_id: "a1", handle: "friend", role: "member", email: null, site: SITE };
-    renderShell();
-    expect(screen.queryByRole("button", { name: "넣기" })).not.toBeInTheDocument();
   });
 
   test("the top bar shows the area's icon before where you are", () => {

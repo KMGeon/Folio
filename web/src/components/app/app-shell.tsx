@@ -10,7 +10,6 @@ import { Fragment, useState, type ReactNode } from "react";
 import { LoginForm } from "@/app/login/login-form";
 import { isSignedOut } from "@/lib/api/client";
 import { useInboxUnread } from "@/lib/api/inbox";
-import { useLibraryCounts, type LibraryCounts } from "@/lib/api/library";
 import { useLoginMethods } from "@/lib/api/auth";
 import { logout as endSession, useMeQuery, type Me } from "@/lib/api/me";
 import { useMemoryStats } from "@/lib/api/memory";
@@ -69,7 +68,7 @@ function useLogout(): Logout {
 /**
  * The signed-in frame (docs/design-system.md):
  *
- * - from 768px, one side menu on the left with every area (홈, 우편함, 에이전트, 배움, and
+ * - from 768px, one side menu on the left with every area (홈, 우편함, 에이전트, and
  *   관리 at the foot); it is the only menu there, so it always shows;
  * - a 44px top bar: the area's icon with where you are, and the account menu;
  * - the screen, using the full remaining width.
@@ -137,7 +136,7 @@ function Frame({ pathname, me, children }: { pathname: string; me: Me | undefine
         {/*
           Below 1024px a screen wider than the window (a wide table) scrolls sideways inside
           the content, not the whole page with the bars. From 1024px the content stays
-          visible so the page scroll drives sticky columns (the doc view's side column).
+          visible so the page scroll drives sticky columns.
           `relative` keeps screen-reader-only text (absolutely placed) inside that scroll.
         */}
         <main
@@ -351,7 +350,7 @@ function PanelRow({ area, pathname, role }: { area: NavArea; pathname: string; r
   );
 }
 
-/** The number at the end of a menu row. Read aloud as "스킬, 5개"; nothing until it has loaded. */
+/** The number at the end of a menu row. Read aloud as "기억, 5개"; nothing until it has loaded. */
 function Count({ value }: { value: number | null | undefined }) {
   if (value == null) return null;
   return (
@@ -381,16 +380,9 @@ function MemoryCount() {
   return <Count value={data?.episodes} />;
 }
 
-function ShelfCount({ kind }: { kind: keyof LibraryCounts }) {
-  const counts = useLibraryCounts().data;
-  return <Count value={counts?.[kind]} />;
-}
-
 function ItemCount({ item }: { item: NavItem; role?: Me["role"] }) {
   if (item.href === "/inbox") return <UnreadCount />;
-  if (!item.count) return null;
-  if (item.count === "memories") return <MemoryCount />;
-  return <ShelfCount kind={item.count} />;
+  return item.count === "memories" ? <MemoryCount /> : null;
 }
 
 function TopBar({

@@ -3,14 +3,10 @@ import { renderToString } from "react-dom/server";
 import { beforeEach, describe, expect, test, vi } from "vitest";
 
 import type { InboxAgent, InboxAgents, InboxMessage } from "@/lib/api/inbox";
-import type { LibraryDoc } from "@/lib/api/library";
 import type { Episode, MemoryStats, ProfileInfo } from "@/lib/api/memory";
 import type { JobsOverview, ScheduledJob } from "@/lib/api/types";
 
 const mocks = vi.hoisted(() => ({
-  search: new URLSearchParams(),
-  docs: [] as LibraryDoc[],
-  docsState: "ok" as "ok" | "pending" | "error",
   episodes: undefined as Episode[] | undefined,
   episodesError: false,
   episodesQuery: vi.fn(),
@@ -25,23 +21,6 @@ const mocks = vi.hoisted(() => ({
   jobsCalls: [] as boolean[],
 }));
 
-vi.mock("next/navigation", () => ({
-  usePathname: () => "/home",
-  useSearchParams: () => mocks.search,
-}));
-vi.mock("@/lib/api/library", async (orig) => {
-  const real = await orig<typeof import("@/lib/api/library")>();
-  return {
-    ...real,
-    useLibraryDocs: () => ({
-      isPending: mocks.docsState === "pending",
-      isError: mocks.docsState === "error",
-      error: mocks.docsState === "error" ? new Error("x") : null,
-      data: mocks.docsState === "ok" ? mocks.docs : undefined,
-      refetch: vi.fn(),
-    }),
-  };
-});
 vi.mock("@/lib/api/memory", () => ({
   useEpisodes: (filter: unknown) => {
     mocks.episodesQuery(filter);
@@ -112,20 +91,6 @@ function letter(over: Partial<InboxMessage>): InboxMessage {
   };
 }
 
-function doc(over: Partial<LibraryDoc>): LibraryDoc {
-  return {
-    id: "a",
-    title: "f-review",
-    kind: "skill",
-    summary: "머지 전 리뷰",
-    tags: ["리뷰"],
-    files: [{ name: "SKILL.md", body: "PKCE 확인" }],
-    created_at: "2026-11-18T00:00:00Z",
-    updated_at: "2026-11-19T00:00:00Z",
-    ...over,
-  };
-}
-
 function job(over: Partial<ScheduledJob>): ScheduledJob {
   return {
     key: "dream",
@@ -146,14 +111,7 @@ function job(over: Partial<ScheduledJob>): ScheduledJob {
 
 const region = (name: string) => within(screen.getByRole("region", { name }));
 const tiles = () => region("한눈에 보는 숫자");
-const links = (list: HTMLElement) =>
-  within(list)
-    .getAllByRole("link")
-    .map((a) => [a.textContent, a.getAttribute("href")]);
-
 beforeEach(() => {
-  mocks.search = new URLSearchParams();
-  mocks.docsState = "ok";
   mocks.episodesError = false;
   mocks.episodesQuery.mockReset();
   mocks.statsError = false;
@@ -196,29 +154,7 @@ beforeEach(() => {
   ];
   mocks.episodes = [
     { id: 2, profile: "work", kind: "note", body: "folio 배포는 main 푸시로 한다", repo: null, agent: "claude-code", source: null, created_at: "2026-11-20T01:00:00Z" },
-    { id: 1, profile: "work", kind: "event", body: "서재 글은 library_docs 표에 있다", repo: null, agent: "claude-code", source: null, created_at: "2026-11-19T01:00:00Z" },
-  ];
-  mocks.docs = [
-    doc({}),
-    doc({ id: "c", title: "cua-driver", summary: "", updated_at: "2026-11-20T00:00:00Z" }),
-    doc({ id: "g", title: "작업 규칙", kind: "guide", summary: "", tags: [], updated_at: "2026-11-17T00:00:00Z" }),
-    doc({
-      id: "n1",
-      title: "클린 코드",
-      kind: "note",
-      summary: "읽기 좋은 코드",
-      tags: ["코드"],
-      updated_at: "2026-11-10T00:00:00Z",
-    }),
-    doc({ id: "n2", title: "이펙티브 자바", kind: "note", summary: "", tags: [], updated_at: "2026-11-12T00:00:00Z" }),
-    doc({
-      id: "g2",
-      title: "함수는 한 가지 일만 한다",
-      kind: "guide",
-      summary: "",
-      tags: ["코드"],
-      updated_at: "2026-11-15T00:00:00Z",
-    }),
+    { id: 1, profile: "work", kind: "event", body: "기억은 episodes 표에 있다", repo: null, agent: "claude-code", source: null, created_at: "2026-11-19T01:00:00Z" },
   ];
 });
 
@@ -233,9 +169,7 @@ describe("HomeView", () => {
     expect(door("안 읽은 편지 3")).toHaveTextContent("연결된 에이전트 1개");
     expect(door("드림 · 검토할 카드 4")).toHaveAttribute("href", "/dream");
     expect(door("드림 · 검토할 카드 4")).toHaveTextContent("마지막 드림 2시간 전");
-    expect(door("자료 6")).toHaveAttribute("href", "/skills");
-    expect(door("자료 6")).toHaveTextContent("스킬 2 · 지침 2 · 메모 2");
-    expect(tiles().queryByRole("link", { name: /배움/ })).not.toBeInTheDocument();
+    expect(tiles().getAllByRole("link")).toHaveLength(4);
   });
 
   test("an admin also sees the jobs", () => {
@@ -277,7 +211,7 @@ describe("HomeView", () => {
 
   test("the server HTML holds no numbers, since the shell may already have them cached before hydration", () => {
     const html = renderToString(<HomeView />);
-    expect(html).toContain("홈에서 찾기");
+    expect(html).toContain("홈");
     expect(html).not.toContain("전체 기억");
     expect(html).not.toContain("안 읽은 편지");
   });
@@ -289,17 +223,6 @@ describe("HomeView", () => {
     expect(newest.getAllByRole("listitem")).toHaveLength(2);
     expect(newest.getByRole("link", { name: "folio 배포는 main 푸시로 한다" })).toHaveAttribute("href", "/memories?id=2");
     expect(newest.getAllByText(/claude-code/).length).toBe(2);
-  });
-
-  test("the docs changed last across every shelf, each a link to the doc", () => {
-    render(<HomeView />);
-    expect(links(region("최근에 고친 글").getByRole("list", { name: "최근에 고친 글" }))).toEqual([
-      ["cua-driver", "/skills/c"],
-      ["f-review", "/skills/a"],
-      ["작업 규칙", "/guides/g"],
-      ["함수는 한 가지 일만 한다", "/guides/g2"],
-      ["이펙티브 자바", "/notes/n2"],
-    ]);
   });
 
   test("the newest letters, who wrote to whom, and which wait to be read", () => {
@@ -315,14 +238,12 @@ describe("HomeView", () => {
     expect(items[2]).not.toHaveTextContent("확인 부탁");
   });
 
-  test("empty lists say so and offer the first thing to put in", () => {
-    mocks.docs = [];
+  test("empty lists say so", () => {
     mocks.letters = [];
     mocks.episodes = [];
     render(<HomeView />);
     expect(region("최근 기억").getByText("아직 기억이 없습니다")).toBeInTheDocument();
     expect(region("최근 편지").getByText("아직 주고받은 편지가 없습니다")).toBeInTheDocument();
-    expect(region("최근에 고친 글").getByRole("link", { name: "첫 스킬 담기" })).toHaveAttribute("href", "/skills/new");
   });
 
   test("a part that could not be read says so, and the others still show", () => {
@@ -335,33 +256,6 @@ describe("HomeView", () => {
     expect(region("최근 기억").getByText("기억을 불러오지 못했습니다")).toBeInTheDocument();
     expect(region("최근 편지").getByText("편지를 불러오지 못했습니다")).toBeInTheDocument();
     expect(tiles().getByRole("link", { name: "전체 기억 -" })).toHaveAttribute("href", "/memories");
-    expect(tiles().getByRole("link", { name: "자료 6" })).toBeInTheDocument();
-  });
-
-  test("searching finds docs on every shelf at once, grouped by shelf", () => {
-    mocks.search = new URLSearchParams("q=코드");
-    render(<HomeView />);
-    const found = within(screen.getByRole("region", { name: "찾은 글" }));
-    expect(links(found.getByRole("list", { name: "메모 1개" }))).toEqual([["클린 코드", "/notes/n1"]]);
-    expect(links(found.getByRole("list", { name: "지침 1개" }))).toEqual([["함수는 한 가지 일만 한다", "/guides/g2"]]);
-    expect(found.queryByRole("list", { name: /스킬/ })).not.toBeInTheDocument();
-    // The dashboard gives way to what was found.
-    expect(screen.queryByRole("region", { name: "한눈에 보는 숫자" })).not.toBeInTheDocument();
-  });
-
-  test("a search also offers to look for the same words among the memories", () => {
-    mocks.search = new URLSearchParams("q=코드 리뷰");
-    render(<HomeView />);
-    expect(screen.getByRole("link", { name: "기억에서 “코드 리뷰” 찾기" })).toHaveAttribute(
-      "href",
-      "/memories?q=%EC%BD%94%EB%93%9C%20%EB%A6%AC%EB%B7%B0",
-    );
-  });
-
-  test("says so when no doc matches", () => {
-    mocks.search = new URLSearchParams("q=없는말");
-    render(<HomeView />);
-    expect(screen.getByText("자료의 글에서는 찾지 못했습니다")).toBeInTheDocument();
-    expect(screen.getByRole("link", { name: "기억에서 “없는말” 찾기" })).toBeInTheDocument();
+    expect(tiles().getByRole("link", { name: "안 읽은 편지 3" })).toBeInTheDocument();
   });
 });

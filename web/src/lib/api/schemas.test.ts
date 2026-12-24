@@ -3,7 +3,6 @@ import { describe, expect, expectTypeOf, test } from "vitest";
 import type { Me } from "./me";
 import { EPISODE_KINDS, episodeKindFrom, type EpisodeKind, type RecallBody } from "./memory";
 import type { InboxAgent } from "./inbox";
-import type { LibraryCounts, LibraryKind } from "./library";
 import type { ScheduledJob, TokenScope } from "./types";
 
 // These are checked by `tsc --noEmit` (the test files are part of the project): the web's
@@ -19,10 +18,9 @@ describe("generated API types", () => {
     expectTypeOf<TokenScope>().toEqualTypeOf<"memory" | "jobs:report">();
   });
 
-  test("the account, the address book and the library follow the server", () => {
+  test("the account and the address book follow the server", () => {
     expectTypeOf<Me["role"]>().toEqualTypeOf<"master" | "admin" | "member">();
     expectTypeOf<InboxAgent["receives"]>().toEqualTypeOf<"webhook" | "pull" | "search" | "unknown">();
-    expectTypeOf<keyof LibraryCounts>().toEqualTypeOf<LibraryKind>();
   });
 
   test("memory request shapes come from memory's document", () => {
