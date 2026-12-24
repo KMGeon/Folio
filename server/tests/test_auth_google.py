@@ -109,15 +109,16 @@ async def test_callback_makes_account_session_and_redirects(client, g, sql):
     assert sql.execute("select token_hash from app.login_sessions").fetchone()[0] == session_hash(raw)
     assert sql.execute("select count(*) from app.login_states").fetchone()[0] == 0  # used up
     acc = sql.execute("select handle, role, google_sub, email, memory_account from app.accounts").fetchone()
-    assert acc == ("owner", "member", "google-sub-1", "owner@example.com", "owner")
+    assert acc == ("owner", "master", "google-sub-1", "owner@example.com", "owner")  # the first one owns the server
     me = await client.get("/api/me")
     assert me.status_code == 200
     assert me.json() == {
         "account_id": me.json()["account_id"],
         "handle": "owner",
-        "role": "member",
+        "role": "master",
         "email": "owner@example.com",
         "picture_url": None,
+        "site": {"owner_name": "사용자님", "human_desk": None, "timezone": "Asia/Seoul"},
     }
     assert me.headers["cache-control"] == "no-store"
 

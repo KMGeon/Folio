@@ -20,7 +20,7 @@
 VERSION=2
 set -uo pipefail
 
-URL=${FOLIO_URL:-https://folio.ai.kr}
+URL=${FOLIO_URL:-} # no default: a forgotten address must not send the token and the output elsewhere
 HOST=${FOLIO_HOST:-}
 SPOOL=${FOLIO_JOBS_SPOOL:-$HOME/.local/state/folio-job/spool}
 TOKEN=${FOLIO_JOBS_TOKEN:-}
@@ -43,6 +43,8 @@ say() { echo "folio-job: $*" >&2; }
 now() { date -u +%Y-%m-%dT%H:%M:%SZ; }
 number() { case "$1" in '' | *[!0-9]*) return 1 ;; *) return 0 ;; esac; }
 
+[ -n "$URL" ] || say "FOLIO_URL is not set: the job runs, but folio is not told"
+
 WORK=$(mktemp -d "${TMPDIR:-/tmp}/folio-job.XXXXXX") || exit 70
 OUT=$WORK/out
 RESP=$WORK/answer
@@ -56,7 +58,7 @@ trap 'rm -rf "$WORK"; [ -z "$PENDING" ] || rm -f "$PENDING"; [ "$LOCKED" -eq 0 ]
 # ("000": folio could not be reached), $RESP the answer.
 request() {
   CODE=000
-  [ -n "$TOKEN" ] || return 1
+  [ -n "$TOKEN" ] && [ -n "$URL" ] || return 1
   CODE=$(printf 'header = "X-API-Key: %s"\n' "$TOKEN" |
     curl -sS -K - -o "$RESP" -w '%{http_code}' --max-time 10 --retry "${4:-1}" --retry-delay 2 \
       --retry-connrefused -X "$1" -H 'Content-Type: application/json' --data-binary "$3" "$URL$2" \

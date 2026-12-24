@@ -7,6 +7,14 @@ from pydantic import BaseModel
 Role = Literal["master", "admin", "member"]
 
 
+class Site(BaseModel):
+    """How this server speaks of its owner, and its clock."""
+
+    owner_name: str
+    human_desk: str | None
+    timezone: str
+
+
 class Me(BaseModel):
     """`GET /api/me`: the account behind the session cookie."""
 
@@ -15,6 +23,7 @@ class Me(BaseModel):
     role: Role
     email: str | None
     picture_url: str | None = None
+    site: Site
 
 
 class LoginMethods(BaseModel):

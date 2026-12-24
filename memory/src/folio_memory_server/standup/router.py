@@ -16,8 +16,9 @@ router = APIRouter(prefix="/api/memory")
 
 
 def _day(day: date | None) -> date:
-    d = day or service.today_kst()
-    if d > service.today_kst():
+    today = service.today(A())
+    d = day or today
+    if d > today:
         raise HTTPException(422, "아직 오지 않은 날입니다")
     return d
 

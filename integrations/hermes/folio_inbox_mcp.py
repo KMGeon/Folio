@@ -16,7 +16,6 @@ import sys
 import urllib.error
 import urllib.request
 
-BASE = os.environ.get("FOLIO_BASE_URL", "https://folio.ai.kr").rstrip("/")
 ENV_FILE = pathlib.Path(os.environ.get("HERMES_HOME", pathlib.Path.home() / ".hermes")) / ".env"
 TIMEOUT = 15
 SERVER = {"name": "folio-inbox", "version": "1.1.0"}
@@ -25,13 +24,13 @@ SEND = {
     "name": "inbox_send",
     "description": (
         "folio 우편함으로 편지를 보낸다. 받은 편지에 답장할 때도 이것을 쓴다: to에 보낸 이 이름, "
-        "reply_to에 받은 편지 번호를 넣는다. 받는 이: 다른 에이전트 이름. 무건님의 허락·결정이 필요하면 'muse'에게 보낸다. "
+        "reply_to에 받은 편지 번호를 넣는다. 받는 이: 다른 에이전트 이름. 사람의 허락·결정이 필요하면 inbox_agents의 rules를 따른다. "
         "이미 답장인 편지(payload에 reply_to가 있는 편지)에는 다시 답장하지 않는다."
     ),
     "inputSchema": {
         "type": "object",
         "properties": {
-            "to": {"type": "string", "description": "받는 이: 에이전트 이름 (예: claude-code, muse). 무건님께 물을 일은 muse"},
+            "to": {"type": "string", "description": "받는 이: 에이전트 이름 (예: claude-code)"},
             "body": {"type": "string", "description": "편지 내용 (16,000자까지)"},
             "reply_to": {"type": "integer", "description": "답장이면 받은 편지 번호"},
         },
@@ -51,17 +50,22 @@ AGENTS = {
 TOOLS = [SEND, AGENTS]
 
 
-def token() -> str:
-    value = os.environ.get("FOLIO_INBOX_TOKEN", "").strip()
+def _setting(name: str) -> str:
+    """환경 변수, 없으면 ~/.hermes/.env."""
+    value = os.environ.get(name, "").strip()
     if value:
         return value
     try:
         for line in ENV_FILE.read_text().splitlines():
-            if line.startswith("FOLIO_INBOX_TOKEN="):
+            if line.startswith(f"{name}="):
                 return line.split("=", 1)[1].strip().strip('"').strip("'")
     except OSError:
         pass
     return ""
+
+
+def token() -> str:
+    return _setting("FOLIO_INBOX_TOKEN")
 
 
 def _request(method: str, path: str, body: dict | None = None) -> tuple[bool, object]:
@@ -69,8 +73,12 @@ def _request(method: str, path: str, body: dict | None = None) -> tuple[bool, ob
     key = token()
     if not key:
         return False, "FOLIO_INBOX_TOKEN 이 없습니다. ~/.hermes/.env 에 넣어 주세요"
+    # 기본 주소를 두지 않는다: 빠뜨리면 토큰과 편지가 엉뚱한 서버로 간다
+    base = _setting("FOLIO_BASE_URL").rstrip("/")
+    if not base.startswith(("https://", "http://")):
+        return False, "FOLIO_BASE_URL 이 없습니다. ~/.hermes/.env 에 folio 주소를 넣어 주세요 (예: https://folio.example.com)"
     req = urllib.request.Request(
-        f"{BASE}{path}",
+        f"{base}{path}",
         method=method,
         data=None if body is None else json.dumps(body, ensure_ascii=False).encode(),
         headers={

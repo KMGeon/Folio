@@ -1,6 +1,6 @@
 {
   "name": "folio-memory",
-  "version": "0.6.1",
+  "version": "0.6.2",
   "description": "folio-memory for Antigravity: 기억 주입·검색·대화 기록 업로드, folio 우편함 도구와 질문 때 새 편지 알림",
   "author": {
     "name": "KMGeon"

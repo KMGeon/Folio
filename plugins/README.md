@@ -84,6 +84,7 @@ python3 ~/.claude/plugins/cache/<마켓>/folio-memory/0.3.0/bin/folio-memory set
 
 | 환경 변수 (옛 이름) | 기본 | 뜻 |
 |---|---|---|
+| `FOLIO_MEMORY_SKIP_DIRS` | (없음) | 기억과 잇지 않을 폴더를 `:`로 이어 적음 (그 아래 폴더도). 대화를 올리지 않고 질문으로 검색하지도 않는다 |
 | `FOLIO_MEMORY_INBOX_WATCH_SECONDS` (`MEM0_CODE_INBOX_WATCH_SECONDS`) | `30` | 확인 간격(초). `0`이면 지켜보지 않는다 |
 | `FOLIO_MEMORY_INBOX_WATCH_LIFETIME` (`MEM0_CODE_INBOX_WATCH_LIFETIME`) | `21600` | 한 번 지켜보는 최대 시간(초). 더 크게 잡아도 21600 |
 | `FOLIO_MEMORY_INBOX_DESKTOP_NOTICE` (`MEM0_CODE_INBOX_DESKTOP_NOTICE`) | `true` | `false`면 macOS 알림 센터에 안 띄움 |

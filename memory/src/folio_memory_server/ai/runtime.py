@@ -57,6 +57,7 @@ def build_models(s: Settings, cfg: config.AiConfig) -> tuple[Embedder, Reranker,
     llm: LLM = MissingLLM()
     if cfg.llm and make and cfg.llm.provider in cfg.keys:
         llm = make(cfg.keys[cfg.llm.provider], cfg.llm.extract_model, cfg.llm.dream_model)
+        llm.language = s.language
     # 순위 다시 매기기는 Voyage에만 있다. 키가 없으면 검색이 처음 순위를 그대로 쓴다.
     voyage = cfg.keys.get("voyage")
     reranker: Reranker = VoyageReranker(voyage, s.rerank_model, s.rerank_timeout) if voyage else NoopReranker()

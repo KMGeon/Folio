@@ -2,7 +2,7 @@
 
 카드(합치기·나누기·이름 바꾸기·공용 승격)도 드림이 끝나면 바로 반영한다 (`dream_auto_apply`).
 브리프 카드(`brief_edit`)는 서로 다른 노트 5개 이상(`BRIEF_MIN_EVIDENCE`)을 근거로 댄 것만 만들고,
-에이전트 칸 카드는 바로 반영하지만 공용 칸 카드는 모든 에이전트가 따르는 무건님 지침이라 사람이 승인해야 반영한다.
+에이전트 칸 카드는 바로 반영하지만 공용 칸 카드는 모든 에이전트가 따르는 주인의 지침이라 사람이 승인해야 반영한다.
 고정(pinned) 페이지는 드림도 카드도 건드리지 않는다."""
 
 from __future__ import annotations
@@ -21,7 +21,7 @@ from folio_memory_server.db.models import Card, Chunk, Episode, EpisodeMark, Pag
 from folio_memory_server.ingest import chunks
 from folio_memory_server.pages import briefs as brief_ops
 from folio_memory_server.pages import cards as card_ops
-from folio_memory_server.pages.schemas import SHARED
+from folio_memory_server.pages.schemas import ME, SHARED
 from folio_memory_server.providers.base import OutputTruncated
 from folio_memory_server.providers.llm.schemas import BRIEF_MIN_EVIDENCE, CARD_PAYLOADS, card_pages, card_payload
 from folio_memory_server.worker import queue as jobs
@@ -218,7 +218,7 @@ def _run(app, account, profile, run_id, job_id, include_legacy=False) -> dict:
         ids = [i for i in w.episode_ids if i in ep_ids and i not in assigned]
         if not ids:
             continue
-        bad = (not SLUG_RE.match(w.slug)) or (w.type == "entity" and w.slug == "kim-mugeon" and profile != "personal")
+        bad = (not SLUG_RE.match(w.slug)) or (w.type == "entity" and w.slug == ME and profile != "personal")
         if bad:
             held.update(claim(ids))
             continue
@@ -260,7 +260,7 @@ def _run(app, account, profile, run_id, job_id, include_legacy=False) -> dict:
         tg = payload.get("target")
         if tg and (tg["type"], tg["slug"]) in seen_page:
             payload["target_version"] = seen_page[(tg["type"], tg["slug"])]["version"]
-        if c.kind == "promote_shared" and pg and pg.get("slug") == "kim-mugeon":
+        if c.kind == "promote_shared" and pg and pg.get("slug") == ME:
             continue
         if c.kind == "brief_edit":
             ids = _real_evidence(app, account, payload["evidence_episode_ids"])

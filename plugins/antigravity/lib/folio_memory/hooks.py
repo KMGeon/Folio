@@ -182,6 +182,8 @@ def on_user_prompt(client: MemoryClient, agent: str, inp: dict) -> str | None:
     prompt = (inp["prompt"] or "").strip()
     if inp["subagent"] or not inp["first_invocation"] or len(prompt) < MIN_PROMPT_CHARS or prompt.startswith("/"):
         return None
+    if private(inp["cwd"]):  # 질문도 검색하러 나가지 않는다
+        return None
     st = load_state(agent, inp["session_id"])
     seen = set(st.get("injected", []))
     hits = client.recall(
@@ -200,6 +202,12 @@ def on_user_prompt(client: MemoryClient, agent: str, inp: dict) -> str | None:
     return format_hits(fresh)
 
 
+def private(cwd: str) -> bool:
+    """기억과 이어 주지 않을 폴더 (FOLIO_MEMORY_SKIP_DIRS). 그 아래 폴더도 같다."""
+    dirs = tuple(p.strip() for p in os.environ.get("FOLIO_MEMORY_SKIP_DIRS", "").split(os.pathsep) if p.strip())
+    return inbox_watch.skipped_dir(cwd, dirs)
+
+
 def on_stop(client: MemoryClient, agent: str, inp: dict) -> str | None:
     path, sid = inp["transcript_path"], inp["session_id"]
     if inp["subagent"] or not path or not sid:
@@ -207,6 +215,8 @@ def on_stop(client: MemoryClient, agent: str, inp: dict) -> str | None:
     st = load_state(agent, sid)
     offset = st.get("offset", 0) if st.get("path") == path else 0
     lines, end = PARSERS[agent](path, offset)
+    if private(inp["cwd"]):  # 올리지 않되 자리는 옮긴다: 나중에 다른 폴더로 옮겨도 여기서 한 말은 올라가지 않는다
+        lines = []
     if lines:
         r = client.upload_lines(sid, lines, repo=repo_of(inp["cwd"]), agent=agent)
         log(f"{agent} {sid}: uploaded {r['inserted']} new / {r['duplicates']} dup")

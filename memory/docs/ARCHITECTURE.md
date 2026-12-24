@@ -23,6 +23,6 @@
 
 ## 지키는 규칙 (DB가 막음)
 - 에피소드·원문 줄: 덧붙이기만. 고치기는 `folio.redact`, 지우기는 `folio.purge` 설정 안에서만.
-- `entity/kim-mugeon`은 `personal` 프로필에만 둔다(공용 승격 불가).
+- `entity/me`은 `personal` 프로필에만 둔다(공용 승격 불가).
 - 같은 (계정, 프로필) 드림은 동시에 하나만.
 - 점검: `folio-memory-server doctor` (14가지, 0이면 정상).

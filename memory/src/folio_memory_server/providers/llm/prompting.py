@@ -9,7 +9,7 @@ import anthropic
 from pydantic import BaseModel
 
 from ..base import Usage
-from .prompts import DREAM_SYSTEM, EXTRACT_SYSTEM, STANDUP_SYSTEM
+from .prompts import DREAM_SYSTEM, EXTRACT_SYSTEM, STANDUP_SYSTEM, in_language
 from .schemas import DreamOutput, Extraction, StandupOutput, standup_prompt
 
 EXTRACT_TOKENS = 8000
@@ -18,6 +18,8 @@ STANDUP_TOKENS = 4000
 
 
 class PromptLLM(ABC):
+    language = "한국어"  # 만든 뒤 설정에서 넣는다 (ai/runtime.py)
+
     def __init__(self, extract_model: str, dream_model: str):
         self.extract_model = extract_model
         self.dream_model = dream_model
@@ -29,7 +31,7 @@ class PromptLLM(ABC):
     def extract(self, lines: list[dict], repo: str | None, today: str):
         body = "\n".join(f"[{ln['line_uuid']}] {ln['role']}: {ln['text'][:4000]}" for ln in lines)
         user = f"오늘: {today}\n저장소: {repo or '(없음)'}\n\n세션 기록:\n{body}"
-        return self._parse(self.extract_model, EXTRACT_SYSTEM, user, Extraction, "extract", EXTRACT_TOKENS)
+        return self._parse(self.extract_model, in_language(EXTRACT_SYSTEM, self.language), user, Extraction, "extract", EXTRACT_TOKENS)
 
     def dream(self, profile: str, episodes: list[dict], pages: list[dict], today: str, briefs: dict[str, str] | None = None):
         ep = "\n".join(
@@ -51,11 +53,11 @@ class PromptLLM(ABC):
         else:
             br = "\n\n".join(f"### {k}\n{(v or '').strip() or '(비어 있음)'}" for k, v in briefs.items())
         user = f"오늘: {today}\nprofile: {profile}\n\n## 지금 브리프 (1계층)\n{br}\n\n## 지금 페이지\n{pg}\n\n## 새 노트\n{ep}"
-        return self._parse(self.dream_model, DREAM_SYSTEM, user, DreamOutput, "dream", DREAM_TOKENS)
+        return self._parse(self.dream_model, in_language(DREAM_SYSTEM, self.language), user, DreamOutput, "dream", DREAM_TOKENS)
 
     def standup(self, day: str, yesterday: list[dict], today: list[dict], previous: dict | None):
         user = standup_prompt(day, yesterday, today, previous)
-        return self._parse(self.extract_model, STANDUP_SYSTEM, user, StandupOutput, "standup", STANDUP_TOKENS)
+        return self._parse(self.extract_model, in_language(STANDUP_SYSTEM, self.language), user, StandupOutput, "standup", STANDUP_TOKENS)
 
     def check(self) -> list[Usage]:
         """고른 모델이 진짜로 쓸 수 있는지: 실제와 같은 답 모양·출력 한도로 빈 요청을 한 번씩."""

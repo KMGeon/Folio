@@ -23,7 +23,7 @@ def test_full_flow(client, app, admin_h):
             "repo": "folio-ai",
             "lines": lines(
                 "[work/folio-deploy] folio 배포는 oracle 서버에서 docker compose로 한다",
-                "[entity/kim-mugeon] 무건님은 한국어 답변을 선호한다",
+                "[entity/me] 무건님은 한국어 답변을 선호한다",
                 "이거 어떻게 하지?",
                 "일회성: 어제 빌드 캐시 오류는 재시도로 해결",
                 "아마 다음 주에 postgres 17로 올릴 듯",
@@ -52,7 +52,7 @@ def test_full_flow(client, app, admin_h):
     with app.db.raw_tx() as conn:
         pages = {f"{p['type']}/{p['slug']}": p for p in conn.execute("select * from memory_pages").fetchall()}
         marks = conn.execute("select outcome, count(*) as n from memory_episode_marks group by 1 order by 1").fetchall()
-    assert set(pages) == {"work/folio-deploy", "entity/kim-mugeon"}
+    assert set(pages) == {"work/folio-deploy", "entity/me"}
     assert pages["work/folio-deploy"]["version"] == 1
     assert {m["outcome"]: m["n"] for m in marks} == {"held": 1, "kept": 1, "used": 2}
 

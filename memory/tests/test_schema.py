@@ -59,12 +59,12 @@ def test_profile_domain_and_r1(app):
     with pytest.raises(psycopg.errors.CheckViolation):
         with app.db.raw_tx() as conn:
             conn.execute(
-                "insert into memory_pages (account, profile, type, slug, title, summary, current) values ('acct','work','entity','kim-mugeon','t','s','c')"
+                "insert into memory_pages (account, profile, type, slug, title, summary, current) values ('acct','work','entity','me','t','s','c')"
             )
     with pytest.raises(psycopg.errors.CheckViolation):
         with app.db.raw_tx() as conn:
             conn.execute(
-                "insert into memory_pages (account, profile, type, slug, title, summary, current) values ('acct',null,'entity','kim-mugeon','t','s','c')"
+                "insert into memory_pages (account, profile, type, slug, title, summary, current) values ('acct',null,'entity','me','t','s','c')"
             )
 
 

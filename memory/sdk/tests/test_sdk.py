@@ -67,6 +67,24 @@ def test_prompt_is_redacted_before_it_leaves(monkeypatch, tmp_path):
     assert sent and fake_secrets.GITHUB[:12] not in sent[0]["query"]
 
 
+def test_private_folders_send_nothing(monkeypatch, tmp_path, claude_fx):
+    monkeypatch.setenv("FOLIO_MEMORY_STATE_DIR", str(tmp_path / "state"))
+    secret, other = tmp_path / "secret", tmp_path / "other"
+    (secret / "deep").mkdir(parents=True)
+    other.mkdir()
+    monkeypatch.setenv("FOLIO_MEMORY_SKIP_DIRS", str(secret))
+    client, sent = MemoryClient(config=Config(url="http://x", api_key="k", profile=None, timeout=1)), []
+    monkeypatch.setattr(client, "request", lambda m, p, body=None, **kw: sent.append(p) or {"results": [], "inserted": 0, "duplicates": 0})
+    ask = {"prompt": "이 회사 계약 내용을 알려 줘", "subagent": False, "first_invocation": True, "session_id": "s", "cwd": str(secret / "deep")}
+    stop = {"transcript_path": str(claude_fx), "session_id": "s", "subagent": False, "cwd": str(secret)}
+    assert hooks.on_user_prompt(client, "claude-code", ask) is None
+    hooks.on_stop(client, "claude-code", stop)
+    hooks.on_stop(client, "claude-code", {**stop, "cwd": str(other)})  # 다른 폴더로 옮겨도 앞의 말은 올라가지 않는다
+    assert sent == []
+    hooks.on_user_prompt(client, "claude-code", {**ask, "cwd": str(other)})
+    assert len(sent) == 1
+
+
 # ── 대화 기록 ──
 def test_parse_claude(claude_fx):
     lines, end = transcripts.parse_claude(str(claude_fx))

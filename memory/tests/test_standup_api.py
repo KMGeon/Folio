@@ -3,11 +3,11 @@
 from __future__ import annotations
 
 from datetime import datetime, timedelta
+from zoneinfo import ZoneInfo
 
 from folio_memory_server.ingest import episodes
-from folio_memory_server.standup import service
 
-KST = service.KST
+KST = ZoneInfo("Asia/Seoul")
 
 
 def _add(app, n, body, at, agent="claude-code", profile="personal", account="acct", kind="note"):
@@ -17,7 +17,7 @@ def _add(app, n, body, at, agent="claude-code", profile="personal", account="acc
 
 
 def _today_at(hour, days_ago=0):
-    d = service.today_kst() - timedelta(days=days_ago)
+    d = datetime.now(KST).date() - timedelta(days=days_ago)
     return datetime(d.year, d.month, d.day, hour, 10, tzinfo=KST)
 
 
@@ -52,7 +52,7 @@ def test_standup_generate_get_and_edit(client, app, make_key):
 
 def test_standup_carries_previous_today(client, app, make_key):
     h = make_key()
-    yday = (service.today_kst() - timedelta(days=1)).isoformat()
+    yday = (datetime.now(KST).date() - timedelta(days=1)).isoformat()
     client.put(f"/api/memory/standup?day={yday}", json={"today": [{"text": "R2 결정"}]}, headers=h)
     st = client.post("/api/memory/standup/generate", headers=h).json()["standup"]
     assert [i["text"] for i in st["today"]] == ["R2 결정"]
@@ -60,7 +60,7 @@ def test_standup_carries_previous_today(client, app, make_key):
 
 def test_standup_rules(client, make_key):
     h = make_key()
-    future = (service.today_kst() + timedelta(days=1)).isoformat()
+    future = (datetime.now(KST).date() + timedelta(days=1)).isoformat()
     assert client.get(f"/api/memory/standup?day={future}", headers=h).status_code == 422
     assert client.get("/api/memory/standup?day=bad", headers=h).status_code == 422
     too_long = {"today": [{"text": "가" * 301}]}

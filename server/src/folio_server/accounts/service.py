@@ -48,7 +48,7 @@ async def for_google(db: Database, *, sub: str, email: str, allowed: frozenset[s
 
     1. the account already linked to this `sub`;
     2. else an account imported with this email and no Google link yet (allowed emails only);
-    3. else a new member account, if the email is allowed.
+    3. else a new account, if the email is allowed: the master when the server has none, otherwise a member.
 
     The Google photo address is written on every sign-in, so a changed photo shows up at the next one.
     """
@@ -77,7 +77,11 @@ async def for_google(db: Database, *, sub: str, email: str, allowed: frozenset[s
             async with db.tx() as s:
                 if await repo.handle_taken(s, handle):
                     continue
-                return account_row(await repo.create(s, handle=handle, email=email, google_sub=sub, picture_url=picture))
+                # The first allowed person on a server without a master owns it. Two at once: the single-master
+                # index refuses one, which comes back round as a member.
+                role = "member" if await repo.master(s) else "master"
+                made = await repo.create(s, handle=handle, email=email, google_sub=sub, role=role, picture_url=picture)
+                return account_row(made)
         except StoreConflict:
             # Someone took the handle (or the same sub signed in twice at once): look again.
             async with db.tx() as s:

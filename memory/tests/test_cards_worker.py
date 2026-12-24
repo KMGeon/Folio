@@ -85,8 +85,8 @@ def test_split_card(app):
 
 
 def test_promote_rules(app):
-    page(app, "kim-mugeon", "개인정보", type="entity")
-    cid = card(app, "promote_shared", {"page": {"type": "entity", "slug": "kim-mugeon"}})
+    page(app, "me", "개인정보", type="entity")
+    cid = card(app, "promote_shared", {"page": {"type": "entity", "slug": "me"}})
     try:
         cards.decide(app, "acct", cid, True)
         raise AssertionError("R1")

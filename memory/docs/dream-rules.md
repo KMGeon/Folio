@@ -13,18 +13,18 @@
 | 종류 | 무엇 | 예 |
 |---|---|---|
 | work | 프로젝트·저장소의 지금도 유효한 사실·결정·결론, 상태 | `work/folio-ai-deploy`, `work/acme-admin-order` |
-| entity | 사람·회사·서비스·기기, **나 포함** | `entity/kim-mugeon`, `entity/voyage-ai`, `entity/macmini` |
+| entity | 사람·회사·서비스·기기, **나 포함** | `entity/me`, `entity/voyage-ai`, `entity/macmini` |
 | playbook | 일하는 방법·절차·사이트 사용법 | `playbook/oracle-ssh`, `playbook/folio-deploy` |
 | reference | 개념·조사 자료·학습 정리 | `reference/agent-memory-landscape`, `reference/aws-saa` |
 
-근거: 오라클 mem0 실측 (2026-12-20, Aside 사본 2,372건 제외 13,876건) — `project_knowledge` 6,584 · `decisions_and_constraints` 6,084 → `work` / `workflows` 3,030 → `playbook` / `problems_and_fixes` 2,766 중 일회성 2,021 → `kept` 노트(반복·구조적 결론만 `work`·`playbook`) / `preferences` 1,569 → 1계층 `USER` + `entity/kim-mugeon`.
+근거: 오라클 mem0 실측 (2026-12-20, Aside 사본 2,372건 제외 13,876건) — `project_knowledge` 6,584 · `decisions_and_constraints` 6,084 → `work` / `workflows` 3,030 → `playbook` / `problems_and_fixes` 2,766 중 일회성 2,021 → `kept` 노트(반복·구조적 결론만 `work`·`playbook`) / `preferences` 1,569 → 1계층 `USER` + `entity/me`.
 
 ### 경계 및 범위 규칙
 - 내가 만드는 것 = `work`, 남이 만든 걸 쓰는 것 = `entity`
 - "무엇인가" = `entity`, "어떻게 하나" = `playbook`
 - 프로젝트 결정에 쓰인 조사 → 결론은 `work`, 자료는 `reference`
 - 모르겠으면 `work`
-- **`entity/kim-mugeon` 범위 (확정 R1)**: 반드시 `profile = 'personal'`에 두고 **공용(`NULL`) 승격을 금지**한다 (연락처·주소 등 개인정보 유출 차단). 여러 프로필에 공통으로 필요한 선호·성향은 1계층 `USER`에만 둔다.
+- **`entity/me` 범위 (확정 R1)**: 반드시 `profile = 'personal'`에 두고 **공용(`NULL`) 승격을 금지**한다 (연락처·주소 등 개인정보 유출 차단). 여러 프로필에 공통으로 필요한 선호·성향은 1계층 `USER`에만 둔다.
 
 ### 페이지 크기 및 분할 규칙 (확정 R3)
 - `work` 페이지 = **프로젝트 × 주제** (프로젝트당 한 장 아님). `slug = "프로젝트-주제"`, 대표 `repo` 열도 함께 기록.
@@ -62,10 +62,10 @@
 | 페이지 Current 추가·수정 (a·b) | 자동 반영 (`history`로 되돌릴 수 있음) |
 | 페이지 합치기 (`page_merge`) · 나누기 (`page_split`) · 종류/이름 바꾸기 (`page_edit`) | 카드 → 드림 직후 자동 반영 |
 | 1계층 브리프 칸 수정 (`brief_edit`, `scope` = `shared` 또는 에이전트 이름, 칸마다 6,000자 이하) | `shared` 칸 카드 → **사람 승인**, 에이전트 칸 카드 → **바로 반영** (2026-12-21). **`personal` 프로필 드림만**(확정 C4), **서로 다른 노트 5개 이상**이 근거일 때만 만든다. 예전 판은 `memory_briefs`에 남음 |
-| 프로필 → 공용 승격 (`promote_shared`) | 카드 → 자동 반영 (`entity/kim-mugeon` 승격 불가: R1) |
+| 프로필 → 공용 승격 (`promote_shared`) | 카드 → 자동 반영 (`entity/me` 승격 불가: R1) |
 
 2026-12-21부터 mem0 Dream처럼 **카드도 승인 없이 반영**한다 (`MEMORY_DREAM_AUTO_APPLY`, 기본 켜짐. 끄면 예전처럼 웹에서 승인).
-- **공용 칸 브리프 카드만 예외**: 공용 칸은 무건님에 대한 것이고 모든 에이전트가 매 세션 따르는 지침이라 웹 `/dream`에서 사람이 승인해야 반영한다.
+- **공용 칸 브리프 카드만 예외**: 공용 칸은 주인에 대한 것이고 모든 에이전트가 매 세션 따르는 지침이라 웹 `/dream`에서 사람이 승인해야 반영한다.
   에이전트 칸(`macbook` 등)은 그 에이전트가 자기 CLAUDE.md처럼 관리하므로(`memory_brief_update`) 드림 카드도 바로 반영한다.
   - 드림은 노트마다 남긴 에이전트(`agent=`)를 보고, 한 기기에만 맞는 것은 그 칸에 쓴다.
   - 드림은 지금 브리프 칸(공용 + 에이전트마다) 본문과, 가까운 페이지마다 그 페이지에 쓰인 최근 노트 id(최대 20개)를 보고 카드를 쓴다. 기존 문장은 남기고 바뀐 줄만 고친다.
