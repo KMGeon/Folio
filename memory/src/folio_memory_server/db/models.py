@@ -21,6 +21,7 @@ from sqlalchemy import (
     ForeignKey,
     Index,
     Integer,
+    SmallInteger,
     Text,
     UniqueConstraint,
     func,
@@ -273,6 +274,9 @@ class Chunk(Base):
     content_hash: Mapped[str]
     embedding: Mapped[Any] = mapped_column(VECTOR(EMBED_DIM))
     embed_model: Mapped[str]
+    # 검색용 모델을 바꾸는 동안만 찬다 (ai/reindex.py)
+    embedding_next: Mapped[Any | None] = mapped_column(VECTOR(EMBED_DIM))
+    embed_model_next: Mapped[str | None]
     agent: Mapped[str | None]
     repo: Mapped[str | None]
     occurred_at: Mapped[datetime | None]
@@ -317,6 +321,31 @@ class UsageRow(Base):
     latency_ms: Mapped[int | None]
     job_id: Mapped[int | None] = mapped_column(BigInteger, ForeignKey("memory_jobs.id", ondelete="SET NULL"))
     created_at: Mapped[datetime] = _now()
+
+
+class AiSettings(Base):
+    """설치에 한 줄(id=1). 빈 칸은 환경 변수 값을 쓴다 (ai/config.py)."""
+
+    __tablename__ = "memory_ai_settings"
+    id: Mapped[int] = mapped_column(SmallInteger, primary_key=True, server_default=text("1"))
+    llm_provider: Mapped[str | None]
+    extract_model: Mapped[str | None]
+    dream_model: Mapped[str | None]
+    embed_provider: Mapped[str | None]
+    embed_model: Mapped[str | None]
+    next_embed_provider: Mapped[str | None]
+    next_embed_model: Mapped[str | None]
+    version: Mapped[int] = mapped_column(BigInteger, server_default=text("1"))
+
+
+class AiKey(Base):
+    """AI 회사 키. sealed는 암호화한 값 (ai/crypto.py), hint는 끝 4자리."""
+
+    __tablename__ = "memory_ai_keys"
+    provider: Mapped[str] = mapped_column(primary_key=True)
+    sealed: Mapped[str]
+    hint: Mapped[str]
+    updated_at: Mapped[datetime] = _now()
 
 
 def to_dict(obj: Base) -> dict[str, Any]:

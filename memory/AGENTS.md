@@ -19,7 +19,8 @@
 | `worker/` | 작업 큐 넣기(`queue.py`)와 작업자(`runner.py`: SKIP LOCKED, 임대·심장박동, SIGTERM) | |
 | `admin/` | 인증·키(`auth.py`), 사용량 기록(`metering.py`), 점검(`doctor.py`), `/health` `/usage` `/stats` `/profiles` | |
 | `mcp/` | MCP 입구 (`/mcp`, 도구 4개) | |
-| `providers/` | Voyage · Anthropic · 가짜 모델 | |
+| `ai/` | 웹에서 고르는 AI 회사·모델·키: 읽기(`config.py`), 암호화(`crypto.py`), 다시 켜지 않고 갈아 끼우기(`runtime.py`), 검색용 모델 바꾸기(`reindex.py`) | `router.py` `service.py` |
+| `providers/` | OpenAI · Anthropic · Gemini · Voyage · 가짜 모델. 회사를 더하려면 파일 하나 + `registry.py` 한 줄 + 마이그레이션의 회사 목록 | |
 
 층: `router → service(·기능 모듈) → db`. 다른 기능의 router는 부르지 않는다 (MCP만 예외로 기능 router 함수를 다시 쓴다).
 
@@ -36,6 +37,14 @@
 
 - 기존: `X-API-Key` / `Authorization: Bearer` = `memory_keys` 또는 `MEMORY_ADMIN_KEY`.
 - 서비스: `X-Folio-Service-Key` = `MEMORY_SERVICE_KEY` (상수 시간 비교)일 때만 `X-Folio-Account` 등으로 Principal. 틀리거나 계정이 없으면 401. 서비스 키 없이 온 `X-Folio-*`는 무시.
+
+## AI 설정
+
+- 순서: 웹에서 저장한 값(`memory_ai_settings`·`memory_ai_keys`) → 환경 변수(`ANTHROPIC_API_KEY`·`VOYAGE_API_KEY`·`OPENAI_API_KEY`·`GEMINI_API_KEY`).
+- 저장한 키는 `MEMORY_SECRET_KEY`(32자 이상)로 암호화한다. 이 값이 없으면 웹에서 키를 저장할 수 없고, 바꾸면 키를 다시 넣어야 한다.
+- 모델이 없으면 가짜로 대신하지 않는다. 대화는 쌓이고 추출·드림은 대기열에서 기다리며, 검색은 낱말로만 한다.
+- 한 요청·한 작업은 `A()`나 작업자가 준 묶음(`App`) 하나로 끝까지 한다. 도중에 다시 받으면 벡터와 모델 이름이 어긋난다.
+- 검색용 모델을 바꾸면 `switch_index` 작업이 `embedding_next`를 채우고, 다 차면 색인과 설정을 한 트랜잭션에서 바꾼다.
 
 ## 작업자
 

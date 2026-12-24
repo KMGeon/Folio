@@ -8,18 +8,23 @@ from typing import Any
 from fastapi import FastAPI
 
 from folio_memory_server import container
+from folio_memory_server.ai.runtime import Runtime
 
 STATE: dict[str, Any] = {}
 
 
 def A() -> container.App:
-    return STATE["app"]
+    """지금 묶음. 한 요청 안에서 모델과 벡터를 함께 쓰는 일은 받은 묶음 하나로 끝까지 한다."""
+    runtime: Runtime | None = STATE.get("runtime")
+    return runtime.current() if runtime else STATE["app"]
 
 
 @asynccontextmanager
 async def lifespan(_: FastAPI):
     if "app" not in STATE:
         STATE["app"] = container.build()
+        STATE["runtime"] = Runtime(STATE["app"])
     yield
+    STATE.pop("runtime", None)
     if STATE.pop("owned", True) and "app" in STATE:
         STATE.pop("app").close()

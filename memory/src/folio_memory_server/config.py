@@ -16,7 +16,7 @@ SCHEMA_RE = re.compile(r"^[a-z_][a-z0-9_]{0,62}$")
 
 
 class Settings(BaseSettings):
-    model_config = SettingsConfigDict(env_prefix="MEMORY_", frozen=True, validate_by_name=True, extra="ignore")
+    model_config = SettingsConfigDict(env_prefix="MEMORY_", hide_input_in_errors=True, frozen=True, validate_by_name=True, extra="ignore")
 
     database_url: str
     default_account: str  # 관리자 키·CLI가 쓰는 계정. 운영 값은 1Password에서
@@ -24,6 +24,11 @@ class Settings(BaseSettings):
     service_key: str | None = None  # server → memory 서비스 키 (X-Folio-Service-Key)
     voyage_api_key: str | None = Field(None, validation_alias=AliasChoices("VOYAGE_API_KEY", "voyage_api_key"))
     anthropic_api_key: str | None = Field(None, validation_alias=AliasChoices("ANTHROPIC_API_KEY", "anthropic_api_key"))
+
+    openai_api_key: str | None = Field(None, validation_alias=AliasChoices("OPENAI_API_KEY", "openai_api_key"))
+    gemini_api_key: str | None = Field(None, validation_alias=AliasChoices("GEMINI_API_KEY", "gemini_api_key"))
+    # 웹에서 넣은 AI 회사 키를 잠그는 열쇠 (32자 이상). 없으면 웹에서 키를 저장할 수 없다. 바꾸면 저장한 키를 다시 넣어야 한다.
+    secret_key: str | None = None
 
     db_schema: str | None = "memory"  # "public"이면 예전 배치 (스키마 없이)
 
@@ -46,7 +51,16 @@ class Settings(BaseSettings):
     worker_schedule_seconds: float = Field(60.0, gt=0)  # 추출·드림 예약 주기
     worker_stop_timeout_seconds: float = Field(240.0, gt=0)  # SIGTERM 뒤 지금 작업을 기다리는 한도. 넘으면 작업을 되돌리고 끝낸다
 
-    @field_validator("admin_key", "service_key", "voyage_api_key", "anthropic_api_key", mode="before")
+    @field_validator("secret_key")
+    @classmethod
+    def _secret_is_long(cls, v):
+        if v is not None and len(v) < 32:
+            raise ValueError("MEMORY_SECRET_KEY: 32자 이상이어야 합니다")
+        return v
+
+    @field_validator(
+        "admin_key", "service_key", "voyage_api_key", "anthropic_api_key", "openai_api_key", "gemini_api_key", "secret_key", mode="before"
+    )
     @classmethod
     def _blank_is_none(cls, v):
         return v or None  # compose의 `${X:-}`는 빈 문자열로 온다 = 설정 안 함

@@ -97,7 +97,9 @@ def app(settings):
 def clean(app):
     with app.db.raw_tx() as conn:
         conn.execute("set local folio.purge = 'on'")
-        conn.execute(f"truncate {TABLES} restart identity cascade")
+        conn.execute(f"truncate {TABLES}, memory_ai_keys restart identity cascade")
+        conn.execute("delete from memory_ai_settings")
+        conn.execute("insert into memory_ai_settings (id) values (1)")
     yield
 
 

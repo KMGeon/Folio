@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import logging
 import re
 import time
 from datetime import UTC, datetime
@@ -12,6 +13,10 @@ from sqlalchemy.dialects.postgresql import distinct_on
 
 from folio_memory_server.admin import metering
 from folio_memory_server.db.models import EMBED_DIM, Chunk, Episode, EpisodeMark, Page
+from folio_memory_server.providers.base import NotConfigured
+from folio_memory_server.providers.http import ProviderError
+
+log = logging.getLogger(__name__)
 
 RRF_K = 60
 RELATED_CANDIDATES = 60
@@ -146,7 +151,11 @@ def search(
     trace: bool = False,
 ) -> dict:
     t0 = time.perf_counter()
-    qvec = metering.embed(app, [query], "query", account, profiles[0] if profiles else None)[0]
+    qvec = None
+    try:
+        qvec = metering.embed(app, [query], "query", account, profiles[0] if profiles else None)[0]
+    except (NotConfigured, ProviderError) as e:  # 검색용 AI가 없거나 아프면 낱말로만 찾는다
+        log.warning("vector search skipped: %s", e)
     t_embed = time.perf_counter()
     C = Chunk
     # 페이지에 들어간 노트도 찾되 결과에는 그 페이지를 올린다: 페이지는 요약이라 노트의 세부 낱말을 잃을 수 있다.
@@ -157,7 +166,12 @@ def search(
         s.execute(text("set local hnsw.iterative_scan = relaxed_order"))
         s.execute(text("set local hnsw.ef_search = 100"))
         s.execute(text("set local plan_cache_mode = force_custom_plan"))  # 낱말마다 LIKE 선택도가 달라 일반 계획이 맞지 않는다
-        vec_rows = s.execute(select(C.id).where(*vis).order_by(C.embedding.cosine_distance(qvec)).limit(CANDIDATES)).mappings().all()
+        vec_rows: list = []
+        if qvec is not None:
+            # 다른 모델의 벡터와는 거리를 잴 수 없다 (모델을 막 바꾼 뒤 옛 모델로 쓰인 조각이 잠깐 있을 수 있다)
+            same = C.embed_model == app.embedder.model
+            near = select(C.id).where(*vis, same).order_by(C.embedding.cosine_distance(qvec)).limit(CANDIDATES)
+            vec_rows = list(s.execute(near).mappings().all())
         kw_rows: list = []
         if terms:
             matches = [C.text.like(func.likequery(t)) for t in terms]
@@ -187,10 +201,11 @@ def search(
             if want:
                 # 담은 페이지마다 질문에 가장 가까운 조각 하나. 페이지 쪽 보이는 범위(profile·종류)를 그대로 건다.
                 page_vis = _visible(account, profiles, include_shared, False, types)
+                closest = C.embedding.cosine_distance(qvec) if qvec is not None else func.bigm_similarity(C.text, query).desc()
                 picks = s.execute(
                     select(C.id)
                     .where(*page_vis, C.source_type == "page", C.source_id.in_(want))
-                    .order_by(C.source_id, C.embedding.cosine_distance(qvec))
+                    .order_by(C.source_id, closest)
                     .ext(distinct_on(C.source_id))
                 ).scalars()
                 page_chunk = {r["source_id"]: dict(r) for r in _details(s, list(picks))}

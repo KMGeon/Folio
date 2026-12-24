@@ -250,3 +250,22 @@ async def test_every_memory_path_is_forwarded_one_to_one(client, make, owner, mo
     route = mock.route(method=method, url=f"{MEM}{path}").mock(return_value=httpx.Response(200, json={"ok": True}))
     r = await client.request(method, f"/memory{path}", headers=bearer(token), json={} if method in ("POST", "PUT") else None)
     assert r.status_code == 200 and route.called
+
+
+@pytest.mark.parametrize(
+    "path", ["/api/memory/ai", "/api/memory/ai/keys/openai", "/api/memory/a%69/llm", "/api//memory/ai", "/api/memory/AI/llm"]
+)
+async def test_agent_tokens_never_reach_the_ai_settings(client, make, owner, mock, path):
+    """A master's token is an admin in memory. The keys and models are still only for a signed-in person."""
+    route = mock.route(host="memory.test").mock(return_value=httpx.Response(200, json={}))
+    r = await client.put(f"/memory{path}", json={}, headers=bearer(make.token(owner, agent="claude-code")))
+    assert r.status_code == 403 and not route.called
+
+
+async def test_ai_settings_are_for_signed_in_admins(client, make, owner, mock):
+    route = mock.put(f"{MEM}/api/memory/ai/llm").mock(return_value=httpx.Response(200, json={}))
+    member = await make.login(make.account("friend", "member"))
+    assert (await client.put("/memory/api/memory/ai/llm", json={}, headers=member)).status_code == 403
+    assert not route.called
+    assert (await client.put("/memory/api/memory/ai/llm", json={}, headers=await make.login(owner))).status_code == 200
+    assert seen(route).headers["x-folio-admin"] == "1"

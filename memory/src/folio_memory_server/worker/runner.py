@@ -24,6 +24,7 @@ from typing import Any
 from sqlalchemy import and_, func, or_, select, update
 from sqlalchemy.exc import IntegrityError
 
+from folio_memory_server.ai import reindex as ai_reindex
 from folio_memory_server.db.models import Job
 from folio_memory_server.extract import service as extract
 from folio_memory_server.pages import dream
@@ -38,6 +39,13 @@ def _lease(app) -> timedelta:
     return timedelta(seconds=app.settings.job_lease_seconds)
 
 
+def _waiting(app) -> list[str]:
+    """AI가 설정되지 않아 아직 할 수 없는 작업. 실패시키지 않고 대기열에 그대로 둔다."""
+    if not app.can_embed:
+        return ["extract", "dream", "reindex", "redact"]
+    return [] if app.can_think else ["extract", "dream"]
+
+
 def claim(app, worker_id: str = WORKER_ID) -> dict[str, Any] | None:
     """실행할 작업 하나를 잠그고 running으로. 대기 중이고 때가 된 작업, 또는 임대가 끝난(작업자가 죽은) 작업."""
     lease = _lease(app)
@@ -47,7 +55,8 @@ def claim(app, worker_id: str = WORKER_ID) -> dict[str, Any] | None:
             or_(
                 and_(Job.status == "queued", Job.run_after <= func.now()),
                 and_(Job.status == "running", Job.locked_at < func.now() - lease),
-            )
+            ),
+            Job.kind.not_in(_waiting(app)),
         )
         .order_by(Job.run_after, Job.id)
         .with_for_update(skip_locked=True)
@@ -109,6 +118,8 @@ def run_job(app, job) -> dict:
         return dream.run(app, acct, p["profile"], job["id"], bool(p.get("include_legacy")))
     if job["kind"] == "reindex":
         return reindex.reindex(app, acct)
+    if job["kind"] == ai_reindex.KIND:
+        return ai_reindex.run(app, job["id"])
     if job["kind"] == "redact":
         return redact.redact_episode(app, acct, p["episode_id"], p.get("phrases", []), p.get("reason", ""))
     if job["kind"] == "purge":
@@ -210,7 +221,7 @@ def _execute(app, job) -> dict:
 
 
 def schedule(app) -> dict:
-    return {"extract": extract.enqueue_due(app), "dream": dream.enqueue_due(app)}
+    return {"extract": extract.enqueue_due(app), "dream": dream.enqueue_due(app), "switch_index": ai_reindex.enqueue_due(app)}
 
 
 def drain(app, max_jobs: int = 1000) -> list[dict]:
@@ -252,8 +263,11 @@ def _shutdown_watch(app, stop: threading.Event, done: threading.Event, current: 
     on_deadline()
 
 
-def loop(app, stop: threading.Event | None = None, on_deadline=_exit_now) -> None:
-    """작업자 본체. stop이 켜지면 지금 작업을 마치고 돌아온다. 한도를 넘기면 on_deadline (기본: 작업을 되돌리고 프로세스 끝)."""
+def loop(app, stop: threading.Event | None = None, on_deadline=_exit_now, current_app=None) -> None:
+    """작업자 본체. stop이 켜지면 지금 작업을 마치고 돌아온다. 한도를 넘기면 on_deadline (기본: 작업을 되돌리고 프로세스 끝).
+
+    current_app: 작업마다 지금 모델 묶음을 준다 (Runtime.current). 없으면 app을 그대로 쓴다.
+    """
     s = app.settings
     stop = stop or threading.Event()
     done, current = threading.Event(), Current()
@@ -263,6 +277,10 @@ def loop(app, stop: threading.Event | None = None, on_deadline=_exit_now) -> Non
     log.info("worker %s started (lease %ss, stop timeout %ss)", WORKER_ID, s.job_lease_seconds, s.worker_stop_timeout_seconds)
     try:
         while not stop.is_set():
+            try:
+                app = current_app() if current_app else app
+            except Exception:  # DB 끊김: 갖고 있던 묶음으로 계속
+                log.exception("ai settings check failed")
             if time.monotonic() - last > s.worker_schedule_seconds:
                 try:
                     schedule(app)

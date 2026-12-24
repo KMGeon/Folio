@@ -57,6 +57,17 @@
 - 없앰: `/api/dream*`, `/api/sessions*`(옛 세션 업로드), mem0 프록시(`/api/v1/...`, `/mcp/memories`, `/mcp/search` 등 mem0 모양), `/api/summary`(mem0). `/api/usage`는 memory `/usage`를 읽어 돌려준다.
 - 예외 (없앨 예정): 공식 mem0ai `MemoryClient`를 쓰는 에이전트(Hermes)용으로 `/mcp/v1/ping/`, `/mcp/v3/memories/add/`, `/mcp/v1/event/{id}/`, `/mcp/v3/memories/search/` 네 개만 받는다 (server `mem0_compat/`, 인증은 `Authorization: Token <server 토큰>`도 받음). 부를 때마다 `app.mem0_compat_calls`에 센다. 그 밖의 mem0 경로는 다시 열지 않는다.
 
+### AI 설정 (memory `/api/memory/ai`, 관리자만)
+
+| 경로 | 하는 일 |
+|---|---|
+| `GET /api/memory/ai` | 회사별 키 상태(끝 4자리만), 정리용·검색용 모델, 색인 바꾸는 진행 |
+| `GET /api/memory/ai/models/{provider}` | 저장된 키로 쓸 수 있는 모델 |
+| `PUT` · `DELETE /api/memory/ai/keys/{provider}` | 키 저장(회사에 확인 → 암호화) · 지우기 |
+| `PUT /api/memory/ai/llm` · `/embed` | 모델 바꾸기. 저장 전에 실제로 한 번 부른다 |
+
+server는 이 경로를 **관리자가 로그인한 브라우저**에게만 넘긴다. 관리자 계정의 에이전트 토큰도 403.
+
 ## 5. 로그인 (server)
 
 | 경로 | 하는 일 |
