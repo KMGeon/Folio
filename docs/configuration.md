@@ -1,0 +1,48 @@
+# 서버 설정값
+
+서버 설정은 설치 폴더의 `.env` 하나에 있습니다. 처음 설치할 때 `setup.sh`가 만듭니다. 고친 뒤에는 `./setup.sh`를 다시 돌립니다.
+
+> [!IMPORTANT]
+> `.env`에는 비밀값이 들어 있습니다. 남에게 보이거나 git에 올리지 마세요. 잃어버리면 데이터베이스와 저장한 AI 키를 열 수 없으니 백업할 때 꼭 함께 보관합니다.
+
+## 바꿔도 되는 값
+
+| 이름 | 처음 값 | 뜻 |
+|---|---|---|
+| `FOLIO_TIMEZONE` | 이 컴퓨터의 시간대 | 화면의 시각과 하루의 경계 (예: `Asia/Seoul`) |
+| `FOLIO_LANGUAGE` | `한국어` | 기억을 쓰는 말 (예: `English`). 화면은 한국어뿐이다 |
+| `FOLIO_OWNER_NAME` | `사용자님` | 에이전트가 나를 부르는 이름. `님`으로 끝나게 적는다 |
+| `FOLIO_HUMAN_DESK` | 없음 | 사람의 허락이 필요한 편지를 대신 받을 에이전트 |
+| `MEMORY_WORK_REPO_PATTERNS` | `[]` | `work` [칸](profiles.md)에 넣을 저장소 이름 규칙 |
+
+`FOLIO_HUMAN_DESK`와 `MEMORY_WORK_REPO_PATTERNS`는 `.env`에 줄이 없습니다. 쓰려면 새로 적습니다.
+
+## 주소와 로그인
+
+| 이름 | 뜻 |
+|---|---|
+| `FOLIO_PUBLIC_URL` | 브라우저로 여는 주소. 다르면 로그인이 막힌다 |
+| `FOLIO_SITE_ADDRESS` · `FOLIO_HTTP_PORT` · `COMPOSE_FILE` | 주소에 맞춰 함께 바꾼다 |
+| `GOOGLE_CLIENT_ID` · `GOOGLE_CLIENT_SECRET` · `FOLIO_ALLOWED_EMAILS` | Google 로그인. 셋을 모두 채운다 |
+
+바꾸는 순서는 셀프호스트 안내의 [주소 바꾸기](../selfhost/README.md#주소-바꾸기)와 [Google로 로그인하기](../selfhost/README.md#google로-로그인하기)에 있습니다.
+
+## AI 키를 환경 변수로 주기
+
+보통은 설정 화면에서 넣습니다. 파일로 관리하고 싶다면 `.env`에 적어도 됩니다. 화면에 저장한 키가 있으면 그것을 먼저 씁니다.
+
+| 이름 | 회사 |
+|---|---|
+| `OPENAI_API_KEY` | OpenAI |
+| `ANTHROPIC_API_KEY` | Anthropic |
+| `GEMINI_API_KEY` | Google Gemini |
+| `VOYAGE_API_KEY` | Voyage AI |
+
+## 손대지 않는 값
+
+| 이름 | 바꾸면 |
+|---|---|
+| `POSTGRES_PASSWORD` · `SERVER_DB_PASSWORD` · `MEMORY_DB_PASSWORD` | 이미 만든 데이터베이스를 열 수 없다 |
+| `MEMORY_SECRET_KEY` | 저장한 AI 키를 모두 다시 넣어야 한다 |
+| `MEMORY_SERVICE_KEY` | 서버와 기억 엔진이 서로를 확인하는 값 |
+| `FOLIO_VERSION` | `setup.sh`가 적는다 |
