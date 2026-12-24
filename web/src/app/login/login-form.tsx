@@ -3,23 +3,45 @@
 import { Button } from "@astryxdesign/core/Button";
 import { useState, useSyncExternalStore } from "react";
 
+import { ErrorState, LoadingState } from "@/components/app/states";
+import { useLoginMethods } from "@/lib/api/auth";
 import { googleStartPath, safeNextPath } from "@/lib/auth-routes";
+
+import { PasswordForm } from "./password-form";
+import { SetupForm } from "./setup-form";
 
 const subscribe = () => () => {};
 const search = () => window.location.search;
 
-const FAILED = "Google 로그인에 실패했습니다. 다시 시도해 주세요";
+/** `?error=` the server comes back with. Anything else gets the general line, never the raw text. */
+const FAILED: Record<string, string> = {
+  not_allowed: "이 Google 계정은 등록되어 있지 않습니다. 관리자에게 문의하세요",
+  cancelled: "Google 로그인을 취소했습니다",
+  state: "로그인을 이어가지 못했습니다. 주소창의 주소가 서버에 설정한 주소와 같은지 확인하고 다시 시도해 주세요",
+  expired: "로그인 시간이 지났습니다. 다시 시도해 주세요",
+};
+const FAILED_OTHER = "Google 로그인에 실패했습니다. 다시 시도해 주세요";
 
 /**
- * The Google sign-in button. It only navigates: the server
- * (`/api/auth/google/start`) talks to Google, sets the session cookie and comes
- * back to `next`. The server comes back with `?error=` when sign-in failed.
+ * The sign-in this server has: the Google button, a name and a password when it has no
+ * Google keys, or the form for the first account of a fresh server.
  * `nextPath` overrides `?next=` (the app shell's sign-in panel passes the page on show).
  */
 export function LoginForm({ nextPath }: { nextPath?: string }) {
   const query = useSyncExternalStore(subscribe, search, () => "");
   const params = new URLSearchParams(query);
   const next = safeNextPath(nextPath ?? params.get("next"));
+  const methods = useLoginMethods();
+
+  if (methods.isPending) return <LoadingState />;
+  if (methods.isError) return <ErrorState error={methods.error} onRetry={() => void methods.refetch()} />;
+  if (methods.data.setup_required) return <SetupForm next={next} />;
+  if (methods.data.password) return <PasswordForm next={next} />;
+  return <GoogleButton next={next} error={params.get("error")} />;
+}
+
+/** It only navigates: the server talks to Google, sets the session cookie and comes back to `next`. */
+function GoogleButton({ next, error }: { next: string; error: string | null }) {
   const [pending, setPending] = useState(false);
 
   function signIn() {
@@ -29,9 +51,9 @@ export function LoginForm({ nextPath }: { nextPath?: string }) {
 
   return (
     <div className="flex flex-col gap-4">
-      {params.has("error") && !pending ? (
+      {error !== null && !pending ? (
         <p role="alert" className="text-sm text-danger">
-          {FAILED}
+          {(Object.hasOwn(FAILED, error) && FAILED[error]) || FAILED_OTHER}
         </p>
       ) : null}
       <Button

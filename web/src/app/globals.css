@@ -199,6 +199,9 @@
   --color-border: #ffffff1f;
   --color-border-emphasized: #ffffff33;
   --color-text-accent: var(--olive);
+  --color-text-error: #ff8f8f;
+  /* Input boxes: without this the light text sits on the theme's white. */
+  --color-background-surface: #ffffff14;
   color: var(--color-text-primary);
   color-scheme: dark;
 }

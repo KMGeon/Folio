@@ -27,7 +27,7 @@ Next.js 16 · React 19 · TanStack Query · Tailwind 4 · Astryx 디자인 · vi
 
 | 무엇 | 어떻게 |
 |---|---|
-| 로그인 | 버튼이 `/api/auth/google/start?next=<돌아올 경로>`로 이동만 한다. Google·쿠키는 server가 한다 |
+| 로그인 | `GET /api/auth/methods`가 정한다. Google이면 버튼이 `/api/auth/google/start?next=<돌아올 경로>`로 이동만 하고, 아니면 아이디·비밀번호 칸(첫 방문이면 관리자 만들기). 쿠키는 server가 한다 |
 | 세션 | httpOnly 쿠키 `folio_session`. 화면 코드는 토큰을 만지지 않는다 (`apiFetch`가 `credentials: "include"`) |
 | 로그인 여부 | `GET /api/me`. 401이면 앱 틀(`AppShell`)이 화면 대신 로그인 상자를 보인다 (돌려보내지 않음: 만료된 쿠키로 /login을 오가면 맴돈다) |
 | 다른 요청의 401 | `providers.tsx`가 `/api/me`를 다시 묻게 해서 위와 같이 처리 |

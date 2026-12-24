@@ -17,10 +17,12 @@ const state = vi.hoisted(() => ({
   total: 7366 as number | null,
   counts: undefined as Record<string, number> | undefined,
   unread: undefined as number | undefined,
+  password: false,
 }));
 
 const spies = vi.hoisted(() => ({
   logout: vi.fn(),
+  changePassword: vi.fn(),
   replace: vi.fn(),
   refresh: vi.fn(),
   clear: vi.fn(),
@@ -33,6 +35,12 @@ vi.mock("@/lib/api/me", () => ({
   useMe: () => state.me,
   useMeQuery: () => ({ data: state.me, isError: !!state.meError, error: state.meError, refetch: vi.fn() }),
   logout: spies.logout,
+}));
+
+vi.mock("@/lib/api/auth", () => ({
+  PASSWORD_MIN: 12,
+  changePassword: spies.changePassword,
+  useLoginMethods: () => ({ isPending: false, isError: false, data: { google: !state.password, password: state.password, setup_required: false } }),
 }));
 
 vi.mock("@/lib/api/memory", () => ({
@@ -347,6 +355,28 @@ describe("AppShell", () => {
     expect(spies.clear).toHaveBeenCalledTimes(1);
     expect(spies.replace).toHaveBeenCalledWith("/login");
     expect(spies.notifyError).not.toHaveBeenCalled();
+  });
+
+  test("with password sign-in the account menu changes the password", async () => {
+    state.me = { account_id: "a1", handle: "geon", role: "member", email: null };
+    state.password = true;
+    spies.changePassword.mockRejectedValueOnce(new ApiError(400, "지금 비밀번호가 맞지 않습니다")).mockResolvedValueOnce(undefined);
+    try {
+      renderShell();
+      const user = userEvent.setup();
+      await user.click(screen.getByRole("button", { name: "계정 geon" }));
+      await user.click(await screen.findByRole("menuitem", { name: "비밀번호 바꾸기" }));
+      await user.type(screen.getByLabelText("지금 비밀번호"), "old password");
+      await user.type(screen.getByLabelText("새 비밀번호"), "new long password");
+      await user.click(screen.getByRole("button", { name: "바꾸기" }));
+      expect(await screen.findByRole("alert")).toHaveTextContent("지금 비밀번호가 맞지 않습니다");
+      await user.click(screen.getByRole("button", { name: "바꾸기" }));
+      expect(spies.changePassword).toHaveBeenLastCalledWith("old password", "new long password");
+      expect(spies.notifySuccess).toHaveBeenCalledWith("비밀번호를 바꿨습니다");
+      expect(screen.queryByLabelText("새 비밀번호")).not.toBeInTheDocument();
+    } finally {
+      state.password = false;
+    }
   });
 
   test("logout failure shows a message and lets the user try again", async () => {
