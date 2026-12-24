@@ -10,13 +10,31 @@
 
 ## 설치
 
+### 1. 내 서버 띄우기
+
+Docker(compose v2)와 AI 회사 키 하나(OpenAI나 Gemini)가 있으면 됩니다.
+
+```bash
+git clone https://github.com/KMGeon/Folio.git
+cd Folio/selfhost
+./setup.sh
+```
+
+끝나면 주소(`http://localhost:8080`)와 설치 코드가 나옵니다. 그 코드로 관리자 계정을 만들고, **관리 > 설정**에서 AI 키와 모델을 고릅니다.
+다른 기기나 인터넷에서 쓰기, 업데이트, 백업은 [`selfhost/README.md`](selfhost/README.md)에 있습니다.
+
+### 2. Claude Code 붙이기
+
 ```bash
 claude plugin marketplace add KMGeon/Folio
 claude plugin install folio-memory@folio-memory
-folio-memory login --server https://<내-도메인>
+python3 ~/.claude/plugins/cache/folio-memory/folio-memory/*/bin/folio-memory login --server <내 Folio 주소>
 ```
 
-첫 두 줄은 Claude Code에 플러그인을 깔고, 셋째 줄은 Folio 웹에서 만든 토큰을 넣는다. 토큰에 적은 에이전트 이름이 그대로 우편함 주소가 된다.
+셋째 줄은 웹의 **관리 > 토큰**에서 만든 토큰을 묻습니다. 토큰에 적은 에이전트 이름이 그대로 우편함 주소가 됩니다.
+Claude Code 안에서는 `folio-memory`만 쳐도 됩니다. 아래 예시도 그렇게 적었습니다.
+
+> 대화와 기억의 글은 정리와 검색을 위해 **고른 AI 회사로 전송됩니다**. 올리지 않을 폴더는 `FOLIO_MEMORY_SKIP_DIRS=/경로1:/경로2`로 정합니다.
 
 ### 다른 에이전트
 
@@ -47,7 +65,7 @@ folio-memory login --server https://<내-도메인>
 | mem0 | 63.0% | 70.4% | 497ms |
 
 Folio는 여러 에이전트의 대화를 한 곳에 모아 두고, 정리해 두고, 다음 대화에 필요한 것만 골라 넣어 주는 기억 서버다.
-원문은 지우지 않고 덧붙이기만 하며, 정리된 기억은 덮어쓰지 않고 버전으로 남긴다. 내 서버 한 대에서 돈다.
+원문은 지우지 않고 덧붙이기만 하며, 정리된 기억은 덮어쓰지 않고 버전으로 남긴다. 내 서버 한 대에서 돈다. 정리와 검색에 쓰는 AI는 OpenAI · Anthropic · Gemini · Voyage 가운데 고른다.
 
 ## 목차
 
@@ -120,29 +138,9 @@ sequenceDiagram
 
 ## 빠른 시작
 
-### 준비물
+[설치](#설치)를 마친 뒤:
 
-- Folio 서버 주소 (내 서버에 띄운 Folio)
-- Folio 웹에서 만든 토큰 (에이전트 이름 포함)
-- `python3`
-
-### 1. 플러그인 설치
-
-```bash
-claude plugin marketplace add KMGeon/Folio
-claude plugin install folio-memory@folio-memory
-```
-
-### 2. 서버 연결
-
-```bash
-folio-memory login --server https://<내-도메인>
-```
-
-토큰은 화면에 보이지 않게 입력되고 `~/.config/folio-memory/config.json` 에 저장된다.
-환경 변수 `FOLIO_MEMORY_SERVER_URL` · `FOLIO_MEMORY_API_KEY` 로 줘도 된다.
-
-### 3. 확인
+### 확인
 
 ```bash
 folio-memory status
@@ -189,7 +187,7 @@ folio-memory status
 | 0층 원문 | 대화 기록 그대로 |
 | 1층 노트 | 대화에서 뽑은 사실 · 결정 · 문제 한 줄씩 |
 | 2층 페이지 | 주제별로 정리한 기억 (버전으로 남음) |
-| 3층 요약 | 나는 누구고 지금 뭘 하는지 한 장 (사람이 승인한 것만) |
+| 3층 요약 | 나는 누구고 지금 뭘 하는지 한 장 (공용 칸은 사람이 승인한 것만, 에이전트 칸은 자동) |
 
 세션 시작에는 3층 요약이, 질문마다는 검색으로 고른 기억이 에이전트에 들어간다.
 
@@ -264,3 +262,7 @@ folio-memory status
 ---
 
 Made by [KMGeon](https://github.com/KMGeon)
+
+## 라이선스
+
+[Apache License 2.0](LICENSE). 함께 쓰는 글꼴의 라이선스는 [`NOTICE`](NOTICE)에 있습니다.

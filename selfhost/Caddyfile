@@ -1,0 +1,26 @@
+# {$FOLIO_SITE_ADDRESS}: https 면 도메인(인증서 자동), http 면 ":80"
+{$FOLIO_SITE_ADDRESS} {
+	header {
+		X-Content-Type-Options "nosniff"
+		X-Frame-Options "DENY"
+		Referrer-Policy "strict-origin-when-cross-origin"
+		Permissions-Policy "camera=(), microphone=(), geolocation=(), payment=()"
+		-Server
+		-X-Powered-By
+	}
+	@server path /api/* /mcp /mcp/* /memory/*
+	handle @server {
+		request_body {
+			max_size 16MiB
+		}
+		reverse_proxy server:8000 {
+			# Tailscale 신호용 머리글. 이 구성에는 그 입구가 없으므로 밖에서 온 것은 지운다
+			header_up -X-Folio-Tailnet-Src
+		}
+	}
+	handle {
+		# 압축은 화면에만: API·MCP 응답(이벤트 스트림 포함)은 그대로 흘려보낸다
+		encode zstd gzip
+		reverse_proxy web:3000
+	}
+}

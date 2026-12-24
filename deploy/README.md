@@ -1,5 +1,7 @@
 # 배포
 
+이 폴더는 folio.ai.kr 운영용이다 (1Password · ARM · 무중단 교체). 내 서버에 새로 띄우려면 [`selfhost/`](../selfhost/README.md)를 쓴다.
+
 ```
 main push → CI: 바뀐 폴더만 시험 (비밀값 없음)
           → ARM 러너에서 바뀐 서비스만 이미지 빌드 (빌드 캐시 사용)
