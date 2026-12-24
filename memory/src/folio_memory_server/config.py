@@ -7,6 +7,7 @@
 from __future__ import annotations
 
 import re
+from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 from pydantic import AliasChoices, Field, field_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
@@ -30,6 +31,9 @@ class Settings(BaseSettings):
     # 웹에서 넣은 AI 회사 키를 잠그는 열쇠 (32자 이상). 없으면 웹에서 키를 저장할 수 없다. 바꾸면 저장한 키를 다시 넣어야 한다.
     secret_key: str | None = None
 
+    timezone: str = "Asia/Seoul"  # 스탠드업·활동 시간표의 하루 경계. server의 FOLIO_TIMEZONE과 같게
+    language: str = "한국어"  # 노트·페이지·스탠드업을 쓰는 말 (예: English)
+
     db_schema: str | None = "memory"  # "public"이면 예전 배치 (스키마 없이)
 
     embed_model: str = "voyage-4-lite"
@@ -50,6 +54,22 @@ class Settings(BaseSettings):
     worker_idle_seconds: float = Field(2.0, gt=0)  # 할 일이 없을 때 쉬는 시간
     worker_schedule_seconds: float = Field(60.0, gt=0)  # 추출·드림 예약 주기
     worker_stop_timeout_seconds: float = Field(240.0, gt=0)  # SIGTERM 뒤 지금 작업을 기다리는 한도. 넘으면 작업을 되돌리고 끝낸다
+
+    @field_validator("timezone")
+    @classmethod
+    def _known_timezone(cls, v):
+        try:
+            ZoneInfo(v)
+        except (ZoneInfoNotFoundError, ValueError):
+            raise ValueError(f"MEMORY_TIMEZONE: 모르는 시간대입니다: {v}") from None
+        return v
+
+    @field_validator("language")
+    @classmethod
+    def _one_short_line(cls, v):
+        if not re.fullmatch(r"[^\W\d_][\w ()\-]{0,39}", v):
+            raise ValueError("MEMORY_LANGUAGE: 말 이름만 적습니다 (예: English)")
+        return v
 
     @field_validator("secret_key")
     @classmethod

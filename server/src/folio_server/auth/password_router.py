@@ -65,7 +65,11 @@ def from_own_page(request: Request) -> None:
         raise HTTPException(403, "다른 사이트에서 온 요청은 받지 않습니다. 접속한 주소가 FOLIO_PUBLIC_URL과 같은지 확인하세요")
 
 
-async def _count(request: Request, keys: list[str]) -> None:
+def _address(request: Request) -> throttle.Limit:
+    return throttle.per_ip(request.client.host if request.client else None)
+
+
+async def _count(request: Request, keys: list[throttle.Limit]) -> None:
     async with request.app.state.db.tx() as s:
         wait = await throttle.attempt(s, keys, datetime.now(UTC))
     if wait is not None:
@@ -95,7 +99,7 @@ async def setup(body: Setup, request: Request) -> Response:
     expected = request.app.state.settings.folio_setup_code.get_secret_value()
     if not expected:
         raise HTTPException(503, "FOLIO_SETUP_CODE가 없습니다. 서버 설정에 넣고 다시 시작해 주세요")
-    keys = [throttle.ip_key(request.client.host if request.client else None)]
+    keys = [_address(request)]
     try:
         await _count(request, keys)
         if not secrets.compare_digest(body.code.get_secret_value().strip().encode(), expected.encode()):
@@ -114,7 +118,7 @@ async def setup(body: Setup, request: Request) -> Response:
 @router.post("/api/auth/password/login", status_code=204, dependencies=[Depends(password_on), Depends(from_own_page)])
 async def login(body: Login, request: Request) -> Response:
     db, passwords = request.app.state.db, request.app.state.passwords
-    keys = [throttle.user_key(body.handle), throttle.ip_key(request.client.host if request.client else None)]
+    keys = [_address(request), throttle.per_user(body.handle)]
     try:
         await _count(request, keys)
         account_id, stored = await accounts.password_of(db, body.handle)
@@ -122,10 +126,17 @@ async def login(body: Login, request: Request) -> Response:
         if not await passwords.verify(stored, password) or account_id is None or stored is None:
             raise HTTPException(401, "아이디나 비밀번호가 맞지 않습니다", headers=_NO_STORE)
         if passwords.outdated(stored):
-            await accounts.rehash(db, account_id, stored, await passwords.hash(password))
+            renewed = await passwords.hash(password)
+            await accounts.rehash(db, account_id, stored, renewed)
+            stored = renewed
         async with db.tx() as s:
             await throttle.clear(s, keys)
-        return await _signed_in(request, account_id)
+        resp = await _signed_in(request, account_id)
+        # A reset or a stop that landed while the password was being checked ends the new session too.
+        if await accounts.password_of(db, body.handle) != (account_id, stored):
+            await accounts.sign_out(db, account_id)
+            raise HTTPException(401, "아이디나 비밀번호가 맞지 않습니다", headers=_NO_STORE)
+        return resp
     except StoreUnavailable:
         raise _unavailable() from None
 
@@ -134,7 +145,7 @@ async def login(body: Login, request: Request) -> Response:
 async def change_password(body: ChangePassword, request: Request, p: Principal = Depends(account_owner)) -> Response:
     """The signed-in account's own password. Every other browser is signed out."""
     db, passwords = request.app.state.db, request.app.state.passwords
-    keys = [throttle.user_key(p.handle)]
+    keys = [_address(request), throttle.per_user(p.handle)]
     try:
         await _count(request, keys)
         _, stored = await accounts.password_of(db, p.handle)

@@ -12,7 +12,7 @@ MEM = "http://memory.test"
 
 @pytest.fixture
 def owner(make):
-    return make.account("mugeon", "master", memory_account="mugeon")
+    return make.account("owner", "master", memory_account="owner")
 
 
 @pytest.fixture
@@ -51,7 +51,7 @@ async def test_token_call_passes_through_with_service_headers(client, make, owne
     assert req.content == b'{"query":"q"}'
     h = req.headers
     assert h["x-folio-service-key"] == SERVICE_KEY
-    assert h["x-folio-account"] == "mugeon"
+    assert h["x-folio-account"] == "owner"
     assert h["x-folio-key-id"] == tid
     assert h["x-folio-profile-lock"] == "work"
     assert h["x-folio-agent"] == "claude-code"
@@ -86,7 +86,7 @@ async def test_browser_session_reaches_memory_too(client, make, owner, mock):
     r = await client.get("/memory/api/memory/episodes?limit=5", headers=h)
     assert r.status_code == 200
     sent = seen(route).headers
-    assert sent["x-folio-account"] == "mugeon" and sent["x-folio-admin"] == "1"
+    assert sent["x-folio-account"] == "owner" and sent["x-folio-admin"] == "1"
     assert "x-folio-key-id" not in sent and "x-folio-agent" not in sent
 
 
@@ -141,7 +141,9 @@ async def test_body_too_large_is_refused_before_memory(client, app, make, owner,
     assert r.status_code == 413 and not route.called
 
 
-@pytest.mark.parametrize("path", ["/memory/api/%2e%2e/admin", "/memory/api/memory%2fbrief", "/memory/a/%2e/b", "/memory/a%5cb"])
+@pytest.mark.parametrize(
+    "path", ["/memory/api/%2e%2e/admin", "/memory/api/memory%2fbrief", "/memory/a/%2e/b", "/memory/a%5cb", "/memory/api/memory/ai%0A"]
+)
 async def test_odd_paths_are_refused(client, make, owner, mock, path):
     token = make.token(owner)
     r = await client.get(path, headers=bearer(token))

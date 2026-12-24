@@ -109,21 +109,22 @@ async def test_callback_makes_account_session_and_redirects(client, g, sql):
     assert sql.execute("select token_hash from app.login_sessions").fetchone()[0] == session_hash(raw)
     assert sql.execute("select count(*) from app.login_states").fetchone()[0] == 0  # used up
     acc = sql.execute("select handle, role, google_sub, email, memory_account from app.accounts").fetchone()
-    assert acc == ("owner", "member", "google-sub-1", "owner@example.com", "owner")
+    assert acc == ("owner", "master", "google-sub-1", "owner@example.com", "owner")  # the first one owns the server
     me = await client.get("/api/me")
     assert me.status_code == 200
     assert me.json() == {
         "account_id": me.json()["account_id"],
         "handle": "owner",
-        "role": "member",
+        "role": "master",
         "email": "owner@example.com",
         "picture_url": None,
+        "site": {"owner_name": "사용자님", "human_desk": None, "timezone": "Asia/Seoul"},
     }
     assert me.headers["cache-control"] == "no-store"
 
 
 async def test_known_google_sub_signs_into_its_account(client, g, make, sql):
-    acc = make.account("mugeon", "master", email="old@example.com", google_sub="google-sub-1")
+    acc = make.account("owner", "master", email="old@example.com", google_sub="google-sub-1")
     r = await sign_in(client, g, email="new@example.com")  # not even on the allowed list
     assert r.status_code == 302 and r.headers["location"] == PUBLIC + "/inbox"
     assert (await client.get("/api/me")).json()["account_id"] == acc
@@ -131,14 +132,14 @@ async def test_known_google_sub_signs_into_its_account(client, g, make, sql):
 
 
 async def test_imported_account_is_linked_by_email(client, g, make, sql):
-    acc = make.account("mugeon", "master", email="Owner@Example.com")
+    acc = make.account("owner", "master", email="Owner@Example.com")
     await sign_in(client, g, sub="new-sub")
     assert (await client.get("/api/me")).json()["account_id"] == acc
     assert sql.execute("select google_sub from app.accounts").fetchone()[0] == "new-sub"
 
 
 async def test_google_photo_is_kept_and_refreshed_on_every_sign_in(client, g, make, sql):
-    make.account("mugeon", "master", email="owner@example.com", google_sub="google-sub-1")
+    make.account("owner", "master", email="owner@example.com", google_sub="google-sub-1")
     await sign_in(client, g, picture="https://lh3.googleusercontent.com/a/one")
     assert (await client.get("/api/me")).json()["picture_url"] == "https://lh3.googleusercontent.com/a/one"
     await sign_in(client, g, picture="https://lh3.googleusercontent.com/a/two")

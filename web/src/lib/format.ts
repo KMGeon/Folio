@@ -1,3 +1,5 @@
+import { timeZone } from "./time-zone";
+
 export const DOMAIN_LABELS = {
   company: "회사",
   "personal-dev": "개인 개발",
@@ -13,15 +15,24 @@ export function domainLabel(domain: string): string {
   return domain === "unknown" ? "미분류" : domain;
 }
 
-const KST_PARTS = new Intl.DateTimeFormat("en-CA", {
-  timeZone: "Asia/Seoul",
-  year: "numeric",
-  month: "2-digit",
-  day: "2-digit",
-  hour: "2-digit",
-  minute: "2-digit",
-  hourCycle: "h23",
-});
+const formats = new Map<string, Intl.DateTimeFormat>();
+
+function partsFormat(zone: string): Intl.DateTimeFormat {
+  let format = formats.get(zone);
+  if (!format) {
+    format = new Intl.DateTimeFormat("en-CA", {
+      timeZone: zone,
+      year: "numeric",
+      month: "2-digit",
+      day: "2-digit",
+      hour: "2-digit",
+      minute: "2-digit",
+      hourCycle: "h23",
+    });
+    formats.set(zone, format);
+  }
+  return format;
+}
 
 function parse(iso: string | null | undefined): Date | null {
   if (!iso) return null;
@@ -29,12 +40,12 @@ function parse(iso: string | null | undefined): Date | null {
   return Number.isNaN(date.getTime()) ? null : date;
 }
 
-/** `2026-11-18 12:45` in Korean time; "-" when empty or invalid. */
+/** `2026-11-18 12:45` in the server's time zone; "-" when empty or invalid. */
 export function formatDateTime(iso: string | null | undefined): string {
   const date = parse(iso);
   if (!date) return "-";
   const p = Object.fromEntries(
-    KST_PARTS.formatToParts(date).map((part) => [part.type, part.value]),
+    partsFormat(timeZone()).formatToParts(date).map((part) => [part.type, part.value]),
   );
   return `${p.year}-${p.month}-${p.day} ${p.hour}:${p.minute}`;
 }

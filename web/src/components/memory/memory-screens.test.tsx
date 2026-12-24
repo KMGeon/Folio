@@ -215,21 +215,21 @@ describe("pages", () => {
         profile: "personal",
         pages: [
           { id: 1, profile: "personal", type: "topic", slug: "deploy", repo: null, title: "배포", summary: "main 푸시", status: "active", version: 3, pinned: false, updated_at: "2026-12-20T00:00:00Z" },
-          { id: 2, profile: null, type: "person", slug: "geon", repo: null, title: "무건", summary: "", status: "active", version: 1, pinned: true, updated_at: "2026-12-19T00:00:00Z" },
+          { id: 2, profile: null, type: "person", slug: "alice", repo: null, title: "앨리스", summary: "", status: "active", version: 1, pinned: true, updated_at: "2026-12-19T00:00:00Z" },
         ],
       }),
     });
     wrap(<PagesView />);
     const table = await screen.findByRole("table", { name: "페이지 목록" });
     expect(within(table).getByRole("link", { name: /배포/ })).toHaveAttribute("href", "/pages/topic/deploy?profile=personal");
-    expect(within(table).getByRole("link", { name: /무건/ })).toHaveAttribute("href", "/pages/person/geon");
+    expect(within(table).getByRole("link", { name: /앨리스/ })).toHaveAttribute("href", "/pages/person/alice");
     expect(within(table).getByText("공용")).toBeInTheDocument();
 
     await userEvent.click(screen.getByRole("button", { name: /사람/ }));
     expect(within(table).queryByRole("link", { name: /배포/ })).not.toBeInTheDocument();
     await userEvent.click(screen.getByRole("button", { name: /사람/ }));
     await userEvent.type(screen.getByRole("searchbox", { name: "제목과 요약에서 찾기" }), "푸시");
-    expect(within(table).queryByRole("link", { name: /무건/ })).not.toBeInTheDocument();
+    expect(within(table).queryByRole("link", { name: /앨리스/ })).not.toBeInTheDocument();
     expect(within(table).getByRole("link", { name: /배포/ })).toBeInTheDocument();
   });
 

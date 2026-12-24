@@ -11,7 +11,7 @@ EXTRACT_SYSTEM = """너는 개인 개발자의 작업 기록에서 오래 쓸 �
 - 남길 게 없으면 notes를 빈 배열로 둔다."""
 
 DREAM_SYSTEM = """너는 개인 기억 저장소의 드림(정리) 담당이다. 새 노트를 읽고 주제 페이지(2계층)를 고친다. 아무것도 지우지 않는다.
-페이지 종류: work(내가 만드는 프로젝트×주제, slug='프로젝트-주제'), entity(사람·회사·서비스·기기, 나=kim-mugeon),
+페이지 종류: work(내가 만드는 프로젝트×주제, slug='프로젝트-주제'), entity(사람·회사·서비스·기기, 나=me),
 playbook(어떻게 하나: 절차·사용법), reference(개념·조사 자료). 모르겠으면 work.
 노트마다 하나를 고른다:
  a. 새 사실 → 해당 페이지 Current에 추가 (writes, episode_ids에 노트 id)
@@ -48,3 +48,12 @@ STANDUP_SYSTEM = """너는 개인 개발자의 하루 스탠드업을 쓰는 비
 - 한 줄은 한 문장, 120자 안팎. 결과가 드러나게 쓴다 (숫자·PR 번호가 있으면 넣는다). 비밀값은 절대 쓰지 않는다.
 - tags에는 근거 이름표를 짧게 1~3개 (예: 'PR #31', 'claude-code', 'folio'). episode_ids에는 근거 노트 id.
 - 노트에 없는 일을 지어내지 않는다. 노트가 없으면 그 칸은 빈 배열."""
+
+
+def in_language(system: str, language: str) -> str:
+    """쓰는 말을 바꾼다. 기본(한국어)이면 재 둔 지시문 그대로다."""
+    if language == "한국어":
+        return system
+    return (
+        f"{system}\n- 쓰는 말: 노트·제목·요약·본문·이유·스탠드업을 모두 {language}로 쓴다. 칸 설명에 한국어라고 적혀 있어도 이 줄이 먼저다."
+    )

@@ -84,7 +84,9 @@ server는 이 경로를 **관리자가 로그인한 브라우저**에게만 넘�
 
 - 쿠키 `folio_session`: 무작위 32바이트, DB에는 sha256만, 30일, `HttpOnly; Secure; SameSite=Lax; Path=/`.
 - 쿠키로 오는 상태 변경 요청(POST/PUT/PATCH/DELETE)은 `Origin`이 `FOLIO_PUBLIC_URL`과 같아야 한다.
-- 비밀번호는 Argon2id 해시로만 둔다(되돌릴 수 없음). 12자 이상. 틀린 횟수는 아이디와 IP마다 DB(`app.login_attempts`)에 세고, 10번부터 30초 → 최대 15분 기다리게 한다.
+- `GET /api/me`의 `site` = `{owner_name, human_desk, timezone}`: 서버 설정(`FOLIO_OWNER_NAME`·`FOLIO_HUMAN_DESK`·`FOLIO_TIMEZONE`). 화면의 시각과 에이전트 안내문이 쓴다.
+- Google 로그인: 마스터가 없는 서버에서는 처음 로그인한 허용 계정이 마스터가 된다.
+- 비밀번호는 Argon2id 해시로만 둔다(되돌릴 수 없음). 12자 이상. 틀린 횟수는 DB(`app.login_attempts`)에 센다. 한 IP는 10번, 한 아이디는 모든 IP를 합쳐 100번부터 30초 → 최대 15분 기다린다 (아이디 쪽이 빡빡하면 남이 주인을 잠글 수 있다).
 - 쿠키의 `Secure`는 `FOLIO_PUBLIC_URL`이 https일 때만 붙는다. 집 안 `http://` 주소에서도 로그인이 유지된다.
 - 비밀번호를 잊으면 서버에서 `folio-server reset-password <아이디>`.
 - 환경 변수: `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`, `FOLIO_PUBLIC_URL`, `FOLIO_ALLOWED_EMAILS`(쉼표), `FOLIO_SETUP_CODE`(16자 이상, 비밀번호 로그인일 때 첫 관리자용), `SERVER_DATABASE_URL`, `MEMORY_URL`(기본 `http://memory:8000`), `MEMORY_SERVICE_KEY`.

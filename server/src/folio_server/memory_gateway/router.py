@@ -70,6 +70,8 @@ def upstream_path(request: Request) -> str | None:
         return None
     rest = full[len(PREFIX) :]
     decoded = unquote(rest)
+    if any(ord(c) < 0x20 or ord(c) == 0x7F for c in decoded):  # "/ai%0A" is another path here but the same route in memory
+        return None
     if "\\" in decoded or "#" in decoded or any(seg in (".", "..") for seg in decoded.split("/")):
         return None
     if "%2f" in rest.lower():  # an encoded slash would be routed differently by memory

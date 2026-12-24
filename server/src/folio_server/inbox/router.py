@@ -52,18 +52,26 @@ REPLY_SPEED = {
     "search": "다음 기억 검색 때",
     "unknown": "알 수 없음",
 }
-# The one agent that speaks for the owner: anything that needs a person goes there, not to `me`.
-HUMAN_DESK = "muse"
-RULES = [
-    "받는 이는 아래 agents의 name 가운데 하나다. 자기 자신에게는 보내지 않는다.",
-    "일은 에이전트끼리 처리한다. 사람(무건님)의 허락·결정이 필요하거나 사람만 할 수 있는 일일 때만 "
-    f"{HUMAN_DESK}에게 보낸다. {HUMAN_DESK}가 무건님께 전한다.",
-    "답장에는 payload에 reply_to(받은 편지 번호)를 넣는다.",
-    "payload에 reply_to가 있는 편지(이미 답장인 편지)에는 다시 답장하지 않는다.",
-    "일을 맡길 때는 role을 보고 고르고, 빨리 답이 필요하면 reply_speed를 본다.",
-    f"돈, 운영 서버, 삭제, 비밀값, 바깥으로 보내는 일처럼 확인이 필요한 일은 {HUMAN_DESK}에게 먼저 묻는다. "
-    "받는 쪽은 이런 일을 처리하지 않고 할 수 없다고 답장한다.",
-]
+
+
+def rules_for(owner: str, desk: str) -> list[str]:
+    """The rules every agent reads in the directory. `desk` is the agent that speaks for the owner, "" when there is none."""
+    if desk:
+        human = f"일은 에이전트끼리 처리한다. 사람({owner})의 허락·결정이 필요하거나 사람만 할 수 있는 일일 때만 {desk}에게 보낸다. {desk}가 {owner}께 전한다."
+        risky = f"{desk}에게 먼저 묻는다."
+    else:
+        human = f"일은 에이전트끼리 처리한다. 사람({owner})의 허락·결정이 필요한 일은 편지로 보내지 않고 {owner}께 직접 묻는다."
+        risky = f"편지로 맡기지 않고 {owner}께 직접 묻는다."
+    return [
+        "받는 이는 아래 agents의 name 가운데 하나다. 자기 자신에게는 보내지 않는다.",
+        human,
+        "답장에는 payload에 reply_to(받은 편지 번호)를 넣는다.",
+        "payload에 reply_to가 있는 편지(이미 답장인 편지)에는 다시 답장하지 않는다.",
+        "일을 맡길 때는 role을 보고 고르고, 빨리 답이 필요하면 reply_speed를 본다.",
+        f"돈, 운영 서버, 삭제, 비밀값, 바깥으로 보내는 일처럼 확인이 필요한 일은 {risky} "
+        "받는 쪽은 이런 일을 처리하지 않고 할 수 없다고 답장한다.",
+    ]
+
 
 _Name = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=60)]
 _Body = Annotated[str, StringConstraints(min_length=1, max_length=MAX_BODY_CHARS)]
@@ -158,13 +166,13 @@ def _out(m: Message) -> dict:
     return asdict(m)
 
 
-async def _recipient(store: InboxStore, account_id: str, to: str) -> str:
-    """The receiver as written, if the account has such an agent. The owner is reached through HUMAN_DESK."""
+async def _recipient(request: Request, account_id: str, to: str) -> str:
+    """The receiver as written, if the account has such an agent. The owner has no box of their own."""
+    store, settings = _store(request), request.app.state.settings
     if to == ME:
-        raise HTTPException(
-            status_code=404,
-            detail=f"'{ME}'(무건님) 칸은 없어졌습니다. 사람의 허락·결정이 필요하면 '{HUMAN_DESK}'에게 보내세요",
-        )
+        owner, desk = settings.folio_owner_name, settings.folio_human_desk
+        ask = f"'{desk}'에게 보내세요" if desk else f"{owner}께 직접 물어보세요"
+        raise HTTPException(status_code=404, detail=f"'{ME}'({owner}) 칸은 없습니다. 사람의 허락·결정이 필요하면 {ask}")
     names = [a.name for a in await store.agent_names(account_id)]
     if to in names:
         return to
@@ -189,7 +197,7 @@ async def _send(request: Request, p: Principal, sender: str, to: str, body: str,
     account_id = p.account_id
     store = _store(request)
     try:
-        receiver = await _recipient(store, account_id, to)
+        receiver = await _recipient(request, account_id, to)
         message = await store.send(account_id, sender, receiver, body, payload)
     except StoreUnavailable:
         raise _unavailable() from None
@@ -295,9 +303,10 @@ async def agent_directory(request: Request, response: Response, p: Principal = D
         agents = await _directory(_store(request), p.account_id)
     except StoreUnavailable:
         raise _unavailable() from None
+    site = request.app.state.settings
     return {
         "you": p.agent,
-        "rules": RULES,
+        "rules": rules_for(site.folio_owner_name, site.folio_human_desk),
         "agents": [{**a, "is_you": a["name"] == p.agent} for a in agents],
     }
 
@@ -455,7 +464,7 @@ async def web_put_profile(agent: str, body: WebIntro, request: Request, p: Princ
     """The owner writes an agent's line in the address book."""
     store = _store(request)
     try:
-        name = await _recipient(store, p.account_id, agent)
+        name = await _recipient(request, p.account_id, agent)
         profile = await store.put_profile(p.account_id, name, {"role": body.role}, ME)
     except StoreUnavailable:
         raise _unavailable() from None

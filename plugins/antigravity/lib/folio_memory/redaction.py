@@ -26,7 +26,7 @@ PATTERNS: list[tuple[str, re.Pattern[str]]] = [
     ("google_oauth", re.compile(r"\bGOCSPX-[A-Za-z0-9_\-]{20,}")),
     ("bearer", re.compile(r"(?i)(authorization:\s*bearer\s+)[A-Za-z0-9._\-]{16,}")),
     ("private_key", re.compile(r"-----BEGIN [A-Z ]*PRIVATE KEY-----[\s\S]*?-----END [A-Z ]*PRIVATE KEY-----")),
-    ("url_password", re.compile(r"(\b[a-z][a-z0-9+.\-]*://[^\s:/@]+:)[^\s@/]{3,}(@)")),
+    ("url_password", re.compile(r"(\b[a-z][a-z0-9+.\-]{0,30}://[^\s:/@]+:)[^\s@/]{3,}(@)")),
     # 이름 앞뒤에 낱말이 붙어도 가린다: SERVER_DB_PASSWORD=, AWS_SECRET_ACCESS_KEY=, clientSecret:, SECRET_KEY=
     (
         "assignment",

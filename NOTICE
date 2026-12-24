@@ -1,0 +1,11 @@
+Folio
+Copyright 2026 KMGeon
+
+This product is licensed under the Apache License, Version 2.0 (see LICENSE).
+
+The web image includes these fonts, each under the SIL Open Font License 1.1 (https://openfontlicense.org):
+- Pretendard, https://github.com/orioncactus/pretendard
+- Newsreader, https://github.com/productiontype/Newsreader
+
+bench/omnimemeval/omnimemeval.patch changes OmniMemEval (https://github.com/MemTensor/OmniMemEval),
+which is licensed under the Apache License, Version 2.0.

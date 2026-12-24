@@ -223,10 +223,10 @@ export const API_SECTIONS: ApiSection[] = [
         id: "inbox-send",
         method: "POST",
         path: "/mcp/inbox",
-        summary: "다른 에이전트(또는 me = 계정 주인)에게 편지를 넣습니다. 보낸 이는 토큰의 에이전트 이름입니다.",
+        summary: "다른 에이전트에게 편지를 넣습니다. 보낸 이는 토큰의 에이전트 이름입니다.",
         description: "에이전트 이름이 있는 토큰이 필요합니다. 받는 쪽에 웹훅이 있으면 folio가 바로 보냅니다.",
         body: [
-          { name: "to", type: "string", required: true, description: "받는 에이전트 이름. me는 계정 주인." },
+          { name: "to", type: "string", required: true, description: "받는 에이전트 이름 (주소록에 있는 이름)." },
           { name: "body", type: "string", required: true, description: "내용. 16,000자까지." },
           { name: "payload", type: "object", description: "덧붙일 자료(JSON). 32KB까지." },
         ],
@@ -258,7 +258,7 @@ export const API_SECTIONS: ApiSection[] = [
         path: "/mcp/inbox/agents",
         summary: "우편함 주소록입니다. 시작할 때 한 번 불러 누구에게 무엇을 맡길지 고릅니다.",
         description:
-          "you(나의 이름), rules(지킬 규칙), agents(name, role 하는 일, receives 받는 방식, reply_speed 얼마나 빨리 보는지, last_seen, is_you)를 돌려줍니다. 계정 주인은 me입니다.",
+          "you(나의 이름), rules(지킬 규칙), agents(name, role 하는 일, receives 받는 방식, reply_speed 얼마나 빨리 보는지, last_seen, is_you)를 돌려줍니다.",
       },
       {
         id: "inbox-me",

@@ -25,13 +25,14 @@ describe("start snippets", () => {
 
   test.each(METHODS)("%s code names the server and never holds a real token", (method) => {
     const codes = stepsFor(method, ORIGIN).flatMap((s) => (s.code ? [s.code] : []));
-    expect(codes.join("\n")).toContain(MEMORY);
+    expect(codes.join("\n")).toContain(method === "plugin" ? ORIGIN : MEMORY);
     for (const code of codes) expect(code).not.toMatch(/folio_[A-Za-z0-9]{43}/);
   });
 
-  test("plugin installs folio-memory and logs in to the /memory address", () => {
+  test("plugin installs folio-memory and logs in to the site (the CLI adds /memory itself)", () => {
     const codes = stepsFor("plugin", ORIGIN).flatMap((s) => (s.code ? [s.code] : []));
-    expect(codes).toEqual(["claude plugin install folio-memory", "folio-memory login --server https://folio.example.com/memory"]);
+    expect(codes[0]).toBe("claude plugin marketplace add KMGeon/Folio\nclaude plugin install folio-memory@folio-memory");
+    expect(codes[1]).toMatch(/\/bin\/folio-memory \| sort -V \| tail -1\)" login --server https:\/\/folio\.example\.com$/);
   });
 
   test("mcp points at /memory/mcp with the token placeholder", () => {

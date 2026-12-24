@@ -95,3 +95,21 @@ test("a fresh server asks for the setup code and makes the master", async () => 
   ]);
   expect(assign).toHaveBeenCalledWith("/home");
 });
+
+test("when a master was made meanwhile, setup turns into the ordinary sign-in", async () => {
+  const fetch = open("", FRESH, {}, [Response.json({ detail: "이미 관리자가 있습니다. 로그인해 주세요" }, { status: 409 })]);
+  const user = userEvent.setup();
+  await user.type(await screen.findByLabelText("설치 코드"), "setup-code-0123456789");
+  await user.type(screen.getByLabelText("아이디"), "alice");
+  await user.type(screen.getByLabelText("새 비밀번호"), "a long password");
+  const before = fetch.getMockImplementation()!;
+  fetch.mockImplementation(async (path, init) => (path === "/api/auth/methods" ? Response.json(PASSWORD) : before(path, init)));
+  await user.click(screen.getByRole("button", { name: "관리자 만들기" }));
+  expect(await screen.findByRole("button", { name: "로그인" })).toBeInTheDocument();
+});
+
+test("an older server without the methods route still gets the Google button", async () => {
+  const fetch = open("", GOOGLE);
+  fetch.mockImplementation(async () => Response.json({ detail: "Not Found" }, { status: 404 }));
+  expect(await screen.findByRole("button", { name: "Google로 로그인" })).toBeInTheDocument();
+});

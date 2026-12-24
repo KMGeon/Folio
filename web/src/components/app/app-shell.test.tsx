@@ -8,6 +8,7 @@ import { ApiError } from "@/lib/api/client";
 import type { LibraryCounts } from "@/lib/api/library";
 import type { Me } from "@/lib/api/me";
 
+const SITE: Me["site"] = { owner_name: "사용자님", human_desk: null, timezone: "Asia/Seoul" };
 const COUNTS: LibraryCounts = { skill: 5, guide: 1234, note: 0 };
 
 const state = vi.hoisted(() => ({
@@ -120,32 +121,32 @@ afterEach(() => {
 
 describe("AppShell", () => {
   test("the account button shows the Google photo, and the first letter when there is none or it fails", () => {
-    state.me = { account_id: "a1", handle: "mugeon", role: "master", email: null, picture_url: "https://lh3.googleusercontent.com/a/me" };
+    state.me = { account_id: "a1", handle: "owner", role: "master", email: null, picture_url: "https://lh3.googleusercontent.com/a/me", site: SITE };
     const { container, unmount } = renderShell();
-    const button = screen.getByRole("button", { name: "계정 mugeon" });
+    const button = screen.getByRole("button", { name: "계정 owner" });
     const img = button.querySelector("img");
     expect(img?.getAttribute("src")).toBe("https://lh3.googleusercontent.com/a/me");
     expect(img?.getAttribute("referrerpolicy")).toBe("no-referrer");
     if (img) fireEvent.error(img);
     expect(container.querySelector("button img")).toBeNull();
-    expect(within(button).getByText("m")).toBeTruthy();
+    expect(within(button).getByText("o")).toBeTruthy();
     unmount();
 
-    state.me = { account_id: "a1", handle: "mugeon", role: "master", email: null };
+    state.me = { account_id: "a1", handle: "owner", role: "master", email: null, site: SITE };
     renderShell();
-    const plain = screen.getByRole("button", { name: "계정 mugeon" });
+    const plain = screen.getByRole("button", { name: "계정 owner" });
     expect(plain.querySelector("img")).toBeNull();
-    expect(within(plain).getByText("m")).toBeTruthy();
+    expect(within(plain).getByText("o")).toBeTruthy();
   });
 
   test("renders the screen inside the main landmark", () => {
-    state.me = { account_id: "a1", handle: "friend", role: "member", email: null };
+    state.me = { account_id: "a1", handle: "friend", role: "member", email: null, site: SITE };
     renderShell();
     expect(within(screen.getByRole("main")).getByText("화면 내용")).toBeInTheDocument();
   });
 
   test("the rail holds the four areas, each going to its first screen", () => {
-    state.me = { account_id: "a1", handle: "friend", role: "member", email: null };
+    state.me = { account_id: "a1", handle: "friend", role: "member", email: null, site: SITE };
     renderShell();
     expect(railNames()).toEqual(["홈", "에이전트", "우편함", "관리"]);
     expect(rail().getByRole("link", { name: "에이전트" })).toHaveAttribute("href", "/memories");
@@ -160,7 +161,7 @@ describe("AppShell", () => {
   });
 
   test("on a memory screen 에이전트 is marked and its panel shows 기억 and 자료", () => {
-    state.me = { account_id: "a1", handle: "friend", role: "member", email: null };
+    state.me = { account_id: "a1", handle: "friend", role: "member", email: null, site: SITE };
     renderShell();
 
     expect(rail().getByRole("link", { name: "에이전트" })).toHaveAttribute("aria-current", "page");
@@ -178,7 +179,7 @@ describe("AppShell", () => {
   });
 
   test("an admin also finds the memory tools in the panel", () => {
-    state.me = { account_id: "a1", handle: "geon", role: "admin", email: null };
+    state.me = { account_id: "a1", handle: "geon", role: "admin", email: null, site: SITE };
     renderShell();
     const list = panel("에이전트").getByRole("list", { name: "기억" });
     expect(names(list).map((n) => n?.replace(/[\d,\s]+개?/g, ""))).toEqual(["기억", "페이지", "브리프", "드림"]);
@@ -193,7 +194,7 @@ describe("AppShell", () => {
   });
 
   test("a phone gets the same screens as a row under the top bar", () => {
-    state.me = { account_id: "a1", handle: "friend", role: "member", email: null };
+    state.me = { account_id: "a1", handle: "friend", role: "member", email: null, site: SITE };
     state.pathname = "/pages/topic/deploy";
     state.total = null;
     renderShell();
@@ -216,7 +217,7 @@ describe("AppShell", () => {
   });
 
   test("홈 and 우편함 have one screen each, so they have no section of their own", () => {
-    state.me = { account_id: "a1", handle: "friend", role: "member", email: null };
+    state.me = { account_id: "a1", handle: "friend", role: "member", email: null, site: SITE };
     for (const [path, area] of [
       ["/home", "홈"],
       ["/inbox", "우편함"],
@@ -232,7 +233,7 @@ describe("AppShell", () => {
   });
 
   test("each shelf shows how many docs it holds, and the memory count from the stats", () => {
-    state.me = { account_id: "a1", handle: "geon", role: "admin", email: null };
+    state.me = { account_id: "a1", handle: "geon", role: "admin", email: null, site: SITE };
     state.counts = COUNTS;
     renderShell();
     const agent = panel("에이전트");
@@ -244,7 +245,7 @@ describe("AppShell", () => {
   });
 
   test("a member sees shelf counts too", () => {
-    state.me = { account_id: "a1", handle: "friend", role: "member", email: null };
+    state.me = { account_id: "a1", handle: "friend", role: "member", email: null, site: SITE };
     state.counts = COUNTS;
     state.pathname = "/guides";
     renderShell();
@@ -253,21 +254,21 @@ describe("AppShell", () => {
   });
 
   test("the 우편함 button says how many letters wait to be read", () => {
-    state.me = { account_id: "a1", handle: "friend", role: "member", email: null };
+    state.me = { account_id: "a1", handle: "friend", role: "member", email: null, site: SITE };
     state.unread = 3;
     renderShell();
     expect(rail().getByRole("link", { name: /^우편함,? ?안 읽은 편지 3통$/ })).toHaveAttribute("href", "/inbox");
   });
 
   test("no badge while every letter has been read", () => {
-    state.me = { account_id: "a1", handle: "friend", role: "member", email: null };
+    state.me = { account_id: "a1", handle: "friend", role: "member", email: null, site: SITE };
     state.unread = 0;
     renderShell();
     expect(rail().getByRole("link", { name: "우편함" })).toBeInTheDocument();
   });
 
   test("marks the shelf of the doc being read and names the area in the top bar", () => {
-    state.me = { account_id: "a1", handle: "geon", role: "admin", email: null };
+    state.me = { account_id: "a1", handle: "geon", role: "admin", email: null, site: SITE };
     state.pathname = "/notes/abc/edit";
     renderShell();
 
@@ -281,7 +282,7 @@ describe("AppShell", () => {
   });
 
   test("관리 sits at the foot; its panel splits connecting from running screens", () => {
-    state.me = { account_id: "a1", handle: "geon", role: "admin", email: null };
+    state.me = { account_id: "a1", handle: "geon", role: "admin", email: null, site: SITE };
     state.pathname = "/settings";
     renderShell();
 
@@ -295,14 +296,14 @@ describe("AppShell", () => {
   });
 
   test("a member's 관리 has only the connecting screens", () => {
-    state.me = { account_id: "a1", handle: "friend", role: "member", email: null };
+    state.me = { account_id: "a1", handle: "friend", role: "member", email: null, site: SITE };
     state.pathname = "/tokens";
     renderShell();
     expect(panel("관리").getAllByRole("link").map((a) => a.textContent)).toEqual(["시작하기", "토큰", "API 문서"]);
   });
 
   test("the side menu is the only menu on a wide screen, so it cannot fold away", () => {
-    state.me = { account_id: "a1", handle: "friend", role: "member", email: null };
+    state.me = { account_id: "a1", handle: "friend", role: "member", email: null, site: SITE };
     renderShell();
     expect(screen.queryByRole("button", { name: "옆 메뉴 접기" })).not.toBeInTheDocument();
     expect(screen.getByRole("navigation", { name: "에이전트 메뉴" })).toBeInTheDocument();
@@ -310,13 +311,13 @@ describe("AppShell", () => {
   });
 
   test("the top bar has no 넣기 menu; each shelf has its own new button", () => {
-    state.me = { account_id: "a1", handle: "friend", role: "member", email: null };
+    state.me = { account_id: "a1", handle: "friend", role: "member", email: null, site: SITE };
     renderShell();
     expect(screen.queryByRole("button", { name: "넣기" })).not.toBeInTheDocument();
   });
 
   test("the top bar shows the area's icon before where you are", () => {
-    state.me = { account_id: "a1", handle: "friend", role: "member", email: null };
+    state.me = { account_id: "a1", handle: "friend", role: "member", email: null, site: SITE };
     state.pathname = "/memories";
     renderShell();
     const where = screen.getByRole("group", { name: "현재 위치" });
@@ -326,21 +327,21 @@ describe("AppShell", () => {
   });
 
   test("unread letters show as a link to the inbox in the top bar, only when there are some", () => {
-    state.me = { account_id: "a1", handle: "friend", role: "member", email: null };
+    state.me = { account_id: "a1", handle: "friend", role: "member", email: null, site: SITE };
     state.unread = 0;
     renderShell();
     expect(screen.queryByRole("link", { name: /^안 읽은 편지/ })).not.toBeInTheDocument();
   });
 
   test("with unread letters the top-bar pill says how many and goes to the inbox", () => {
-    state.me = { account_id: "a1", handle: "friend", role: "member", email: null };
+    state.me = { account_id: "a1", handle: "friend", role: "member", email: null, site: SITE };
     state.unread = 2;
     renderShell();
     expect(screen.getByRole("link", { name: "안 읽은 편지 2" })).toHaveAttribute("href", "/inbox");
   });
 
   test("the top-bar account menu names the account and logs out", async () => {
-    state.me = { account_id: "a1", handle: "geon", role: "admin", email: null };
+    state.me = { account_id: "a1", handle: "geon", role: "admin", email: null, site: SITE };
     spies.logout.mockResolvedValueOnce(undefined);
 
     renderShell();
@@ -358,7 +359,7 @@ describe("AppShell", () => {
   });
 
   test("with password sign-in the account menu changes the password", async () => {
-    state.me = { account_id: "a1", handle: "geon", role: "member", email: null };
+    state.me = { account_id: "a1", handle: "geon", role: "member", email: null, site: SITE };
     state.password = true;
     spies.changePassword.mockRejectedValueOnce(new ApiError(400, "지금 비밀번호가 맞지 않습니다")).mockResolvedValueOnce(undefined);
     try {
@@ -380,7 +381,7 @@ describe("AppShell", () => {
   });
 
   test("logout failure shows a message and lets the user try again", async () => {
-    state.me = { account_id: "a1", handle: "geon", role: "admin", email: null };
+    state.me = { account_id: "a1", handle: "geon", role: "admin", email: null, site: SITE };
     spies.logout.mockRejectedValueOnce(new ApiError(500, "x")).mockResolvedValueOnce(undefined);
 
     renderShell();
@@ -412,7 +413,7 @@ describe("AppShell", () => {
   });
 
   test("a logout that finds the session already gone still leaves", async () => {
-    state.me = { account_id: "a1", handle: "geon", role: "admin", email: null };
+    state.me = { account_id: "a1", handle: "geon", role: "admin", email: null, site: SITE };
     spies.logout.mockRejectedValueOnce(new ApiError(401, "x"));
     renderShell();
     const user = userEvent.setup();

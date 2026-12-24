@@ -46,6 +46,13 @@
 - 한 요청·한 작업은 `A()`나 작업자가 준 묶음(`App`) 하나로 끝까지 한다. 도중에 다시 받으면 벡터와 모델 이름이 어긋난다.
 - 검색용 모델을 바꾸면 `switch_index` 작업이 `embedding_next`를 채우고, 다 차면 색인과 설정을 한 트랜잭션에서 바꾼다.
 
+## 설치마다 다른 값
+
+- `MEMORY_TIMEZONE`: 스탠드업·활동의 하루 경계. server의 `FOLIO_TIMEZONE`과 같게 둔다.
+- `MEMORY_LANGUAGE`: 기억을 쓰는 말. 기본(한국어)이면 재 둔 지시문 그대로다.
+- 주인 본인 페이지는 누구에게나 `entity/me`다. 사람 이름을 코드·지시문에 넣지 않는다.
+- 배포의 DB 계정은 권한이 좁다(`deploy/db/init.sh`: 임시 표도 못 만든다). 마이그레이션은 그 권한으로 시험한다.
+
 ## 작업자
 
 - `folio-memory-server worker`: 여러 개 띄워도 된다. 임대 `MEMORY_JOB_LEASE_SECONDS`(기본 900) 안에 심장박동이 없으면 다른 작업자가 다시 가져간다.

@@ -10,6 +10,8 @@ from pydantic import SecretStr, ValidationError
 from tests.conftest import PUBLIC, Make, bearer
 
 from folio_server import cli
+from folio_server.accounts import service as accounts
+from folio_server.auth import throttle
 from folio_server.auth.session import COOKIE
 from folio_server.config import Settings
 from folio_server.main import create_app
@@ -106,21 +108,66 @@ async def test_another_site_cannot_sign_a_browser_in(web, path):
     assert (await web.post(path, json=body, headers={"Origin": "https://evil.example.com"})).status_code == 403
 
 
-async def test_guessing_is_slowed_even_from_many_addresses(papp, web, sql):
+async def test_an_address_waits_after_ten_guesses_but_others_do_not(papp, web, sql):
     await setup(web)
-    codes = []
-    for i in range(11):
-        async with browser(papp, ip=f"198.51.100.{i}") as c:
-            codes.append((await login(c, password="wrong password")).status_code)
-    assert codes == [401] * 10 + [429]
-    async with browser(papp, ip="203.0.113.9") as c:
-        r = await login(c)  # the right password waits too
+    async with browser(papp, ip="198.51.100.1") as bad:
+        codes = [(await login(bad, password="wrong password")).status_code for _ in range(12)]
+        assert codes == [401] * 10 + [429] * 2
+        r = await login(bad)  # the right password waits too
         assert r.status_code == 429 and 1 <= int(r.headers["retry-after"]) <= 30
+        async with browser(papp, ip="203.0.113.9") as owner:
+            assert (await login(owner)).status_code == 204  # a stranger cannot keep the owner out
         sql.execute("update app.login_attempts set blocked_until = now() - interval '1 second' where blocked_until is not null")
-        assert (await login(c)).status_code == 204
-        assert (await login(c, password="wrong password")).status_code == 401  # counted from zero again
+        assert (await login(bad)).status_code == 204
+        assert (await login(bad, password="wrong password")).status_code == 401  # counted from zero again
     keys = [k for (k,) in sql.execute("select key from app.login_attempts").fetchall()]
     assert all(len(k) == 64 and "alice" not in k for k in keys)
+
+
+async def test_guessing_from_many_addresses_is_slowed_too(papp, web, sql, monkeypatch):
+    await setup(web)
+    monkeypatch.setattr(throttle, "FREE_PER_USER", 5)
+    codes = []
+    for i in range(6):
+        async with browser(papp, ip=f"198.51.100.{i}") as c:
+            codes.append((await login(c, password="wrong password")).status_code)
+    assert codes == [401] * 5 + [429]
+
+
+async def test_a_blocked_address_stops_counting_against_accounts(papp, web, sql):
+    await setup(web)
+    async with browser(papp, ip="198.51.100.1") as bad:
+        for _ in range(30):
+            await login(bad, password="wrong password")
+    n = sql.execute("select failures from app.login_attempts where key = %s", (throttle.per_user("alice").key,)).fetchone()[0]
+    assert n == 10
+
+
+async def test_a_reset_during_the_password_check_wins(papp, web, monkeypatch):
+    await setup(web)
+    made = await web.post("/api/accounts", json={"handle": "bob", "password": PW})
+    real = papp.state.passwords.verify
+
+    async def slow(stored, password):
+        ok = await real(stored, password)
+        await web.put(f"/api/accounts/{made.json()['id']}/password", json={"password": NEW})
+        return ok
+
+    monkeypatch.setattr(papp.state.passwords, "verify", slow)
+    async with browser(papp) as c:
+        assert (await login(c, "bob")).status_code == 401
+        assert (await c.get("/api/me")).status_code == 401
+
+
+async def test_a_password_account_moves_to_google(papp, web, sql, settings, monkeypatch):
+    await setup(web)
+    monkeypatch.setenv("SERVER_DATABASE_URL", settings.server_database_url.get_secret_value())
+    run = lambda *a: asyncio.to_thread(cli.main, ["set-email", *a])  # noqa: E731
+    assert await run("alice", "not-an-email") == 1 and await run("nobody", "owner@example.com") == 1
+    assert await run("alice", "owner@example.com") == 0
+    row = await accounts.for_google(papp.state.db, sub="g-1", email="owner@example.com", allowed=frozenset({"owner@example.com"}))
+    assert (row.handle, row.role, row.memory_account) == ("alice", "master", "alice")
+    assert await run("alice", "friend@example.com") == 1  # already linked
 
 
 async def test_guesses_at_the_same_moment_are_all_counted(papp, web):

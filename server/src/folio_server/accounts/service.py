@@ -48,7 +48,7 @@ async def for_google(db: Database, *, sub: str, email: str, allowed: frozenset[s
 
     1. the account already linked to this `sub`;
     2. else an account imported with this email and no Google link yet (allowed emails only);
-    3. else a new member account, if the email is allowed.
+    3. else a new account, if the email is allowed: the master when the server has none, otherwise a member.
 
     The Google photo address is written on every sign-in, so a changed photo shows up at the next one.
     """
@@ -77,7 +77,11 @@ async def for_google(db: Database, *, sub: str, email: str, allowed: frozenset[s
             async with db.tx() as s:
                 if await repo.handle_taken(s, handle):
                     continue
-                return account_row(await repo.create(s, handle=handle, email=email, google_sub=sub, picture_url=picture))
+                # The first allowed person on a server without a master owns it. Two at once: the single-master
+                # index refuses one, which comes back round as a member.
+                role = "member" if await repo.master(s) else "master"
+                made = await repo.create(s, handle=handle, email=email, google_sub=sub, role=role, picture_url=picture)
+                return account_row(made)
         except StoreConflict:
             # Someone took the handle (or the same sub signed in twice at once): look again.
             async with db.tx() as s:
@@ -147,6 +151,26 @@ async def reset_password(db: Database, target: str, password_hash: str) -> Accou
             return None
         a.password_hash = password_hash
         await auth_repo.delete_sessions_of(s, a.id)
+        await throttle.clear(s, [throttle.per_user(a.handle)])
+        return account_row(a)
+
+
+async def sign_out(db: Database, account_id: str) -> None:
+    async with db.tx() as s:
+        await auth_repo.delete_sessions_of(s, uuid.UUID(account_id))
+
+
+async def set_email(db: Database, handle: str, email: str) -> AccountRow | None:
+    """Operator action (`folio-server set-email`): the Google identity with this email takes over the account
+    at its next sign-in (`for_google`, step 2). None when there is no such account, it already has a Google
+    identity, or another account carries the email."""
+    async with db.tx() as s:
+        await repo.lock(s)
+        a = await repo.by_handle(s, handle)
+        other = await repo.by_email(s, email)
+        if a is None or a.google_sub is not None or (other is not None and other.id != a.id):
+            return None
+        a.email = email
         return account_row(a)
 
 
@@ -170,7 +194,7 @@ async def recover(db: Database, handle: str, password_hash: str) -> AccountRow |
             return None
         a.password_hash = password_hash
         await auth_repo.delete_sessions_of(s, a.id)
-        await throttle.clear(s, [throttle.user_key(handle)])
+        await throttle.clear_all(s)  # the operator is at the server: whoever was waiting may try again
         return account_row(a)
 
 

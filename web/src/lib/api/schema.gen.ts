@@ -1143,6 +1143,7 @@ export interface components {
              * @enum {string}
              */
             role: "master" | "admin" | "member";
+            site: components["schemas"]["Site"];
         };
         /** MessageOut */
         MessageOut: {
@@ -1366,6 +1367,18 @@ export interface components {
              * Format: password
              */
             password: string;
+        };
+        /**
+         * Site
+         * @description How this server speaks of its owner, and its clock.
+         */
+        Site: {
+            /** Human Desk */
+            human_desk: string | null;
+            /** Owner Name */
+            owner_name: string;
+            /** Timezone */
+            timezone: string;
         };
         /**
          * TokenInfo

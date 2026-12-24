@@ -5,7 +5,7 @@ begin;
 
 create table public.inbox_agent_profiles (
   account_id uuid not null references public.accounts(id) on delete cascade,
-  -- 토큰의 agent 값, 또는 무건님 'me'.
+  -- 토큰의 agent 값, 또는 주인 'me'.
   agent text not null check (char_length(agent) between 1 and 60),
   -- 한 줄 소개: 이 에이전트에게 무엇을 맡기면 되는지.
   role text not null default '' check (char_length(role) <= 300),

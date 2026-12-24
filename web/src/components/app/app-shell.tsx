@@ -5,7 +5,7 @@ import { useQueryClient } from "@tanstack/react-query";
 import { ChevronDown, ChevronRight, KeyRound, LogOut } from "lucide-react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
-import { useState, type ReactNode } from "react";
+import { Fragment, useState, type ReactNode } from "react";
 
 import { LoginForm } from "@/app/login/login-form";
 import { isSignedOut } from "@/lib/api/client";
@@ -16,6 +16,7 @@ import { logout as endSession, useMeQuery, type Me } from "@/lib/api/me";
 import { useMemoryStats } from "@/lib/api/memory";
 import { HOME_PATH } from "@/lib/auth-routes";
 import { formatNumber } from "@/lib/format";
+import { DEFAULT_TIMEZONE } from "@/lib/time-zone";
 import { cn } from "@/lib/utils";
 
 import { Brand } from "./brand";
@@ -146,7 +147,8 @@ function Frame({ pathname, me, children }: { pathname: string; me: Me | undefine
           className="relative w-full min-w-0 flex-1 overflow-x-auto px-4 pt-6 pb-12 outline-none md:px-6 lg:overflow-x-visible"
         >
           <MeError />
-          {children}
+          {/* Times drawn before the server's zone was known are drawn again once. */}
+          <Fragment key={me?.site?.timezone ?? DEFAULT_TIMEZONE}>{children}</Fragment>
         </main>
       </div>
     </div>

@@ -13,6 +13,7 @@ from sqlalchemy.orm import Session
 from folio_memory_server.admin import metering
 from folio_memory_server.db.models import Brief, Card, Chunk, Page, PageHistory
 from folio_memory_server.ingest import chunks
+from folio_memory_server.pages.schemas import OWNER_SLUGS
 from folio_memory_server.providers.llm.schemas import CARD_PAYLOADS, MAX_CURRENT, card_pages
 
 
@@ -257,8 +258,8 @@ def _promote_shared(app, account: str, card: Card, p: dict) -> dict:
         src = _page(s, account, profile, p["page"], lock=False)
         if src is None:
             raise CardError("page not found")
-        if src.type == "entity" and src.slug == "kim-mugeon":
-            raise CardError("entity/kim-mugeon cannot be shared (R1)")
+        if src.type == "entity" and src.slug in OWNER_SLUGS:
+            raise CardError("entity/me cannot be shared (R1)")
         texts = chunks.page_chunk_texts(src)
     vecs = metering.embed(app, texts, "document", account, None)
     with app.db.tx() as s:

@@ -1,0 +1,130 @@
+# Folio 전체를 내 컴퓨터나 서버 한 대에 띄운다. 처음에는 ./setup.sh 를 쓴다 (.env 를 만들고 이 파일을 띄운다).
+# 바깥에 여는 것은 proxy 하나다. DB·memory·server·web 은 이 안에서만 서로 닿는다.
+name: folio
+
+x-logs: &logs
+  driver: json-file
+  options: {max-size: "10m", max-file: "3"}
+
+services:
+  db:
+    build: ../memory/docker/postgres
+    image: folio-selfhost-db
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: folio
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?run ./setup.sh first}
+      SERVER_DB_PASSWORD: ${SERVER_DB_PASSWORD:?}
+      MEMORY_DB_PASSWORD: ${MEMORY_DB_PASSWORD:?}
+    volumes:
+      - db:/var/lib/postgresql/data
+      - ../deploy/db/init.sh:/docker-entrypoint-initdb.d/init.sh:ro
+    shm_size: 256mb
+    healthcheck:
+      # -h: 첫 준비 때 잠깐 뜨는 서버는 소켓으로만 받으므로, 준비가 끝난 뒤에만 건강하다고 답한다
+      test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U postgres -d folio"]
+      interval: 3s
+      retries: 60
+    logging: *logs
+
+  memory-migrate: &memory
+    build: ../memory
+    image: folio-selfhost-memory
+    environment:
+      MEMORY_DATABASE_URL: postgresql://folio_memory:${MEMORY_DB_PASSWORD}@db:5432/folio  # allow-secret
+      MEMORY_DEFAULT_ACCOUNT: default
+      MEMORY_SERVICE_KEY: ${MEMORY_SERVICE_KEY:?}
+      MEMORY_SECRET_KEY: ${MEMORY_SECRET_KEY:?}
+      MEMORY_TIMEZONE: ${FOLIO_TIMEZONE:-Asia/Seoul}
+      MEMORY_LANGUAGE: ${FOLIO_LANGUAGE:-한국어}
+      MEMORY_WORK_REPO_PATTERNS: ${MEMORY_WORK_REPO_PATTERNS:-[]}
+      MEMORY_FAKE_MODELS: ${MEMORY_FAKE_MODELS:-0}
+      OPENAI_API_KEY: ${OPENAI_API_KEY:-}
+      ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}
+      GEMINI_API_KEY: ${GEMINI_API_KEY:-}
+      VOYAGE_API_KEY: ${VOYAGE_API_KEY:-}
+    command: ["folio-memory-server", "migrate"]
+    depends_on:
+      db: {condition: service_healthy}
+    logging: *logs
+
+  memory:
+    <<: *memory
+    restart: unless-stopped
+    command: ["uvicorn", "folio_memory_server.api.app:app", "--host", "0.0.0.0", "--port", "8000"]
+    depends_on: &memory-ready
+      memory-migrate: {condition: service_completed_successfully}
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/health', timeout=3)"]
+      interval: 5s
+      timeout: 4s
+      retries: 24
+
+  worker:
+    <<: *memory
+    restart: unless-stopped
+    command: ["folio-memory-server", "worker"]
+    stop_grace_period: 300s
+    depends_on: *memory-ready
+
+  server-migrate: &server
+    build: {context: .., dockerfile: server/Dockerfile}
+    image: folio-selfhost-server
+    environment:
+      SERVER_DATABASE_URL: postgresql://folio_server:${SERVER_DB_PASSWORD}@db:5432/folio  # allow-secret
+      MEMORY_SERVICE_KEY: ${MEMORY_SERVICE_KEY}
+      FOLIO_PUBLIC_URL: ${FOLIO_PUBLIC_URL:?}
+      FOLIO_SETUP_CODE: ${FOLIO_SETUP_CODE:-}
+      GOOGLE_CLIENT_ID: ${GOOGLE_CLIENT_ID:-}
+      GOOGLE_CLIENT_SECRET: ${GOOGLE_CLIENT_SECRET:-}
+      FOLIO_ALLOWED_EMAILS: ${FOLIO_ALLOWED_EMAILS:-}
+      FOLIO_OWNER_NAME: ${FOLIO_OWNER_NAME:-사용자님}
+      FOLIO_HUMAN_DESK: ${FOLIO_HUMAN_DESK:-}
+      FOLIO_TIMEZONE: ${FOLIO_TIMEZONE:-Asia/Seoul}
+    command: ["folio-server", "migrate"]
+    depends_on:
+      db: {condition: service_healthy}
+    logging: *logs
+
+  server:
+    <<: *server
+    restart: unless-stopped
+    command: ["uvicorn", "folio_server.main:create_app", "--factory", "--host", "0.0.0.0", "--port", "8000", "--proxy-headers", "--forwarded-allow-ips=*"]
+    depends_on:
+      server-migrate: {condition: service_completed_successfully}
+      memory: {condition: service_healthy}
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/api/health', timeout=3)"]
+      interval: 5s
+      timeout: 4s
+      retries: 24
+
+  web:
+    build: ../web
+    image: folio-selfhost-web
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:3000/login').then(r=>process.exit(r.status===200?0:1)).catch(()=>process.exit(1))"]
+      interval: 5s
+      timeout: 4s
+      retries: 24
+    logging: *logs
+
+  proxy:
+    image: caddy:2-alpine
+    restart: unless-stopped
+    environment:
+      FOLIO_SITE_ADDRESS: ${FOLIO_SITE_ADDRESS:?}
+    ports:
+      - "${FOLIO_HTTP_PORT:?}:80"
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy:/data
+    depends_on:
+      server: {condition: service_healthy}
+      web: {condition: service_healthy}
+    logging: *logs
+
+volumes:
+  db:
+  caddy:

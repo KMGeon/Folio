@@ -62,7 +62,7 @@ describe.each(PAGES)("%s", (_path, Page) => {
     expect(rows).toHaveLength(5);
     rows.forEach((row, i) => {
       expect(row).toHaveTextContent(FEED_MEMORIES[i].text);
-      expect(row.textContent).not.toMatch(/mugeon|tbnws|folio_[A-Za-z0-9]/i);
+      expect(row.textContent).not.toMatch(/folio_[A-Za-z0-9]/i);
     });
   });
 

@@ -38,9 +38,14 @@ const MAKE_TOKEN: StartStep = {
   href: "/tokens?new=1",
 };
 
-const PLUGIN_INSTALL = `claude plugin install folio-memory`;
+/** The CLI ships inside the plugin and is not on a terminal's PATH. Old versions stay on disk: take the newest. */
+const CLI = 'python3 "$(ls -d ~/.claude/plugins/cache/folio-memory/folio-memory/*/bin/folio-memory | sort -V | tail -1)"';
 
-const pluginLogin = (url: string) => `folio-memory login --server ${url}`;
+const PLUGIN_INSTALL = `claude plugin marketplace add KMGeon/Folio
+claude plugin install folio-memory@folio-memory`;
+
+/** `--server` takes the site itself; the plugin adds /memory. */
+const pluginLogin = (origin: string) => `${CLI} login --server ${origin}`;
 
 const mcpConfig = (url: string) => `{
   "mcpServers": {
@@ -84,7 +89,7 @@ export function stepsFor(method: StartMethod, origin: string): StartStep[] {
         {
           title: "주소와 토큰 넣기",
           description: "터미널에 붙여 넣으면 토큰을 묻습니다. 화면에 보이지 않게 입력되고 이 컴퓨터에만 저장됩니다.",
-          code: pluginLogin(url),
+          code: pluginLogin(origin),
           language: "bash",
         },
         {

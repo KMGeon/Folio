@@ -6,6 +6,9 @@ from pydantic import BaseModel, Field
 
 BRIEF_LIMIT = 6000  # 한 칸 글자 수 (DB 검사 규칙과 같다)
 SCOPE_PATTERN = r"^[a-z0-9][a-z0-9-]{0,39}$"
+# 주인 본인 페이지는 entity/me. 개인정보라 personal 밖에 두거나 공용으로 올리지 않는다 (R1).
+# 옛 이름(0008 이전)도 DB 규칙이 계속 지키므로 여기서도 함께 거른다.
+OWNER_SLUGS = frozenset({"me", "kim-mugeon"})
 SHARED = "shared"
 
 

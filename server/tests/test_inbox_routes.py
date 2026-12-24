@@ -12,15 +12,16 @@ import respx
 
 from folio_server.inbox import webhooks as inbox
 from folio_server.inbox.repo import InboxStore
+from folio_server.inbox.router import rules_for
 from folio_server.shared.errors import StoreUnavailable
 
 
 class Box:
-    """One account (mugeon, admin) with agent tokens, another account with its own muse, and the owner's browser."""
+    """One account (owner, admin) with agent tokens, another account with its own muse, and the owner's browser."""
 
     def __init__(self, make, sql):
         self.make, self.sql = make, sql
-        self.acc = make.account("mugeon", "admin")
+        self.acc = make.account("owner", "admin")
         self.other = make.account("other", "member")
         self.tokens = {
             "tok-claude": make.token(self.acc, agent="claude-code"),
@@ -176,12 +177,6 @@ async def test_unknown_receiver_is_404_and_names_who_can_be_written_to(client, b
     r = await client.post("/mcp/inbox", json={"to": "pickle", "body": "x"}, headers=box.h("tok-claude"))
     assert r.status_code == 404
     assert "pickle" in r.json()["detail"] and "muse" in r.json()["detail"]
-    assert box.rows() == []
-
-
-async def test_letters_for_the_owner_go_to_muse_not_me(client, box):
-    r = await client.post("/mcp/inbox", json={"to": "me", "body": "무건님께"}, headers=box.h("tok-claude"))
-    assert r.status_code == 404 and "muse" in r.json()["detail"]
     assert box.rows() == []
 
 
@@ -413,7 +408,7 @@ async def test_web_messages_newest_first_filtered_and_paged(client, box):
 
 
 async def test_web_cannot_write_letters_but_marks_them_read(client, box):
-    r = await client.post("/api/inbox/messages", json={"to": "muse", "body": "무건이야"}, headers=box.web)
+    r = await client.post("/api/inbox/messages", json={"to": "muse", "body": "나야"}, headers=box.web)
     assert r.status_code == 405
     r = await client.post("/mcp/inbox", json={"to": "muse", "body": "a"}, headers=box.h("tok-claude"))
     r = await client.post(f"/api/inbox/messages/{r.json()['id']}/read", headers=box.web)
@@ -436,7 +431,7 @@ async def test_directory_tells_who_you_are_who_else_is_there_and_the_rules(clien
     data = r.json()
     assert data["you"] == "muse"
     assert any("reply_to" in rule for rule in data["rules"])
-    assert any("muse에게 보낸다" in rule for rule in data["rules"])
+    assert any("직접 묻는다" in rule for rule in data["rules"])
     assert not any("me에게" in rule for rule in data["rules"])
     by = {a["name"]: a for a in data["agents"]}
     assert list(by) == ["claude-code", "hermes", "muse"]
@@ -492,3 +487,17 @@ async def test_owner_writes_roles_on_the_web_and_the_cards_show_them(client, box
     assert cards["hermes"]["role"] == "맥미니 상주, 브라우저 일"
     assert "me" not in cards
     assert cards["muse"]["reply_speed"] == "알 수 없음"
+
+
+def test_rules_name_this_servers_owner_and_desk():
+    with_desk, alone = rules_for("홍길동님", "butler"), rules_for("홍길동님", "")
+    assert len(with_desk) == len(alone) and "butler가 홍길동님께 전한다" in with_desk[1]
+    assert not any("butler" in r for r in alone) and "홍길동님께 직접 묻는다" in alone[1]
+
+
+async def test_a_letter_to_the_owner_says_where_to_ask(client, box, app):
+    r = await client.post("/mcp/inbox", json={"to": "me", "body": "x"}, headers=box.h("tok-claude"))
+    assert r.status_code == 404 and "직접 물어보세요" in r.json()["detail"] and box.rows() == []
+    app.state.settings = app.state.settings.model_copy(update={"folio_human_desk": "muse"})
+    r = await client.post("/mcp/inbox", json={"to": "me", "body": "x"}, headers=box.h("tok-claude"))
+    assert "'muse'에게 보내세요" in r.json()["detail"]

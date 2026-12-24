@@ -1,6 +1,6 @@
 """우편함 버전 동기화: 원하는 판을 읽고, 다르면 고정된 명령으로 스스로 업데이트하고, 자기 판을 보고한다.
 
-    무건님이 folio 웹 우편함에서 [모두 업데이트]  →  server 의 "원하는 판" 한 줄이 바뀐다 (편지는 없다)
+    주인이 folio 웹 우편함에서 [모두 업데이트]  →  server 의 "원하는 판" 한 줄이 바뀐다 (편지는 없다)
     세션 시작 훅 · 지켜보기(10분마다)  →  tick()
         GET /mcp/inbox/release  →  plugin_version 이 내 판과 다르고 이 (판, released_at) 으로 처음이면
             뒤에서 `folio-memory release-apply <판>`  →  UPDATE_COMMANDS 를 차례로 (기다리지 않는다)

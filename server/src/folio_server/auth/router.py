@@ -123,6 +123,14 @@ async def logout(request: Request) -> Response:
 
 
 @router.get("/api/me", response_model=Me)
-async def me(response: Response, p: Principal = Depends(session_principal)) -> dict:
+async def me(request: Request, response: Response, p: Principal = Depends(session_principal)) -> dict:
+    s = request.app.state.settings
     response.headers.update(_NO_STORE)
-    return {"account_id": p.account_id, "handle": p.handle, "role": p.role, "email": p.email, "picture_url": p.picture_url}
+    return {
+        "account_id": p.account_id,
+        "handle": p.handle,
+        "role": p.role,
+        "email": p.email,
+        "picture_url": p.picture_url,
+        "site": {"owner_name": s.folio_owner_name, "human_desk": s.folio_human_desk or None, "timezone": s.folio_timezone},
+    }

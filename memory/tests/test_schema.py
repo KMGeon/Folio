@@ -59,12 +59,12 @@ def test_profile_domain_and_r1(app):
     with pytest.raises(psycopg.errors.CheckViolation):
         with app.db.raw_tx() as conn:
             conn.execute(
-                "insert into memory_pages (account, profile, type, slug, title, summary, current) values ('acct','work','entity','kim-mugeon','t','s','c')"
+                "insert into memory_pages (account, profile, type, slug, title, summary, current) values ('acct','work','entity','me','t','s','c')"
             )
     with pytest.raises(psycopg.errors.CheckViolation):
         with app.db.raw_tx() as conn:
             conn.execute(
-                "insert into memory_pages (account, profile, type, slug, title, summary, current) values ('acct',null,'entity','kim-mugeon','t','s','c')"
+                "insert into memory_pages (account, profile, type, slug, title, summary, current) values ('acct',null,'entity','me','t','s','c')"
             )
 
 
@@ -114,7 +114,7 @@ def test_brief_migration_merges_user_and_memory(database_url):
     from alembic import command
 
     command.upgrade(cfg, "0003")
-    rows = [("a", "USER", "옛 지침", 1), ("a", "USER", "무건님. 한국어로", 2), ("a", "MEMORY", "folio 작업 중", 1), ("b", "USER", "  ", 1)]
+    rows = [("a", "USER", "옛 지침", 1), ("a", "USER", "사용자님. 한국어로", 2), ("a", "MEMORY", "folio 작업 중", 1), ("b", "USER", "  ", 1)]
     with psycopg.connect(database_url, autocommit=True, **connect_args(schema)) as c:
         for r in rows:
             c.execute("insert into memory_briefs (account, kind, body, version) values (%s,%s,%s,%s)", r)
@@ -123,7 +123,7 @@ def test_brief_migration_merges_user_and_memory(database_url):
         got = c.execute("select account, body, version from memory_briefs where scope='shared' order by account").fetchall()
         legacy = c.execute("select count(*) from memory_briefs where scope in ('USER','MEMORY')").fetchone()[0]
         c.execute(f"drop schema {schema} cascade")
-    assert got == [("a", "## 나에 대해\n무건님. 한국어로\n\n## 기억할 것\nfolio 작업 중", 1)]
+    assert got == [("a", "## 나에 대해\n사용자님. 한국어로\n\n## 기억할 것\nfolio 작업 중", 1)]
     assert legacy == 4  # 예전 행은 기록으로 남는다
 
 

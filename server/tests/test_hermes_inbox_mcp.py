@@ -17,6 +17,7 @@ def mcp(monkeypatch, tmp_path):
     module = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(module)
     monkeypatch.delenv("FOLIO_INBOX_TOKEN", raising=False)
+    monkeypatch.delenv("FOLIO_BASE_URL", raising=False)
     monkeypatch.setattr(module, "ENV_FILE", tmp_path / ".env")
     return module
 
@@ -56,7 +57,7 @@ def test_missing_fields_and_missing_token(mcp):
 
 
 def test_sends_reply_with_token_from_env_file(mcp, monkeypatch):
-    mcp.ENV_FILE.write_text("OTHER=1\nFOLIO_INBOX_TOKEN=folio_abc\n")
+    mcp.ENV_FILE.write_text("OTHER=1\nFOLIO_BASE_URL=https://folio.test/\nFOLIO_INBOX_TOKEN=folio_abc\n")
     seen = {}
 
     def fake_urlopen(req, timeout):
@@ -69,13 +70,14 @@ def test_sends_reply_with_token_from_env_file(mcp, monkeypatch):
     out = _call(mcp, {"to": "claude-code", "body": "받았습니다", "reply_to": 4})["result"]
     assert out["isError"] is False
     assert "5번" in out["content"][0]["text"]
-    assert seen["url"] == "https://folio.ai.kr/mcp/inbox"
+    assert seen["url"] == "https://folio.test/mcp/inbox"
     assert seen["auth"] == "Bearer folio_abc"
     assert seen["body"] == {"to": "claude-code", "body": "받았습니다", "payload": {"reply_to": 4}}
     assert "folio_abc" not in json.dumps(out)
 
 
 def test_folio_error_is_reported_not_raised(mcp, monkeypatch):
+    monkeypatch.setenv("FOLIO_BASE_URL", "https://folio.test")
     monkeypatch.setenv("FOLIO_INBOX_TOKEN", "folio_abc")
 
     def refuse(req, timeout):
@@ -88,6 +90,7 @@ def test_folio_error_is_reported_not_raised(mcp, monkeypatch):
 
 
 def test_address_book_tool_returns_the_directory(mcp, monkeypatch):
+    monkeypatch.setenv("FOLIO_BASE_URL", "https://folio.test")
     monkeypatch.setenv("FOLIO_INBOX_TOKEN", "folio_abc")
     seen = {}
 
@@ -99,4 +102,12 @@ def test_address_book_tool_returns_the_directory(mcp, monkeypatch):
     out = mcp.handle({"jsonrpc": "2.0", "id": 9, "method": "tools/call", "params": {"name": "inbox_agents", "arguments": {}}})["result"]
     assert out["isError"] is False
     assert json.loads(out["content"][0]["text"])["you"] == "hermes"
-    assert (seen["method"], seen["url"], seen["data"]) == ("GET", "https://folio.ai.kr/mcp/inbox/agents", None)
+    assert (seen["method"], seen["url"], seen["data"]) == ("GET", "https://folio.test/mcp/inbox/agents", None)
+
+
+def test_without_an_address_nothing_is_sent(mcp, monkeypatch):
+    """A default address would hand the token and the letter to someone else's server."""
+    mcp.ENV_FILE.write_text("FOLIO_INBOX_TOKEN=folio_abc\n")
+    monkeypatch.setattr(mcp.urllib.request, "urlopen", lambda *a, **k: pytest.fail("a request went out"))
+    out = _call(mcp, {"to": "claude-code", "body": "hi"})["result"]
+    assert out["isError"] is True and "FOLIO_BASE_URL" in out["content"][0]["text"]

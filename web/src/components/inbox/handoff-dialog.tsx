@@ -10,6 +10,7 @@ import { useRef, useState } from "react";
 import { CodeBlock } from "@/components/app/code-block";
 import { CopyButton } from "@/components/app/copy-button";
 import type { InboxAgent } from "@/lib/api/inbox";
+import { useSite } from "@/lib/api/me";
 import { HANDOFF_STYLES, handoffDoc, styleAvailable, suggestHandoffStyle, type HandoffStyle } from "@/lib/inbox/handoff";
 import { useSiteOrigin } from "@/lib/site-origin";
 import { cn } from "@/lib/utils";
@@ -34,7 +35,8 @@ export function HandoffDialog({
   signalUrl: string | null;
 }) {
   const origin = useSiteOrigin();
-  const targets = { base: origin ?? "", signalUrl };
+  const site = useSite();
+  const targets = { base: origin ?? "", signalUrl, owner: site.owner_name, desk: site.human_desk };
   const styles = HANDOFF_STYLES.filter((s) => styleAvailable(s.style, targets));
   const known = agents.filter((a) => !a.is_me);
   const docRef = useRef<HTMLDivElement>(null);

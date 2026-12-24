@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Installs the jobs file (FOLIO_JOBS_FILE, see server/jobs.example.toml) on one machine's own scheduler.
-# Run from a checkout on the development machine (docs/jobs.md).
+# Run from a checkout on the development machine.
 #
 #   FOLIO_JOBS_FILE=<jobs.toml> server/host/apply-jobs.sh <machine> [--check]
 #

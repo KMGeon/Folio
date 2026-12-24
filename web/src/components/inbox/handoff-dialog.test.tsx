@@ -2,6 +2,8 @@ import { render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, test, vi } from "vitest";
 
+vi.mock("@/lib/api/me", () => ({ useSite: () => ({ owner_name: "사용자님", human_desk: "muse", timezone: "Asia/Seoul" }) }));
+
 import { handoffDoc } from "@/lib/inbox/handoff";
 
 import { HandoffDialog } from "./handoff-dialog";
@@ -73,7 +75,7 @@ describe("HandoffDialog", () => {
     Object.defineProperty(navigator, "clipboard", { value: { writeText }, configurable: true });
     render(<HandoffDialog open onOpenChange={vi.fn()} agents={AGENTS} initialAgent="muse" signalUrl={SIGNAL} />);
     await userEvent.click(screen.getByRole("button", { name: "안내문 복사" }));
-    expect(writeText).toHaveBeenCalledWith(handoffDoc("pull", "muse", { base: window.location.origin, signalUrl: SIGNAL }));
+    expect(writeText).toHaveBeenCalledWith(handoffDoc("pull", "muse", { base: window.location.origin, signalUrl: SIGNAL, owner: "사용자님", desk: "muse" }));
     expect(await screen.findByText("복사했습니다")).toBeInTheDocument();
   });
 });

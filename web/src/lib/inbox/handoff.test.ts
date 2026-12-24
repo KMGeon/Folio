@@ -5,7 +5,7 @@ import { HANDOFF_STYLES, HANDOFF_VERSION, handoffDoc, pullHookScript, styleAvail
 // Test addresses only (documentation ranges): the real ones are deployment settings.
 const BASE = "https://folio.example.com";
 const SIGNAL = "http://100.64.0.1:8788/mcp/inbox/signal";
-const TARGETS = { base: BASE, signalUrl: SIGNAL };
+const TARGETS = { base: BASE, signalUrl: SIGNAL, owner: "홍길동님", desk: "muse" };
 
 /** The Muse hook: asks only the Tailscale signal, so it carries no token at all. */
 describe("pullHookScript", () => {
@@ -51,7 +51,7 @@ describe("handoffDoc", () => {
     expect(doc).toContain("Empty reply from server");
     expect(doc).toContain("TAILNET_SIGNAL_MAP");
     expect(doc).toContain("에이전트** 칸에 `muse`");
-    expect(doc).toContain("1Password `ai` 금고");
+    expect(doc).toContain("비밀번호 관리자");
     expect(doc).toContain("Mem0 Self");
     expect(doc).toContain(`${BASE}/mcp`);
     expect(doc).toContain("`inbox_list()` | `GET /mcp/inbox`");
@@ -105,7 +105,7 @@ describe("handoffDoc", () => {
 
   test("the agent name and the address are filled in everywhere", () => {
     for (const { style } of HANDOFF_STYLES) {
-      const doc = handoffDoc(style, "pickle", { base: "https://example.test", signalUrl: SIGNAL });
+      const doc = handoffDoc(style, "pickle", { ...TARGETS, base: "https://example.test" });
       expect(doc).toContain("`pickle`");
       expect(doc).toContain("https://example.test/mcp");
       expect(doc).not.toContain(BASE);
@@ -140,10 +140,22 @@ describe("handoffDoc", () => {
   });
 
   test("without a signal address the pull style is not available, and asking for it is an error", () => {
-    const none = { base: BASE, signalUrl: null };
+    const none = { ...TARGETS, signalUrl: null };
     expect(HANDOFF_STYLES.filter((s) => styleAvailable(s.style, none)).map((s) => s.style)).toEqual(["plugin", "webhook"]);
     expect(styleAvailable("pull", TARGETS)).toBe(true);
     expect(() => handoffDoc("pull", "muse", none)).toThrow("signal address");
+  });
+
+  test("the owner and the agent that speaks for them come from the server, not from here", () => {
+    for (const { style } of HANDOFF_STYLES) {
+      const doc = handoffDoc(style, "pickle", TARGETS);
+      expect(doc).toContain("홍길동님");
+      expect(doc).toContain("`muse`에게 보냅니다");
+      expect(doc).not.toMatch(/\{\{|oracle/);
+      const alone = handoffDoc(style, "pickle", { ...TARGETS, desk: null });
+      expect(alone).toContain("편지로 보내지 않고 홍길동님께 직접 여쭙니다");
+      expect(alone).not.toContain("`muse`에게");
+    }
   });
 
   test("every document carries its version and how to report it", () => {

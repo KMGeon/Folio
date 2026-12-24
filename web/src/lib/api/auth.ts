@@ -11,10 +11,12 @@ export const PASSWORD_MIN = 12;
 export type LoginMethods = ServerSchemas["LoginMethods"];
 export type Account = ServerSchemas["AccountOut"];
 
+export const loginMethodsKey = ["login-methods"] as const;
+
 /** Which sign-in this server has: Google, or a name and a password when it has no Google keys. */
 export function useLoginMethods() {
   return useQuery({
-    queryKey: ["login-methods"],
+    queryKey: loginMethodsKey,
     queryFn: ({ signal }) => apiFetch<LoginMethods>("/api/auth/methods", { signal }),
     staleTime: 5 * 60_000,
   });

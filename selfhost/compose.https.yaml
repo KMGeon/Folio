@@ -1,0 +1,6 @@
+# https 주소일 때만 더한다 (setup.sh 가 .env 의 COMPOSE_FILE 에 적는다). 인증서는 Caddy 가 받는다.
+services:
+  proxy:
+    ports:
+      - "443:443"
+      - "443:443/udp"

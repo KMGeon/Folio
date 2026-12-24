@@ -58,7 +58,7 @@ def clock():
 
 @pytest.fixture
 def owner(make):
-    return make.account("mugeon", "admin")
+    return make.account("owner", "admin")
 
 
 @pytest.fixture
@@ -110,7 +110,7 @@ async def test_unknown_token_not_cached_as_valid(auth, store, clock, sql, T):
     await status_of(auth, T)
     clock.advance(31)
     unrevoke(sql, T)
-    assert (await auth.authenticate(T)).handle == "mugeon"
+    assert (await auth.authenticate(T)).handle == "owner"
     assert store.find_calls == 2
 
 
@@ -121,10 +121,10 @@ async def test_revoked_token_401(auth, sql, T):
 
 async def test_valid_token_returns_principal(auth, owner, tid, T):
     p = await auth.authenticate(T)
-    assert (p.handle, p.role, p.via) == ("mugeon", "admin", "token")
+    assert (p.handle, p.role, p.via) == ("owner", "admin", "token")
     assert (p.account_id, p.token_id) == (owner, tid)
     # What the memory gateway sends on (CONTRACTS 2장).
-    assert (p.memory_account, p.agent, p.profile, p.reads_shared, p.inject_briefs) == ("mugeon", "claude-code", "work", False, True)
+    assert (p.memory_account, p.agent, p.profile, p.reads_shared, p.inject_briefs) == ("owner", "claude-code", "work", False, True)
 
 
 async def test_token_hash_is_the_old_supabase_scheme(auth, sql, owner):
@@ -136,7 +136,7 @@ async def test_token_hash_is_the_old_supabase_scheme(auth, sql, owner):
         "insert into app.api_tokens (account_id, name, prefix, token_hash) values (%s, 'old', 'folio_MMMM', %s)",
         (owner, hashlib.sha256(raw.encode()).hexdigest()),
     )
-    assert (await auth.authenticate(raw)).handle == "mugeon"
+    assert (await auth.authenticate(raw)).handle == "owner"
 
 
 async def test_cache_hit_skips_store_within_ttl(auth, store, clock, T):
@@ -157,7 +157,7 @@ async def test_store_down_cached_token_passes_within_ttl(auth, store, clock, T):
     await auth.authenticate(T)
     store.down = True
     clock.advance(100)
-    assert (await auth.authenticate(T)).handle == "mugeon"
+    assert (await auth.authenticate(T)).handle == "owner"
     assert store.find_calls == 1
 
 
@@ -201,7 +201,7 @@ async def test_expired_entries_swept_on_insert(auth, clock, make, owner, T):
 
 
 async def test_token_with_trailing_newline_matches(auth, T):
-    assert (await auth.authenticate(T + "\n")).handle == "mugeon"
+    assert (await auth.authenticate(T + "\n")).handle == "owner"
 
 
 def test_extract_prefers_x_api_key_over_authorization():
@@ -263,7 +263,7 @@ async def test_agent_principal_maps_auth_error_to_http(client, auth, store, T):
 
     client.app.state.token_auth = auth
     ok = await client.get("/_whoami", headers={"Authorization": f"Bearer {T}"})
-    assert ok.status_code == 200 and ok.json() == {"handle": "mugeon"}
+    assert ok.status_code == 200 and ok.json() == {"handle": "owner"}
     assert (await client.get("/_whoami")).status_code == 401
     store.down = True
     down = await client.get("/_whoami", headers={"X-API-Key": "folio_" + "q" * 43})
@@ -300,7 +300,7 @@ async def test_forget_negative_allows_immediate_lookup(auth, store, sql, T):
     await status_of(auth, T)
     unrevoke(sql, T)  # as when a token is just made: its hash may have been looked up before
     auth.forget_negative(hash_token(T))
-    assert (await auth.authenticate(T)).handle == "mugeon"
+    assert (await auth.authenticate(T)).handle == "owner"
     assert store.find_calls == 2
 
 

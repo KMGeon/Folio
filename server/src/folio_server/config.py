@@ -1,5 +1,6 @@
 import re
 from typing import Literal, Self
+from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 from pydantic import SecretStr, field_validator, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
@@ -24,6 +25,12 @@ class Settings(BaseSettings):
     folio_public_url: str = "http://localhost:3000"
     folio_allowed_emails: str = ""  # 쉼표로 나눈 목록. 비어 있으면 새 계정을 만들지 않는다
     session_days: int = 30
+    # 에이전트에게 주는 규칙·안내문에서 주인을 부르는 이름. 뒤에 "이·께·은"이 붙으므로 받침 있는 말로 ("…님").
+    folio_owner_name: str = "사용자님"
+    # 사람의 허락이 필요한 일을 받아 주인에게 전하는 에이전트. 비면 그런 일은 편지로 보내지 않고 주인에게 직접 묻게 한다.
+    folio_human_desk: str = ""
+    # 화면의 시각과 하루의 경계. memory의 MEMORY_TIMEZONE과 같게 둔다.
+    folio_timezone: str = "Asia/Seoul"
     # Google 키가 둘 다 비면 아이디·비밀번호로 로그인한다. 첫 관리자를 만들 때 이 코드를 묻는다 (16자 이상).
     folio_setup_code: SecretStr = SecretStr("")
 
@@ -64,6 +71,15 @@ class Settings(BaseSettings):
     alert_smtp_host: str = "smtp.gmail.com"
     alert_smtp_port: int = 587
     alert_smtp_security: Literal["starttls", "ssl", "none"] = "starttls"  # none: tests only
+
+    @field_validator("folio_timezone")
+    @classmethod
+    def _known_timezone(cls, v: str) -> str:
+        try:
+            ZoneInfo(v)
+        except (ZoneInfoNotFoundError, ValueError):
+            raise ValueError(f"FOLIO_TIMEZONE: 모르는 시간대입니다: {v}") from None
+        return v
 
     @field_validator("folio_setup_code")
     @classmethod

@@ -48,20 +48,20 @@ def test_migration_0004_downgrade_then_upgrade(database_url):
 
 
 async def test_put_release_upserts_one_row(app, make, sql):
-    acc = make.account("mugeon")
+    acc = make.account("owner")
     store = app.state.inbox_store
     assert await store.release(acc) is None
     first = await store.put_release(acc, "0.4.0", 1, "web")
-    second = await store.put_release(acc, "0.4.1", 2, "mugeon")
+    second = await store.put_release(acc, "0.4.1", 2, "owner")
     assert sql.execute("select count(*) from app.inbox_release").fetchone()[0] == 1
     got = await store.release(acc)
     assert got == second
-    assert (got.plugin_version, got.handoff_version, got.released_by) == ("0.4.1", 2, "mugeon")
+    assert (got.plugin_version, got.handoff_version, got.released_by) == ("0.4.1", 2, "owner")
     assert got.released_at >= first.released_at
 
 
 async def test_put_profile_saves_report_and_keeps_role(app, make):
-    acc = make.account("mugeon")
+    acc = make.account("owner")
     store = app.state.inbox_store
     await store.put_profile(acc, "macmini", {"role": "맥미니"}, "macmini")
     got = await store.put_profile(acc, "macmini", {"version": "0.4.0", "check_ok": True, "check_detail": "정상"}, "macmini")

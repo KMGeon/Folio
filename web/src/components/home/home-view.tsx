@@ -35,6 +35,7 @@ import { ROOMS, SHELF_LIST, SHELVES, docPath, newPath, type RoomKey } from "@/li
 import { permits } from "@/lib/rbac";
 import { useHydrated } from "@/lib/use-hydrated";
 import { cn } from "@/lib/utils";
+import { timeZone } from "@/lib/time-zone";
 
 /** How many recent things each activity list shows. */
 const RECENT = 5;
@@ -55,19 +56,19 @@ function useSearchWords() {
 }
 
 
-/** "12월 7일 (일)", Korean time. */
+/** "12월 7일 (일)", the server's time zone. */
 function today(): string {
   return new Date().toLocaleDateString("ko-KR", {
     month: "long",
     day: "numeric",
     weekday: "short",
-    timeZone: "Asia/Seoul",
+    timeZone: timeZone(),
   });
 }
 
-/** Today in Seoul as `YYYY-MM-DD` (the day the standup and the activity belong to). */
+/** Today, by the server's clock, as `YYYY-MM-DD` (the day the standup and the activity belong to). */
 function todayKey(): string {
-  return new Date().toLocaleDateString("sv-SE", { timeZone: "Asia/Seoul" });
+  return new Date().toLocaleDateString("sv-SE", { timeZone: timeZone() });
 }
 
 /**

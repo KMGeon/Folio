@@ -5,6 +5,7 @@ import { useState, useSyncExternalStore } from "react";
 
 import { ErrorState, LoadingState } from "@/components/app/states";
 import { useLoginMethods } from "@/lib/api/auth";
+import { ApiError } from "@/lib/api/client";
 import { googleStartPath, safeNextPath } from "@/lib/auth-routes";
 
 import { PasswordForm } from "./password-form";
@@ -34,6 +35,8 @@ export function LoginForm({ nextPath }: { nextPath?: string }) {
   const methods = useLoginMethods();
 
   if (methods.isPending) return <LoadingState />;
+  // The server is a version older than this screen (one of them was just rolled back): it has Google only.
+  if (methods.error instanceof ApiError && methods.error.status === 404) return <GoogleButton next={next} error={params.get("error")} />;
   if (methods.isError) return <ErrorState error={methods.error} onRetry={() => void methods.refetch()} />;
   if (methods.data.setup_required) return <SetupForm next={next} />;
   if (methods.data.password) return <PasswordForm next={next} />;

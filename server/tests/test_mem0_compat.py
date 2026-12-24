@@ -21,7 +21,7 @@ HEADERS = {"X-Mem0-Client": "mem0-python/2.2.1", "Mem0-User-ID": "anon-1", "Cont
 
 @pytest.fixture
 def owner(make):
-    return make.account("mugeon", "admin", email="owner@example.com")
+    return make.account("owner", "admin", email="owner@example.com")
 
 
 @pytest.fixture
@@ -85,7 +85,7 @@ ADD = {
         {"role": "user", "content": "I moved to Busan last month."},
         {"role": "assistant", "content": [{"type": "text", "text": "Noted: you live in Busan."}]},
     ],
-    "user_id": "mugeon",
+    "user_id": "owner",
     "agent_id": "hermes",
     "metadata": {"source": "hermes"},
 }
@@ -103,7 +103,7 @@ async def test_add_writes_an_episode_and_returns_a_pollable_event(client, token,
     assert body["body"] == "user: I moved to Busan last month.\nassistant: Noted: you live in Busan."
     assert body["kind"] == "event" and body["agent"] == "hermes" and "profile" not in body
     assert body["idempotency_key"].startswith("mem0:")
-    assert sent.headers["x-folio-account"] == "mugeon" and sent.headers["x-folio-agent"] == "hermes"
+    assert sent.headers["x-folio-account"] == "owner" and sent.headers["x-folio-agent"] == "hermes"
 
     ev = await client.get(f"/mcp/v1/event/{out['event_id']}/", headers=mem0(token))
     assert ev.status_code == 200
@@ -143,10 +143,10 @@ async def test_a_locked_token_leaves_the_profile_to_memory(client, app, make, ow
 
 
 async def test_add_refusals_come_back_in_mem0_shape(client, token, memory, sql):
-    long = {"messages": [{"role": "user", "content": "x" * 20_001}], "user_id": "mugeon"}
+    long = {"messages": [{"role": "user", "content": "x" * 20_001}], "user_id": "owner"}
     r = await client.post("/mcp/v3/memories/add/", json=long, headers=mem0(token))
     assert r.status_code == 400 and r.json()["error"] == "400 Bad Request" and "20000" in r.json()["details"]["message"]
-    empty = {"messages": [{"role": "user", "content": "   "}], "user_id": "mugeon"}
+    empty = {"messages": [{"role": "user", "content": "   "}], "user_id": "owner"}
     assert (await client.post("/mcp/v3/memories/add/", json=empty, headers=mem0(token))).status_code == 400
     assert (await client.post("/mcp/v3/memories/add/", json={"user_id": "x"}, headers=mem0(token))).status_code == 422
 
@@ -197,7 +197,7 @@ async def test_search_calls_recall_and_answers_in_mem0_shape(client, app, token,
     route = memory.post(f"{MEM}/recall").mock(return_value=httpx.Response(200, json=RECALL))
     payload = {
         "query": "where does the user live?",
-        "filters": {"AND": [{"user_id": "mugeon"}, {"agent_id": "hermes"}]},
+        "filters": {"AND": [{"user_id": "owner"}, {"agent_id": "hermes"}]},
         "top_k": 50,
         "threshold": 0.3,
     }
@@ -209,7 +209,7 @@ async def test_search_calls_recall_and_answers_in_mem0_shape(client, app, token,
                 "id": "page:12",
                 "memory": "Lives in Busan since 2026-11.",
                 "score": 0.91,
-                "user_id": "mugeon",
+                "user_id": "owner",
                 "agent_id": "hermes",
                 "metadata": {"source_type": "page", "title": "Home", "page": "fact/home", "profile": "personal"},
                 "categories": [],
@@ -231,7 +231,7 @@ async def test_search_calls_recall_and_answers_in_mem0_shape(client, app, token,
 async def test_search_defaults_and_failures(client, token, memory):
     route = memory.post(f"{MEM}/recall").mock(return_value=httpx.Response(200, json={"results": []}))
     r = await client.post(
-        "/mcp/v3/memories/search/", json={"query": "q", "filters": {"user_id": "mugeon"}, "rerank": False}, headers=mem0(token)
+        "/mcp/v3/memories/search/", json={"query": "q", "filters": {"user_id": "owner"}, "rerank": False}, headers=mem0(token)
     )
     assert r.json() == {"results": []}
     assert json.loads(route.calls.last.request.content) == {"query": "q", "top_k": 10, "rerank": False}
