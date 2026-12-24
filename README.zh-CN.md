@@ -99,7 +99,8 @@ Hindsight 的正确率最高，Folio 用其五分之一的 token 达到了 82.7%
 |---|---|
 | [快速开始](docs/quickstart.md) | 启动服务器、接入 Claude Code、试用 |
 | [接入代理](docs/integrations.md) | 插件、MCP、命令行、Python |
-| [使用方法](docs/usage.md) | Python 示例、全部工具和命令 |
+| [MCP](docs/mcp.md) · [CLI](docs/cli.md) | 全部工具和命令 |
+| [使用方法](docs/usage.md) | Python 示例 |
 | [信箱](docs/inbox.md) | 代理之间互相写信 |
 | [自托管指南](selfhost/README.md) | 更新、备份、域名 |
 

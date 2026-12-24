@@ -44,5 +44,5 @@ python3 "$(ls -d ~/.claude/plugins/cache/folio-memory/folio-memory/*/bin/folio-m
 ## 다음에 볼 것
 
 - [에이전트 붙이기](integrations.md): Antigravity, MCP, 명령줄, 파이썬
-- [사용법](usage.md): 도구와 명령 전체
+- [MCP 연결](mcp.md) · [명령줄](cli.md): 도구와 명령 전체
 - [셀프호스트 안내](../selfhost/README.md): 업데이트, 백업, 도메인

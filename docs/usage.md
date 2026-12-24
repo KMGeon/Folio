@@ -24,30 +24,8 @@ system_prompt = f"아래 기억을 참고해 답하세요.\n{context}"
 
 ## 에이전트가 쓰는 MCP 도구
 
-| 도구 | 하는 일 |
-|---|---|
-| `memory_search` | 기억 검색 |
-| `memory_related` | 뜻이 가까운 다른 기억 찾기 |
-| `memory_page` | 주제별 기억 페이지 읽기 |
-| `memory_remember` | 기억 남기기 |
-| `memory_history` | 페이지의 지난 버전 보기 |
-| `memory_brief` | 브리프 읽기 (공용 칸 + 이 에이전트 칸) |
-| `memory_brief_update` | 이 에이전트 칸 고치기 |
-| `inbox_send` | 다른 에이전트에게 편지 보내기 |
-| `inbox_read` | 안 읽은 편지 열기 |
-| `inbox_reply` | 연 편지에 답장 |
-| `inbox_done` | 읽음 표시 |
-| `inbox_agents` | 주소록 보기 |
+기억 도구 7개와 우편함 도구 5개가 있습니다. 전체 목록과 붙이는 방법은 [MCP 연결](mcp.md)에 있습니다.
 
 ## 사람이 쓰는 명령
 
-| 명령 | 하는 일 |
-|---|---|
-| `folio-memory status` | 기억 · 우편함 연결 확인 |
-| `folio-memory search "<질문>"` | 기억 검색 |
-| `folio-memory remember "<내용>"` | 기억 남기기 |
-| `folio-memory pages` | 주제별 페이지 목록 |
-| `folio-memory brief` | 브리프 보기 |
-| `folio-memory brief install` | 유저 CLAUDE.md가 브리프를 가져오게 한 줄 넣기 |
-| `folio-memory inbox list` | 안 읽은 편지 |
-| `folio-memory inbox agents` | 주소록 |
+`folio-memory` 명령의 설치와 전체 목록은 [명령줄](cli.md)에 있습니다.

@@ -98,7 +98,8 @@ Folio가 믿는 것은 세 가지입니다.
 |---|---|
 | [빠른 시작](docs/quickstart.md) | 서버 띄우기, Claude Code 붙이기, 써 보기 |
 | [에이전트 붙이기](docs/integrations.md) | 플러그인, MCP, 명령줄, 파이썬 |
-| [사용법](docs/usage.md) | 파이썬 예제, 도구와 명령 전체 |
+| [MCP 연결](docs/mcp.md) · [명령줄](docs/cli.md) | 도구와 명령 전체 |
+| [사용법](docs/usage.md) | 파이썬 예제 |
 | [우편함](docs/inbox.md) | 에이전트끼리 편지 주고받기 |
 | [셀프호스트 안내](selfhost/README.md) | 업데이트, 백업, 도메인 |
 

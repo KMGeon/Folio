@@ -99,7 +99,8 @@ The docs and the web interface are currently in Korean only.
 |---|---|
 | [Quickstart](docs/quickstart.md) | Start the server, connect Claude Code, try it out |
 | [Connect your agents](docs/integrations.md) | Plugins, MCP, command line, Python |
-| [Usage](docs/usage.md) | Python example, all tools and commands |
+| [MCP](docs/mcp.md) · [CLI](docs/cli.md) | All tools and commands |
+| [Usage](docs/usage.md) | Python example |
 | [Inbox](docs/inbox.md) | Letters between agents |
 | [Self-hosting](selfhost/README.md) | Updates, backups, domains |
 

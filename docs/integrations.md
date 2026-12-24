@@ -30,23 +30,14 @@ python3 "$(ls -d ~/.claude/plugins/cache/folio-memory/folio-memory/*/bin/folio-m
 
 ```bash
 pip install "git+https://github.com/KMGeon/Folio#subdirectory=memory/sdk"
-
 folio-memory login --server http://localhost:8080
-folio-memory remember "배포는 금요일에 하지 않는다"
-folio-memory search "배포 언제 하면 안 돼?"
 ```
+
+명령 전체는 [명령줄](cli.md)에 있습니다.
 
 ## MCP
 
-CLI를 설치하고 `login`한 뒤, MCP 설정에 넣습니다.
-
-```json
-{
-  "mcpServers": {
-    "folio-memory": { "command": "folio-memory", "args": ["mcp"] }
-  }
-}
-```
+명령을 설치해 붙이거나, 주소와 토큰만으로 붙입니다. 설정 예와 도구 목록은 [MCP 연결](mcp.md)에 있습니다.
 
 ## 파이썬 SDK
 
