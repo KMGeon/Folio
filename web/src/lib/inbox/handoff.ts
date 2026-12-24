@@ -129,7 +129,7 @@ function tokenStep(n: number, agent: string, base: string): string {
 
 1. ${OWNER}이 ${base} 에 로그인해 **관리 › 토큰 › 새 토큰**을 엽니다.
 2. 이름은 알아보기 쉽게(예: \`${agent} 우편함\`), **에이전트** 칸에 \`${agent}\`를 넣고, 권한은 기본값 \`memory\` 그대로 만듭니다.
-3. 토큰은 **보안 입력 칸이나 비밀번호 관리자(1Password 등)로만** 받으세요. 채팅창에 토큰을 붙여 넣어 달라고 하지 말고, 받은 토큰을 답장에 다시 적지도 마세요.`;
+3. 토큰은 **보안 입력 칸이나 비밀번호 관리자로만** 받으세요. 채팅창에 토큰을 붙여 넣어 달라고 하지 말고, 받은 토큰을 답장에 다시 적지도 마세요.`;
 }
 
 function apiReference(agent: string, base: string): string {

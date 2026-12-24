@@ -117,7 +117,7 @@ export function WebhookForm({ agent, onChanged }: { agent: InboxAgent; onChanged
           <Banner
             status="warning"
             title="서명 비밀값은 지금 한 번만 보입니다"
-            description="이 화면을 떠나면 다시 볼 수 없습니다. 복사해 1Password ai 금고에 넣고, 에이전트의 웹훅 설정에 쓰세요. 채팅창에는 붙여 넣지 마세요."
+            description="이 화면을 떠나면 다시 볼 수 없습니다. 복사해 안전한 곳에 보관하고, 에이전트의 웹훅 설정에 쓰세요. 채팅창에는 붙여 넣지 마세요."
           />
           <div ref={secretRef} tabIndex={-1} className="outline-none">
             <CodeBlock code={secret} hasCopyButton={false} />
