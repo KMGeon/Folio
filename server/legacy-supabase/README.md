@@ -34,7 +34,7 @@ doppler run --project folio --config dev -- sh -c \
 
 표 하나(`inbox_agent_profiles`: 에이전트마다 하는 일 한 줄과 스스로 밝힌 받는 방식)와 함수 하나(`inbox_last_read_via`)를 더한다.
 추가만 하는 변경이라 **새 코드를 배포하기 전에** 실행한다. 이 파일 없이 새 코드를 배포하면 주소록(`/mcp/inbox/agents`)과
-웹 우편함의 에이전트 목록(`/api/inbox/agents`)이 오류를 낸다. 무엇을 하는지는 `docs/inbox.md`의 "주소록".
+웹 우편함의 에이전트 목록(`/api/inbox/agents`)이 오류를 낸다.
 
 ## 우편함 (`0009_agent_inbox.sql`)
 
@@ -42,7 +42,7 @@ doppler run --project folio --config dev -- sh -c \
 추가만 하는 변경이라 **새 코드를 배포하기 전에** 실행한다. 지금 도는 코드는 이 표를 모르니 영향이 없다.
 반대로 이 파일 없이 새 코드를 배포하면 우편함 주소(`/mcp/inbox`, `/api/inbox`)가 오류를 낸다.
 기억 검색(`/mcp/search`)은 우편함 조회가 실패해도 표시만 빼고 그대로 답한다.
-실행 방법은 위의 `0001`과 같고 파일 이름만 바꾼다. 무엇을 하는지는 `docs/inbox.md`.
+실행 방법은 위의 `0001`과 같고 파일 이름만 바꾼다.
 
 ## 책과 원칙 (`0007_library_books.sql`)
 

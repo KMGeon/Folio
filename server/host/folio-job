@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# folio-job: runs one scheduled job and reports its start and end to folio (docs/jobs.md).
+# folio-job: runs one scheduled job and reports its start and end to folio (server/jobs.example.toml).
 #
 #   folio-job run <job> [--timeout s] [--retries n] [--retry-delay s] [--log file] -- <command> [args...]
 #   folio-job heartbeat        tells folio this machine is alive (every five minutes)
