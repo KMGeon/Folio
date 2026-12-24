@@ -1,13 +1,10 @@
 import { defineTheme } from "@astryxdesign/core/theme";
 
 /**
- * folio light theme, after the Olive Young design system
- * (https://oh-my-design.kr/ko/design-systems/oliveyoung): a white canvas, a black-to-grey
- * text hierarchy, 1px grey lines, no shadows, square cards and 4px controls.
- * Olive green #82dc28 is the brand fill (marks, bars, dots); it is too light for text on
- * white (1.7:1), so green text uses the deep olive #3f7d0c (5.1:1). Type is Pretendard
- * (the storefront's Montserrat read wide and faint next to Hangul).
- * Light only: every value is a single string, because the app always renders <Theme mode="light">.
+ * folio theme, dark first with a light twin (docs/design-system.md): a black canvas, charcoal
+ * cards with 1px lines and soft corners, and olive green as the one brand colour. Olive #82dc28 reads
+ * well on black; on white it is a fill only (1.7:1), so light green text is the deep olive #356b08.
+ * Type is Pretendard. A pair is [light, dark]: `data-theme` on <html> picks one (src/lib/theme-mode.ts).
  *
  * Build after every edit and after every Astryx upgrade: `pnpm theme`.
  * The app imports the built files in ./built, never this source.
@@ -16,20 +13,29 @@ const FONT_BODY =
   'var(--font-pretendard), "Pretendard Variable", Pretendard, -apple-system, BlinkMacSystemFont, system-ui, "Apple SD Gothic Neo", "Noto Sans KR", sans-serif';
 const FONT_CODE = 'ui-monospace, SFMono-Regular, Menlo, Consolas, "Liberation Mono", monospace';
 
+type Pair = [light: string, dark: string];
+
 const INK = "#131518";
-const BODY = "#666666";
-// Muted text: the storefront muted grey is #888888 (3.5:1 on white, below AA 4.5:1),
-// so the nearest grey that passes is used.
-const MUTED = "#767676";
-const LINE = "#ebebeb";
-const LINE_STRONG = "#dddddd";
-const CURRENT = "#2f3030";
 const OLIVE = "#82dc28";
-const OLIVE_TEXT = "#3f7d0c";
-const RED = "#e02020";
-const AMBER = "#b45f00";
-const BLUE = "#2563d9";
-const VIOLET = "#7a3fd1";
+const CANVAS: Pair = ["#ffffff", "#000000"];
+const CARD: Pair = ["#ffffff", "#101112"];
+const RAISED: Pair = ["#f6f6f6", "#1b1d1e"];
+const TEXT: Pair = [INK, "#f3f5f4"];
+const BODY: Pair = ["#666666", "#a3a9a7"];
+// The quietest text still passes 4.5:1 on its card and on the raised row.
+const MUTED: Pair = ["#707070", "#8b918f"];
+const LINE: Pair = ["#e6e6e6", "#242728"];
+const LINE_STRONG: Pair = ["#d6d6d6", "#383c3d"];
+const ACTION: Pair = ["#2f3030", OLIVE];
+const ON_ACTION: Pair = ["#ffffff", INK];
+const OLIVE_TEXT: Pair = ["#356b08", "#9be651"];
+const OLIVE_SOFT: Pair = ["#82dc2833", "#82dc2829"];
+const RED: Pair = ["#d01c1c", "#ff8080"];
+const AMBER: Pair = ["#a85800", "#f0a94a"];
+const BLUE: Pair = ["#2563d9", "#7db0ff"];
+const VIOLET: Pair = ["#7a3fd1", "#bfa2fa"];
+/** Text on a solid status fill: white on the deep light ones, ink on the pale dark ones. */
+const ON_STATUS: Pair = ["#ffffff", INK];
 
 export const folioTheme = defineTheme({
   name: "folio",
@@ -61,56 +67,56 @@ export const folioTheme = defineTheme({
     "--text-heading-2-weight": "var(--font-weight-bold)",
     "--text-heading-3-weight": "var(--font-weight-bold)",
 
-    // Corners: square cards and panels (0px), 4px buttons, 2px inside.
-    "--radius-inner": "2px",
-    "--radius-element": "4px",
-    "--radius-container": "0px",
-    "--radius-page": "0px",
+    // Corners: 10px cards and panels, 6px controls, 4px inside.
+    "--radius-inner": "4px",
+    "--radius-element": "6px",
+    "--radius-container": "10px",
+    "--radius-page": "12px",
 
-    // Surfaces: white canvas, one light grey for raised and hover rows.
-    "--color-background-body": "#ffffff",
-    "--color-background-surface": "#ffffff",
-    "--color-background-card": "#ffffff",
-    "--color-background-popover": "#ffffff",
-    "--color-background-muted": "#f6f6f6",
-    "--color-background-inverted": CURRENT,
-    "--color-overlay": "#00000080",
-    "--color-overlay-hover": "#0000000a",
-    "--color-overlay-pressed": "#00000014",
-    "--color-neutral": "#0000000f",
+    // Surfaces: canvas, cards on it, one step up for raised and hover rows.
+    "--color-background-body": CANVAS,
+    "--color-background-surface": CARD,
+    "--color-background-card": CARD,
+    "--color-background-popover": ["#ffffff", "#17191a"],
+    "--color-background-muted": RAISED,
+    "--color-background-inverted": ACTION,
+    "--color-overlay": ["#00000080", "#000000a6"],
+    "--color-overlay-hover": ["#0000000a", "#ffffff14"],
+    "--color-overlay-pressed": ["#00000014", "#ffffff1f"],
+    "--color-neutral": ["#0000000f", "#ffffff17"],
 
-    // Lines: 1px #ebebeb, #dddddd for outline controls.
+    // Lines: 1px, a stronger one for outline controls.
     "--color-border": LINE,
     "--color-border-emphasized": LINE_STRONG,
 
     // Text and icons: ink, body grey, muted grey.
-    "--color-text-primary": INK,
+    "--color-text-primary": TEXT,
     "--color-text-secondary": BODY,
     "--color-text-disabled": MUTED,
-    "--color-icon-primary": INK,
+    "--color-icon-primary": TEXT,
     "--color-icon-secondary": BODY,
     "--color-icon-disabled": MUTED,
 
-    // Main action: the near-black "current" fill with white text.
-    "--color-accent": CURRENT,
-    "--color-accent-muted": "#82dc2833",
-    "--color-on-accent": "#ffffff",
+    // Current choice (focus, switches, chosen pill): near-black on light, olive on dark.
+    "--color-accent": ACTION,
+    "--color-accent-muted": OLIVE_SOFT,
+    "--color-on-accent": ON_ACTION,
     "--color-text-accent": OLIVE_TEXT,
     "--color-icon-accent": OLIVE_TEXT,
 
     // Olive: success.
     "--color-success": OLIVE,
-    "--color-success-muted": "#82dc2833",
+    "--color-success-muted": OLIVE_SOFT,
     "--color-on-success": INK,
     "--color-on-success-muted": OLIVE_TEXT,
     "--color-text-success": OLIVE_TEXT,
     "--color-border-success": OLIVE,
     "--color-icon-success": OLIVE_TEXT,
 
-    // Red: danger and errors (the storefront's hover red).
+    // Red: danger and errors .
     "--color-error": RED,
-    "--color-error-muted": "#e020201a",
-    "--color-on-error": "#ffffff",
+    "--color-error-muted": ["#d01c1c14", "#ff808024"],
+    "--color-on-error": ON_STATUS,
     "--color-on-error-muted": RED,
     "--color-text-error": RED,
     "--color-border-error": RED,
@@ -118,8 +124,8 @@ export const folioTheme = defineTheme({
 
     // Amber: warnings.
     "--color-warning": AMBER,
-    "--color-warning-muted": "#b45f001a",
-    "--color-on-warning": "#ffffff",
+    "--color-warning-muted": ["#a858001a", "#f0a94a24"],
+    "--color-on-warning": ON_STATUS,
     "--color-on-warning-muted": AMBER,
     "--color-text-warning": AMBER,
     "--color-border-warning": AMBER,
@@ -127,8 +133,8 @@ export const folioTheme = defineTheme({
 
     // Blue: information.
     "--color-info": BLUE,
-    "--color-info-muted": "#2563d91a",
-    "--color-on-info": "#ffffff",
+    "--color-info-muted": ["#2563d91a", "#7db0ff24"],
+    "--color-on-info": ON_STATUS,
     "--color-on-info-muted": BLUE,
     "--color-text-info": BLUE,
     "--color-border-info": BLUE,
@@ -136,21 +142,21 @@ export const folioTheme = defineTheme({
 
     // Violet: the 공부 (study) domain. Overrides Astryx's purple hue so badges agree.
     "--color-text-purple": VIOLET,
-    "--color-background-purple": "#7a3fd11a",
+    "--color-background-purple": ["#7a3fd11a", "#bfa2fa24"],
     "--color-border-purple": VIOLET,
 
     // Misc. No shadows on controls; popovers get the one soft shadow.
-    "--color-skeleton": "#f2f2f2",
+    "--color-skeleton": ["#f2f2f2", "#1f2223"],
     "--color-track": LINE,
-    "--color-shadow": "rgba(0, 0, 0, 0.1)",
+    "--color-shadow": ["rgba(0, 0, 0, 0.1)", "rgba(0, 0, 0, 0.6)"],
 
-    // Focus: a 2px near-black ring.
+    // Focus: a 2px ring.
     "--focus-outline-width": "2px",
-    "--focus-outline-color": CURRENT,
+    "--focus-outline-color": ACTION,
     "--focus-outline-offset": "2px",
   },
   components: {
-    // White page, white side menu, 1px lines between.
+    // Canvas behind everything, 1px lines between the parts of the frame.
     "app-shell": {
       "variant:section": { backgroundColor: "var(--color-background-body)" },
     },
@@ -160,37 +166,31 @@ export const folioTheme = defineTheme({
     "app-shell-header": {
       "variant:section": { backgroundColor: "var(--color-background-surface)" },
     },
-    // Buttons: flat, 4px. The secondary one is the storefront's outline control:
-    // transparent with a 1px #dddddd line and bold text.
+    // Buttons: flat. The main one is olive with ink text in both modes; the secondary one is an outline.
     button: {
-      base: { boxShadow: "none", fontWeight: "700" },
+      base: { boxShadow: "none", fontWeight: "600" },
+      "variant:primary": { backgroundColor: OLIVE, color: INK },
       "variant:secondary": {
         backgroundColor: "transparent",
         borderWidth: "1px",
         borderStyle: "solid",
-        borderColor: LINE_STRONG,
+        borderColor: "var(--color-border-emphasized)",
       },
     },
-    // Text fields: the storefront search field's 5px corner.
-    "text-input": {
-      base: { borderRadius: "5px" },
-    },
-    // Segmented control: flat. The chosen item is the storefront's "current" fill
-    // (#2f3030, white text), like the chosen carousel number; no shadow.
+    // Segmented control: the chosen item is olive text on a soft olive fill.
     "segmented-control-item": {
       base: { boxShadow: "none" },
-      selected: { boxShadow: "none", backgroundColor: CURRENT, color: "#ffffff" },
-    },
-    // Cards: square, flat, 1px line.
-    card: {
-      base: { borderRadius: "0px", boxShadow: "none" },
-    },
-    // Chosen menu item: light grey with an olive mark on the left.
-    "side-nav-item": {
       selected: {
-        backgroundColor: "var(--color-background-muted)",
-        boxShadow: `inset 3px 0 0 ${OLIVE}`,
+        boxShadow: "none",
+        backgroundColor: "var(--color-accent-muted)",
+        color: "var(--color-text-accent)",
       },
+    },
+    card: {
+      base: { boxShadow: "none" },
+    },
+    "side-nav-item": {
+      selected: { backgroundColor: "var(--color-background-muted)" },
     },
   },
 });

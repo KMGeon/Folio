@@ -6,6 +6,8 @@ import localFont from "next/font/local";
 import "./globals.css";
 import "../themes/folio/built/folio.css";
 
+import { THEME_SCRIPT } from "@/lib/theme-script";
+
 import { Providers } from "./providers";
 
 const pretendard = localFont({
@@ -30,11 +32,12 @@ export const metadata: Metadata = {
   description: "기억이 머무는 서재",
 };
 
-export const viewport: Viewport = { colorScheme: "light", themeColor: "#ffffff" };
+export const viewport: Viewport = { colorScheme: "dark light", themeColor: "#000000" };
 
 /**
- * The folio theme attributes sit on <html> from the first byte, so the light
- * tokens reach <body>, portals and toasts before React hydrates.
+ * The folio theme attributes sit on <html> from the first byte, so the
+ * tokens reach <body>, portals and toasts before React hydrates. Dark unless this browser
+ * chose light: the inline script sets that before the first paint.
  */
 export default function RootLayout({ children }: LayoutProps<"/">) {
   return (
@@ -42,8 +45,12 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
       lang="ko"
       className={`${pretendard.variable} ${newsreader.variable}`}
       data-astryx-theme="folio"
-      data-theme="light"
+      data-theme="dark"
+      suppressHydrationWarning
     >
+      <head>
+        <script dangerouslySetInnerHTML={{ __html: THEME_SCRIPT }} />
+      </head>
       <body className="min-h-svh">
         <Providers>{children}</Providers>
       </body>

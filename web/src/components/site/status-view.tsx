@@ -53,7 +53,7 @@ export function StatusView() {
 
   return (
     <>
-      <div className="flex flex-wrap items-center gap-3 border border-line p-5">
+      <div className="flex flex-wrap items-center gap-3 rounded-xl border border-line p-5">
         <Dot light={anyBad ? "bad" : serverLight} />
         <p role="status" className="text-lg font-bold">
           {headline}
@@ -74,7 +74,7 @@ export function StatusView() {
           />
         </div>
       </div>
-      <ul className="mt-6 border border-line">
+      <ul className="mt-6 overflow-hidden rounded-xl border border-line">
         <Row light={serverLight} name="서버" about="로그인, 토큰, 우편함을 맡습니다">
           {server.isPending ? "확인 중" : server.isError ? "답하지 않습니다" : `정상 · 버전 ${server.data.version}`}
         </Row>

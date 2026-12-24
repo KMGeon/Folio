@@ -2,20 +2,22 @@
 
 import { DropdownMenu } from "@astryxdesign/core/DropdownMenu";
 import { useQueryClient } from "@tanstack/react-query";
-import { ChevronDown, ChevronRight, KeyRound, LogOut } from "lucide-react";
+import { ChevronDown, ChevronRight, KeyRound, LogOut, Moon, Search, Sun } from "lucide-react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
-import { Fragment, useState, type ReactNode } from "react";
+import { Fragment, useState, type FormEvent, type ReactNode } from "react";
 
 import { LoginForm } from "@/app/login/login-form";
 import { isSignedOut } from "@/lib/api/client";
 import { useInboxUnread } from "@/lib/api/inbox";
 import { useLoginMethods } from "@/lib/api/auth";
 import { logout as endSession, useMeQuery, type Me } from "@/lib/api/me";
-import { useMemoryStats } from "@/lib/api/memory";
+import { BRIEF_LIMIT, SHARED_SCOPE, useBriefs, useMemoryStats } from "@/lib/api/memory";
 import { HOME_PATH } from "@/lib/auth-routes";
-import { formatNumber } from "@/lib/format";
+import { formatNumber, formatRelative } from "@/lib/format";
+import { setThemeMode, useThemeMode } from "@/lib/theme-mode";
 import { DEFAULT_TIMEZONE } from "@/lib/time-zone";
+import { useHydrated } from "@/lib/use-hydrated";
 import { cn } from "@/lib/utils";
 
 import { Brand } from "./brand";
@@ -94,7 +96,7 @@ export function AppShell({ children }: { children: ReactNode }) {
 function SignedOut({ pathname }: { pathname: string }) {
   return (
     <main id="app-main" className="flex min-h-dvh items-center justify-center bg-body px-4">
-      <div className="flex w-full max-w-sm flex-col gap-5 border border-line bg-surface p-6">
+      <div className="flex w-full max-w-sm flex-col gap-5 rounded-xl border border-line bg-surface p-6">
         <Brand size="sm" decorative />
         <div className="flex flex-col gap-1">
           <h1 className="text-lg font-semibold">로그인이 필요합니다</h1>
@@ -191,7 +193,7 @@ function RailButton({ area, active, pathname }: { area: NavArea; active: boolean
       className={cn(
         "group relative flex w-14 flex-col items-center gap-1 rounded-md py-2 text-[11px] leading-none outline-none transition-colors",
         "focus-visible:ring-2 focus-visible:ring-fg",
-        active ? "bg-raised font-bold text-fg" : "text-fg-muted hover:text-danger active:text-danger",
+        active ? "bg-raised font-bold text-fg" : "text-fg-muted hover:text-fg active:text-fg",
       )}
     >
       {active ? (
@@ -215,7 +217,7 @@ function UnreadBadge() {
   const { data } = useInboxUnread();
   if (!data) return null;
   return (
-    <span className="absolute top-0.5 right-1.5 min-w-4 rounded-full bg-danger px-1 text-center text-[10px] leading-4 font-bold tracking-normal text-white tabular-nums">
+    <span className="absolute top-0.5 right-1.5 min-w-4 rounded-full bg-olive px-1 text-center text-[10px] leading-4 font-bold tracking-normal text-on-olive tabular-nums">
       <span aria-hidden>{data > 99 ? "99+" : formatNumber(data)}</span>
       <span className="sr-only">, 안 읽은 편지 {formatNumber(data)}통</span>
     </span>
@@ -223,10 +225,9 @@ function UnreadBadge() {
 }
 
 /**
- * The side menu from 768px: one column (195px) with every area, after the Olive Young
- * category list. A 44px logo row whose line runs level with the top bar; then the
- * one-screen areas (홈, 우편함) as rows; then each area with more screens under its name,
- * 170px rows with 12px each side; 관리 at the foot.
+ * The side menu from 768px: one column (195px) with every area. A 44px logo row whose line
+ * runs level with the top bar; then the one-screen areas (홈, 우편함) as rows; then the others
+ * under small headings; the state of the memory at the foot.
  */
 function Sidebar({ areas, pathname, role }: { areas: NavArea[]; pathname: string; role: Me["role"] | undefined }) {
   const single = areas.filter((a) => !hasPanel(a) && !a.foot);
@@ -261,24 +262,60 @@ function Sidebar({ areas, pathname, role }: { areas: NavArea[]; pathname: string
       {multi.map((area) => (
         <AreaSection key={area.key} area={area} pathname={pathname} role={role} />
       ))}
-      <div aria-hidden className="flex-1" />
       {foot.map((area) => (
         <AreaSection key={area.key} area={area} pathname={pathname} role={role} />
       ))}
+      <div aria-hidden className="min-h-4 flex-1" />
+      <MemoryStatus />
     </aside>
+  );
+}
+
+/** At the foot of the side menu: how full the shared brief is and when the dream last ran. */
+function MemoryStatus() {
+  const briefs = useBriefs().data;
+  const stats = useMemoryStats().data;
+  // The cache may hold both before this part hydrates; the server render never does.
+  const hydrated = useHydrated();
+  if (!hydrated || (!briefs && !stats)) return null;
+  const used = briefs?.scopes.find((s) => s.scope === SHARED_SCOPE)?.body.length ?? 0;
+  const limit = briefs?.limit ?? BRIEF_LIMIT;
+  return (
+    <dl aria-label="기억 상태" className="mx-3 border-t border-line px-3 pt-3 text-[12px]">
+      {briefs ? (
+        <div className="mb-2.5">
+          <div className="flex justify-between gap-2">
+            <dt className="text-fg-muted">공용 브리프</dt>
+            <dd className="tabular-nums">{Math.round((100 * used) / limit)}%</dd>
+          </div>
+          <dd aria-hidden className="mt-1.5 h-1 overflow-hidden rounded-full bg-raised">
+            <span className="block h-full bg-olive" style={{ width: `${Math.min(100, (100 * used) / limit)}%` }} />
+          </dd>
+        </div>
+      ) : null}
+      {stats ? (
+        <div className="flex justify-between gap-2">
+          <dt className="text-fg-muted">마지막 드림</dt>
+          <dd>{formatRelative(stats.last_dream_at)}</dd>
+        </div>
+      ) : null}
+    </dl>
   );
 }
 
 /** One area in the side menu: its name, then its screens (in titled groups when it has more than one). */
 function AreaSection({ area, pathname, role }: { area: NavArea; pathname: string; role: Me["role"] | undefined }) {
   return (
-    <nav aria-label={`${area.label} 메뉴`} className="mx-3 mt-3 flex flex-col border-t border-line pt-3">
-      <p className="px-3 pb-1 text-[13px] leading-5 font-bold text-fg">{area.label}</p>
+    <nav aria-label={`${area.label} 메뉴`} className="mx-3 mt-4 flex flex-col">
+      {/* An area split into groups shows the groups' names; its own name is then on the nav only. */}
+      {area.groups.some((g) => g.title) ? null : (
+        <p className="px-3 pb-1 text-[11px] leading-4 text-fg-faint">{area.label}</p>
+      )}
       <p className="sr-only">{area.blurb}</p>
       {area.groups.map((group, i) => (
-        <div key={group.title ?? i} className={cn("flex flex-col", i > 0 && "mt-2")}>
+        <div key={group.title ?? i} className={cn("flex flex-col", i > 0 && "mt-4")}>
           {group.title ? (
-            <p className="px-3 pt-1 pb-0.5 text-[11px] leading-4 text-fg-faint">{group.title}</p>
+            <p className="px-3 pb-1 text-[11px] leading-4 text-fg-faint">{group.title}</p>
           ) : null}
           <ul aria-label={group.title} className="flex flex-col">
             {group.items.map((item) => (
@@ -308,11 +345,11 @@ function PanelLink({
       href={item.href}
       aria-current={active ? "page" : undefined}
       className={cn(
-        "flex h-[31px] items-center gap-2.5 rounded-sm px-3 text-[13px] outline-none transition-colors focus-visible:ring-2 focus-visible:ring-fg",
+        "flex h-8 items-center gap-2.5 rounded-md px-3 text-[13px] outline-none transition-colors focus-visible:ring-2 focus-visible:ring-fg",
         active ? "bg-raised font-bold text-fg" : "text-fg-muted hover:bg-raised hover:text-fg",
       )}
     >
-      <Icon aria-hidden className={cn("size-[15px] shrink-0", active ? "text-fg" : "text-fg-faint")} />
+      <Icon aria-hidden className={cn("size-[15px] shrink-0", active ? "text-brand" : "text-fg-faint")} />
       <span className="truncate">{item.label}</span>
       <span className="ml-auto">
         <ItemCount item={item} role={role} />
@@ -336,7 +373,7 @@ function PanelRow({ area, pathname, role }: { area: NavArea; pathname: string; r
                 aria-current={active ? "page" : undefined}
                 className={cn(
                   "flex h-7 items-center gap-1.5 rounded-2xl px-3 text-[13px] font-bold tracking-normal",
-                  active ? "bg-current-fill text-white [&_span]:text-white/70" : "text-fg-faint",
+                  active ? "bg-current-fill text-on-current [&_span]:text-on-current" : "text-fg-faint",
                 )}
               >
                 {item.label}
@@ -367,7 +404,7 @@ function UnreadCount() {
   const { data } = useInboxUnread();
   if (!data) return null;
   return (
-    <span className="inline-block min-w-[18px] rounded-full bg-danger px-1.5 text-center text-[11px] leading-[18px] font-bold tracking-normal text-white tabular-nums">
+    <span className="inline-block min-w-[18px] rounded-full bg-olive px-1.5 text-center text-[11px] leading-[18px] font-bold tracking-normal text-on-olive tabular-nums">
       <span aria-hidden>{data > 99 ? "99+" : formatNumber(data)}</span>
       <span className="sr-only">, 안 읽은 편지 {formatNumber(data)}통</span>
     </span>
@@ -403,12 +440,7 @@ function TopBar({
     <div className="sticky top-0 z-20 flex h-11 shrink-0 items-center gap-2 border-b border-line bg-body px-3 md:px-6">
       <div role="group" aria-label="현재 위치" className="flex min-w-0 items-center gap-2">
         {area && AreaIcon ? (
-          <span
-            aria-hidden
-            className={cn("inline-flex size-7 shrink-0 items-center justify-center rounded-md", area.tone.soft, area.tone.text)}
-          >
-            <AreaIcon className="size-4" />
-          </span>
+          <AreaIcon aria-hidden className="size-4 shrink-0 text-fg-muted" />
         ) : null}
         {where.section ? (
           <>
@@ -419,7 +451,10 @@ function TopBar({
         <span className="truncate text-[15px] font-bold text-fg">{where.title}</span>
       </div>
       <div className="ml-auto flex items-center gap-2">
+        {/* The memory screen has its own search. */}
+        {pathname === "/memories" ? null : <MemorySearch />}
         <UnreadPill />
+        <ThemeButton />
         <DropdownMenu
           alignment="end"
           renderTrigger={(props) => (
@@ -427,7 +462,7 @@ function TopBar({
               type="button"
               {...props}
               aria-label={me ? `계정 ${me.handle}` : "계정"}
-              className="inline-flex h-8 cursor-pointer items-center gap-2 rounded-md border border-line-strong py-0.5 pr-2 pl-0.5 text-left outline-none transition-colors hover:bg-raised focus-visible:ring-2 focus-visible:ring-fg aria-expanded:bg-raised"
+              className="inline-flex h-8 cursor-pointer items-center gap-2 rounded-md py-0.5 pr-2 pl-0.5 text-left outline-none transition-colors hover:bg-raised focus-visible:ring-2 focus-visible:ring-fg aria-expanded:bg-raised"
             >
               <Avatar handle={me?.handle} picture={me?.picture_url} />
               <span className="hidden flex-col leading-tight sm:flex">
@@ -454,6 +489,45 @@ function TopBar({
         {changing ? <ChangePasswordDialog onClose={() => setChanging(false)} /> : null}
       </div>
     </div>
+  );
+}
+
+/** Looks a word up in the memories, from any screen (from 768px; on a phone the memory screen has it). */
+function MemorySearch() {
+  const router = useRouter();
+  const submit = (e: FormEvent<HTMLFormElement>) => {
+    e.preventDefault();
+    const q = String(new FormData(e.currentTarget).get("q") ?? "").trim();
+    if (q) router.push(`/memories?q=${encodeURIComponent(q)}`);
+  };
+  return (
+    <form role="search" onSubmit={submit} className="relative hidden md:block">
+      <Search aria-hidden className="pointer-events-none absolute top-2 left-2.5 size-4 text-fg-faint" />
+      <input
+        type="search"
+        name="q"
+        aria-label="기억 검색"
+        placeholder="기억 검색"
+        className="h-8 w-56 rounded-md bg-raised pr-2 pl-8 text-[13px] text-fg outline-none placeholder:text-fg-faint focus-visible:ring-2 focus-visible:ring-fg lg:w-72"
+      />
+    </form>
+  );
+}
+
+function ThemeButton() {
+  const next = useThemeMode() === "dark" ? "light" : "dark";
+  const label = next === "light" ? "밝은 화면으로" : "어두운 화면으로";
+  const Icon = next === "light" ? Sun : Moon;
+  return (
+    <button
+      type="button"
+      aria-label={label}
+      title={label}
+      onClick={() => setThemeMode(next)}
+      className="inline-flex size-8 shrink-0 cursor-pointer items-center justify-center rounded-md text-fg-muted outline-none transition-colors hover:bg-raised hover:text-fg focus-visible:ring-2 focus-visible:ring-fg"
+    >
+      <Icon aria-hidden className="size-4" />
+    </button>
   );
 }
 
