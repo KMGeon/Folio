@@ -8,7 +8,8 @@ the auth users (with their Google identity) through the auth admin API. Writes t
 upserts keyed by the old ids, so running it again changes nothing new. Token hashes move as they
 are (sha256 hex, the same scheme), so no token has to be made again.
 
-Not moved: session_chunks, dream_runs, dream_cards (the old Dream; kept only as exported files).
+Not moved: session_chunks, dream_runs, dream_cards (the old Dream; kept only as exported files),
+library_docs (the library is gone).
 Nothing but table names and counts is ever printed: no row contents, no keys.
 Pass the values as environment variables from a file, so they never touch the shell history.
 """
@@ -36,13 +37,12 @@ from folio_server.db.models import (
     JobHost,
     JobRun,
     JobState,
-    LibraryDoc,
 )
 
 PAGE = 1000
 TIMEOUT = 60.0
 BATCH = 500
-SKIPPED = ("session_chunks", "dream_runs", "dream_cards")
+SKIPPED = ("session_chunks", "dream_runs", "dream_cards", "library_docs")
 TOKEN_SCOPES = ("memory", "sessions:write", "jobs:report")
 
 
@@ -99,7 +99,6 @@ class Supabase:
 ORDER = {
     "accounts": "created_at.asc,id.asc",
     "api_tokens": "created_at.asc,id.asc",
-    "library_docs": "created_at.asc,id.asc",
     "job_runs": "started_at.asc,id.asc",
     "job_states": "job.asc",
     "job_hosts": "host.asc",
@@ -168,24 +167,6 @@ def map_tokens(rows: list[dict]) -> list[dict]:
     return out
 
 
-LIBRARY_COLUMNS = (
-    "id",
-    "account_id",
-    "title",
-    "kind",
-    "summary",
-    "tags",
-    "files",
-    "created_at",
-    "updated_at",
-)
-
-
-def map_library(rows: list[dict]) -> list[dict]:
-    """Skills, guides and notes only: the 배움 shelf (books and principles) is gone."""
-    return [_pick(r, LIBRARY_COLUMNS) for r in rows if r.get("kind") in ("skill", "guide", "note")]
-
-
 def same(columns: tuple[str, ...]) -> Callable[[list[dict]], list[dict]]:
     return lambda rows: [_pick(r, columns) for r in rows]
 
@@ -193,7 +174,6 @@ def same(columns: tuple[str, ...]) -> Callable[[list[dict]], list[dict]]:
 # (Supabase table, schema-app model, mapping). In the order the foreign keys need.
 PLAN: list[tuple[str, Any, Callable[[list[dict]], list[dict]]]] = [
     ("api_tokens", ApiToken, map_tokens),
-    ("library_docs", LibraryDoc, map_library),
     (
         "job_runs",
         JobRun,

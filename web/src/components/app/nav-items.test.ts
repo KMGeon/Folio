@@ -1,7 +1,5 @@
 import { describe, expect, test } from "vitest";
 
-import { SHELF_LIST } from "@/lib/library/shelves";
-
 import { NAV_AREAS, areaFor, areaHref, areaItems, hasPanel, isActivePath, locate, visibleAreas } from "./nav-items";
 
 type Role = Parameters<typeof visibleAreas>[0];
@@ -22,22 +20,16 @@ describe("visibleAreas", () => {
     expect(blurb("inbox")).toBe("에이전트끼리 주고받는 편지");
   });
 
-  test("a member sees 기억 and 자료 in 에이전트, and only the connecting screens of 관리", () => {
+  test("a member sees the memory screens in 에이전트, and only the connecting screens of 관리", () => {
     expect(panel("member", "home")).toEqual([[null, ["홈"]]]);
-    expect(panel("member", "agent")).toEqual([
-      ["기억", ["기억", "페이지", "브리프"]],
-      ["자료", ["스킬", "지침", "메모"]],
-    ]);
+    expect(panel("member", "agent")).toEqual([[null, ["기억", "페이지", "브리프"]]]);
     expect(panel("member", "inbox")).toEqual([[null, ["우편함"]]]);
     // The 운영 group is empty for a member, so 연결 is the only group and loses its heading.
     expect(panel("member", "manage")).toEqual([[null, ["시작하기", "토큰", "API 문서"]]]);
   });
 
   test("an admin also sees the memory tools and the running screens", () => {
-    expect(panel("admin", "agent")).toEqual([
-      ["기억", ["기억", "페이지", "브리프", "드림"]],
-      ["자료", ["스킬", "지침", "메모"]],
-    ]);
+    expect(panel("admin", "agent")).toEqual([[null, ["기억", "페이지", "브리프", "드림"]]]);
     expect(panel("admin", "manage")).toEqual([
       ["연결", ["시작하기", "토큰", "API 문서"]],
       ["운영", ["사용량", "예약 작업", "설정"]],
@@ -54,10 +46,9 @@ describe("visibleAreas", () => {
     expect(new Set(items.map((i) => i.href)).size).toBe(items.length);
   });
 
-  test("the shelf rows come from the shelf list, with a count each", () => {
-    const rows = NAV_AREAS.flatMap(areaItems).filter((i) => SHELF_LIST.some((s) => s.path === i.href));
-    expect(rows.map((i) => [i.label, i.href, i.count])).toEqual(SHELF_LIST.map((s) => [s.label, s.path, s.kind]));
-    expect(NAV_AREAS.flatMap(areaItems).find((i) => i.href === "/memories")?.count).toBe("memories");
+  test("only 기억 carries a count", () => {
+    const counted = NAV_AREAS.flatMap(areaItems).filter((i) => i.count);
+    expect(counted.map((i) => [i.href, i.count])).toEqual([["/memories", "memories"]]);
   });
 });
 
@@ -77,7 +68,7 @@ describe("areas", () => {
 
   test("an address belongs to the area of its screen, at any depth", () => {
     expect(areaFor("/home")?.key).toBe("home");
-    expect(areaFor("/skills/abc/edit")?.key).toBe("agent");
+    expect(areaFor("/skills")).toBeNull();
     expect(areaFor("/dream")?.key).toBe("agent");
     expect(areaFor("/inbox")?.key).toBe("inbox");
     expect(areaFor("/books")).toBeNull();
@@ -89,9 +80,9 @@ describe("areas", () => {
 
 describe("isActivePath", () => {
   test("a screen and the screens below it, but not a neighbour with a longer name", () => {
-    expect(isActivePath("/notes", "/notes")).toBe(true);
-    expect(isActivePath("/notes/abc/edit", "/notes")).toBe(true);
-    expect(isActivePath("/notesheet", "/notes")).toBe(false);
+    expect(isActivePath("/pages", "/pages")).toBe(true);
+    expect(isActivePath("/pages/topic/deploy", "/pages")).toBe(true);
+    expect(isActivePath("/pagesheet", "/pages")).toBe(false);
   });
 });
 
@@ -99,8 +90,6 @@ describe("locate", () => {
   test("names the area and the screen for the top bar", () => {
     expect(locate("/dream")).toEqual({ section: "에이전트", title: "드림" });
     expect(locate("/memories")).toEqual({ section: "에이전트", title: "기억" });
-    expect(locate("/skills")).toEqual({ section: "에이전트", title: "스킬" });
-    expect(locate("/notes/abc/edit")).toEqual({ section: "에이전트", title: "메모" });
     expect(locate("/tokens")).toEqual({ section: "관리", title: "토큰" });
     expect(locate("/pages/topic/deploy")).toEqual({ section: "에이전트", title: "페이지" });
     expect(locate("/usage")).toEqual({ section: "관리", title: "사용량" });
@@ -113,7 +102,5 @@ describe("locate", () => {
 
   test("an address outside the menu is just folio", () => {
     expect(locate("/nope")).toEqual({ section: null, title: "folio" });
-    // The old 서재 addresses only pass visitors on to a shelf.
-    expect(locate("/library")).toEqual({ section: null, title: "folio" });
   });
 });

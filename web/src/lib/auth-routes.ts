@@ -1,4 +1,4 @@
-/** Where a signed-in visitor lands when there is no usable `next`: the library home. */
+/** Where a signed-in visitor lands when there is no usable `next`: the home screen. */
 export const HOME_PATH = "/home";
 
 /** The session cookie the server sets after Google sign-in (httpOnly, so only its presence is visible). */

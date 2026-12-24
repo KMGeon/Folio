@@ -15,15 +15,6 @@ const nextConfig: NextConfig = {
       },
     },
   },
-  // The 서재 screens moved onto shelves (/skills, /guides, /notes).
-  // Old links keep working: the list and the new-doc screen here, single docs in
-  // app/(app)/library/[id] (they have to ask the doc for its kind first).
-  async redirects() {
-    return [
-      { source: "/library", destination: "/skills", permanent: false },
-      { source: "/library/new", destination: "/notes/new", permanent: false },
-    ];
-  },
   // Development convenience only: in production the reverse proxy sends /api/* and /memory/* to
   // the server before a request ever reaches Next.js.
   async rewrites() {

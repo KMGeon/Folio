@@ -40,7 +40,7 @@ Next.js 16 · React 19 · TanStack Query · Tailwind 4 · Astryx 디자인 · vi
 |---|---|
 | `src/lib/api/client.ts` | `apiFetch`, `ApiError`, `buildQuery`, `pathSegment` |
 | `src/lib/api/memory.ts` | memory API 모양과 훅: 에피소드(무한 스크롤), recall, 페이지, 브리프, 카드, stats, profiles, `/api/usage` |
-| `src/lib/api/{me,tokens,inbox,jobs,library}.ts` | server 자체 경로 |
+| `src/lib/api/{me,tokens,inbox,jobs}.ts` | server 자체 경로 |
 | `src/components/memory/` | 기억(`/memories`), 페이지(`/pages`, `/pages/[type]/[slug]`), 브리프(`/brief`), 드림 카드(`/dream`, 관리자), 사용량(`/usage`, 관리자) |
 | `src/lib/api-docs.ts` | API 문서 화면과 `/llms.txt`가 함께 읽는 한 벌. 주소는 사이트 뿌리부터 (`/memory/...`, `/mcp/inbox...`) |
 
