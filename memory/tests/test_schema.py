@@ -114,12 +114,7 @@ def test_brief_migration_merges_user_and_memory(database_url):
     from alembic import command
 
     command.upgrade(cfg, "0003")
-    rows = [
-        ("a", "USER", "옛 지침", 1),
-        ("a", "USER", "사용자님. 한국어로", 2),
-        ("a", "MEMORY", "folio 작업 중", 1),
-        ("b", "USER", "  ", 1),
-    ]
+    rows = [("a", "USER", "옛 지침", 1), ("a", "USER", "사용자님. 한국어로", 2), ("a", "MEMORY", "folio 작업 중", 1), ("b", "USER", "  ", 1)]
     with psycopg.connect(database_url, autocommit=True, **connect_args(schema)) as c:
         for r in rows:
             c.execute("insert into memory_briefs (account, kind, body, version) values (%s,%s,%s,%s)", r)
