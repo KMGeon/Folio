@@ -1,61 +1,75 @@
 import { describe, expect, test } from "vitest";
 
-import { START_METHODS, stepsFor, type StartMethod } from "./snippets";
+import { INSTALL_WAYS, type InstallOption } from "./snippets";
 
 const ORIGIN = "https://folio.example.com";
 const MEMORY = `${ORIGIN}/memory`;
 
-const METHODS: StartMethod[] = ["plugin", "mcp", "curl"];
+const OPTIONS = INSTALL_WAYS.flatMap((w) => w.options);
+const codesOf = (id: InstallOption["id"]) =>
+  OPTIONS.find((o) => o.id === id)!
+    .steps(ORIGIN)
+    .flatMap((s) => (s.code ? [s.code] : []));
 
-describe("start snippets", () => {
-  test("offers the three methods with their names", () => {
-    expect(START_METHODS.map((m) => [m.id, m.title])).toEqual([
-      ["plugin", "Claude Code 플러그인"],
-      ["mcp", "MCP 서버"],
-      ["curl", "직접 호출 (curl)"],
+describe("install snippets", () => {
+  test("offers three ways, each with its own tabs", () => {
+    expect(INSTALL_WAYS.map((w) => [w.title, w.options.map((o) => o.label)])).toEqual([
+      ["에이전트 플러그인", ["Claude Code", "Antigravity"]],
+      ["SDK · API", ["Python", "명령줄", "cURL"]],
+      ["MCP", ["주소로 붙이기", "명령으로 붙이기"]],
     ]);
   });
 
-  test.each(METHODS)("%s starts with making a token", (method) => {
-    const [first] = stepsFor(method, ORIGIN);
-    expect(first.title).toBe("토큰 만들기");
-    expect(first.href).toBe("/tokens?new=1");
+  test.each(OPTIONS.map((o) => o.id))("%s starts with a token, names this server and never holds a real token", (id) => {
+    const [first] = OPTIONS.find((o) => o.id === id)!.steps(ORIGIN);
+    expect(first.link?.href).toBe("/tokens?new=1");
     expect(first.code).toBeUndefined();
+    const all = codesOf(id).join("\n");
+    expect(all).toContain(ORIGIN);
+    expect(all).not.toMatch(/folio_[A-Za-z0-9]{43}/);
   });
 
-  test.each(METHODS)("%s code names the server and never holds a real token", (method) => {
-    const codes = stepsFor(method, ORIGIN).flatMap((s) => (s.code ? [s.code] : []));
-    expect(codes.join("\n")).toContain(method === "plugin" ? ORIGIN : MEMORY);
-    for (const code of codes) expect(code).not.toMatch(/folio_[A-Za-z0-9]{43}/);
-  });
-
-  test("plugin installs folio-memory and logs in to the site (the CLI adds /memory itself)", () => {
-    const codes = stepsFor("plugin", ORIGIN).flatMap((s) => (s.code ? [s.code] : []));
+  test("Claude Code installs folio-memory and logs in to the site (the CLI adds /memory itself)", () => {
+    const codes = codesOf("claude-code");
     expect(codes[0]).toBe("claude plugin marketplace add KMGeon/Folio\nclaude plugin install folio-memory@folio-memory");
     expect(codes[1]).toMatch(/\/bin\/folio-memory \| sort -V \| tail -1\)" login --server https:\/\/folio\.example\.com$/);
   });
 
-  test("mcp points at /memory/mcp with the token placeholder", () => {
-    const code = stepsFor("mcp", ORIGIN).find((s) => s.code)?.code ?? "";
-    expect(JSON.parse(code).mcpServers["folio-memory"]).toEqual({
+  test("Antigravity runs the repository's install script and logs in from the same folder", () => {
+    const codes = codesOf("antigravity");
+    expect(codes[0]).toContain("cd Folio/plugins/antigravity\n./install.sh");
+    expect(codes[1]).toBe(`python3 bin/folio-memory login --server ${ORIGIN}`);
+  });
+
+  test("Python installs the package, logs in, then keeps the token out of the code", () => {
+    const [install, login, add, find] = codesOf("python");
+    expect(install).toBe('pip install "git+https://github.com/KMGeon/Folio#subdirectory=memory/sdk"');
+    expect(login).toBe(`folio-memory login --server ${ORIGIN}`);
+    expect(add).toContain("from folio_memory import MemoryClient");
+    expect(add + find).not.toContain("<토큰>");
+  });
+
+  test("MCP by address points at /memory/mcp with the token placeholder", () => {
+    expect(JSON.parse(codesOf("mcp-url")[0]).mcpServers["folio-memory"]).toEqual({
       type: "http",
-      url: "https://folio.example.com/memory/mcp",
+      url: `${MEMORY}/mcp`,
       headers: { Authorization: "Bearer <토큰>" },
     });
   });
 
-  test("curl has three calls, each with the token header", () => {
-    const calls = stepsFor("curl", ORIGIN).filter((s) => s.code);
+  test("MCP by command runs the installed command and holds no token", () => {
+    expect(JSON.parse(codesOf("mcp-command")[2]).mcpServers["folio-memory"]).toEqual({
+      command: "folio-memory",
+      args: ["mcp"],
+    });
+  });
+
+  test("cURL has three calls, each with the token header", () => {
+    const calls = codesOf("curl");
     expect(calls).toHaveLength(3);
-    for (const call of calls) {
-      expect(call.language).toBe("bash");
-      expect(call.code).toContain("Authorization: Bearer <토큰>");
-    }
-    const all = calls.map((c) => c.code).join("\n");
-    expect(all).toContain("https://folio.example.com/memory/health");
-    expect(all).toContain("https://folio.example.com/memory/api/memory/episodes");
-    expect(all).toContain("https://folio.example.com/memory/api/memory/recall");
-    expect(all).toContain("주말마다 등산을 합니다");
-    expect(all).toContain("주말에 뭐 해?");
+    for (const call of calls) expect(call).toContain('-H "Authorization: Bearer <토큰>"');
+    expect(calls[0]).toContain(`${MEMORY}/health`);
+    expect(calls[1]).toContain(`${MEMORY}/api/memory/episodes`);
+    expect(calls[2]).toContain(`${MEMORY}/api/memory/recall`);
   });
 });
