@@ -1,6 +1,7 @@
 import { describe, expect, test } from "vitest";
 
 import { API_SECTIONS, buildLlmsTxt, curlFor, memoryBaseUrl } from "./api-docs";
+import { API_RESPONSES } from "./api-responses";
 
 const ORIGIN = "https://folio.example.com";
 
@@ -31,6 +32,11 @@ describe("API docs", () => {
     expect(memoryBaseUrl(ORIGIN)).toBe("https://folio.example.com/memory");
   });
 
+  test("every address shows an answer, and no answer is left over", () => {
+    expect(Object.keys(API_RESPONSES).sort()).toEqual(endpoints.map((e) => e.id).sort());
+    for (const text of Object.values(API_RESPONSES)) expect(() => JSON.parse(text)).not.toThrow();
+  });
+
   test("ids are unique, so anchors work", () => {
     expect(new Set(endpoints.map((e) => e.id)).size).toBe(endpoints.length);
   });
@@ -52,7 +58,6 @@ describe("API docs", () => {
     expect(endpoints.filter((e) => e.adminOnly).map((e) => `${e.method} ${e.path}`)).toEqual([
       "GET /memory/api/memory/cards",
       "POST /memory/api/memory/cards/{id}/{decision}",
-      "PUT /memory/api/memory/brief",
       "POST /memory/api/memory/episodes/{id}/redact",
     ]);
   });

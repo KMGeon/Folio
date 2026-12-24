@@ -1,0 +1,353 @@
+/**
+ * What each address answers, by endpoint id. Taken from a real server running the test
+ * models, then shortened: long lists keep one item, and names and scores are tidied.
+ */
+export const API_RESPONSES: Record<string, string> = {
+  "health": `{
+  "ok": true,
+  "chunks": 128,
+  "fake_models": false,
+  "llm": true,
+  "embed": true
+}`,
+  "episode-add": `{
+  "id": 1,
+  "created": true,
+  "profile": "personal"
+}`,
+  "session-lines": `{
+  "inserted": 1,
+  "duplicates": 0,
+  "profile": "personal"
+}`,
+  "recall": `{
+  "results": [
+    {
+      "id": "page:1",
+      "source_type": "page",
+      "source_id": 1,
+      "text": "[playbook/shop-deploy] shop 배포 방법\\n배포 전에 마이그레이션을 먼저 올린다\\n\\n- 배포는 금요일에 하지 않는다 (2026-12-24 기준)\\n- 배포 전에 마이그레이션을 먼저 올린다 (2026-12-24 기준)",
+      "page": "playbook/shop-deploy",
+      "title": "shop 배포 방법",
+      "episode_kind": null,
+      "kept": false,
+      "profile": "personal",
+      "repo": "shop",
+      "agent": null,
+      "date": "2026-12-24T13:55:00+00:00",
+      "age_days": 0,
+      "score": 0.91
+    }
+  ],
+  "reranked": true,
+  "trace": null,
+  "timing_ms": {
+    "embed": 120.4,
+    "db": 18.2,
+    "total": 310.5
+  },
+  "profile": "personal"
+}`,
+  "related": `{
+  "results": [
+    {
+      "id": "page:2",
+      "source_type": "page",
+      "source_id": 2,
+      "text": "[work/shop-payment] shop 결제\\n결제 타임아웃은 30초다. 카드사 응답이 늦어 10초에서 늘렸다\\n\\n- 결제 타임아웃은 30초다. 카드사 응답이 늦어 10초에서 늘렸다 (2026-12-24 기준)",
+      "page": "work/shop-payment",
+      "title": "shop 결제",
+      "episode_kind": null,
+      "kept": false,
+      "profile": "personal",
+      "repo": "shop",
+      "agent": null,
+      "date": "2026-12-24T13:55:00+00:00",
+      "age_days": 0,
+      "score": 0.62
+    }
+  ],
+  "source": "page:1",
+  "profile": "personal"
+}`,
+  "brief": `{
+  "shared": "- 한국어로 답한다",
+  "agent": "claude-code",
+  "agent_body": "- 이 컴퓨터에서는 pnpm을 쓴다",
+  "agent_version": 1
+}`,
+  "briefs": `{
+  "limit": 6000,
+  "scopes": [
+    {
+      "scope": "shared",
+      "body": "- 한국어로 답한다",
+      "version": 1,
+      "approved_at": "2026-12-24T13:56:00+00:00",
+      "edited_by": "person"
+    },
+    {
+      "scope": "claude-code",
+      "body": "- 이 컴퓨터에서는 pnpm을 쓴다",
+      "version": 1,
+      "approved_at": "2026-12-24T13:56:00+00:00",
+      "edited_by": "claude-code"
+    }
+  ]
+}`,
+  "pages": `{
+  "profile": "personal",
+  "pages": [
+    {
+      "id": 1,
+      "profile": "personal",
+      "type": "playbook",
+      "slug": "shop-deploy",
+      "repo": "shop",
+      "title": "shop 배포 방법",
+      "summary": "배포 전에 마이그레이션을 먼저 올린다",
+      "status": "active",
+      "version": 2,
+      "pinned": false,
+      "updated_at": "2026-12-24T13:55:00+00:00"
+    }
+  ]
+}`,
+  "page": `{
+  "page": {
+    "id": 1,
+    "account": "owner",
+    "profile": "personal",
+    "type": "playbook",
+    "slug": "shop-deploy",
+    "repo": "shop",
+    "title": "shop 배포 방법",
+    "summary": "배포 전에 마이그레이션을 먼저 올린다",
+    "current": "- 배포는 금요일에 하지 않는다 (2026-12-24 기준)\\n- 배포 전에 마이그레이션을 먼저 올린다 (2026-12-24 기준)",
+    "status": "active",
+    "merged_into": null,
+    "version": 2,
+    "pinned": false,
+    "created_at": "2026-12-24T13:55:00+00:00",
+    "updated_at": "2026-12-24T13:55:00+00:00"
+  },
+  "history": [
+    {
+      "version": 2,
+      "change": "추가: 배포 전에 마이그레이션을 먼저 올린다",
+      "created_at": "2026-12-24T13:55:00+00:00"
+    }
+  ],
+  "evidence": [
+    {
+      "id": 2,
+      "kind": "event",
+      "body": "배포 전에 마이그레이션을 먼저 올린다",
+      "at": "2026-12-24T13:55:00+00:00"
+    }
+  ]
+}`,
+  "page-history": `{
+  "page": {
+    "id": 1,
+    "type": "playbook",
+    "slug": "shop-deploy",
+    "title": "shop 배포 방법",
+    "version": 2
+  },
+  "history": [
+    {
+      "version": 2,
+      "change": "추가: 배포 전에 마이그레이션을 먼저 올린다",
+      "previous_current": "- 배포는 금요일에 하지 않는다 (2026-12-24 기준)",
+      "fact_changed_at": null,
+      "run_id": "97ded418-3cd2-47c6-a1c3-768525709573",
+      "card_id": null,
+      "created_at": "2026-12-24T13:55:00+00:00"
+    }
+  ]
+}`,
+  "episodes": `{
+  "episodes": [
+    {
+      "id": 5,
+      "profile": "personal",
+      "kind": "note",
+      "body": "앞으로 커밋 제목은 한국어로 쓴다",
+      "repo": "shop",
+      "agent": "claude-code",
+      "source": "demo-1",
+      "created_at": "2026-12-24T13:56:00+00:00"
+    }
+  ],
+  "next_before_id": 5
+}`,
+  "episode": `{
+  "id": 1,
+  "profile": "personal",
+  "kind": "event",
+  "body": "배포는 금요일에 하지 않는다",
+  "repo": "shop",
+  "agent": "claude-code",
+  "source": null,
+  "created_at": "2026-12-24T13:55:00+00:00",
+  "occurred_at": null,
+  "redacted": false
+}`,
+  "stats": `{
+  "episodes": 5,
+  "pages": 3,
+  "by_profile": {
+    "personal": 5
+  },
+  "by_kind": {
+    "event": 3,
+    "note": 2
+  },
+  "pending_cards": 0,
+  "last_dream_at": "2026-12-24T13:56:00+00:00"
+}`,
+  "profiles": `{
+  "profiles": [
+    {
+      "name": "personal",
+      "episodes": 5,
+      "pages": 3
+    }
+  ]
+}`,
+  "usage": `{
+  "usage": [
+    {
+      "day": "2026-12-24",
+      "provider": "openai",
+      "model": "<정리용 모델>",
+      "purpose": "extract",
+      "calls": 4,
+      "input_tokens": 5210,
+      "output_tokens": 640,
+      "rate_limited": 0,
+      "avg_latency_ms": 2100
+    }
+  ],
+  "jobs": [
+    {
+      "kind": "dream",
+      "status": "done",
+      "n": 3
+    }
+  ]
+}`,
+  "mcp": `{
+  "jsonrpc": "2.0",
+  "id": 1,
+  "result": {
+    "content": [
+      {
+        "type": "text",
+        "text": "[{\\"id\\": \\"page:1\\", \\"page\\": \\"playbook/shop-deploy\\", \\"text\\": \\"…\\", \\"score\\": 0.91}]"
+      }
+    ],
+    "isError": false
+  }
+}`,
+  "inbox-send": `{
+  "id": 1,
+  "from_agent": "claude-code",
+  "to_agent": "hermes",
+  "body": "어제 배포 기록 확인해 줘",
+  "payload": {},
+  "created_at": "2026-12-24T13:56:00+00:00",
+  "read_at": null,
+  "read_via": null
+}`,
+  "inbox-unread": `{
+  "messages": [
+    {
+      "id": 1,
+      "from_agent": "claude-code",
+      "to_agent": "hermes",
+      "body": "어제 배포 기록 확인해 줘",
+      "payload": {},
+      "created_at": "2026-12-24T13:56:00+00:00",
+      "read_at": null,
+      "read_via": null
+    }
+  ],
+  "has_more": false
+}`,
+  "inbox-read": `{
+  "marked": 1
+}`,
+  "inbox-me": `{
+  "agent": "hermes",
+  "role": "배포 기록 확인",
+  "receives": "pull",
+  "updated_at": "2026-12-24T13:56:00+00:00",
+  "updated_by": "hermes",
+  "version": null,
+  "handoff_version": null,
+  "checked_at": null,
+  "check_ok": null,
+  "check_detail": null
+}`,
+  "inbox-agents": `{
+  "you": "claude-code",
+  "rules": [
+    "받는 이는 아래 agents의 name 가운데 하나다. 자기 자신에게는 보내지 않는다."
+  ],
+  "agents": [
+    {
+      "name": "hermes",
+      "role": "배포 기록 확인",
+      "receives": "pull",
+      "reply_speed": "몇 초 안에 (에이전트가 확인하는 주기마다)",
+      "last_seen": "2026-12-24T13:56:00+00:00",
+      "is_you": false
+    }
+  ]
+}`,
+  "cards": `{
+  "cards": [
+    {
+      "id": "2cead05e-b844-4ef1-916a-4802ba9acffa",
+      "account": "owner",
+      "profile": "personal",
+      "run_id": "97ded418-3cd2-47c6-a1c3-768525709573",
+      "kind": "brief_edit",
+      "title": "공용 칸에 커밋 제목 규칙 더하기",
+      "reason": "노트 6개에서 되풀이됨",
+      "payload": {
+        "scope": "shared",
+        "body": "- 한국어로 답한다\\n- 커밋 제목은 한국어로 쓴다",
+        "evidence_episode_ids": [
+          3,
+          5,
+          8,
+          13,
+          21,
+          34
+        ]
+      },
+      "base_version": 1,
+      "status": "pending",
+      "created_at": "2026-12-24T13:56:00+00:00",
+      "decided_at": null
+    }
+  ]
+}`,
+  "card-decide": `{
+  "status": "applied",
+  "brief_version": 2
+}`,
+  "brief-edit": `{
+  "status": "applied",
+  "brief_version": 1
+}`,
+  "episode-redact": `{
+  "episode": 1,
+  "pages": [
+    1
+  ]
+}`,
+};

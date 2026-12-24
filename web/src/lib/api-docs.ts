@@ -8,6 +8,8 @@
  * The inbox stays at `/mcp/inbox*` on the server. Paths are full paths from the site root.
  */
 
+import { API_RESPONSES } from "./api-responses";
+
 /**
  * Every address is built from `origin`: the site the docs are read on (the browser's
  * origin on the screen, the request's origin for /llms.txt). The same image runs on any
@@ -323,10 +325,12 @@ export const API_SECTIONS: ApiSection[] = [
         method: "PUT",
         path: "/memory/api/memory/brief",
         summary: "브리프 칸 하나를 직접 고칩니다. 칸마다 6,000자까지.",
-        adminOnly: true,
+        description:
+          "에이전트 이름이 있는 토큰은 관리자 것이라도 자기 칸만 고칩니다. 공용 칸과 다른 칸은 이름 없는 관리자 토큰이나 웹에서 고칩니다. base_version을 줬는데 그 사이 바뀌었으면 고치지 않고 status가 stale로 옵니다.",
         body: [
           { name: "scope", type: "string", required: true, description: "shared(모든 에이전트) 또는 에이전트 이름." },
-          { name: "body", type: "string", required: true, description: "새 내용." },
+          { name: "body", type: "string", required: true, description: "고친 뒤 칸 전체 내용. 기존 글을 바꿔 씁니다." },
+          { name: "base_version", type: "number", description: "읽었을 때의 판 번호. 남이 먼저 고친 것을 덮어쓰지 않게 합니다." },
         ],
         example: `{
   "scope": "shared",
@@ -337,7 +341,7 @@ export const API_SECTIONS: ApiSection[] = [
         id: "episode-redact",
         method: "POST",
         path: "/memory/api/memory/episodes/{id}/redact",
-        summary: "메모 하나에서 문구를 가립니다. 원문은 지우지 않고 가린 기록을 남깁니다.",
+        summary: "메모 하나와 그 메모로 만든 페이지 본문, 대화 원문에서 문구를 가립니다. 되돌릴 수 없습니다.",
         adminOnly: true,
         body: [
           { name: "phrases", type: "array", description: "가릴 문구 목록." },
@@ -356,8 +360,8 @@ export const ERROR_CODES: { status: number; meaning: string }[] = [
   { status: 401, meaning: "토큰이 없거나, 틀렸거나, 폐기되었습니다." },
   { status: 403, meaning: "관리자 전용 주소이거나, 토큰이 잠긴 칸 밖을 읽으려 했습니다." },
   { status: 404, meaning: "없는 주소이거나 내 기억이 아닙니다." },
-  { status: 409, meaning: "카드가 이미 처리되었거나 페이지가 그 사이 바뀌었습니다." },
-  { status: 422, meaning: "본문 모양이 틀렸습니다(빠진 칸, 너무 긴 글, 모르는 칸 이름)." },
+  { status: 409, meaning: "카드가 없거나 이미 처리되었습니다." },
+  { status: 422, meaning: "본문 모양이 틀렸습니다(빠진 칸, 너무 긴 글). 이때 detail은 어느 칸이 왜 틀렸는지 적은 목록입니다." },
   { status: 502, meaning: "기억 엔진에 연결할 수 없습니다. 잠시 뒤 다시 시도하세요." },
 ];
 
@@ -395,7 +399,7 @@ export function sectionLines(section: ApiSection, origin: string): string[] {
     if (ep.description) out.push(ep.description);
     out.push(...paramLines("Query", ep.query), ...paramLines("Body (JSON)", ep.body));
     if (ep.example) out.push("", curlFor(ep, origin));
-    out.push("");
+    out.push("", "응답:", API_RESPONSES[ep.id], "");
   }
   return out;
 }
