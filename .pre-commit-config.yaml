@@ -27,6 +27,12 @@ repos:
         language: system
         pass_filenames: false
         files: ^(memory/sdk|plugins)/
+      - id: site-docs-in-sync
+        name: 공개 화면 문서가 원본과 같은지
+        entry: python3 scripts/sync_site_docs.py --check
+        language: system
+        pass_filenames: false
+        files: ^(docs/|selfhost/README\.md|CHANGELOG\.md|web/src/content/|web/public/docs/)
       - id: pre-push-checks
         name: 푸시 전 검사 (make check)
         entry: make check
