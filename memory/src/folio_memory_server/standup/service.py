@@ -13,6 +13,7 @@ from sqlalchemy.orm import Session
 
 from folio_memory_server.admin import metering
 from folio_memory_server.db.models import Episode, Standup
+from folio_memory_server.providers.llm.schemas import StandupOutput
 
 KST = ZoneInfo("Asia/Seoul")
 MAX_NOTES = 300  # 한 칸(어제·오늘)에 AI가 읽는 노트 수 상한 (최근 것부터)
@@ -88,7 +89,10 @@ def generate(app, account: str, profile: str | None, day: date) -> dict:
             .limit(1)
         )
         previous = prev.body if prev else None
-    out, usage = app.llm.standup(day.isoformat(), yesterday, today, previous)
+    if not yesterday and not today and not previous:  # 쓸 거리가 없으면 돈을 쓰지 않는다 (홈을 처음 연 날)
+        out, usage = StandupOutput(yesterday=[], today=[], blockers=[]), None
+    else:
+        out, usage = app.llm.standup(day.isoformat(), yesterday, today, previous)
     known = {e["id"] for e in yesterday + today}
     body = out.model_dump()
     for section in body.values():

@@ -1,0 +1,90 @@
+"""추출·드림·스탠드업 요청 글. 어느 회사 모델이든 같은 지시문과 같은 답 모양을 쓴다 (회사별 파일은 보내는 법만 안다)."""
+
+from __future__ import annotations
+
+from abc import ABC, abstractmethod
+from typing import Any
+
+import anthropic
+from pydantic import BaseModel
+
+from ..base import Usage
+from .prompts import DREAM_SYSTEM, EXTRACT_SYSTEM, STANDUP_SYSTEM
+from .schemas import DreamOutput, Extraction, StandupOutput, standup_prompt
+
+EXTRACT_TOKENS = 8000
+DREAM_TOKENS = 32000
+STANDUP_TOKENS = 4000
+
+
+class PromptLLM(ABC):
+    def __init__(self, extract_model: str, dream_model: str):
+        self.extract_model = extract_model
+        self.dream_model = dream_model
+
+    @abstractmethod
+    def _parse[T: BaseModel](self, model: str, system: str, user: str, schema: type[T], purpose: str, max_tokens: int) -> tuple[T, Usage]:
+        """모델을 한 번 불러 schema 모양의 답을 받는다. 출력 한도에서 잘리면 OutputTruncated."""
+
+    def extract(self, lines: list[dict], repo: str | None, today: str):
+        body = "\n".join(f"[{ln['line_uuid']}] {ln['role']}: {ln['text'][:4000]}" for ln in lines)
+        user = f"오늘: {today}\n저장소: {repo or '(없음)'}\n\n세션 기록:\n{body}"
+        return self._parse(self.extract_model, EXTRACT_SYSTEM, user, Extraction, "extract", EXTRACT_TOKENS)
+
+    def dream(self, profile: str, episodes: list[dict], pages: list[dict], today: str, briefs: dict[str, str] | None = None):
+        ep = "\n".join(
+            f"- id={e['id']} ({(e['occurred_at'] or e['received_at']).date()}, {e['kind']}, "
+            f"repo={e['repo'] or '-'}, agent={e.get('agent') or '-'}): {e['body']}"
+            for e in episodes
+        )
+        pg = (
+            "\n\n".join(
+                f"### {p['type']}/{p['slug']} v{p['version']} — {p['title']}\n요약: {p['summary']}"
+                + (f"\n{p['current']}" if p.get("full") else "")
+                + (f"\n근거 노트 id: {', '.join(map(str, p['evidence']))}" if p.get("evidence") else "")
+                for p in pages
+            )
+            or "(페이지 없음)"
+        )
+        if briefs is None:
+            br = "(이 프로필 드림은 브리프를 고칠 수 없다)"
+        else:
+            br = "\n\n".join(f"### {k}\n{(v or '').strip() or '(비어 있음)'}" for k, v in briefs.items())
+        user = f"오늘: {today}\nprofile: {profile}\n\n## 지금 브리프 (1계층)\n{br}\n\n## 지금 페이지\n{pg}\n\n## 새 노트\n{ep}"
+        return self._parse(self.dream_model, DREAM_SYSTEM, user, DreamOutput, "dream", DREAM_TOKENS)
+
+    def standup(self, day: str, yesterday: list[dict], today: list[dict], previous: dict | None):
+        user = standup_prompt(day, yesterday, today, previous)
+        return self._parse(self.extract_model, STANDUP_SYSTEM, user, StandupOutput, "standup", STANDUP_TOKENS)
+
+    def check(self) -> list[Usage]:
+        """고른 모델이 진짜로 쓸 수 있는지: 실제와 같은 답 모양·출력 한도로 빈 요청을 한 번씩."""
+        user = "연결 확인이다. 처리할 기록이 없다. 배열은 모두 빈 배열로, 글은 '없음'으로 답한다."
+        asks: list[tuple[str, type[BaseModel], int]] = [
+            (self.extract_model, Extraction, EXTRACT_TOKENS),
+            (self.extract_model, StandupOutput, STANDUP_TOKENS),
+            (self.dream_model, DreamOutput, DREAM_TOKENS),
+        ]
+        return [self._parse(model, "너는 기억 정리 도구다.", user, schema, "check", limit)[1] for model, schema, limit in asks]
+
+
+def strict_schema(model: type[BaseModel]) -> dict[str, Any]:
+    """OpenAI·Gemini가 함께 받는 JSON 스키마: 모든 칸 필수, 값 제한은 설명 글로 (제한은 받은 뒤 pydantic이 확인한다)."""
+    schema = anthropic.transform_schema(model)
+
+    def fix(node: Any) -> Any:
+        if isinstance(node, list):
+            return [fix(x) for x in node]
+        if not isinstance(node, dict):
+            return node
+        if "$ref" in node:  # $ref 옆에는 다른 칸을 둘 수 없다
+            return {"$ref": node["$ref"]}
+        out = {k: ({n: fix(v) for n, v in node[k].items()} if k in ("properties", "$defs") else fix(node[k])) for k in node if k != "title"}
+        if "enum" in out and "type" not in out:
+            out["type"] = "string"
+        if "properties" in out:
+            out["required"] = list(out["properties"])
+            out["additionalProperties"] = False
+        return out
+
+    return fix(schema)

@@ -19,7 +19,7 @@ router = APIRouter()
 def health():
     with A().db.tx() as s:
         n = s.scalar(select(func.count()).select_from(Chunk))
-    return {"ok": True, "chunks": n, "fake_models": A().settings.fake_models}
+    return {"ok": True, "chunks": n, "fake_models": A().settings.fake_models, "llm": A().can_think, "embed": A().can_embed}
 
 
 @router.get("/api/memory/usage")

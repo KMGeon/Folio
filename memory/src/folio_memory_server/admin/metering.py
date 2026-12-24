@@ -6,7 +6,7 @@ from sqlalchemy import insert
 from sqlalchemy.orm import Session
 
 from folio_memory_server.db.models import UsageRow
-from folio_memory_server.providers.base import Usage
+from folio_memory_server.providers.base import Embedder, Usage
 
 
 def record_usage(s: Session, u: Usage | None, account: str | None, profile: str | None, job_id: int | None = None) -> None:
@@ -31,7 +31,14 @@ def record_usage(s: Session, u: Usage | None, account: str | None, profile: str 
 def embed(app, texts: list[str], input_type: str, account: str | None, profile: str | None, job_id=None) -> list[list[float]]:
     if not texts:
         return []
-    vecs, usage = app.embedder.embed(texts, input_type)
+    return embed_with(app, app.embedder, texts, input_type, account, profile, job_id)
+
+
+def embed_with(
+    app, embedder: Embedder, texts: list[str], input_type: str, account: str | None, profile: str | None, job_id=None
+) -> list[list[float]]:
+    """지금 쓰는 것이 아닌 모델로 (검색용 모델을 바꿀 때)."""
+    vecs, usage = embedder.embed(texts, input_type)
     with app.db.tx() as s:
         record_usage(s, usage, account, profile, job_id)
     return vecs

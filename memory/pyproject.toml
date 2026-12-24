@@ -16,6 +16,7 @@ dependencies = [
   "anthropic>=0.60",
   "folio-memory",   # 가리기 규칙(folio_memory.redaction)을 플러그인과 함께 쓴다
   "pydantic-settings>=2.16.4",
+  "cryptography>=44",
 ]
 
 [project.scripts]

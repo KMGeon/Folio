@@ -9,6 +9,7 @@ import sys
 
 from folio_memory_server import config, container
 from folio_memory_server.admin.auth import create_key
+from folio_memory_server.ai.runtime import Runtime
 from folio_memory_server.db import migrate
 
 
@@ -66,7 +67,7 @@ def main(argv=None):
 
                 stop = threading.Event()
                 runner.install_signal_handlers(stop)
-                runner.loop(app, stop=stop)
+                runner.loop(app, stop=stop, current_app=Runtime(app).current)
         elif a.cmd == "create-key":
             with app.db.tx() as conn:
                 kid, raw = create_key(conn, a.account or s.default_account, a.name, a.profile, a.reads_shared, a.inject_briefs, a.agent)

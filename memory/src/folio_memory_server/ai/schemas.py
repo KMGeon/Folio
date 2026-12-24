@@ -1,0 +1,84 @@
+from __future__ import annotations
+
+from typing import Annotated
+
+from pydantic import BaseModel, ConfigDict, SecretStr, StringConstraints
+
+from folio_memory_server.providers.registry import ProviderId
+
+# 주소 조각으로도 쓰이므로(Gemini) 글자를 좁게 받는다
+ModelName = Annotated[str, StringConstraints(strip_whitespace=True, pattern=r"^[A-Za-z0-9][A-Za-z0-9._:\-]{0,99}$")]
+
+
+class _In(BaseModel):
+    model_config = ConfigDict(extra="forbid", hide_input_in_errors=True)
+
+
+class LlmIn(_In):
+    provider: ProviderId
+    extract_model: ModelName
+    dream_model: ModelName
+
+
+class EmbedIn(_In):
+    provider: ProviderId
+    model: ModelName
+
+
+class KeyIn(_In):
+    key: Annotated[SecretStr, StringConstraints(min_length=8, max_length=500)]
+
+
+class KeyOut(BaseModel):
+    source: str
+    hint: str
+    broken: bool
+
+
+class ProviderOut(BaseModel):
+    id: ProviderId
+    label: str
+    llm: bool
+    embed: bool
+    key: KeyOut | None
+
+
+class LlmOut(BaseModel):
+    provider: ProviderId
+    extract_model: str
+    dream_model: str
+
+
+class EmbedOut(BaseModel):
+    provider: ProviderId
+    model: str
+
+
+class SwitchOut(BaseModel):
+    """검색용 모델을 바꾸는 중: 몇 조각까지 했는지."""
+
+    provider: ProviderId
+    model: str
+    done: int
+    total: int
+    error: str | None
+
+
+class IndexOut(BaseModel):
+    chunks: int
+    chars: int
+
+
+class AiOut(BaseModel):
+    fake: bool
+    can_save_keys: bool
+    providers: list[ProviderOut]
+    llm: LlmOut | None
+    embed: EmbedOut | None
+    switching: SwitchOut | None
+    index: IndexOut
+
+
+class ModelsOut(BaseModel):
+    llm: list[str]
+    embed: list[str]

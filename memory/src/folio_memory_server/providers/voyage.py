@@ -7,6 +7,7 @@ import time
 import httpx
 
 from .base import Usage
+from .http import call
 
 
 class VoyageEmbedder:
@@ -23,26 +24,14 @@ class VoyageEmbedder:
         tokens = 0
         for i in range(0, len(texts), 128):
             batch = texts[i : i + 128]
-            r: httpx.Response | None = None
-            for attempt in range(3):
-                try:
-                    r = resp = self._http.post(
-                        self.URL,
-                        headers={"Authorization": f"Bearer {self._key}"},
-                        json={"input": batch, "model": self.model, "input_type": input_type},
-                    )
-                    if resp.status_code == 429 and attempt < 2:
-                        time.sleep(2**attempt)
-                        continue
-                    resp.raise_for_status()
-                    break
-                except httpx.TransportError:
-                    if attempt == 2:
-                        raise
-                    time.sleep(0.5)
-            if r is None:
-                raise RuntimeError("voyage embed: no response")
-            body = r.json()
+            body = call(
+                self._http,
+                "Voyage",
+                "POST",
+                self.URL,
+                headers={"Authorization": f"Bearer {self._key}"},
+                json={"input": batch, "model": self.model, "input_type": input_type},
+            )
             out.extend(d["embedding"] for d in sorted(body["data"], key=lambda d: d["index"]))
             tokens += (body.get("usage") or {}).get("total_tokens", 0)
         return out, Usage(

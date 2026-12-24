@@ -10,6 +10,7 @@ No path is special: /memory/<path> is memory /<path>, 1:1 (CONTRACTS 3·4장).
 from __future__ import annotations
 
 import logging
+import re
 from collections.abc import AsyncIterator
 from urllib.parse import unquote
 
@@ -20,12 +21,14 @@ from starlette.background import BackgroundTask
 
 from folio_server.auth.deps import any_principal
 from folio_server.auth.principal import Principal
+from folio_server.auth.rbac import permits
 from folio_server.memory_gateway.service import FOLIO_PREFIX, MemoryClient
 
 router = APIRouter()
 logger = logging.getLogger(__name__)
 
 PREFIX = "/memory"
+AI_SETTINGS = "/api/memory/ai"
 METHODS = ["GET", "POST", "PUT", "PATCH", "DELETE"]
 # Never forwarded: hop-by-hop, the caller's credentials and cookies, and what httpx sets itself.
 _DROP_REQUEST = frozenset(
@@ -74,6 +77,13 @@ def upstream_path(request: Request) -> str | None:
     return rest
 
 
+def is_ai_settings(rest: str) -> bool:
+    """AI provider keys and models: a person's to change. An admin's agent token carries admin rights
+    in memory, so without this any agent could swap the keys or the models."""
+    path = re.sub(r"/+", "/", unquote(rest)).lower()
+    return path == AI_SETTINGS or path.startswith(AI_SETTINGS + "/")
+
+
 class BodyTooLarge(Exception):
     """The caller sent more than MEMORY_MAX_BODY bytes."""
 
@@ -109,6 +119,8 @@ async def gateway(path: str, request: Request, p: Principal = Depends(any_princi
     rest = upstream_path(request)
     if rest is None:
         return _refuse(404, "찾을 수 없는 경로입니다")
+    if is_ai_settings(rest) and not (p.via == "session" and permits(p.role, "system:manage")):
+        return _refuse(403, "AI 설정은 관리자가 로그인한 브라우저에서만 바꿀 수 있습니다")
     client: MemoryClient = request.app.state.memory
     settings = request.app.state.settings
     limit = settings.memory_max_body

@@ -19,6 +19,10 @@ class Usage:
     latency_ms: int = 0
 
 
+class NotConfigured(RuntimeError):
+    """이 일을 할 AI가 아직 설정되지 않았다."""
+
+
 class OutputTruncated(RuntimeError):
     """답이 출력 한도에서 잘렸다. 같은 입력으로는 또 잘리므로 부르는 쪽이 입력을 줄여 다시 한다.
 
