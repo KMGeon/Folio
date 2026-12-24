@@ -2,7 +2,6 @@ import { render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 
-import { stepsFor } from "./snippets";
 import { StartView } from "./start-view";
 
 const writeText = vi.fn();
@@ -21,27 +20,36 @@ afterEach(() => {
 });
 
 describe("StartView", () => {
-  test("shows the plugin steps first and switches steps when a card is picked", async () => {
+  test("shows the Claude Code steps first; a card changes the tabs and the steps", async () => {
     render(<StartView />);
-    const plugin = screen.getByRole("button", { name: /Claude Code 플러그인/ });
-    const mcp = screen.getByRole("button", { name: /MCP 서버/ });
+    const plugin = screen.getByRole("button", { name: /에이전트 플러그인/ });
+    const code = screen.getByRole("button", { name: /SDK · API/ });
     expect(plugin).toHaveAttribute("aria-pressed", "true");
-    expect(mcp).toHaveAttribute("aria-pressed", "false");
-    expect(screen.getByText("실행 중인 Claude Code 세션을 다시 시작합니다")).toBeInTheDocument();
+    expect(screen.getByRole("radio", { name: "Claude Code" })).toBeChecked();
+    expect(screen.getByRole("list", { name: "Claude Code 설치 순서" })).toBeInTheDocument();
 
-    await userEvent.click(mcp);
-    expect(mcp).toHaveAttribute("aria-pressed", "true");
+    await userEvent.click(code);
+    expect(code).toHaveAttribute("aria-pressed", "true");
     expect(plugin).toHaveAttribute("aria-pressed", "false");
-    expect(screen.queryByText("실행 중인 Claude Code 세션을 다시 시작합니다")).not.toBeInTheDocument();
-    expect(screen.getByText(new RegExp(`${window.location.origin}/memory/mcp`))).toBeInTheDocument();
+    expect(screen.queryByRole("radio", { name: "Claude Code" })).not.toBeInTheDocument();
+    expect(screen.getByRole("radio", { name: "Python" })).toBeChecked();
+    expect(screen.getByRole("list", { name: "Python 설치 순서" })).toBeInTheDocument();
+  });
 
-    await userEvent.click(screen.getByRole("button", { name: /직접 호출/ }));
-    expect(screen.getAllByText(/Authorization: Bearer <토큰>/).length).toBe(3);
+  test("a tab changes the steps, and picking the same card again keeps the tab", async () => {
+    render(<StartView />);
+    const code = screen.getByRole("button", { name: /SDK · API/ });
+    await userEvent.click(code);
+    await userEvent.click(screen.getByRole("radio", { name: "cURL" }));
+    expect(screen.getByRole("list", { name: "cURL 설치 순서" })).toBeInTheDocument();
+
+    await userEvent.click(code);
+    expect(screen.getByRole("radio", { name: "cURL" })).toBeChecked();
   });
 
   test("a card is operable from the keyboard", async () => {
     render(<StartView />);
-    const mcp = screen.getByRole("button", { name: /MCP 서버/ });
+    const mcp = screen.getByRole("button", { name: /MCP/ });
     mcp.focus();
     await userEvent.keyboard("{Enter}");
     expect(mcp).toHaveAttribute("aria-pressed", "true");
@@ -49,17 +57,17 @@ describe("StartView", () => {
 
   test("the first step links to the new-token dialog", () => {
     render(<StartView />);
-    const link = screen.getByRole("link", { name: /토큰 만들기/ });
-    expect(link).toHaveAttribute("href", "/tokens?new=1");
+    expect(screen.getByRole("link", { name: /토큰 만들기/ })).toHaveAttribute("href", "/tokens?new=1");
   });
 
   test("the copy button copies that step's code and nothing is fetched", async () => {
     render(<StartView />);
-    const code = stepsFor("plugin", window.location.origin).find((s) => s.code)!.code!;
-    const list = screen.getByRole("list");
+    const list = screen.getByRole("list", { name: "Claude Code 설치 순서" });
     // Without the app's Korean text catalog the Astryx label is "Copy code".
     await userEvent.click(within(list).getAllByRole("button", { name: /복사|copy/i })[0]);
-    expect(writeText).toHaveBeenCalledWith(code);
+    expect(writeText).toHaveBeenCalledWith(
+      "claude plugin marketplace add KMGeon/Folio\nclaude plugin install folio-memory@folio-memory",
+    );
     expect(fetchSpy).not.toHaveBeenCalled();
   });
 });
