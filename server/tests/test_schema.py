@@ -39,7 +39,7 @@ def test_alembic_keeps_its_record_in_schema_app(sql):
 
 
 def test_migrate_as_owner_of_a_schema_the_deploy_already_made(database_url):
-    """운영 배치 그대로: 배포(deploy/db/init.sh)가 schema app 을 folio_server 소유로 미리 만들고,
+    """운영 배치 그대로: 배포(selfhost/db/init.sh)가 schema app 을 folio_server 소유로 미리 만들고,
     folio_server 는 DB 에 스키마를 만들 권한이 없다. 이때도 migrate 가 끝까지 적용되어야 한다."""
     db, role = f"prodlike_{uuid.uuid4().hex[:8]}", f"srv_{uuid.uuid4().hex[:8]}"
     with psycopg.connect(database_url, autocommit=True) as admin:

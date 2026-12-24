@@ -1,17 +1,22 @@
-# 검사(CI)와 배포(CD).
-# - 모든 PR·push: 바뀐 폴더만 시험한다. 이 단계에는 비밀값이 하나도 없다 (남이 보낸 PR도 안전).
-# - main push: 바뀐 서비스만 ARM 이미지로 빌드 → 1Password 에서 운영 env 를 채워 → 서버로 보낸다.
+# 검사만 한다. 배포는 없다 (이미지와 릴리스는 release.yml).
+# 비밀값이 하나도 없어 남이 보낸 PR 도 안전하다. PR·push 는 바뀐 폴더만, 릴리스는 전부 시험한다.
 name: ci
 on:
   push:
     branches: [main]
   pull_request:
+  workflow_call:
+    inputs:
+      all:
+        description: "바뀌지 않은 폴더도 모두 시험"
+        type: boolean
+        default: false
   workflow_dispatch:
     inputs:
       all:
-        description: "모든 서비스를 다시 배포"
+        description: "바뀌지 않은 폴더도 모두 시험"
         type: boolean
-        default: false
+        default: true
 
 permissions:
   contents: read
@@ -31,14 +36,14 @@ jobs:
       memory: ${{ steps.f.outputs.memory == 'true' || inputs.all == true }}
       web: ${{ steps.f.outputs.web == 'true' || inputs.all == true }}
       db: ${{ steps.f.outputs.db == 'true' || inputs.all == true }}
-      env: ${{ steps.f.outputs.env == 'true' || inputs.all == true }}
-      plugins: ${{ steps.f.outputs.plugins }}
+      selfhost: ${{ steps.f.outputs.selfhost == 'true' || inputs.all == true }}
+      plugins: ${{ steps.f.outputs.plugins == 'true' || inputs.all == true }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with: {persist-credentials: false, fetch-depth: 0}
       # main push 는 직전 push 가 아니라 "마지막으로 끝까지 성공한 main 실행"과 비교한다.
       # 같은 concurrency 그룹에서 기다리던 실행은 더 새 push 가 오면 GitHub 이 취소하므로,
-      # 직전 push 와만 비교하면 취소된 push 의 변경(예: server 의존성)이 배포에서 빠진다.
+      # 직전 push 와만 비교하면 취소된 push 의 변경(예: server 의존성)이 시험에서 빠진다.
       - id: base
         if: github.event_name == 'push'
         env:
@@ -58,9 +63,8 @@ jobs:
             # 제외 패턴(!)은 따로 하나의 조건이 되어 다른 모든 파일에 참이 된다. 필요한 경로만 적는다.
             memory: ['memory/src/**', 'memory/sdk/**', 'memory/tests/**', 'memory/scripts/**', 'memory/pyproject.toml', 'memory/uv.lock', 'memory/Dockerfile', 'memory/docker-compose.yml']
             web: ['web/**']
-            webenv: ['env/prod/web.env.op']
             db: ['memory/docker/postgres/**']
-            env: ['env/prod/**', 'deploy/compose/**']
+            selfhost: ['selfhost/**', 'scripts/smoke.sh', '**/Dockerfile']
             plugins: ['plugins/**', 'memory/sdk/**', '.claude-plugin/**']
 
   public-check:
@@ -81,11 +85,12 @@ jobs:
         run: |
           bad=$(git log --format='%ae%n%ce' "$BASE..$HEAD_SHA" | grep -v -E '(@users\.noreply\.github\.com|^noreply@github\.com)$' || true)
           if [ -n "$bad" ]; then echo "실제 이메일이 담긴 커밋이 있습니다"; exit 1; fi
-      - name: 배포 스크립트 문법
+      - name: 버전 파일·변경 기록·스크립트
         run: |
-          python3 -c "import ast; ast.parse(open('deploy/folio-deploy').read())"
-          bash -n deploy/install.sh deploy/db/init.sh
-          python3 -m unittest discover -s deploy/tests -v
+          python3 scripts/release.py check
+          python3 -m unittest discover -s scripts/tests -v
+          python3 -m unittest plugins/tests/test_sync_versions.py
+          for f in selfhost/setup.sh selfhost/db/init.sh scripts/*.sh; do bash -n "$f"; done
 
   memory:
     needs: changes
@@ -157,98 +162,19 @@ jobs:
       - name: web API 타입이 server·memory OpenAPI 와 같은지
         run: make check-api-types
 
-  # 이미지 빌드는 PR 에서도 돈다 (Dockerfile 이 깨진 것을 병합 전에 잡는다). 압축·업로드는 main push 만.
-  build:
-    needs: [changes, public-check, memory, server, web, api-types]
+  # 처음 쓰는 사람처럼: 소스로 빌드해 setup.sh 로 띄우고, 관리자·토큰·기억까지 써 본다.
+  # Dockerfile 이 깨진 것도 여기서 잡는다. AI 는 가짜라 키가 필요 없다.
+  selfhost:
+    needs: changes
     if: >-
-      always() &&
-      !contains(needs.*.result, 'failure') && !contains(needs.*.result, 'cancelled')
-    runs-on: ubuntu-24.04-arm
-    strategy:
-      fail-fast: true
-      matrix:
-        include:
-          - {name: server, context: ., dockerfile: server/Dockerfile}
-          - {name: memory, context: memory, dockerfile: memory/Dockerfile}
-          - {name: web, context: web, dockerfile: web/Dockerfile}
-          - {name: db, context: memory/docker/postgres, dockerfile: memory/docker/postgres/Dockerfile}
-    steps:
-      - name: 바뀌었는지
-        id: on
-        run: echo "go=${{ needs.changes.outputs[matrix.name] }}" >> "$GITHUB_OUTPUT"
-      - if: steps.on.outputs.go == 'true'
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with: {persist-credentials: false}
-      - if: steps.on.outputs.go == 'true'
-        uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
-      - if: steps.on.outputs.go == 'true'
-        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
-        with:
-          context: ${{ matrix.context }}
-          file: ${{ matrix.dockerfile }}
-          platforms: linux/arm64
-          tags: folio-${{ matrix.name }}:${{ github.sha }}
-          outputs: type=docker,dest=/tmp/${{ matrix.name }}.tar
-          cache-from: type=gha,scope=${{ matrix.name }}
-          cache-to: type=gha,mode=max,scope=${{ matrix.name }}
-          provenance: false
-      - if: steps.on.outputs.go == 'true' && github.event_name != 'pull_request'
-        run: zstd -q -T0 -10 /tmp/${{ matrix.name }}.tar -o /tmp/${{ matrix.name }}.tar.zst
-      - if: steps.on.outputs.go == 'true' && github.event_name != 'pull_request'
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: image-${{ matrix.name }}
-          path: /tmp/${{ matrix.name }}.tar.zst
-          retention-days: 1
-          compression-level: 0
-
-  deploy:
-    needs: [changes, build]
-    if: >-
-      always() && github.ref == 'refs/heads/main' && github.event_name != 'pull_request' &&
-      needs.build.result == 'success' &&
-      (needs.changes.outputs.server == 'true' || needs.changes.outputs.memory == 'true' || needs.changes.outputs.web == 'true' ||
-       needs.changes.outputs.db == 'true' || needs.changes.outputs.env == 'true')
+      needs.changes.outputs.selfhost == 'true' || needs.changes.outputs.server == 'true' || needs.changes.outputs.memory == 'true' ||
+      needs.changes.outputs.web == 'true' || needs.changes.outputs.db == 'true'
     runs-on: ubuntu-latest
-    environment: production
-    concurrency:
-      group: deploy-production
-      cancel-in-progress: false
+    env: {MEMORY_FAKE_MODELS: "1"}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with: {persist-credentials: false}
-      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
-        with: {path: /tmp/images, pattern: image-*, merge-multiple: true}
-      - uses: 1Password/install-cli-action@1a3160d5e9de1ae0803eaa08a88746f5ae3daa50 # v4.1.0
-      - name: 1Password 에서 운영 env 채우기 · 서버로 보내기
-        env:
-          OP_SERVICE_ACCOUNT_TOKEN: ${{ secrets.OP_SERVICE_ACCOUNT_TOKEN }}
-          SHA: ${{ github.sha }}
-        run: |
-          set -euo pipefail
-          umask 077
-          rel=$(mktemp -d); mkdir -p "$rel/env" "$rel/images" "$rel/config"
-          for f in env/prod/*.env.op; do n=$(basename "$f" .env.op); op inject -i "$f" -o "$rel/env/$n.env" >/dev/null; done
-          op read "op://ai/folio-prod/FOLIO_JOBS_TOML" > "$rel/config/jobs.toml"
-          imgs="{}"
-          for f in /tmp/images/*.tar.zst; do
-            [ -e "$f" ] || continue
-            n=$(basename "$f" .tar.zst); mv "$f" "$rel/images/$n.tar.zst"
-            imgs=$(python3 -c 'import json,sys; d=json.loads(sys.argv[1]); d[sys.argv[2]]=f"folio-{sys.argv[2]}:{sys.argv[3]}"; print(json.dumps(d))' "$imgs" "$n" "$SHA")
-          done
-          python3 -c 'import json,sys; print(json.dumps({"sha": sys.argv[1], "images": json.loads(sys.argv[2])}))' "$SHA" "$imgs" > "$rel/manifest.json"
-          cat "$rel/manifest.json"
-          install -m 700 -d ~/.ssh
-          op read "op://ai/folio-prod/DEPLOY_SSH_KEY" > ~/.ssh/deploy_key
-          op read "op://ai/folio-prod/DEPLOY_KNOWN_HOSTS" > ~/.ssh/known_hosts
-          host=$(op read "op://ai/folio-prod/DEPLOY_HOST")
-          echo "::add-mask::$host"
-          tar -C "$rel" -cf - manifest.json env config images | ssh -i ~/.ssh/deploy_key -o IdentitiesOnly=yes -o StrictHostKeyChecking=yes "ubuntu@$host" deploy
-          rm -rf "$rel" ~/.ssh/deploy_key
-      - name: 바깥에서 확인
-        run: |
-          for i in 1 2 3 4 5; do
-            curl -fsS --max-time 10 https://folio.ai.kr/api/health && curl -fsS -o /dev/null --max-time 10 https://folio.ai.kr/login && exit 0
-            sleep 5
-          done
-          exit 1
+      - run: selfhost/setup.sh
+      - run: scripts/smoke.sh selfhost
+      - if: failure()
+        run: cd selfhost && docker compose logs --tail 80

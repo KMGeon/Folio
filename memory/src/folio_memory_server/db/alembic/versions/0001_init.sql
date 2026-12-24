@@ -1,7 +1,7 @@
 -- folio-memory 단독 스키마 (design/schema-final.sql을 단독 서비스용으로 옮김)
 -- 차이: folio의 accounts·api_tokens·dream_runs·dream_cards 대신 memory_keys·memory_runs·memory_cards를 직접 갖는다.
 -- 세션 원문은 memory_raw_lines에 둔다 (folio의 session_chunks 파일 역할).
--- 확장은 public에 한 번 (운영은 deploy/db/init.sql이 슈퍼유저로 먼저 설치). 이미 있으면 건드리지 않아 일반 계정도 통과한다.
+-- 확장은 public에 한 번 (설치는 selfhost/db/init.sh가 슈퍼유저로 먼저 설치). 이미 있으면 건드리지 않아 일반 계정도 통과한다.
 do $$ begin
   if not exists (select 1 from pg_extension where extname = 'vector') then create extension vector schema public; end if;
   if not exists (select 1 from pg_extension where extname = 'pg_bigm') then create extension pg_bigm schema public; end if;

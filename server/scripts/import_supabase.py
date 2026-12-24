@@ -10,7 +10,7 @@ are (sha256 hex, the same scheme), so no token has to be made again.
 
 Not moved: session_chunks, dream_runs, dream_cards (the old Dream; kept only as exported files).
 Nothing but table names and counts is ever printed: no row contents, no keys.
-Run it through `op run` so the values come from 1Password and never touch the shell history.
+Pass the values as environment variables from a file, so they never touch the shell history.
 """
 
 from __future__ import annotations

@@ -5,7 +5,7 @@
     folio-server set-email HANDLE EMAIL  link a password account to a Google identity
     folio-server openapi    print the OpenAPI document (JSON) the web generates its API types from
 
-The deploy controller runs `migrate` in a one-off container before it switches slots.
+selfhost/compose.yaml runs `migrate` in a one-off container before the server starts.
 """
 
 from __future__ import annotations

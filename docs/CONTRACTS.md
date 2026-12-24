@@ -6,7 +6,7 @@
 
 - PostgreSQL 17 + pgvector + pg_bigm 하나 (`memory/docker/postgres` 이미지). database `folio`.
 - 스키마 `app` = server 전용 (DB 계정 `folio_server`), 스키마 `memory` = memory 전용 (DB 계정 `folio_memory`).
-- 확장(vector, pg_bigm)은 `public`에 한 번 설치(`deploy/db/init.sql`). 두 계정 다 `public` 사용만 가능.
+- 확장(vector, pg_bigm)은 `public`에 한 번 설치(`selfhost/db/init.sh`). 두 계정 다 `public` 사용만 가능.
 - 각 서비스는 연결할 때 `search_path=<자기 스키마>,public`. Alembic 기록표도 자기 스키마에 둔다 (`version_table_schema`).
 - 환경 변수: server `SERVER_DATABASE_URL`, memory `MEMORY_DATABASE_URL` (둘 다 `postgresql://...`).
 - 두 스키마 사이 외래 키·조인 없음.

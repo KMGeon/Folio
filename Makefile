@@ -36,7 +36,8 @@ check-api-types: api-types  ## 다시 만든 web API 타입이 커밋된 것과 
 
 check: public check-memory check-server check-web   ## 커밋 전 전체 검사
 	python3 plugins/sync.py --check
-	python3 -m unittest discover -s deploy/tests
+	python3 scripts/release.py check
+	python3 -m unittest discover -s scripts/tests
 	python3 -m unittest plugins/tests/test_sync_versions.py
 
 sync:             ## memory/sdk → 플러그인 lib 복사

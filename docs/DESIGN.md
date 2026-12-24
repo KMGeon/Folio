@@ -6,7 +6,7 @@
 ## 0. 한 줄 요약
 
 옛 `folio-ai`(server · web, Supabase 사용)와 `folio-memory`(기억 엔진)를 이 저장소 하나로 모은다.
-Supabase는 걷어내고 PostgreSQL 한 대로 옮기며, 비밀값은 전부 1Password로 관리한다.
+Supabase는 걷어내고 PostgreSQL 한 대로 옮기며, 비밀값은 설치한 컴퓨터의 `.env` 한 곳에만 둔다.
 
 ## 1. 전체 구조
 
@@ -46,8 +46,8 @@ Folio/
 │   └── tests/
 ├── web/               Next.js
 ├── plugins/           claude-code · antigravity (lib/ = memory/sdk 복사본, sync.py로 맞춤)
-├── env/               local.env.op · test.env · prod.env.op (참조만, 값 없음)
-├── deploy/            compose · Caddy · 무중단 전환 스크립트
+├── selfhost/          설치 묶음: compose · Caddy · setup.sh (릴리스마다 folio-selfhost.tar.gz 로 나간다)
+├── scripts/           버전(release.py) · 설치 묶음 · 공개 검사
 ├── .claude/skills/pr-craft/
 ├── ruff.toml          검사 규칙 한 벌
 └── Makefile
@@ -130,11 +130,11 @@ src/folio_xxx/
 
 | 누가 | 무엇으로 | 어디서 확인 |
 |---|---|---|
-| 사람 | **Google 로그인만** → 쿠키 `folio_session` (httpOnly · Secure · SameSite=Lax) | server `auth/` |
+| 사람 | **아이디·비밀번호 또는 Google 로그인** → 쿠키 `folio_session` (httpOnly · Secure · SameSite=Lax) | server `auth/` |
 | 에이전트 · 플러그인 · MCP | `Authorization: Bearer` API 토큰 (해시 저장, 프로필 선택 잠금) | server `auth/` |
 | server → memory | `X-Service-Key` + `X-Folio-Account` / `X-Folio-Profile` | memory `admin/` |
 
-- 로그인 허용 이메일 목록은 1Password에만 둔다.
+- 로그인 허용 이메일 목록은 `.env`의 `FOLIO_ALLOWED_EMAILS`에만 둔다.
 - 계정은 Google 고유번호(`sub`)로 잇는다.
 - memory는 서비스 키가 맞을 때만 계정·프로필 머리글을 믿는다. 바깥에서는 memory에 닿을 수 없다.
 
@@ -149,7 +149,7 @@ src/folio_xxx/
 | 검사 | ruff · pyright · pytest (`ruff.toml` 한 벌) |
 | 화면 | Next.js 16 · React 19 · TanStack Query · Tailwind 4 · vitest · pnpm. API 타입은 server OpenAPI에서 자동 생성 |
 | DB 엔진 | PostgreSQL 17 + pgvector 0.8.7 + pg_bigm |
-| 배포 | docker compose · Caddy · Blue-Green 전환 (옛 folio-ai 방식) |
+| 배포 | GHCR 이미지 + docker compose · Caddy (`selfhost/`) |
 | 빼는 것 | `@supabase/*`, `pyjwt`(Supabase 토큰), 옛 드림용 `anthropic` · `zstandard` (server에서) |
 
 ## 6. DB
@@ -171,41 +171,31 @@ database "folio"
 | `session_chunks` · `dream_runs` · `dream_cards` | 옮기지 않음 | 내보낸 파일로만 보관 (저장소 밖) |
 | mem0 기억 | `memory.*` | memory `importer` |
 
-## 8. 비밀값 · 실행 환경 (1Password)
+## 8. 비밀값 · 실행 환경
 
-| 금고 | 항목 | 읽는 쪽 |
-|---|---|---|
-| `ai` 금고의 항목 `folio-prod` (지금) → 전용 금고 `folio-prod` (옮길 예정) | 운영 값 전부 (DB · memory · server · 배포 키 · 허용 이메일) | 개발자 + 배포용 서비스 계정 (읽기만) |
+| 환경 | 비밀값 |
+|---|---|
+| 설치 | `selfhost/setup.sh`가 무작위로 만들어 `selfhost/.env`(권한 600)에 둔다. AI 키는 설정 화면에서 넣고 암호화해 DB에 둔다 |
+| 시험 · CI | **없음** (가짜 AI, 임시 DB 비밀번호) |
+| 벤치마크 | `bench/.env` (git에 올라가지 않음) |
 
-목표는 개인 항목이 섞이지 않은 전용 금고다. 금고 만들기는 사람 계정 권한이 필요해서, 그전까지는 `ai` 금고 안의 항목 하나로 운영한다.
+특정 비밀번호 관리 서비스에 기대지 않는다. 받아서 바로 띄울 수 있어야 한다.
 
-| 환경 | 파일 | 실행 | 비밀값 |
-|---|---|---|---|
-| local | `env/local.env.op` | `op run --env-file=env/local.env.op -- ...` | 1Password 앱이 채움 |
-| test | `env/test.env` | `make test` (CI도 같음) | **없음** (가짜 AI, 임시 DB 비밀번호) |
-| prod | `env/prod.env.op` | GitHub Actions 배포 작업만 | 서비스 계정이 채움 |
-
-GitHub Actions:
+## 9. 릴리스
 
 ```
-PR · push ──▶ test (경로별)            비밀값 0개 — 남이 보낸 PR도 안전
-main push ──▶ deploy  (GitHub Environment "production", main만)
-               ├─ OP_SERVICE_ACCOUNT_TOKEN 하나
-               ├─ env/prod.env.op 로 deploy.env 채우기
-               └─ git archive + deploy.env → ssh → 서버 .env(600) → compose up → 확인 → 전환
+main 에 합침 ──▶ CI (시험만, 배포 없음)
+태그 v0.3.0  ──▶ 버전·변경 기록 확인 → 전체 시험 → amd64·arm64 이미지 → GHCR
+                 → 올린 이미지로 실제 설치 시험 → latest 태그 · GitHub Release (설치 묶음 첨부)
 ```
-
-## 9. 배포 (바뀐 것만)
 
 | 항목 | 설계 |
 |---|---|
-| 바뀐 것만 | 경로로 server · memory · web · db 를 고름. 문서만 바뀌면 배포 안 함 |
-| 빌드 | GitHub ARM 러너(`ubuntu-24.04-arm`)에서 오라클과 같은 arm64 로. 서버 CPU 는 빌드에 안 씀 |
-| 전달 | 레지스트리 없이 이미지를 SSH 로 직접 전달 (서버에 레지스트리 토큰 없음) |
-| 전환 | server · web 은 서비스마다 blue/green, HAProxy 표 한 줄씩. memory 는 마이그레이션 → 교체, 작업자는 하던 일 끝내고 내려감 |
-| 되돌리기 | 직전 칸이 살아 있으므로 표 한 줄만 되돌림 |
+| 버전 줄기 | 둘. 서버 묶음 `v*`(이미지 네 개가 늘 같은 버전)과 플러그인 `plugin-v*` |
+| 설치·업데이트 | 설치 묶음의 `VERSION`과 같은 이미지만 받는다. 업데이트 전에 DB를 백업한다 |
+| 되돌리기 | DB 변경은 앞으로만 간다. 옛 버전으로 가려면 그때의 백업을 되살린다 |
 
-자세한 것은 `deploy/README.md`.
+방법은 `CONTRIBUTING.md`에 있다.
 
 ## 10. 작업 규칙
 
@@ -224,11 +214,11 @@ main push ──▶ deploy  (GitHub Environment "production", main만)
 
 | 시점 | 검사 |
 |---|---|
-| 커밋 | ruff · pyright (바뀐 폴더) · 플러그인 lib 동기화 · 비밀값 · IP · 이메일 패턴 · `*.env.op`에 실제 값 금지 |
+| 커밋 | ruff · pyright (바뀐 폴더) · 플러그인 lib 동기화 · 비밀값 · IP · 이메일 패턴 |
 | push | 바뀐 폴더의 lint · typecheck · test |
 | CI | 위 전체 + 커밋 작성자 이메일이 GitHub 가림 주소인지 |
 | git 설정 | `user.email`은 GitHub 가림 주소(`…@users.noreply.github.com`) |
-| `.gitignore` | `.env`, `*.env` (`*.env.op` · `test.env`는 허용) |
+| `.gitignore` | `.env`, `*.env` |
 
 ## 11. 아직 정하지 않은 것
 
@@ -236,5 +226,4 @@ main push ──▶ deploy  (GitHub Environment "production", main만)
 |---|---|---|
 | 1 | Google 로그인 라이브러리 | 구현 때 공식 문서로 고름 (Authlib 후보) |
 | 2 | 옛 토큰 해시 방식이 새 방식과 같은지 | 이전 스크립트 쓸 때 확인 |
-| 3 | 1Password에서 `env/prod.env.op` 파일 하나로 배포 .env를 채우는 방법 | 구현 때 공식 문서로 확인 |
-| 4 | 우편함 Tailscale 신호 주소(토큰 없이 안 읽은 개수만)를 유지할지 | 유지, 단 주소 대역은 1Password에 |
+| 3 | 우편함 Tailscale 신호 주소(토큰 없이 안 읽은 개수만)를 유지할지 | 유지, 단 주소 대역은 `.env`에 |

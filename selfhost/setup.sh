@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
-# Folio 설치·업데이트. 여러 번 돌려도 된다: .env 가 있으면 그대로 쓰고 다시 빌드해 띄운다.
+# Folio 설치·업데이트. 여러 번 돌려도 된다: .env 가 있으면 그대로 쓰고, 버전이 바뀌었으면 백업한 뒤 새 버전을 띄운다.
+# 릴리스 묶음(VERSION 파일이 있음)이면 그 버전의 이미지를 받고, 저장소를 받은 것이면 소스에서 빌드한다.
 #   ./setup.sh                              이 컴퓨터에서만 (http://localhost:8080)
 #   ./setup.sh http://192.168.0.10:8080     집 안 다른 기기에서도
 #   ./setup.sh https://folio.example.com    인터넷에서 (도메인이 이 서버를 가리키고 80·443이 열려 있어야 한다)
@@ -14,12 +15,23 @@ docker info > /dev/null 2>&1 || die "docker가 꺼져 있거나 권한이 없습
 command -v openssl > /dev/null || die "openssl이 필요합니다"
 
 value() { sed -n "s/^$1=//p" .env | tail -1; }
+put() { # .env 의 한 줄만 바꾼다 (없으면 더한다)
+  awk -v key="$1" -v line="$1=$2" 'index($0, key "=") == 1 { if (!done) print line; done = 1; next } { print } END { if (!done) print line }' .env > .env.new
+  mv .env.new .env
+}
+
+if [ -f VERSION ]; then
+  version=$(cat VERSION)
+  [[ $version =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || die "VERSION 파일의 모양이 아닙니다: $version"
+else
+  version=dev
+fi
 
 if [ -f .env ]; then
   [ $# -eq 0 ] || [ "${1%/}" = "$(value FOLIO_PUBLIC_URL)" ] || die "주소는 이미 $(value FOLIO_PUBLIC_URL) 입니다. 바꾸려면 README의 '주소 바꾸기'를 보세요"
 else
   # DB 가 이미 있는데 .env 만 없으면, 새 비밀번호로는 그 DB 를 열 수 없다
-  docker volume inspect folio_db > /dev/null 2>&1 && die "이전 설치의 DB(도커 볼륨 folio_db)가 있는데 .env가 없습니다. 그때의 .env를 selfhost/에 돌려놓으세요"
+  docker volume inspect folio_db > /dev/null 2>&1 && die "이전 설치의 DB(도커 볼륨 folio_db)가 있는데 .env가 없습니다. 그때의 .env를 이 폴더에 돌려놓으세요"
   url=${1:-http://localhost:8080}
   url=${url%/}
   [[ $url =~ ^(https?)://([A-Za-z0-9.-]+)(:([0-9]+))?$ ]] || die "주소 모양이 아닙니다: $url (예: https://folio.example.com)"
@@ -40,6 +52,8 @@ else
 # setup.sh 가 만들었다. 비밀값이 들어 있으니 남에게 보이거나 git에 올리지 않는다.
 # 이 파일을 잃으면 DB와 저장한 AI 키를 열 수 없다. 백업에 꼭 넣는다.
 COMPOSE_FILE=$files
+# 돌고 있는 버전. setup.sh 가 적는다
+FOLIO_VERSION=
 FOLIO_PUBLIC_URL=$url
 FOLIO_SITE_ADDRESS=$site
 FOLIO_HTTP_PORT=$http
@@ -67,15 +81,43 @@ EOF
   mv .env.new .env
 fi
 
-echo "이미지를 만들고 띄웁니다. 처음에는 몇 분 걸립니다."
-docker compose up -d --build --remove-orphans --wait || {
-  docker compose ps -a
-  die "뜨지 않은 서비스가 있습니다. 기록: (cd selfhost && docker compose logs --tail 50)"
-}
+old=$(value FOLIO_VERSION)
+if [ "$version" != dev ] && [ -n "$old" ] && [ "$old" != dev ] && [ "$old" != "$version" ] &&
+  [ "$(printf '%s\n%s\n' "$old" "$version" | sort -t. -k1,1n -k2,2n -k3,3n | tail -1)" = "$old" ]; then
+  die "지금 $old 인데 더 낮은 $version 으로는 내릴 수 없습니다. 돌아가려면 README의 '옛 버전으로 돌아가기'를 보세요"
+fi
 
+files=$(value COMPOSE_FILE)
+files=${files//:compose.build.yaml/}
+[ "$version" != dev ] || files=$files:compose.build.yaml
+export FOLIO_VERSION=$version COMPOSE_FILE=$files # .env 에는 백업이 끝난 뒤에 적는다
+
+if [ "$version" = dev ]; then
+  echo "소스에서 이미지를 만듭니다. 처음에는 몇 분 걸립니다."
+  docker compose build
+else
+  echo "Folio $version 이미지를 받습니다."
+  docker compose pull --quiet || die "이미지를 받지 못했습니다. 인터넷 연결과 https://github.com/KMGeon/Folio/releases 를 확인하세요"
+fi
+
+if docker volume inspect folio_db > /dev/null 2>&1 && [ "$version" != dev ] && [ "$old" != "$version" ]; then
+  mkdir -p backups
+  dump=backups/folio-${old:-before}-$(date +%Y%m%d-%H%M%S).dump
+  echo "업데이트 전에 백업합니다: $dump"
+  docker compose up -d --wait db || die "DB가 뜨지 않아 백업하지 못했습니다. 업데이트를 멈춥니다"
+  docker compose exec -T db pg_dump -U postgres -Fc folio > "$dump.part" || die "백업하지 못했습니다. 업데이트를 멈춥니다"
+  mv "$dump.part" "$dump"
+fi
+
+put FOLIO_VERSION "$version"
+put COMPOSE_FILE "$files"
+docker compose up -d --remove-orphans --wait || {
+  docker compose ps -a
+  die "뜨지 않은 서비스가 있습니다. 기록: docker compose logs --tail 50"
+}
 url=$(value FOLIO_PUBLIC_URL)
 echo
-echo "Folio가 떴습니다: $url"
+echo "Folio $version 이 떴습니다: $url"
 if docker compose exec -T server python -c "import json,sys,urllib.request as u; sys.exit(0 if json.load(u.urlopen('http://127.0.0.1:8000/api/auth/methods'))['setup_required'] else 1)"; then
   echo "설치 코드: $(value FOLIO_SETUP_CODE)"
   echo "주소를 열어 이 코드로 관리자 계정을 만드세요. 그다음 관리 > 설정에서 AI 키를 넣습니다."
