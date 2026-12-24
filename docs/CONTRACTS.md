@@ -53,8 +53,8 @@
 - `/memory/{path}` → memory `/{path}` 로 그대로 넘긴다 (메서드·본문·쿼리 유지, 응답 그대로). server가 먼저 인증하고 2장 머리글을 붙인다. 호출자가 보낸 `X-Folio-*` 머리글은 지운다.
 - 토큰은 `Authorization: Bearer <토큰>` 또는 `X-API-Key: <토큰>` 둘 다 받는다 (folio-memory SDK가 `X-API-Key`를 씀).
 - 플러그인 설정: `url = https://<도메인>/memory`, `api_key = <server 토큰>`.
-- 기존 경로 유지(바깥 클라이언트가 씀): `/mcp/inbox*`, `/api/inbox/*`, `/api/jobs*`, `/api/job-hosts/*`, `/api/library*`, `/api/tokens*`, `/api/accounts*`, `/api/me`, `/api/health`.
-- 없앰: `/api/dream*`, `/api/sessions*`(옛 세션 업로드), mem0 프록시(`/api/v1/...`, `/mcp/memories`, `/mcp/search` 등 mem0 모양), `/api/summary`(mem0). `/api/usage`는 memory `/usage`를 읽어 돌려준다.
+- 기존 경로 유지(바깥 클라이언트가 씀): `/mcp/inbox*`, `/api/inbox/*`, `/api/jobs*`, `/api/job-hosts/*`, `/api/tokens*`, `/api/accounts*`, `/api/me`, `/api/health`.
+- 없앰: `/api/library*`(서재: 스킬·지침·메모. 표 `app.library_docs`와 글은 지우지 않고 남겨 둔다), `/api/dream*`, `/api/sessions*`(옛 세션 업로드), mem0 프록시(`/api/v1/...`, `/mcp/memories`, `/mcp/search` 등 mem0 모양), `/api/summary`(mem0). `/api/usage`는 memory `/usage`를 읽어 돌려준다.
 - 예외 (없앨 예정): 공식 mem0ai `MemoryClient`를 쓰는 에이전트(Hermes)용으로 `/mcp/v1/ping/`, `/mcp/v3/memories/add/`, `/mcp/v1/event/{id}/`, `/mcp/v3/memories/search/` 네 개만 받는다 (server `mem0_compat/`, 인증은 `Authorization: Token <server 토큰>`도 받음). 부를 때마다 `app.mem0_compat_calls`에 센다. 그 밖의 mem0 경로는 다시 열지 않는다.
 
 ### AI 설정 (memory `/api/memory/ai`, 관리자만)

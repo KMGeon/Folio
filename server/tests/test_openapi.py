@@ -22,16 +22,11 @@ WEB_ANSWERS = {
     ("/api/inbox/agents/{agent}/profile", "put"): "ProfileOut",
     ("/api/inbox/webhooks/{agent}", "put"): "WebhookCreated",
     ("/api/inbox/webhooks/{agent}/test", "post"): "WebhookTestResult",
-    ("/api/library/counts", "get"): "LibraryCounts",
-    ("/api/library/{doc_id}", "get"): "LibraryDocOut",
-    ("/api/library", "post"): "LibraryDocOut",
-    ("/api/library/{doc_id}", "put"): "LibraryDocOut",
     ("/api/usage", "get"): "Usage",
 }
 WEB_LISTS = {
     ("/api/tokens", "get"): "TokenInfo",
     ("/api/accounts", "get"): "AccountOut",
-    ("/api/library", "get"): "LibraryDocOut",
 }
 
 

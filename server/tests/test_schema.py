@@ -12,10 +12,13 @@ from folio_server.db.engine import sqlalchemy_url
 from folio_server.db.migrate import current_revision, head_revision, migrate
 from folio_server.db.models import SCHEMA, Base
 
+# 서재를 없앤 뒤에도 표와 글은 남겨 둔다: 이미 돌고 있는 서버의 자료를 지우지 않는다. 읽는 코드는 없다.
+LEFT_BEHIND = {"library_docs"}
+
 
 def _ignore(obj, name, type_, reflected, compare_to):
     # Indexes and checks live in the SQL only (expression and partial indexes the models do not carry).
-    return type_ not in ("index", "unique_constraint", "foreign_key_constraint") and name != "alembic_version"
+    return type_ not in ("index", "unique_constraint", "foreign_key_constraint") and name not in {"alembic_version", *LEFT_BEHIND}
 
 
 def test_models_match_db(database_url):

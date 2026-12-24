@@ -108,19 +108,6 @@ class LoginAttempt(Base):
     blocked_until: Mapped[datetime | None]
 
 
-class LibraryDoc(Base):
-    __tablename__ = "library_docs"
-    id: Mapped[uuid.UUID] = _uuid_pk()
-    account_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("accounts.id", ondelete="CASCADE"))
-    title: Mapped[str]
-    kind: Mapped[str]
-    summary: Mapped[str] = mapped_column(server_default="")
-    tags: Mapped[list[str]] = mapped_column(server_default="{}")
-    files: Mapped[list[Any]]
-    created_at: Mapped[datetime] = _now()
-    updated_at: Mapped[datetime] = _now()
-
-
 class JobRun(Base):
     __tablename__ = "job_runs"
     id: Mapped[uuid.UUID] = _uuid_pk()
