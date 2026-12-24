@@ -2,10 +2,11 @@
 
 from __future__ import annotations
 
-from datetime import timedelta
+from datetime import datetime, time, timedelta
+from zoneinfo import ZoneInfo
 
 from fastapi import APIRouter, Depends
-from sqlalchemy import Integer, cast, func, literal_column, or_, select
+from sqlalchemy import Integer, cast, func, or_, select
 
 from folio_memory_server.admin.auth import Principal
 from folio_memory_server.db.models import Card, Chunk, Episode, Job, Page, Run, UsageRow
@@ -25,13 +26,16 @@ def health():
 @router.get("/api/memory/usage")
 def usage(days: int = 30, p: Principal = Depends(principal)):
     U = UsageRow
-    day = func.date(func.date_trunc(literal_column("'day'"), U.created_at))  # 상수로 넣어야 GROUP BY와 같은 식으로 인식된다
+    zone = ZoneInfo(A().settings.timezone)
+    # 하루는 설정한 시간대로 자른다 (홈의 활동·스탠드업과 같은 날). 오늘을 포함해 days일.
+    day = func.to_char(func.timezone(zone.key, U.created_at), "YYYY-MM-DD").label("day")
+    start = datetime.combine(datetime.now(zone).date() - timedelta(days=days - 1), time.min, zone)
     with A().db.tx() as s:
         rows = [
             dict(r)
             for r in s.execute(
                 select(
-                    day.label("day"),
+                    day,
                     U.provider,
                     U.model,
                     U.purpose,
@@ -41,7 +45,7 @@ def usage(days: int = 30, p: Principal = Depends(principal)):
                     func.sum(cast(U.rate_limited, Integer)).label("rate_limited"),
                     func.round(func.avg(U.latency_ms)).label("avg_latency_ms"),
                 )
-                .where(or_(U.account == p.account, U.account.is_(None)), U.created_at > func.now() - timedelta(days=days))
+                .where(or_(U.account == p.account, U.account.is_(None)), U.created_at >= start)
                 .group_by(day, U.provider, U.model, U.purpose)
                 .order_by(day.desc(), U.provider, U.model, U.purpose)
             ).mappings()
