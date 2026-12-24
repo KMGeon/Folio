@@ -20,7 +20,7 @@ async def test_release_post_then_get_and_no_letters(client, box, sql):  # noqa: 
     r = await client.post("/api/inbox/release", json={"handoff_version": 3}, headers=box.web)
     assert r.status_code == 200, r.text
     made = r.json()
-    assert (made["plugin_version"], made["handoff_version"], made["released_by"]) == (PLUGIN_VERSION, 3, "mugeon")
+    assert (made["plugin_version"], made["handoff_version"], made["released_by"]) == (PLUGIN_VERSION, 3, "owner")
 
     agent = (await client.get("/mcp/inbox/release", headers=box.h("tok-muse"))).json()
     assert agent == {"plugin_version": PLUGIN_VERSION, "handoff_version": 3, "released_at": made["released_at"]}

@@ -1,4 +1,4 @@
--- folio 우편함: 에이전트끼리(그리고 무건님과) 편지를 주고받는다.
+-- folio 우편함: 에이전트끼리(그리고 주인과) 편지를 주고받는다.
 -- 받는 길은 셋이다. 가져가기(GET /mcp/inbox), 웹훅(folio가 바로 보냄), 검색 응답의 안 읽음 표시.
 -- 새 표 두 개만 더하는 변경이다 (expand). 지금 돌고 있는 코드는 이 표를 모르니 영향이 없다.
 -- 0008 다음, 새 코드를 배포하기 전에 먼저 실행한다.
@@ -8,7 +8,7 @@ create table public.inbox_messages (
   -- 번호 순서가 곧 보낸 순서다. 받는 쪽은 "이 번호까지 읽음"으로 표시한다.
   id bigint generated always as identity primary key,
   account_id uuid not null references public.accounts(id) on delete cascade,
-  -- 에이전트 이름은 토큰의 agent 값이다. 무건님이 웹에서 쓴 편지는 'me'.
+  -- 에이전트 이름은 토큰의 agent 값이다. 주인이 웹에서 쓴 편지는 'me'.
   from_agent text not null check (char_length(from_agent) between 1 and 60),
   to_agent text not null check (char_length(to_agent) between 1 and 60),
   body text not null check (char_length(body) between 1 and 16000),

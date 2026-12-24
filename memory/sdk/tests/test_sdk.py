@@ -139,7 +139,7 @@ class FakeClient:
 
     def brief(self, agent=None):
         self.calls.append(("brief", agent))
-        return {"shared": "무건님. 한국어.", "agent": agent, "agent_body": "context7로 문서를 찾는다." if agent == "claude-code" else ""}
+        return {"shared": "사용자님. 한국어.", "agent": agent, "agent_body": "context7로 문서를 찾는다." if agent == "claude-code" else ""}
 
     def recall(self, query, top_k=5, **kw):
         self.calls.append(("recall", query, kw))
@@ -161,7 +161,7 @@ def _state(tmp_path, monkeypatch):
 def test_hook_claude_style(agent):
     c = FakeClient()
     out = hooks.run("session-start", agent, json.dumps({"session_id": "s1", "cwd": "/tmp"}), c)
-    assert out["hookSpecificOutput"]["hookEventName"] == "SessionStart" and "무건님" in out["hookSpecificOutput"]["additionalContext"]
+    assert out["hookSpecificOutput"]["hookEventName"] == "SessionStart" and "사용자님" in out["hookSpecificOutput"]["additionalContext"]
     out = hooks.run("user-prompt", agent, json.dumps({"session_id": "s1", "cwd": "/tmp", "prompt": "folio-memory 포트가 몇 번이야?"}), c)
     ctx = out["hookSpecificOutput"]["additionalContext"]
     assert "포트는 8891" in ctx and "3일 전" in ctx and "work/folio-memory" in ctx
@@ -243,7 +243,7 @@ def test_session_start_writes_brief_file_and_injects_until_imported(tmp_path):
     c = FakeClient()
     out = hooks.run("session-start", "claude-code", json.dumps({"session_id": "s1", "source": "startup"}), c)
     ctx = out["hookSpecificOutput"]["additionalContext"]
-    assert "## 공용\n무건님. 한국어." in ctx and "## claude-code 전용\ncontext7" in ctx  # 가져오기 전: 예전처럼 대화에
+    assert "## 공용\n사용자님. 한국어." in ctx and "## claude-code 전용\ncontext7" in ctx  # 가져오기 전: 예전처럼 대화에
     assert ("brief", "claude-code") in c.calls
     text = brief_file.path("claude-code").read_text()
     assert text.startswith(brief_file.HEADER) and "## claude-code 전용\ncontext7로 문서를 찾는다." in text
@@ -263,7 +263,7 @@ def test_session_start_uses_the_tokens_agent_scope():
     class DeviceClient(FakeClient):
         def brief(self, agent=None):
             self.calls.append(("brief", agent))
-            return {"shared": "무건님.", "agent": agent or "macbook", "agent_body": "" if agent else "orca 워크트리", "agent_version": 1}
+            return {"shared": "사용자님.", "agent": agent or "macbook", "agent_body": "" if agent else "orca 워크트리", "agent_version": 1}
 
     c = DeviceClient()
     hooks.run("session-start", "claude-code", json.dumps({"session_id": "d1", "source": "startup"}), c)
@@ -298,7 +298,7 @@ def test_brief_install_keeps_existing_text_and_follows_config_dir(tmp_path, monk
     (other / "CLAUDE.md").write_text("프로필 지침\n")
     monkeypatch.setenv("CLAUDE_CONFIG_DIR", str(other))
     assert not brief_file.imported("claude-code")
-    # 가져오기를 따라가서 닿으면 가져온 것이다 (무건님 프로필: @~/.claude/CLAUDE.md)
+    # 가져오기를 따라가서 닿으면 가져온 것이다 (사용자님 프로필: @~/.claude/CLAUDE.md)
     (other / "CLAUDE.md").write_text("@~/.claude/CLAUDE.md\n")
     assert brief_file.imported("claude-code")
     with pytest.raises(ValueError):
@@ -327,7 +327,7 @@ def test_brief_still_injected_when_file_cannot_be_written(monkeypatch):
 
     monkeypatch.setattr(brief_file, "write", broken)
     out = hooks.run("session-start", "claude-code", json.dumps({"session_id": "s1"}), FakeClient())
-    assert "무건님" in out["hookSpecificOutput"]["additionalContext"]
+    assert "사용자님" in out["hookSpecificOutput"]["additionalContext"]
 
 
 # ── stdio MCP 다리 ──

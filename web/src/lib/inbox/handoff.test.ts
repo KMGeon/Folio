@@ -151,7 +151,7 @@ describe("handoffDoc", () => {
       const doc = handoffDoc(style, "pickle", TARGETS);
       expect(doc).toContain("홍길동님");
       expect(doc).toContain("`muse`에게 보냅니다");
-      expect(doc).not.toMatch(/\{\{|무건|oracle/);
+      expect(doc).not.toMatch(/\{\{|oracle/);
       const alone = handoffDoc(style, "pickle", { ...TARGETS, desk: null });
       expect(alone).toContain("편지로 보내지 않고 홍길동님께 직접 여쭙니다");
       expect(alone).not.toContain("`muse`에게");

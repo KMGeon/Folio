@@ -121,22 +121,22 @@ afterEach(() => {
 
 describe("AppShell", () => {
   test("the account button shows the Google photo, and the first letter when there is none or it fails", () => {
-    state.me = { account_id: "a1", handle: "mugeon", role: "master", email: null, picture_url: "https://lh3.googleusercontent.com/a/me", site: SITE };
+    state.me = { account_id: "a1", handle: "owner", role: "master", email: null, picture_url: "https://lh3.googleusercontent.com/a/me", site: SITE };
     const { container, unmount } = renderShell();
-    const button = screen.getByRole("button", { name: "계정 mugeon" });
+    const button = screen.getByRole("button", { name: "계정 owner" });
     const img = button.querySelector("img");
     expect(img?.getAttribute("src")).toBe("https://lh3.googleusercontent.com/a/me");
     expect(img?.getAttribute("referrerpolicy")).toBe("no-referrer");
     if (img) fireEvent.error(img);
     expect(container.querySelector("button img")).toBeNull();
-    expect(within(button).getByText("m")).toBeTruthy();
+    expect(within(button).getByText("o")).toBeTruthy();
     unmount();
 
-    state.me = { account_id: "a1", handle: "mugeon", role: "master", email: null, site: SITE };
+    state.me = { account_id: "a1", handle: "owner", role: "master", email: null, site: SITE };
     renderShell();
-    const plain = screen.getByRole("button", { name: "계정 mugeon" });
+    const plain = screen.getByRole("button", { name: "계정 owner" });
     expect(plain.querySelector("img")).toBeNull();
-    expect(within(plain).getByText("m")).toBeTruthy();
+    expect(within(plain).getByText("o")).toBeTruthy();
   });
 
   test("renders the screen inside the main landmark", () => {

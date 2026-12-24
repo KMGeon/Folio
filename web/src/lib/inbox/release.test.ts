@@ -10,7 +10,7 @@ const RELEASE: InboxRelease = {
   plugin_version: "0.4.0",
   handoff_version: 1,
   released_at: PRESSED,
-  released_by: "mugeon",
+  released_by: "owner",
   latest_plugin_version: "0.4.0",
 };
 const SOON = new Date(Date.parse(PRESSED) + 60_000);

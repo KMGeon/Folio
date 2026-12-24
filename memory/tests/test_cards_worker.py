@@ -386,7 +386,7 @@ def test_brief_card_waits_for_human(app):
     edit = CardProposal(
         kind="page_edit", title="t", reason="r", payload_json=json.dumps({"page": {"type": "work", "slug": "a-one"}, "title": "새 제목"})
     )
-    r = _dream_with(app, "personal", [_brief_card("shared", "- 호칭은 무건님", ids), edit], kept=ids)
+    r = _dream_with(app, "personal", [_brief_card("shared", "- 호칭은 사용자님", ids), edit], kept=ids)
     assert r["cards"] == 2 and r["auto_applied"] == {"applied": 1}
     assert _card_status(app) == {"brief_edit": "pending", "page_edit": "applied"}
     with app.db.raw_tx() as conn:

@@ -136,7 +136,7 @@ def seed(url: str, schema: str | None, n: int, seed_: int) -> dict:
             for eid in ids:
                 if eid % 10 == 1:
                     cp.write_row((eid, "kept", None, None))
-        for kind, body in (("shared", "무건님은 한국어로 답을 받는다."), ("claude-code", "folio 기억 요약")):
+        for kind, body in (("shared", "사용자님은 한국어로 답을 받는다."), ("claude-code", "folio 기억 요약")):
             for v in range(1, 6):
                 c.execute(
                     "insert into memory_briefs (account, scope, body, version) values (%s,%s,%s,%s)", (ACCOUNT, kind, f"{body} v{v}", v)

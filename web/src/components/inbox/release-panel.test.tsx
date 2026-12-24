@@ -14,7 +14,7 @@ const RELEASE: InboxRelease = {
   plugin_version: "0.4.0",
   handoff_version: HANDOFF_VERSION,
   released_at: PRESSED,
-  released_by: "mugeon",
+  released_by: "owner",
   latest_plugin_version: "0.4.0",
 };
 const LATER = new Date(Date.parse(PRESSED) + SILENT_AFTER_MS + 60_000);

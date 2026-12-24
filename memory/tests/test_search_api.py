@@ -65,16 +65,16 @@ def test_auth_and_brief(client, make_key, admin_h):
     def put(scope, body):
         return client.put("/api/memory/brief", headers=admin_h, json={"scope": scope, "body": body})
 
-    assert put("shared", "무건님. 한국어로 답한다.").json() == {"status": "applied", "brief_version": 1}
+    assert put("shared", "사용자님. 한국어로 답한다.").json() == {"status": "applied", "brief_version": 1}
     assert put("claude-code", "context7로 문서를 찾는다.").json()["brief_version"] == 1
     assert put("shared", "가" * 6001).status_code == 422  # 한 칸 6,000자
     assert put("USER", "예전 칸").status_code == 422  # 예전 칸 이름은 못 쓴다
     assert put("shared", "가" * 6000).json()["brief_version"] == 2  # 칸마다 따로 세므로 합계는 상관없다
-    put("shared", "무건님. 한국어로 답한다.")
+    put("shared", "사용자님. 한국어로 답한다.")
     inj = make_key(inject_briefs=True)
     got = client.get("/api/memory/brief?agent=claude-code", headers=inj).json()
     assert got == {
-        "shared": "무건님. 한국어로 답한다.",
+        "shared": "사용자님. 한국어로 답한다.",
         "agent": "claude-code",
         "agent_body": "context7로 문서를 찾는다.",
         "agent_version": 1,
@@ -110,7 +110,7 @@ def test_agent_manages_only_its_own_brief(client, app):
     def put(h, scope, body, base=None):
         return client.put("/api/memory/brief", headers=h, json={"scope": scope, "body": body, "base_version": base})
 
-    assert put(person, "shared", "무건님").json()["status"] == "applied"
+    assert put(person, "shared", "사용자님").json()["status"] == "applied"
     assert put(macbook, "shared", "몰래 고침").status_code == 403
     assert put(macbook, "macmini", "남의 칸").status_code == 403
     assert put(macmini, "macmini", "맥미니는 ~/geon-lab 아래").json() == {"status": "applied", "brief_version": 1}
@@ -123,9 +123,9 @@ def test_agent_manages_only_its_own_brief(client, app):
     assert list(listed) == ["shared", "hermes", "macbook", "macmini"]
     assert (listed["shared"]["edited_by"], listed["macbook"]["edited_by"], listed["hermes"]["edited_by"]) == ("person", "macbook", None)
     got = client.get("/api/memory/brief", headers=macbook).json()
-    assert got == {"shared": "무건님", "agent": "macbook", "agent_body": "orca 워크트리", "agent_version": 1}
+    assert got == {"shared": "사용자님", "agent": "macbook", "agent_body": "orca 워크트리", "agent_version": 1}
     with app.db.raw_tx() as conn:
-        assert conn.execute("select body from memory_briefs where scope='shared' order by version desc").fetchone()["body"] == "무건님"
+        assert conn.execute("select body from memory_briefs where scope='shared' order by version desc").fetchone()["body"] == "사용자님"
 
 
 def test_mcp_brief_update_own_scope(client, app):

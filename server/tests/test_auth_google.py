@@ -124,7 +124,7 @@ async def test_callback_makes_account_session_and_redirects(client, g, sql):
 
 
 async def test_known_google_sub_signs_into_its_account(client, g, make, sql):
-    acc = make.account("mugeon", "master", email="old@example.com", google_sub="google-sub-1")
+    acc = make.account("owner", "master", email="old@example.com", google_sub="google-sub-1")
     r = await sign_in(client, g, email="new@example.com")  # not even on the allowed list
     assert r.status_code == 302 and r.headers["location"] == PUBLIC + "/inbox"
     assert (await client.get("/api/me")).json()["account_id"] == acc
@@ -132,14 +132,14 @@ async def test_known_google_sub_signs_into_its_account(client, g, make, sql):
 
 
 async def test_imported_account_is_linked_by_email(client, g, make, sql):
-    acc = make.account("mugeon", "master", email="Owner@Example.com")
+    acc = make.account("owner", "master", email="Owner@Example.com")
     await sign_in(client, g, sub="new-sub")
     assert (await client.get("/api/me")).json()["account_id"] == acc
     assert sql.execute("select google_sub from app.accounts").fetchone()[0] == "new-sub"
 
 
 async def test_google_photo_is_kept_and_refreshed_on_every_sign_in(client, g, make, sql):
-    make.account("mugeon", "master", email="owner@example.com", google_sub="google-sub-1")
+    make.account("owner", "master", email="owner@example.com", google_sub="google-sub-1")
     await sign_in(client, g, picture="https://lh3.googleusercontent.com/a/one")
     assert (await client.get("/api/me")).json()["picture_url"] == "https://lh3.googleusercontent.com/a/one"
     await sign_in(client, g, picture="https://lh3.googleusercontent.com/a/two")

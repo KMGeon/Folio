@@ -109,7 +109,7 @@ export function ReleasePanel({
         </tbody>
       </table>
       <p className="text-xs text-fg-muted">
-        플러그인(맥북·맥미니)은 세션을 시작할 때와 10분마다 스스로 맞추고, 새 판은 다음 세션부터 적용됩니다. 안내문으로 설치한 에이전트(muse·pickle 등)는
+        플러그인은 세션을 시작할 때와 10분마다 스스로 맞추고, 새 판은 다음 세션부터 적용됩니다. 안내문으로 설치한 에이전트는
         편지로 알리지 않으니, &lsquo;에이전트에 붙일 안내문&rsquo;의 새 판을 직접 붙여 주세요.
       </p>
     </div>

@@ -8,7 +8,7 @@ def test_import_mem0(app, tmp_path):
     rows = [
         {
             "id": f"id{i}",
-            "user_id": "mugeon-hermes",
+            "user_id": "owner-hermes",
             "memory": f"기억 {i} 내용",
             "created_at": "2026-11-01T00:00:00+00:00",
             "metadata": {"domain": "company" if i % 2 else "life", "repo": "acme-admin"},

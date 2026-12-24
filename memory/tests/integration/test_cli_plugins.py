@@ -107,14 +107,14 @@ def test_plugin_hooks(plugin, agent, fixture, event_name, prompt_event, cli_env,
         base = {"conversationId": sid, "workspacePaths": [str(tmp_path)], "transcriptPath": str(transcript)}
     else:
         base = {"session_id": sid, "cwd": str(tmp_path), "transcript_path": str(transcript)}
-    client.set_brief("shared", "무건님. 한국어로 답한다.")
+    client.set_brief("shared", "사용자님. 한국어로 답한다.")
     out = _hook(plugin, agent, "session-start", base, cli_env)
     ctx = (
         out["injectSteps"][0]["systemMessage"]["systemMessage"]
         if agent == "antigravity"
         else out["hookSpecificOutput"]["additionalContext"]
     )
-    assert "무건님" in ctx
+    assert "사용자님" in ctx
 
     _hook(plugin, agent, "stop", base, cli_env)
     _hook(plugin, agent, "stop", base, cli_env)  # 두 번 불러도 같은 줄은 다시 안 올림

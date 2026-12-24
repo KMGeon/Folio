@@ -45,7 +45,7 @@ TABLES = {
         {
             "id": ACC,
             "auth_user_id": USER,
-            "handle": "mugeon",
+            "handle": "owner",
             "role": "master",
             "created_at": "2026-10-01T00:00:00+00:00",
             "dream_auto_apply": True,
@@ -205,7 +205,7 @@ def fetch(name):
 def test_accounts_take_their_google_identity_and_memory_account():
     rows = imp.map_accounts(TABLES["accounts"], USERS)
     owner, friend = rows
-    assert (owner["google_sub"], owner["email"], owner["memory_account"]) == ("g-123", "owner@example.com", "mugeon")
+    assert (owner["google_sub"], owner["email"], owner["memory_account"]) == ("g-123", "owner@example.com", "owner")
     assert owner["legacy_auth_user_id"] == USER and owner["role"] == "master"
     assert "dream_auto_apply" not in owner
     # No Google identity: no sub, the auth email; the first Google sign-in links it by that email.
@@ -254,7 +254,7 @@ async def test_import_writes_everything_and_again_changes_nothing(app, sql, data
     assert {t.name: sql.execute(f"select count(*) from app.{t.name}").fetchone()[0] for t, _ in plan} == counts  # pyright: ignore[reportArgumentType]
 
     acc = sql.execute("select handle, role, google_sub, email, memory_account from app.accounts where id = %s", (ACC,)).fetchone()
-    assert acc == ("mugeon", "master", "g-123", "owner@example.com", "mugeon")
+    assert acc == ("owner", "master", "g-123", "owner@example.com", "owner")
     assert sql.execute("select kind from app.library_docs").fetchall() == [("skill",)]
     assert sql.execute("select payload from app.inbox_messages where id = 41").fetchone()[0] == {"reply_to": 40}
     # New letters continue after the old numbers.
@@ -264,7 +264,7 @@ async def test_import_writes_everything_and_again_changes_nothing(app, sql, data
     # The old token works as it is: no new token is needed.
     auth = TokenAuthenticator(app.state.db, 300)
     p = await auth.authenticate(RAW_TOKEN)
-    assert (p.handle, p.agent, p.memory_account, p.scopes) == ("mugeon", "claude-code", "mugeon", frozenset({"memory"}))
+    assert (p.handle, p.agent, p.memory_account, p.scopes) == ("owner", "claude-code", "owner", frozenset({"memory"}))
     await auth.drain()
 
 

@@ -18,7 +18,7 @@ def memory():
 
 @pytest.fixture
 def token(make):
-    return make.token(make.account("mugeon", "admin"), agent="claude-web", profile="personal")
+    return make.token(make.account("owner", "admin"), agent="claude-web", profile="personal")
 
 
 def _bearer(token):
@@ -79,7 +79,7 @@ async def test_search_calls_recall_as_the_token(client, token, memory):
     assert json.loads(req.content) == {"query": "python tooling", "top_k": 20, "repo": "folio"}
     assert req.headers["x-folio-profile-lock"] == "personal"
     assert req.headers["x-folio-agent"] == "claude-web"
-    assert req.headers["x-folio-account"] == "mugeon"
+    assert req.headers["x-folio-account"] == "owner"
 
 
 async def test_search_empty_and_failure(client, token, memory):

@@ -60,7 +60,7 @@ vi.mock("@/lib/api/jobs", () => ({
     return { data: enabled ? mocks.jobs : undefined, isError: false };
   },
 }));
-vi.mock("@/lib/api/me", () => ({ useMe: () => (mocks.role ? { handle: "mugeon", role: mocks.role } : undefined) }));
+vi.mock("@/lib/api/me", () => ({ useMe: () => (mocks.role ? { handle: "owner", role: mocks.role } : undefined) }));
 vi.mock("@/lib/api/inbox", async (orig) => ({
   ...(await orig<typeof import("@/lib/api/inbox")>()),
   useInboxAgents: () => ({ data: mocks.agents }),

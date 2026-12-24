@@ -17,11 +17,11 @@ from folio_server.shared.errors import StoreUnavailable
 
 
 class Box:
-    """One account (mugeon, admin) with agent tokens, another account with its own muse, and the owner's browser."""
+    """One account (owner, admin) with agent tokens, another account with its own muse, and the owner's browser."""
 
     def __init__(self, make, sql):
         self.make, self.sql = make, sql
-        self.acc = make.account("mugeon", "admin")
+        self.acc = make.account("owner", "admin")
         self.other = make.account("other", "member")
         self.tokens = {
             "tok-claude": make.token(self.acc, agent="claude-code"),
@@ -408,7 +408,7 @@ async def test_web_messages_newest_first_filtered_and_paged(client, box):
 
 
 async def test_web_cannot_write_letters_but_marks_them_read(client, box):
-    r = await client.post("/api/inbox/messages", json={"to": "muse", "body": "무건이야"}, headers=box.web)
+    r = await client.post("/api/inbox/messages", json={"to": "muse", "body": "나야"}, headers=box.web)
     assert r.status_code == 405
     r = await client.post("/mcp/inbox", json={"to": "muse", "body": "a"}, headers=box.h("tok-claude"))
     r = await client.post(f"/api/inbox/messages/{r.json()['id']}/read", headers=box.web)
