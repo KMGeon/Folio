@@ -1,10 +1,12 @@
+from importlib.metadata import version
+
 import pytest
 
 
 async def test_health_returns_ok_without_auth(client):
     r = await client.get("/api/health")
     assert r.status_code == 200
-    assert r.json() == {"status": "ok"}
+    assert r.json() == {"status": "ok", "version": version("folio-server")}
 
 
 @pytest.mark.parametrize("path", ["/docs", "/redoc", "/openapi.json"])

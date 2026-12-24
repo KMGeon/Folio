@@ -5,6 +5,7 @@ import time
 from contextlib import asynccontextmanager
 from datetime import UTC, datetime
 from http.cookiejar import CookieJar, DefaultCookiePolicy
+from importlib.metadata import version
 
 import httpx
 from fastapi import APIRouter, FastAPI, Request, Response
@@ -38,12 +39,14 @@ from folio_server.memory_gateway.router import router as memory_router
 from folio_server.memory_gateway.service import MemoryClient
 from folio_server.usage.router import router as usage_router
 
+VERSION = version("folio-server")
+
 health_router = APIRouter()
 
 
 @health_router.get("/api/health")
 async def health() -> dict[str, str]:
-    return {"status": "ok"}
+    return {"status": "ok", "version": VERSION}
 
 
 ROUTERS = (
