@@ -99,9 +99,10 @@ src/folio_xxx/
 | `memory_gateway/` | `/memory/*` → memory (드림·페이지·검색 포함) | `proxy` `routes/mem0` `routes/summary` |
 | `inbox/` | 에이전트 우편함 | `inbox` `inbox_store` `routes/inbox` |
 | `jobs/` | 예약 작업 · 감시 · 알림 | `jobs` `job_*` `scheduler` `slot` `watch` `alerts` `routes/jobs` |
-| `library/` | 서재 (손으로 쓰는 지침·스킬 문서) | `routes/library` |
 | `usage/` | 사용량 (memory `metering`을 gateway로 읽음) | `usage` `routes/usage` |
 | `mcp/` | MCP 입구 | `routes/mcp` `routes/mcp_connector` |
+
+서재(`library/`: 손으로 쓰는 스킬·지침·메모)는 없앴다. 표 `app.library_docs`는 이미 돌고 있는 서버의 글을 지키려고 남겨 두고, 읽는 코드는 없다.
 
 옛 `dream*` · `session_files` · `routes/sessions` · `routes/dream`은 가져오지 않는다 (3장).
 
@@ -157,7 +158,7 @@ src/folio_xxx/
 ```
 database "folio"
 ├── schema app      DB 계정 folio_server
-│   accounts · roles · api_tokens · login_sessions · inbox_* · jobs_* · library_* · alembic_version
+│   accounts · roles · api_tokens · login_sessions · inbox_* · jobs_* · library_docs(안 씀) · alembic_version
 └── schema memory   DB 계정 folio_memory
     episodes · chunks · episode_marks · pages · page_history · briefs · cards · runs · jobs · metering · alembic_version
 ```
@@ -167,7 +168,7 @@ database "folio"
 | 옛 위치 | 새 위치 | 메모 |
 |---|---|---|
 | Supabase `auth.users` + Google 연결 | `app.accounts` (`sub` 저장) | 같은 Google 계정이면 같은 계정 |
-| 토큰 · 권한 · 우편함 · 작업 · 서재 | `app.*` | 토큰은 해시째로 옮겨 재발급 없음 (해시 방식 확인 필요) |
+| 토큰 · 권한 · 우편함 · 작업 | `app.*` | 토큰은 해시째로 옮겨 재발급 없음 (해시 방식 확인 필요) |
 | `session_chunks` · `dream_runs` · `dream_cards` | 옮기지 않음 | 내보낸 파일로만 보관 (저장소 밖) |
 | mem0 기억 | `memory.*` | memory `importer` |
 
