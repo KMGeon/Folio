@@ -23,17 +23,36 @@ ASSETS = ROOT / "web" / "public" / "docs" / "assets"
 GITHUB = "https://github.com/KMGeon/Folio/blob/main/"
 # 화면 주소(/docs/<이름>) → 원본. 메뉴에 나오는 순서와 묶음은 web/src/lib/site/docs.ts 가 정한다.
 PAGES = {
+    "introduction": "docs/introduction.md",
     "quickstart": "docs/quickstart.md",
     "integrations": "docs/integrations.md",
+    "faq": "docs/faq.md",
+    "how-it-works": "docs/how-it-works.md",
+    "memory-layers": "docs/memory-layers.md",
+    "dream": "docs/dream.md",
+    "search": "docs/search.md",
+    "brief": "docs/brief.md",
+    "profiles": "docs/profiles.md",
+    "add-memory": "docs/add-memory.md",
+    "search-memory": "docs/search-memory.md",
+    "update-memory": "docs/update-memory.md",
+    "delete-memory": "docs/delete-memory.md",
+    "claude-code": "docs/claude-code.md",
+    "antigravity": "docs/antigravity.md",
     "mcp": "docs/mcp.md",
     "cli": "docs/cli.md",
     "usage": "docs/usage.md",
     "inbox": "docs/inbox.md",
+    "inbox-webhook": "docs/inbox-webhook.md",
     "selfhost": "selfhost/README.md",
+    "ai-models": "docs/ai-models.md",
+    "configuration": "docs/configuration.md",
+    "accounts": "docs/accounts.md",
     "security": "docs/security.md",
-    "how-it-works": "docs/how-it-works.md",
-    "benchmark": "docs/benchmark.md",
+    "troubleshooting": "docs/troubleshooting.md",
     "changelog": "CHANGELOG.md",
+    "plugin-changelog": "plugins/CHANGELOG.md",
+    "benchmark": "docs/benchmark.md",
 }
 BY_SOURCE = {source: slug for slug, source in PAGES.items()} | {"docs/README.md": ""}
 ALERTS = {"NOTE": "참고", "TIP": "도움말", "IMPORTANT": "중요", "WARNING": "주의", "CAUTION": "주의"}
@@ -63,7 +82,7 @@ def convert(source: str, text: str, images: set[str]) -> tuple[str, str]:
     def prose(part: str) -> str:
         part = HTML_IMAGE.sub(r"![\2](\1)", part)
         part = re.sub(r"^> \[!([A-Z]+)\]\n> ", lambda m: f"> **{ALERTS[m[1]]}**: ", part, flags=re.M)
-        if source == "CHANGELOG.md":
+        if posixpath.basename(source) == "CHANGELOG.md":
             part = re.sub(r"^## \[다음 버전\][\s\S]*?(?=^## )", "", part, flags=re.M)
             part = re.sub(r"^## \[(.+?)\]", r"## \1", part, flags=re.M)
         return LINK.sub(link, part)

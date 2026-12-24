@@ -177,6 +177,35 @@
 }
 
 /*
+ * The docs' tab bar (docs-tabs.tsx). Its white fill and bottom line run to both edges of
+ * the window while its content keeps the page's width; a border image adds no scroll width.
+ */
+.docs-bar {
+  border-image: linear-gradient(to top, var(--color-border) 1px, var(--color-background-body) 1px) fill 0 / / 0 100vw;
+}
+
+/* The docs are read, not scanned: larger text and wider lines than the app's 13px / 18px. */
+.doc-text {
+  --text-body-size: 15px;
+  --text-body-leading: 26px;
+  --text-heading-2-size: 20px;
+  --text-heading-2-leading: 28px;
+  --text-heading-3-size: 16px;
+  --text-heading-3-leading: 24px;
+  font-size: 15px;
+  line-height: 26px;
+}
+.doc-text table {
+  --text-body-size: 14px;
+  --text-body-leading: 22px;
+}
+
+/* A heading opened by its address lands below the header and the tab bar. */
+.doc-text :is(h2, h3, h4) {
+  scroll-margin-top: 124px;
+}
+
+/*
  * The signed-in screens always keep room for the (thin) page scrollbar, from 768px up,
  * so long and short pages line up.
  */

@@ -18,6 +18,7 @@ import {
   memoryBaseUrl,
   type ApiEndpoint,
   type ApiParam,
+  type ApiSection,
   type HttpMethod,
 } from "@/lib/api-docs";
 import { useSiteOrigin } from "@/lib/site-origin";
@@ -79,7 +80,7 @@ function EndpointCard({ endpoint, origin }: { endpoint: ApiEndpoint; origin: str
   return (
     <article
       id={endpoint.id}
-      className="flex scroll-mt-20 flex-col gap-3 rounded-lg border border-line bg-surface p-4"
+      className="flex scroll-mt-28 flex-col gap-3 rounded-lg border border-line bg-surface p-4"
     >
       <div className="flex flex-wrap items-center gap-2">
         <Badge label={endpoint.method} variant={METHOD_VARIANT[endpoint.method]} />
@@ -154,13 +155,6 @@ function Docs({ origin }: { origin: string }) {
   );
 }
 
-/** The addresses alone, without the signed-in screen's header and llms.txt: also the public /docs/api. */
-export function ApiReference() {
-  const origin = useSiteOrigin();
-  if (!origin) return <LoadingState />;
-  return <Reference origin={origin} />;
-}
-
 function Reference({ origin }: { origin: string }) {
   return (
     <>
@@ -175,37 +169,50 @@ function Reference({ origin }: { origin: string }) {
           </a>
         ))}
       </nav>
-
-      <section id="auth" className="mb-10 flex scroll-mt-20 flex-col gap-3">
-        <Heading level={2}>인증</Heading>
-        <ul className="flex list-disc flex-col gap-1.5 pl-5 text-sm text-fg-muted">
-          {authRules(origin).map((rule) => (
-            <li key={rule}>
-              <RuleText text={rule} />
-            </li>
-          ))}
-        </ul>
-        <div>
-          <Button label="토큰 만들기" variant="primary" size="sm" href="/tokens?new=1" />
-        </div>
-      </section>
-
+      <ApiAuth origin={origin} />
       {API_SECTIONS.map((section) => (
-        <section key={section.id} id={section.id} className="mb-10 flex scroll-mt-20 flex-col gap-3">
+        <section key={section.id} id={section.id} className="mb-10 flex scroll-mt-28 flex-col gap-3">
           <Heading level={2}>{section.title}</Heading>
-          {section.endpoints.map((ep) => (
-            <EndpointCard key={ep.id} endpoint={ep} origin={origin} />
-          ))}
+          <ApiEndpoints section={section} origin={origin} />
         </section>
       ))}
-
-      <section id="errors" className="mb-10 flex scroll-mt-20 flex-col gap-3">
-        <Heading level={2}>오류</Heading>
-        <p className="text-sm text-fg-muted">
-          <RuleText text={'오류는 `{"detail": "설명"}` 형태의 JSON으로 옵니다.'} />
-        </p>
-        <StatusTable rows={ERROR_CODES} />
-      </section>
+      <ApiErrors />
     </>
+  );
+}
+
+/* The pieces below also make up the public docs (/docs/api, /docs/api/<section>). */
+
+export function ApiAuth({ origin }: { origin: string }) {
+  return (
+    <section id="auth" className="mb-10 flex scroll-mt-28 flex-col gap-3">
+      <Heading level={2}>인증</Heading>
+      <ul className="flex list-disc flex-col gap-1.5 pl-5 text-sm text-fg-muted">
+        {authRules(origin).map((rule) => (
+          <li key={rule}>
+            <RuleText text={rule} />
+          </li>
+        ))}
+      </ul>
+      <div>
+        <Button label="토큰 만들기" variant="primary" size="sm" href="/tokens?new=1" />
+      </div>
+    </section>
+  );
+}
+
+export function ApiEndpoints({ section, origin }: { section: ApiSection; origin: string }) {
+  return section.endpoints.map((ep) => <EndpointCard key={ep.id} endpoint={ep} origin={origin} />);
+}
+
+export function ApiErrors() {
+  return (
+    <section id="errors" className="mb-10 flex scroll-mt-28 flex-col gap-3">
+      <Heading level={2}>오류</Heading>
+      <p className="text-sm text-fg-muted">
+        <RuleText text={'오류는 `{"detail": "설명"}` 형태의 JSON으로 옵니다.'} />
+      </p>
+      <StatusTable rows={ERROR_CODES} />
+    </section>
   );
 }
