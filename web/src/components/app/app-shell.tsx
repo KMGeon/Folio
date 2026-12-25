@@ -14,7 +14,6 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
-import { Progress } from "@/components/ui/progress";
 import { isSignedOut } from "@/lib/api/client";
 import { useInboxUnread } from "@/lib/api/inbox";
 import { useLoginMethods } from "@/lib/api/auth";
@@ -27,7 +26,7 @@ import { DEFAULT_TIMEZONE } from "@/lib/time-zone";
 import { useHydrated } from "@/lib/use-hydrated";
 import { cn } from "@/lib/utils";
 
-import { Brand } from "./brand";
+import { Brand, Wordmark } from "./brand";
 import { MeError } from "./me-error";
 import {
   areaFor,
@@ -42,6 +41,8 @@ import {
 } from "./nav-items";
 import { ChangePasswordDialog } from "./change-password-dialog";
 import { notify } from "./notify";
+import { PixelIcon } from "./pixel-icon";
+import { PixelPicture } from "./pixel-picture";
 import { ProfilePicker } from "./profile-picker";
 import { ThemeButton } from "./theme-button";
 
@@ -191,7 +192,6 @@ function Rail({ areas, current, pathname }: { areas: NavArea[]; current: NavArea
 }
 
 function RailButton({ area, active, pathname }: { area: NavArea; active: boolean; pathname: string }) {
-  const Icon = area.icon;
   const href = areaHref(area);
   return (
     <Link
@@ -200,9 +200,9 @@ function RailButton({ area, active, pathname }: { area: NavArea; active: boolean
       // "true", so the panel row is the one page a screen reader calls current.
       aria-current={active ? (pathname === href ? "page" : "true") : undefined}
       className={cn(
-        "group relative flex w-14 flex-col items-center gap-1 rounded-md py-2 text-[11px] leading-none outline-none transition-colors",
+        "group relative flex w-14 flex-col items-center gap-1 rounded-md py-2 font-pixel text-[12px] leading-none font-bold outline-none transition-colors",
         "focus-visible:ring-2 focus-visible:ring-fg",
-        active ? "bg-raised font-bold text-fg" : "text-fg-muted hover:text-fg active:text-fg",
+        active ? "bg-raised text-fg" : "text-fg-muted hover:text-fg active:text-fg",
       )}
     >
       {active ? (
@@ -214,7 +214,7 @@ function RailButton({ area, active, pathname }: { area: NavArea; active: boolean
           )}
         />
       ) : null}
-      <Icon aria-hidden className="size-[18px]" />
+      <PixelIcon name={area.icon} />
       <span>{area.label}</span>
       {area.key === "inbox" ? <UnreadBadge /> : null}
     </Link>
@@ -234,7 +234,7 @@ function UnreadBadge() {
 }
 
 /**
- * The side menu from 768px: one column (176px) with every area, 28px a row. A 44px logo row whose line
+ * The side menu from 768px: one column (176px) with every area, 32px a row. A 44px logo row whose line
  * runs level with the top bar; then the one-screen areas (홈, 우편함) as rows; then the others
  * under small headings; the state of the memory at the foot.
  */
@@ -243,17 +243,14 @@ function Sidebar({ areas, pathname, role }: { areas: NavArea[]; pathname: string
   const multi = areas.filter((a) => hasPanel(a) && !a.foot);
   const foot = areas.filter((a) => a.foot);
   return (
-    <aside className="sticky top-0 hidden h-dvh w-44 shrink-0 flex-col overflow-y-auto border-r border-line bg-surface pb-2 md:flex">
+    <aside className="sticky top-0 hidden h-dvh w-44 shrink-0 flex-col overflow-y-auto border-r border-line bg-surface md:flex">
       <div className="flex h-11 shrink-0 items-center border-b border-line px-3">
         <Link
           href={HOME_PATH}
           aria-label="folio 홈"
           className="inline-flex items-center gap-2 rounded-md px-1 py-0.5 outline-none focus-visible:ring-2 focus-visible:ring-fg"
         >
-          <Brand decorative />
-          <span aria-hidden className="text-[15px] font-bold">
-            folio
-          </span>
+          <Wordmark />
         </Link>
       </div>
       <nav aria-label="바로 가기" className="mx-2 pt-2">
@@ -274,13 +271,16 @@ function Sidebar({ areas, pathname, role }: { areas: NavArea[]; pathname: string
       {foot.map((area) => (
         <AreaSection key={area.key} area={area} pathname={pathname} role={role} />
       ))}
-      <div aria-hidden className="min-h-2 flex-1" />
+      <div aria-hidden className="flex-1" />
       <MemoryStatus />
     </aside>
   );
 }
 
-/** At the foot of the side menu: how full the shared brief is and when the dream last ran. */
+/** One block to a tenth of the brief. */
+const BLOCKS = Array.from({ length: 10 }, (_, i) => i);
+
+/** Under the grass at the foot of the side menu, in the same earth in both themes: how full the shared brief is and when the dream last ran. */
 function MemoryStatus() {
   const briefs = useBriefs().data;
   const stats = useMemoryStats().data;
@@ -290,25 +290,31 @@ function MemoryStatus() {
   const used = briefs?.scopes.find((s) => s.scope === SHARED_SCOPE)?.body.length ?? 0;
   const limit = briefs?.limit ?? BRIEF_LIMIT;
   return (
-    <dl aria-label="기억 상태" className="mx-2 rounded-lg border border-line p-2.5 text-[12px]">
-      {briefs ? (
-        <div className="mb-2">
-          <div className="flex justify-between gap-2">
-            <dt className="text-fg-muted">공용 브리프</dt>
-            <dd className="tabular-nums">{Math.round((100 * used) / limit)}%</dd>
+    <div className="shrink-0">
+      {/* As tall as the window leaves room for: at 640px nothing scrolls. */}
+      <PixelPicture name="grove" className="h-[clamp(2.5rem,calc(100dvh-38rem),10rem)] w-full" />
+      <dl aria-label="기억 상태" className="bg-[#0b1a18] px-4 pt-1 pb-3 text-[12px] text-paper">
+        {briefs ? (
+          <div className="mb-2">
+            <div className="flex justify-between gap-2">
+              <dt className="text-paper/75">공용 브리프</dt>
+              <dd className="tabular-nums">{Math.round((100 * used) / limit)}%</dd>
+            </div>
+            <dd aria-hidden className="mt-1.5 flex gap-0.5">
+              {BLOCKS.map((i) => (
+                <span key={i} className={cn("h-2 flex-1", used > (i * limit) / BLOCKS.length ? "bg-olive" : "bg-paper/15")} />
+              ))}
+            </dd>
           </div>
-          <dd aria-hidden className="mt-1.5">
-            <Progress value={Math.min(100, (100 * used) / limit)} />
-          </dd>
-        </div>
-      ) : null}
-      {stats ? (
-        <div className="flex justify-between gap-2">
-          <dt className="text-fg-muted">마지막 드림</dt>
-          <dd>{formatRelative(stats.last_dream_at)}</dd>
-        </div>
-      ) : null}
-    </dl>
+        ) : null}
+        {stats ? (
+          <div className="flex justify-between gap-2">
+            <dt className="text-paper/75">마지막 드림</dt>
+            <dd>{formatRelative(stats.last_dream_at)}</dd>
+          </div>
+        ) : null}
+      </dl>
+    </div>
   );
 }
 
@@ -318,13 +324,13 @@ function AreaSection({ area, pathname, role }: { area: NavArea; pathname: string
     <nav aria-label={`${area.label} 메뉴`} className="mx-2 mt-3 flex flex-col">
       {/* An area split into groups shows the groups' names; its own name is then on the nav only. */}
       {area.groups.some((g) => g.title) ? null : (
-        <p className="px-2 text-[11px] leading-4 text-fg-faint">{area.label}</p>
+        <p className="px-2 font-pixel text-[12px] leading-4 font-bold tracking-normal text-fg-faint">{area.label}</p>
       )}
       <p className="sr-only">{area.blurb}</p>
       {area.groups.map((group, i) => (
         <div key={group.title ?? i} className={cn("flex flex-col", i > 0 && "mt-3")}>
           {group.title ? (
-            <p className="px-2 text-[11px] leading-4 text-fg-faint">{group.title}</p>
+            <p className="px-2 font-pixel text-[12px] leading-4 font-bold tracking-normal text-fg-faint">{group.title}</p>
           ) : null}
           <ul aria-label={group.title} className="flex flex-col">
             {group.items.map((item) => (
@@ -358,17 +364,18 @@ function ProfileLink(props: PanelLinkProps) {
 }
 
 function PanelRowLink({ item, active, role, href }: PanelLinkProps & { href: string }) {
-  const Icon = item.icon;
   return (
     <Link
       href={href}
       aria-current={active ? "page" : undefined}
       className={cn(
-        "flex h-7 items-center gap-2 rounded-md px-2 text-[13px] outline-none transition-colors focus-visible:ring-2 focus-visible:ring-fg",
-        active ? "bg-raised font-bold text-fg" : "text-fg-muted hover:bg-raised hover:text-fg",
+        "group relative flex h-8 items-center gap-2 rounded-md px-2 font-pixel text-[12px] font-bold tracking-normal outline-none focus-visible:ring-2 focus-visible:ring-fg",
+        active ? "bg-brand-muted text-fg" : "text-fg-muted hover:bg-raised hover:text-fg",
       )}
     >
-      <Icon aria-hidden className={cn("size-[15px] shrink-0", active ? "text-brand" : "text-fg-faint")} />
+      {active ? <span aria-hidden className="absolute inset-y-1 left-0 w-1 bg-olive" /> : null}
+      {/* One dot up under the mouse, in one step: pixel art does not glide. */}
+      <PixelIcon name={item.icon} className="group-hover:-translate-y-0.5" />
       <span className="truncate">{item.label}</span>
       <span className="ml-auto">
         <ItemCount item={item} role={role} />
@@ -410,7 +417,7 @@ function PanelRow({ area, pathname, role }: { area: NavArea; pathname: string; r
 function Count({ value }: { value: number | null | undefined }) {
   if (value == null) return null;
   return (
-    <span className="text-[12px] tabular-nums text-fg-faint">
+    <span className="text-[12px] tabular-nums text-fg-faint group-aria-[current=page]:text-fg">
       <span aria-hidden>{formatNumber(value)}</span>
       {/* The comma keeps the row's name and its number apart for screen readers. */}
       <span className="sr-only">, {formatNumber(value)}개</span>
@@ -452,22 +459,19 @@ function TopBar({
 }) {
   const where = locate(pathname);
   const area = areaFor(pathname);
-  const AreaIcon = area?.icon;
   const hasPassword = useLoginMethods().data?.password === true;
   const [changing, setChanging] = useState(false);
   return (
     <div className="sticky top-0 z-20 flex h-11 shrink-0 items-center gap-2 border-b border-line bg-body px-3 md:px-5">
       <div role="group" aria-label="현재 위치" className="flex min-w-0 items-center gap-2">
-        {area && AreaIcon ? (
-          <AreaIcon aria-hidden className="size-4 shrink-0 text-fg-muted" />
-        ) : null}
+        {area ? <PixelIcon name={area.icon} /> : null}
         {where.section ? (
           <>
             <span className="hidden shrink-0 text-[13px] text-fg-muted sm:inline">{where.section}</span>
             <ChevronRight aria-hidden className="hidden size-3.5 shrink-0 text-fg-faint sm:inline" />
           </>
         ) : null}
-        <span className="truncate text-[15px] font-bold text-fg">{where.title}</span>
+        <span className="truncate font-pixel text-[18px] font-bold tracking-normal text-fg">{where.title}</span>
       </div>
       <Suspense>
         <ProfilePicker />

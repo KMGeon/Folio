@@ -1,6 +1,6 @@
 "use client";
 
-import { CircleAlert, Inbox, RefreshCw } from "lucide-react";
+import { RefreshCw } from "lucide-react";
 import type { ReactNode } from "react";
 
 import { Button } from "@/components/ui/button";
@@ -8,6 +8,8 @@ import { Empty, EmptyContent, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTi
 import { Skeleton } from "@/components/ui/skeleton";
 import { ApiError } from "@/lib/api/client";
 import { cn } from "@/lib/utils";
+
+import { PixelPicture } from "./pixel-picture";
 
 const UNKNOWN_ERROR = "알 수 없는 문제가 생겼습니다. 잠시 뒤 다시 시도해 주세요";
 
@@ -21,6 +23,8 @@ export function LoadingState({ label = "불러오는 중입니다" }: { label?: 
   return (
     <div role="status" aria-live="polite" className="flex flex-col gap-2.5 py-2">
       <span className="sr-only">{label}</span>
+      {/* Only when it takes a while: a squirrel that flashes by is noise. */}
+      <PixelPicture name="loading" className="h-12 w-20 animate-in fade-in-0 delay-300 duration-300 fill-mode-backwards" />
       <Skeleton className="h-9" />
       <Skeleton className="h-9" />
       <Skeleton className="h-9 w-2/3" />
@@ -56,7 +60,7 @@ export function MessageCard({
 
 export function EmptyState({ title, description }: { title: string; description?: string }) {
   return (
-    <MessageCard className="border-dashed" icon={<Inbox aria-hidden className="text-fg-faint" />} title={title} description={description} />
+    <MessageCard className="border-dashed" icon={<PixelPicture name="empty" className="h-12 w-24" />} title={title} description={description} />
   );
 }
 
@@ -74,7 +78,7 @@ export function ErrorState({
   return (
     <div role="alert">
       <MessageCard
-        icon={<CircleAlert aria-hidden className="text-danger" />}
+        icon={<PixelPicture name="trouble" className="h-12 w-32" />}
         title={title}
         description={errorMessage(error)}
         action={

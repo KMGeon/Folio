@@ -40,9 +40,9 @@ describe("visibleAreas", () => {
     expect(visibleAreas(undefined).flatMap(areaItems).some((i) => i.adminOnly)).toBe(false);
   });
 
-  test("every item has an icon and a unique address", () => {
+  test("every item has a picture and an address of its own", () => {
     const items = NAV_AREAS.flatMap(areaItems);
-    expect(items.every((i) => typeof i.icon === "object" || typeof i.icon === "function")).toBe(true);
+    expect(new Set(items.map((i) => i.icon)).size).toBe(items.length);
     expect(new Set(items.map((i) => i.href)).size).toBe(items.length);
   });
 

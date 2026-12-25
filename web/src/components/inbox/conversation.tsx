@@ -35,7 +35,7 @@ function Letter({
   const unread = !m.read_at;
   return (
     <li className={cn("flex gap-2.5", mine && "flex-row-reverse")}>
-      {mine ? null : <AgentAvatar name={m.from_agent} tone={tones.get(m.from_agent)} size="sm" />}
+      {mine ? null : <AgentAvatar name={m.from_agent} tone={tones.get(m.from_agent)} />}
       <div className={cn("flex max-w-[min(44rem,88%)] min-w-0 flex-col gap-1", mine ? "items-end" : "items-start")}>
         <div className="flex flex-wrap items-center gap-x-1.5 text-xs text-fg-muted">
           <span className="font-medium text-fg">{displayName(m.from_agent)}</span>

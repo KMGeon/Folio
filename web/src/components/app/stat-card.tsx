@@ -10,6 +10,7 @@ import { cn } from "@/lib/utils";
  */
 export function StatCard({
   icon: Icon,
+  picture,
   label,
   value,
   unit,
@@ -18,7 +19,9 @@ export function StatCard({
   isBad = false,
   children,
 }: {
-  icon: LucideIcon;
+  icon?: LucideIcon;
+  /** A pixel picture at the top right, in place of the icon. */
+  picture?: ReactNode;
   label: string;
   /** null: not known yet. */
   value: string | null;
@@ -36,8 +39,9 @@ export function StatCard({
       aria-label={label}
       className="relative min-w-0 rounded-lg border border-line bg-surface px-4 py-3 has-[a:hover]:border-line-strong"
     >
+      {picture ? <span className="absolute top-3 right-4">{picture}</span> : null}
       <p className="flex items-center gap-1.5 text-[13px] text-fg-muted">
-        <Icon aria-hidden className={cn("size-3.5 shrink-0", isBad ? "text-danger" : "text-brand")} />
+        {Icon ? <Icon aria-hidden className={cn("size-3.5 shrink-0", isBad ? "text-danger" : "text-brand")} /> : null}
         {href ? (
           <Link
             href={href}
@@ -49,9 +53,9 @@ export function StatCard({
           <span className="truncate">{label}</span>
         )}
       </p>
-      <p className={cn("mt-1 truncate text-2xl leading-8 font-bold tabular-nums", isBad && "text-danger")}>
+      <p className={cn("mt-1 truncate font-pixel text-2xl leading-8 font-bold tabular-nums", isBad && "text-danger")}>
         {value ?? "-"}
-        {unit ? <span className="ml-0.5 text-[13px] font-medium text-fg-muted">{unit}</span> : null}
+        {unit ? <span className="ml-1 font-sans text-[13px] font-medium text-fg-muted">{unit}</span> : null}
       </p>
       {children}
       {/* The line is kept while the note loads, so nothing jumps. */}
