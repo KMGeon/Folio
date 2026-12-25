@@ -9,7 +9,7 @@ import { MutationCache, QueryCache, QueryClient, QueryClientProvider } from "@ta
 import Link from "next/link";
 import { useState, type ReactNode } from "react";
 
-import { NotifyOutlet } from "@/components/app/notify";
+import { Toaster } from "@/components/ui/sonner";
 import { ApiError, isSignedOut } from "@/lib/api/client";
 import { meQueryKey } from "@/lib/api/me";
 import { useThemeMode } from "@/lib/theme-mode";
@@ -60,10 +60,10 @@ export function Providers({ children }: { children: ReactNode }) {
     <Theme theme={folioTheme} mode={mode}>
       <InternationalizationProvider locale="ko-KR" messages={MESSAGES}>
         <LinkProvider component={Link}>
-          <LayerProvider toast={{ position: "bottomEnd" }}>
+          <LayerProvider>
             <QueryClientProvider client={queryClient}>
               {children}
-              <NotifyOutlet />
+              <Toaster position="bottom-right" />
             </QueryClientProvider>
           </LayerProvider>
         </LinkProvider>

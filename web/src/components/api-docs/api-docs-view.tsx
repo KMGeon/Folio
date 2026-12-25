@@ -1,13 +1,14 @@
 "use client";
 
-import { Badge, type BadgeVariant } from "@astryxdesign/core/Badge";
-import { Button } from "@astryxdesign/core/Button";
-import { Heading } from "@astryxdesign/core/Heading";
 import { FileText } from "lucide-react";
 
+import Link from "next/link";
+import { Badge, type BadgeVariant } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
 import { CodeBlock } from "@/components/app/code-block";
 import { CopyButton } from "@/components/app/copy-button";
 import { PageHeader } from "@/components/app/page-header";
+import { Section } from "@/components/app/section";
 import { LoadingState } from "@/components/app/states";
 import {
   API_SECTIONS,
@@ -29,7 +30,7 @@ const METHOD_VARIANT: Record<HttpMethod, BadgeVariant> = {
   POST: "success",
   PUT: "warning",
   PATCH: "warning",
-  DELETE: "error",
+  DELETE: "destructive",
 };
 
 /** `code` spans inside a rule: text between backticks. */
@@ -38,7 +39,7 @@ function RuleText({ text }: { text: string }) {
     <>
       {text.split("`").map((part, i) =>
         i % 2 ? (
-          <code key={i} className="rounded bg-raised px-1 py-0.5 font-mono text-[0.85em] text-fg">
+          <code key={i} className="rounded bg-raised px-1 py-0.5 font-mono text-[12px] text-fg">
             {part}
           </code>
         ) : (
@@ -81,12 +82,12 @@ function EndpointCard({ endpoint, origin }: { endpoint: ApiEndpoint; origin: str
   return (
     <article
       id={endpoint.id}
-      className="flex scroll-mt-28 flex-col gap-3 rounded-lg border border-line bg-surface p-4"
+      className="flex scroll-mt-28 flex-col gap-3 rounded-lg border border-line bg-surface px-4 py-3"
     >
       <div className="flex flex-wrap items-center gap-2">
-        <Badge label={endpoint.method} variant={METHOD_VARIANT[endpoint.method]} />
+        <Badge variant={METHOD_VARIANT[endpoint.method]}>{endpoint.method}</Badge>
         <code className="font-mono text-sm break-all text-fg">{endpoint.path}</code>
-        {endpoint.adminOnly ? <Badge label="관리자 전용" variant="neutral" /> : null}
+        {endpoint.adminOnly ? <Badge>관리자 전용</Badge> : null}
       </div>
       <p className="text-sm text-fg">{endpoint.summary}</p>
       {endpoint.description ? <p className="text-sm text-fg-muted">{endpoint.description}</p> : null}
@@ -137,25 +138,21 @@ function Docs({ origin }: { origin: string }) {
         title="API 문서"
         description={`에이전트가 토큰으로 부르는 주소 모음입니다. 기본 주소는 ${memoryBaseUrl(origin)} 입니다.`}
         actions={
-          <Button
-            label="llms.txt 열기"
-            size="sm"
-            icon={<FileText aria-hidden />}
-            href="/llms.txt"
-            target="_blank"
-          />
+          <Button variant="outline" size="sm" asChild>
+            <Link href="/llms.txt" target="_blank">
+              <FileText aria-hidden />
+              llms.txt 열기
+            </Link>
+          </Button>
         }
       />
 
-      <section className="mb-8 flex flex-col gap-3 rounded-lg border border-line bg-surface p-4">
-        <Heading level={2}>AI 에이전트에게 알려 주기</Heading>
-        <p className="text-sm text-fg-muted">
+      <Section title="AI 에이전트에게 알려 주기" className="mb-3">
+        <p className="mb-3 text-sm text-fg-muted">
           {`${origin}/llms.txt 는 이 문서를 AI가 읽기 좋은 글로 바꾼 것입니다. 로그인한 사람만 열 수 있으니, 에이전트에게는 아래 버튼으로 복사해 붙여 넣어 주세요.`}
         </p>
-        <div>
-          <CopyButton text={buildLlmsTxt(origin)} label="llms.txt 내용 복사" />
-        </div>
-      </section>
+        <CopyButton text={buildLlmsTxt(origin)} label="llms.txt 내용 복사" />
+      </Section>
 
       <Reference origin={origin} />
     </>
@@ -165,21 +162,17 @@ function Docs({ origin }: { origin: string }) {
 function Reference({ origin }: { origin: string }) {
   return (
     <>
-      <nav aria-label="목차" className="mb-8 flex flex-wrap gap-2">
+      <nav aria-label="목차" className="mb-6 flex flex-wrap gap-1.5">
         {[{ id: "auth", title: "인증" }, ...API_SECTIONS, { id: "errors", title: "오류" }].map((s) => (
-          <a
-            key={s.id}
-            href={`#${s.id}`}
-            className="rounded-full border border-line px-3 py-1 text-sm text-fg-muted transition-colors hover:bg-raised hover:text-fg"
-          >
-            {s.title}
-          </a>
+          <Button key={s.id} variant="outline" size="sm" className="font-normal" asChild>
+            <a href={`#${s.id}`}>{s.title}</a>
+          </Button>
         ))}
       </nav>
       <ApiAuth origin={origin} />
       {API_SECTIONS.map((section) => (
         <section key={section.id} id={section.id} className="mb-10 flex scroll-mt-28 flex-col gap-3">
-          <Heading level={2}>{section.title}</Heading>
+          <h2 className="doc-heading text-base font-semibold">{section.title}</h2>
           <ApiEndpoints section={section} origin={origin} />
         </section>
       ))}
@@ -193,7 +186,7 @@ function Reference({ origin }: { origin: string }) {
 export function ApiAuth({ origin }: { origin: string }) {
   return (
     <section id="auth" className="mb-10 flex scroll-mt-28 flex-col gap-3">
-      <Heading level={2}>인증</Heading>
+      <h2 className="doc-heading text-base font-semibold">인증</h2>
       <ul className="flex list-disc flex-col gap-1.5 pl-5 text-sm text-fg-muted">
         {authRules(origin).map((rule) => (
           <li key={rule}>
@@ -202,7 +195,9 @@ export function ApiAuth({ origin }: { origin: string }) {
         ))}
       </ul>
       <div>
-        <Button label="토큰 만들기" variant="primary" size="sm" href="/tokens?new=1" />
+        <Button size="sm" asChild>
+          <Link href="/tokens?new=1">토큰 만들기</Link>
+        </Button>
       </div>
     </section>
   );
@@ -215,7 +210,7 @@ export function ApiEndpoints({ section, origin }: { section: ApiSection; origin:
 export function ApiErrors() {
   return (
     <section id="errors" className="mb-10 flex scroll-mt-28 flex-col gap-3">
-      <Heading level={2}>오류</Heading>
+      <h2 className="doc-heading text-base font-semibold">오류</h2>
       <p className="text-sm text-fg-muted">
         <RuleText text={'오류는 `{"detail": "설명"}` 형태의 JSON으로 옵니다.'} />
       </p>

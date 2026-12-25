@@ -1,13 +1,14 @@
 "use client";
 
-import { Button } from "@astryxdesign/core/Button";
-import { TextArea } from "@astryxdesign/core/TextArea";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { Pencil } from "lucide-react";
 import { useState } from "react";
 
+import { Button } from "@/components/ui/button";
+import { TextAreaField } from "@/components/app/text-field";
 import { notify } from "@/components/app/notify";
 import { PageHeader } from "@/components/app/page-header";
+import { Section } from "@/components/app/section";
 import { ErrorState, LoadingState, errorMessage } from "@/components/app/states";
 import { useMe } from "@/lib/api/me";
 import { BRIEF_LIMIT, SHARED_SCOPE, briefTitle, memoryKeys, saveBrief, useBriefs, type BriefScope } from "@/lib/api/memory";
@@ -99,23 +100,23 @@ function BriefCard({ brief, limit, canEdit }: { brief: BriefScope; limit: number
   });
 
   return (
-    <section aria-label={title} className="flex flex-col gap-2.5 rounded-lg border border-line bg-surface p-4">
-      <header className="flex items-start justify-between gap-3">
-        <div className="min-w-0">
-          <h2 className="text-sm font-semibold">{title}</h2>
-          <p className="text-[12px] text-fg-muted">{blurb}</p>
-          {edited ? <p className="text-xs text-fg-faint">{edited}</p> : null}
-        </div>
-        {canEdit && draft === null ? (
-          <span className="shrink-0">
-            <Button size="sm" label="고치기" icon={<Pencil aria-hidden />} onClick={() => setDraft(body)} />
-          </span>
-        ) : null}
-      </header>
-
+    <Section
+      title={title}
+      action={
+        canEdit && draft === null ? (
+          <Button variant="outline" size="sm" onClick={() => setDraft(body)}>
+            <Pencil aria-hidden />
+            고치기
+          </Button>
+        ) : null
+      }
+    >
+      <p className="text-[12px] text-fg-muted">{blurb}</p>
+      {edited ? <p className="text-xs text-fg-faint">{edited}</p> : null}
+      <div className="mt-2.5">
       {draft === null ? (
         body.trim() ? (
-          <p className="text-sm leading-5 whitespace-pre-wrap break-words">{body}</p>
+          <p className="text-sm whitespace-pre-wrap break-words">{body}</p>
         ) : (
           <p className="text-sm text-fg-muted">비어 있습니다</p>
         )
@@ -127,7 +128,13 @@ function BriefCard({ brief, limit, canEdit }: { brief: BriefScope; limit: number
             if (!tooLong) save.mutate(draft);
           }}
         >
-          <TextArea label={`${title} 내용`} value={draft} onChange={setDraft} rows={12} isDisabled={save.isPending} />
+          <TextAreaField
+            label={`${title} 내용`}
+            value={draft}
+            onChange={setDraft}
+            rows={12}
+            disabled={save.isPending}
+          />
           <p className={tooLong ? "text-xs text-danger" : "text-xs text-fg-muted"} aria-live="polite">
             {formatNumber(total)} / {formatNumber(limit)}자
           </p>
@@ -137,17 +144,21 @@ function BriefCard({ brief, limit, canEdit }: { brief: BriefScope; limit: number
             </p>
           ) : null}
           <div className="flex gap-2">
+            <Button size="sm" type="submit" disabled={save.isPending || tooLong}>
+              {save.isPending ? "저장하는 중입니다" : "저장"}
+            </Button>
             <Button
-              type="submit"
-              variant="primary"
+              variant="outline"
               size="sm"
-              label={save.isPending ? "저장하는 중입니다" : "저장"}
-              isDisabled={save.isPending || tooLong}
-            />
-            <Button size="sm" label="취소" isDisabled={save.isPending} onClick={() => setDraft(null)} />
+              disabled={save.isPending}
+              onClick={() => setDraft(null)}
+            >
+              취소
+            </Button>
           </div>
         </form>
       )}
-    </section>
+      </div>
+    </Section>
   );
 }

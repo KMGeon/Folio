@@ -1,15 +1,14 @@
 "use client";
 
-import { Badge } from "@astryxdesign/core/Badge";
-import { Button } from "@astryxdesign/core/Button";
-import { pixel, proportional, Table, type TableColumn } from "@astryxdesign/core/Table";
 import { useQueryClient } from "@tanstack/react-query";
 import { Bot, CalendarPlus, Clock, Hash, KeyRound, Plus, ShieldCheck, Trash2 } from "lucide-react";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { useState } from "react";
 
+import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
 import { ConfirmDialog } from "@/components/app/confirm-dialog";
-import { ColumnLabel, TABLE_LOOK, TableFrame } from "@/components/app/data-table";
+import { ColumnLabel, DataTable, type TableColumn } from "@/components/app/data-table";
 import { notify } from "@/components/app/notify";
 import { PageHeader } from "@/components/app/page-header";
 import { EmptyState, ErrorState, LoadingState } from "@/components/app/states";
@@ -20,7 +19,7 @@ import { formatDateTime } from "@/lib/format";
 import { CreateTokenDialog } from "./create-token-dialog";
 import { scopeLabel } from "./token-scopes";
 
-/** Rows for the table. A type alias, not an interface: the table wants an index signature. */
+/** Rows for the table. */
 type TokenRow = {
   id: string;
   name: string;
@@ -76,30 +75,30 @@ export function TokensView() {
     {
       key: "name",
       header: <ColumnLabel icon={KeyRound} label="이름" />,
-      width: proportional(1, { minWidth: 200 }),
-      renderCell: (row) => <span className="font-medium text-fg">{row.name}</span>,
+      minWidth: 200,
+      renderCell: (row) => <span className="block truncate font-medium text-fg" title={row.name}>{row.name}</span>,
     },
     {
       key: "agent",
       header: <ColumnLabel icon={Bot} label="에이전트" />,
-      width: pixel(180),
+      width: 180,
       renderCell: (row) => <span className="font-mono text-[13px] text-fg-muted">{row.agent ?? "-"}</span>,
     },
     {
       key: "prefix",
       header: <ColumnLabel icon={Hash} label="앞자리" />,
-      width: pixel(150),
+      width: 150,
       renderCell: (row) => <span className="font-mono text-[13px] text-fg-muted">{row.prefix}…</span>,
     },
     {
       key: "scopes",
       header: <ColumnLabel icon={ShieldCheck} label="권한" />,
-      width: pixel(210),
+      width: 210,
       renderCell: (row) => (
         <span className="flex items-center gap-1.5">
           {row.scopes.map((scope) => (
             // Session upload is the unusual one, so it alone is colored.
-            <Badge key={scope} label={scopeLabel(scope)} variant={scope === "memory" ? "neutral" : "info"} />
+            <Badge key={scope} variant={scope === "memory" ? "default" : "info"}>{scopeLabel(scope)}</Badge>
           ))}
         </span>
       ),
@@ -107,13 +106,13 @@ export function TokensView() {
     {
       key: "createdAt",
       header: <ColumnLabel icon={CalendarPlus} label="만든 때" />,
-      width: pixel(170),
+      width: 170,
       renderCell: (row) => <span className="whitespace-nowrap text-fg-muted tabular-nums">{formatDateTime(row.createdAt)}</span>,
     },
     {
       key: "lastUsedAt",
       header: <ColumnLabel icon={Clock} label="마지막 사용" />,
-      width: pixel(170),
+      width: 170,
       renderCell: (row) => (
         <span className="whitespace-nowrap text-fg-muted tabular-nums">
           {row.lastUsedAt ? formatDateTime(row.lastUsedAt) : "사용 전"}
@@ -124,16 +123,17 @@ export function TokensView() {
       key: "actions",
       header: <span className="sr-only">작업</span>,
       align: "end",
-      width: pixel(116),
+      width: 116,
       renderCell: (row) => (
         <Button
           variant="ghost"
           size="sm"
-          label="폐기"
           aria-label={`${row.name} 폐기`}
-          icon={<Trash2 aria-hidden />}
           onClick={() => setRevoking(row.source)}
-        />
+        >
+          <Trash2 aria-hidden />
+          폐기
+        </Button>
       ),
     },
   ];
@@ -155,12 +155,10 @@ export function TokensView() {
         title="토큰"
         description="에이전트가 folio에 접속할 때 쓰는 열쇠입니다. 만들 때 한 번만 보여 드립니다."
         actions={
-          <Button
-            label="새 토큰"
-            variant="primary"
-            icon={<Plus aria-hidden />}
-            onClick={() => handleCreateOpenChange(true)}
-          />
+          <Button onClick={() => handleCreateOpenChange(true)}>
+            <Plus aria-hidden />
+            새 토큰
+          </Button>
         }
       />
 
@@ -174,9 +172,7 @@ export function TokensView() {
           description="새 토큰을 만들어 에이전트에 붙여 넣으세요."
         />
       ) : (
-        <TableFrame>
-          <Table data={rows} columns={columns} idKey="id" aria-label="토큰 목록" {...TABLE_LOOK} />
-        </TableFrame>
+        <DataTable label="토큰 목록" rows={rows} columns={columns} rowKey={(row) => row.id} />
       )}
 
       <CreateTokenDialog open={creating} onOpenChange={handleCreateOpenChange} />

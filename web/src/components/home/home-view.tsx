@@ -1,6 +1,5 @@
 "use client";
 
-import { SegmentedControl, SegmentedControlItem } from "@astryxdesign/core/SegmentedControl";
 import { CircleAlert, FileText, Mail, NotebookText, Search } from "lucide-react";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
@@ -9,8 +8,11 @@ import { useState, type ReactNode } from "react";
 import { BarChart } from "@/components/app/bar-chart";
 import { PageHeader } from "@/components/app/page-header";
 import { Quiet, Section } from "@/components/app/section";
+import { Segmented } from "@/components/app/segmented";
 import { StatCard } from "@/components/app/stat-card";
 import { LoadingState } from "@/components/app/states";
+import { Checkbox } from "@/components/ui/checkbox";
+import { Progress } from "@/components/ui/progress";
 import { StandupPanel } from "@/components/home/standup-panel";
 import { problemJobs } from "@/components/jobs/job-stats";
 import { useInboxAgents, useInboxRecent } from "@/lib/api/inbox";
@@ -80,11 +82,7 @@ export function HomeView() {
         showTitle
         actions={
           hydrated ? (
-            <SegmentedControl label="기간" size="sm" value={span} onChange={(v) => setSpan(v as TrendSpan)}>
-              {SPANS.map((s) => (
-                <SegmentedControlItem key={s.value} value={s.value} label={s.label} />
-              ))}
-            </SegmentedControl>
+            <Segmented label="기간" value={span} onChange={setSpan} options={SPANS} />
           ) : null
         }
       />
@@ -225,7 +223,7 @@ type ChartProps = { trend: Trend | undefined; failed: boolean };
 
 function NoChart({ failed }: { failed: boolean }) {
   return (
-    <div className="h-40">
+    <div className="h-44">
       <Quiet>{failed ? "기억 엔진에서 읽지 못했습니다" : "불러오는 중입니다"}</Quiet>
     </div>
   );
@@ -240,7 +238,7 @@ function SavedChart({ trend: t, failed }: ChartProps) {
       action={
         canSplit ? (
           <label className="inline-flex shrink-0 cursor-pointer items-center gap-1.5 text-[12px] text-fg-muted hover:text-fg">
-            <input type="checkbox" checked={byAgent} onChange={(e) => setByAgent(e.target.checked)} className="size-3.5 accent-olive" />
+            <Checkbox checked={byAgent} onCheckedChange={(on) => setByAgent(on === true)} />
             에이전트별로 나눠 보기
           </label>
         ) : null
@@ -297,9 +295,7 @@ function ProfileShare({ profiles }: { profiles: ProfileInfo[] }) {
               <span className="truncate text-[13px] text-fg-muted group-hover:text-fg">{p.name}</span>
               <span className="font-semibold tabular-nums">{formatNumber(p.episodes)}</span>
             </span>
-            <span aria-hidden className="mt-1.5 block h-1 overflow-hidden rounded-full bg-raised">
-              <span className="block h-full rounded-full bg-olive" style={{ width: `${sum ? (100 * p.episodes) / sum : 0}%` }} />
-            </span>
+            <Progress aria-hidden className="mt-1.5" value={sum ? (100 * p.episodes) / sum : 0} />
           </Link>
         </li>
       ))}

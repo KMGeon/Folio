@@ -34,7 +34,7 @@ export function MetricPanel<K extends string>({
   children: ReactNode;
 }) {
   return (
-    <section aria-label={label} className="min-w-0 rounded-lg border border-line bg-surface p-4">
+    <section aria-label={label} className="min-w-0 rounded-lg border border-line bg-surface px-4 py-3">
       <div className="mb-4 flex flex-wrap items-start justify-between gap-x-10 gap-y-4">
         <div role="group" aria-label="그래프로 볼 숫자" className="flex flex-wrap gap-x-10 gap-y-4">
           {metrics.map((m) => {

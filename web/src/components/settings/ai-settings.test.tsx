@@ -1,5 +1,5 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { render, screen, within } from "@testing-library/react";
+import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, expect, test, vi } from "vitest";
 
@@ -12,6 +12,7 @@ vi.mock("@/lib/api/client", async (orig) => ({
   apiFetch: (...args: unknown[]) => calls.fetch(...args),
 }));
 import { AiSettings } from "./ai-settings";
+import { pickOption } from "@/test/pick-option";
 
 const BASE = "/memory/api/memory/ai";
 const saved = { source: "saved", hint: "1234", broken: false };
@@ -83,12 +84,12 @@ test("choosing another company clears its models, and saves both models together
   const user = show(READY);
   const form = within(await screen.findByRole("form", { name: "정리용" }));
   const save = form.getByRole("button", { name: "저장" });
-  expect(save).toHaveAttribute("aria-disabled", "true"); // nothing changed yet
-  await user.selectOptions(form.getByLabelText("회사"), "openai");
-  expect(form.getByLabelText(/노트 뽑기/)).toHaveValue("");
-  await form.findAllByRole("option", { name: "small" });
-  await user.selectOptions(form.getByLabelText(/노트 뽑기/), "small");
-  await user.selectOptions(form.getByLabelText(/페이지 정리/), "big");
+  expect(save).toBeDisabled(); // nothing changed yet
+  await pickOption(form.getByLabelText("회사"), "OpenAI");
+  expect(form.getByLabelText(/노트 뽑기/)).toHaveTextContent("고르세요");
+  await waitFor(() => expect(form.getByLabelText(/노트 뽑기/)).toBeEnabled());
+  await pickOption(form.getByLabelText(/노트 뽑기/), "small");
+  await pickOption(form.getByLabelText(/페이지 정리/), "big");
   const body = vi.fn(() => ({ ...READY, llm: { provider: "openai", extract_model: "small", dream_model: "big" } }));
   answers["PUT /llm"] = body;
   await user.click(save);
@@ -99,8 +100,7 @@ test("a new search model says what it will send, then shows how far it is", asyn
   const user = show(READY);
   const form = within(await screen.findByRole("form", { name: "검색용" }));
   expect(form.queryByText(/색인을 다시/)).not.toBeInTheDocument();
-  await form.findByRole("option", { name: "embed-2" });
-  await user.selectOptions(form.getByLabelText("검색 모델"), "embed-2");
+  await pickOption(form.getByLabelText("검색 모델"), "embed-2");
   expect(form.getByText(/기억 조각 1,200개\(글자 340,000자\)/)).toBeInTheDocument();
   const switching = { provider: "openai", model: "embed-2", done: 300, total: 1200, error: "OpenAI: 크레딧 없음" } as const;
   answers["PUT /embed"] = () => (now = { ...READY, switching });

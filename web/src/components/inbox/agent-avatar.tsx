@@ -38,7 +38,7 @@ export function AgentAvatar({ name, tone, size = "md" }: { name: string; tone: n
     <span
       aria-hidden
       className={cn("inline-flex shrink-0 items-center justify-center rounded-full font-semibold uppercase", box)}
-      style={{ color, background: `color-mix(in srgb, ${color} 18%, transparent)` }}
+      style={{ color, background: `color-mix(in srgb, ${color} 10%, transparent)` }}
     >
       {[...name][0] ?? "?"}
     </span>

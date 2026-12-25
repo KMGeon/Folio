@@ -44,7 +44,7 @@ describe("RoleForm", () => {
     await userEvent.click(screen.getByRole("button", { name: "하는 일 고치기" }));
     await userEvent.click(screen.getByRole("textbox", { name: "하는 일" }));
     await userEvent.paste("가".repeat(301));
-    expect(screen.getByRole("button", { name: "저장" })).toHaveAttribute("aria-disabled", "true");
+    expect(screen.getByRole("button", { name: "저장" })).toBeDisabled();
     expect(screen.getAllByText("300자까지 적을 수 있습니다").length).toBeGreaterThan(0);
     await userEvent.click(screen.getByRole("button", { name: "저장" }));
     expect(api.saveAgentRole).not.toHaveBeenCalled();

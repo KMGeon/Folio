@@ -35,16 +35,16 @@ describe("ConfirmDialog", () => {
     const { onConfirm } = setup({ phrase: "모든 기억 삭제" });
     const button = screen.getByRole("button", { name: "삭제" });
     // Astryx buttons stay focusable when off: aria-disabled, not the disabled attribute.
-    expect(button).toHaveAttribute("aria-disabled", "true");
+    expect(button).toBeDisabled();
 
     await userEvent.click(button);
     expect(onConfirm).not.toHaveBeenCalled();
 
     await userEvent.type(screen.getByLabelText(/그대로 입력하세요/), "모든 기억");
-    expect(button).toHaveAttribute("aria-disabled", "true");
+    expect(button).toBeDisabled();
 
     await userEvent.type(screen.getByLabelText(/그대로 입력하세요/), " 삭제");
-    expect(button).not.toHaveAttribute("aria-disabled", "true");
+    expect(button).toBeEnabled();
     await userEvent.click(button);
     expect(onConfirm).toHaveBeenCalledTimes(1);
   });
@@ -54,8 +54,8 @@ describe("ConfirmDialog", () => {
     const onConfirm = vi.fn(() => new Promise<void>((resolve) => (finish = resolve)));
     setup({ onConfirm });
     await userEvent.click(screen.getByRole("button", { name: "삭제" }));
-    expect(screen.getByRole("button", { name: "처리 중입니다" })).toHaveAttribute("aria-disabled", "true");
-    expect(screen.getByRole("button", { name: "취소" })).toHaveAttribute("aria-disabled", "true");
+    expect(screen.getByRole("button", { name: "처리 중입니다" })).toBeDisabled();
+    expect(screen.getByRole("button", { name: "취소" })).toBeDisabled();
     await act(async () => finish());
   });
 
@@ -72,6 +72,6 @@ describe("ConfirmDialog", () => {
     await userEvent.click(screen.getByRole("button", { name: "삭제" }));
     expect(await screen.findByText("확인 문구가 맞지 않습니다")).toHaveAttribute("role", "alert");
     expect(onOpenChange).not.toHaveBeenCalledWith(false);
-    expect(screen.getByRole("button", { name: "삭제" })).not.toHaveAttribute("aria-disabled", "true");
+    expect(screen.getByRole("button", { name: "삭제" })).toBeEnabled();
   });
 });

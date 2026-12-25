@@ -1,6 +1,5 @@
 "use client";
 
-import { DropdownMenu } from "@astryxdesign/core/DropdownMenu";
 import { useQueryClient } from "@tanstack/react-query";
 import { ChevronDown, ChevronRight, KeyRound, LogOut, Search } from "lucide-react";
 import Link from "next/link";
@@ -8,6 +7,14 @@ import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { Fragment, Suspense, useState, type FormEvent, type ReactNode } from "react";
 
 import { LoginForm } from "@/app/login/login-form";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuSeparator,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu";
+import { Progress } from "@/components/ui/progress";
 import { isSignedOut } from "@/lib/api/client";
 import { useInboxUnread } from "@/lib/api/inbox";
 import { useLoginMethods } from "@/lib/api/auth";
@@ -219,7 +226,7 @@ function UnreadBadge() {
   const { data } = useInboxUnread();
   if (!data) return null;
   return (
-    <span className="absolute top-0.5 right-1.5 min-w-4 rounded-full bg-olive px-1 text-center text-[10px] leading-4 font-bold tracking-normal text-on-olive tabular-nums">
+    <span className="absolute top-0.5 right-1.5 min-w-4 rounded-full bg-olive px-1 text-center text-[11px] leading-4 font-bold tracking-normal text-on-olive tabular-nums">
       <span aria-hidden>{data > 99 ? "99+" : formatNumber(data)}</span>
       <span className="sr-only">, 안 읽은 편지 {formatNumber(data)}통</span>
     </span>
@@ -290,8 +297,8 @@ function MemoryStatus() {
             <dt className="text-fg-muted">공용 브리프</dt>
             <dd className="tabular-nums">{Math.round((100 * used) / limit)}%</dd>
           </div>
-          <dd aria-hidden className="mt-1.5 h-1 overflow-hidden rounded-full bg-raised">
-            <span className="block h-full bg-olive" style={{ width: `${Math.min(100, (100 * used) / limit)}%` }} />
+          <dd aria-hidden className="mt-1.5">
+            <Progress value={Math.min(100, (100 * used) / limit)} />
           </dd>
         </div>
       ) : null}
@@ -470,37 +477,37 @@ function TopBar({
         {pathname === "/memories" ? null : <MemorySearch />}
         <UnreadPill />
         <ThemeButton />
-        <DropdownMenu
-          alignment="end"
-          renderTrigger={(props) => (
-            <button
-              type="button"
-              {...props}
-              aria-label={me ? `계정 ${me.handle}` : "계정"}
-              className="inline-flex h-8 cursor-pointer items-center gap-2 rounded-md py-0.5 pr-2 pl-0.5 text-left outline-none transition-colors hover:bg-raised focus-visible:ring-2 focus-visible:ring-fg aria-expanded:bg-raised"
-            >
-              <Avatar handle={me?.handle} picture={me?.picture_url} />
-              <span className="hidden flex-col leading-tight sm:flex">
-                <span className="max-w-32 truncate text-[12px] font-bold text-fg">{me?.handle ?? "계정"}</span>
-                {me ? <span className="text-[11px] text-fg-muted">{ROLE_LABEL[me.role]}</span> : null}
-              </span>
-              <ChevronDown aria-hidden className="size-3.5 text-fg-faint" />
-            </button>
-          )}
-          items={[
-            ...(me ? [{ label: `${me.handle} · ${ROLE_LABEL[me.role]}`, isDisabled: true }] : []),
-            { type: "divider" as const },
-            ...(me && hasPassword
-              ? [{ label: "비밀번호 바꾸기", icon: <KeyRound aria-hidden />, onClick: () => setChanging(true) }]
-              : []),
-            {
-              label: "로그아웃",
-              icon: <LogOut aria-hidden />,
-              isDisabled: exit.leaving,
-              onClick: () => void exit.logout(),
-            },
-          ]}
-        />
+        <DropdownMenu>
+          <DropdownMenuTrigger
+            aria-label={me ? `계정 ${me.handle}` : "계정"}
+            className="inline-flex h-8 cursor-pointer items-center gap-2 rounded-md py-0.5 pr-2 pl-0.5 text-left outline-none transition-colors hover:bg-raised focus-visible:ring-2 focus-visible:ring-fg aria-expanded:bg-raised"
+          >
+            <Avatar handle={me?.handle} picture={me?.picture_url} />
+            <span className="hidden flex-col leading-tight sm:flex">
+              <span className="max-w-32 truncate text-[12px] font-bold text-fg">{me?.handle ?? "계정"}</span>
+              {me ? <span className="text-[11px] text-fg-muted">{ROLE_LABEL[me.role]}</span> : null}
+            </span>
+            <ChevronDown aria-hidden className="size-3.5 text-fg-faint" />
+          </DropdownMenuTrigger>
+          <DropdownMenuContent align="end" className="min-w-44">
+            {me ? (
+              <>
+                <DropdownMenuItem disabled>{`${me.handle} · ${ROLE_LABEL[me.role]}`}</DropdownMenuItem>
+                <DropdownMenuSeparator />
+              </>
+            ) : null}
+            {me && hasPassword ? (
+              <DropdownMenuItem onSelect={() => setChanging(true)}>
+                <KeyRound aria-hidden />
+                비밀번호 바꾸기
+              </DropdownMenuItem>
+            ) : null}
+            <DropdownMenuItem disabled={exit.leaving} onSelect={() => void exit.logout()}>
+              <LogOut aria-hidden />
+              로그아웃
+            </DropdownMenuItem>
+          </DropdownMenuContent>
+        </DropdownMenu>
         {changing ? <ChangePasswordDialog onClose={() => setChanging(false)} /> : null}
       </div>
     </div>

@@ -1,12 +1,12 @@
 "use client";
 
-import { Badge } from "@astryxdesign/core/Badge";
-import { Button } from "@astryxdesign/core/Button";
-import { IconButton } from "@astryxdesign/core/IconButton";
-import { TextInput } from "@astryxdesign/core/TextInput";
 import { Search, X } from "lucide-react";
 import { useEffect, useRef, useState, type FormEvent } from "react";
 
+import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
+import { SelectField } from "@/components/app/select-field";
+import { TextField } from "@/components/app/text-field";
 import { EmptyState, ErrorState, LoadingState } from "@/components/app/states";
 import {
   EPISODE_KINDS,
@@ -19,7 +19,7 @@ import {
 import { formatDateTime, formatRelative } from "@/lib/format";
 import { cn } from "@/lib/utils";
 
-import { SELECT_CLASS, episodeKindLabel } from "./labels";
+import { episodeKindLabel } from "./labels";
 
 export type EpisodeParams = EpisodeFilter & { id?: number };
 
@@ -94,32 +94,28 @@ function Filters({ params, onChange }: { params: EpisodeParams; onChange: (f: Ep
 
   return (
     <form role="search" aria-label="기억 거르기" onSubmit={submit} className="flex flex-wrap items-center gap-2">
-      <select
-        aria-label="종류"
-        className={SELECT_CLASS}
+      <SelectField
+        label="종류"
+        hideLabel
         value={params.kind ?? ""}
-        onChange={(e) => onChange({ ...params, kind: episodeKindFrom(e.target.value) })}
-      >
-        <option value="">모든 종류</option>
-        {EPISODE_KINDS.map((k) => (
-          <option key={k} value={k}>
-            {episodeKindLabel(k)}
-          </option>
-        ))}
-      </select>
+        options={[{ value: "", label: "모든 종류" }, ...EPISODE_KINDS.map((k) => ({ value: k, label: episodeKindLabel(k) }))]}
+        onChange={(kind) => onChange({ ...params, kind: episodeKindFrom(kind) })}
+        className="w-28"
+      />
       <div className="min-w-48 flex-1">
-        <TextInput
+        <TextField
           type="search"
           label="내용에 든 글자"
-          isLabelHidden
-          width="100%"
-          startIcon={Search}
+          hideLabel
+          icon={Search}
           value={q}
           placeholder="글자로 거르기 (Enter)"
           onChange={setQ}
         />
       </div>
-      <Button type="submit" label="거르기" />
+      <Button variant="outline" type="submit">
+        거르기
+      </Button>
     </form>
   );
 }
@@ -160,7 +156,8 @@ function EpisodeRow({ episode: e, active, onPick }: { episode: Episode; active: 
         aria-current={active ? "true" : undefined}
         className={cn(
           "flex w-full flex-col gap-1 px-4 py-2.5 text-left outline-none transition-colors focus-visible:ring-2 focus-visible:ring-brand focus-visible:ring-inset",
-          "@2xl:h-10 @2xl:flex-row @2xl:items-center @2xl:gap-4 @2xl:py-0",
+          // 40px with the line under it, like the rows of a table.
+          "@2xl:h-[39px] @2xl:flex-row @2xl:items-center @2xl:gap-4 @2xl:py-0",
           active ? "bg-raised" : "hover:bg-raised/60",
         )}
       >
@@ -212,11 +209,13 @@ function MoreRows({
     <div ref={sentinel} className="flex flex-col items-center gap-2 py-4">
       {failed ? <p className="text-xs text-danger">더 불러오지 못했습니다</p> : null}
       <Button
+        variant="outline"
         size="sm"
-        label={loading ? "불러오는 중입니다" : "더 보기"}
-        isDisabled={loading}
+        disabled={loading}
         onClick={onMore}
-      />
+      >
+        {loading ? "불러오는 중입니다" : "더 보기"}
+      </Button>
     </div>
   );
 }
@@ -225,13 +224,12 @@ function EpisodeDetail({ id, onClose }: { id: number; onClose: () => void }) {
   const episode = useEpisode(id);
   const e = episode.data;
   return (
-    <aside
-      aria-label="기억 자세히"
-      className="flex flex-col gap-3 rounded-lg border border-line bg-surface p-4 lg:sticky lg:top-15"
-    >
+    <aside aria-label="기억 자세히" className="flex flex-col gap-2 rounded-lg border border-line bg-surface px-4 py-3 lg:sticky lg:top-15">
       <header className="flex items-center justify-between gap-2">
-        <h2 className="text-[15px] font-semibold">기억 #{id}</h2>
-        <IconButton label="닫기" variant="ghost" size="sm" icon={<X aria-hidden />} onClick={onClose} />
+        <h2 className="text-base font-semibold">기억 #{id}</h2>
+        <Button variant="ghost" size="icon-sm" aria-label="닫기" onClick={onClose}>
+          <X aria-hidden />
+        </Button>
       </header>
       {episode.isPending ? (
         <LoadingState />
@@ -240,8 +238,8 @@ function EpisodeDetail({ id, onClose }: { id: number; onClose: () => void }) {
       ) : e ? (
         <>
           <div className="flex flex-wrap gap-1.5">
-            <Badge label={episodeKindLabel(e.kind)} />
-            {e.redacted ? <Badge label="가려짐" variant="warning" /> : null}
+            <Badge>{episodeKindLabel(e.kind)}</Badge>
+            {e.redacted ? <Badge variant="warning">가려짐</Badge> : null}
           </div>
           <p className="text-sm whitespace-pre-wrap break-words">{e.body}</p>
           <dl className="grid grid-cols-[auto_1fr] gap-x-3 gap-y-1 text-[13px]">

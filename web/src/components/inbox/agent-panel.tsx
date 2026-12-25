@@ -1,9 +1,8 @@
 "use client";
 
-import { Button } from "@astryxdesign/core/Button";
-import { IconButton } from "@astryxdesign/core/IconButton";
 import { FileText, X } from "lucide-react";
 
+import { Button } from "@/components/ui/button";
 import type { InboxAgent, InboxMessage } from "@/lib/api/inbox";
 import { READ_VIA_LABELS, RECEIVE_HINTS, RECEIVE_LABELS, displayName, lastReadVia, suggestStyle } from "@/lib/inbox/letters";
 import { formatNumber, formatRelative } from "@/lib/format";
@@ -16,7 +15,7 @@ function Stat({ label, value, sub }: { label: string; value: string; sub?: strin
   return (
     <div className="flex flex-col gap-0.5 rounded-md bg-raised px-3 py-2">
       <span className="text-xs text-fg-muted">{label}</span>
-      <span className="text-lg font-semibold text-fg tabular-nums">{value}</span>
+      <span className="text-base font-semibold text-fg tabular-nums">{value}</span>
       {sub ? <span className="text-xs text-fg-faint">{sub}</span> : null}
     </div>
   );
@@ -59,7 +58,14 @@ export function AgentPanel({
           </span>
         )}
         <span className="ml-auto flex items-center gap-1">
-          <IconButton label="자세히 닫기" size="sm" variant="ghost" icon={<X aria-hidden />} onClick={onClose} />
+          <Button
+            variant="ghost"
+            size="icon-sm"
+            onClick={onClose}
+            aria-label="자세히 닫기"
+          >
+            <X aria-hidden />
+          </Button>
         </span>
       </div>
 
@@ -102,7 +108,10 @@ export function AgentPanel({
                 ) : null}
               </ul>
               <span>
-                <Button size="sm" icon={<FileText aria-hidden />} label="에이전트에 붙일 안내문" onClick={onHandoff} />
+                <Button variant="outline" size="sm" onClick={onHandoff}>
+                  <FileText aria-hidden />
+                  에이전트에 붙일 안내문
+                </Button>
               </span>
             </div>
           )}

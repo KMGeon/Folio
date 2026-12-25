@@ -10,6 +10,7 @@ vi.mock("@/lib/api/client", async (orig) => ({
   apiFetch: (...args: unknown[]) => state.fetch(...args),
 }));
 import { AccountRoles } from "./account-roles";
+import { pickOption } from "@/test/pick-option";
 function show() {
   return render(<QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}><AccountRoles /></QueryClientProvider>);
 }
@@ -29,7 +30,7 @@ test("master can edit members, but its own role is not editable", async () => {
   show();
   const select = await screen.findByRole("combobox", { name: "friend 역할" });
   expect(screen.queryByRole("combobox", { name: "owner 역할" })).not.toBeInTheDocument();
-  await userEvent.selectOptions(select, "admin");
+  await pickOption(select, "관리자");
   expect(state.fetch).toHaveBeenCalledWith("/api/accounts/member/role", { method: "PATCH", body: JSON.stringify({ role: "admin" }) });
 });
 test("master can stop a member; with Google sign-in there are no passwords to give out", async () => {

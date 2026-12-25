@@ -1,12 +1,14 @@
 "use client";
 
-import { Button } from "@astryxdesign/core/Button";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { Check, Copy, Plus, RefreshCw, X } from "lucide-react";
 import Link from "next/link";
 import { useEffect, useRef, useState, type FormEvent } from "react";
 
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
 import { notify } from "@/components/app/notify";
+import { Section } from "@/components/app/section";
 import { errorMessage } from "@/components/app/states";
 import {
   STANDUP_SECTIONS,
@@ -111,32 +113,26 @@ export function StandupPanel({ day }: { day: string }) {
         : "불러오는 중입니다";
 
   return (
-    <section aria-label="오늘 스탠드업" className="min-w-0 rounded-lg border border-line bg-surface px-4 py-3">
-      <header className="flex flex-wrap items-center justify-between gap-3 pb-2">
-        <div className="flex min-w-0 flex-wrap items-baseline gap-x-3">
-          <h2 className="text-sm font-semibold">오늘 스탠드업</h2>
-          <p role="status" className={cn("text-[12px]", standup.isError ? "text-danger" : "text-fg-muted")}>
-            {meta}
-          </p>
-        </div>
+    <Section
+      title="오늘 스탠드업"
+      note={
+        <span role="status" className={standup.isError ? "text-danger" : undefined}>
+          {meta}
+        </span>
+      }
+      action={
         <div className="flex shrink-0 items-center gap-2">
-          <Button
-            size="sm"
-            label={copied ? "복사했습니다" : "스탠드업 복사"}
-            icon={copied ? <Check aria-hidden /> : <Copy aria-hidden />}
-            isDisabled={!st}
-            onClick={() => void copy()}
-          />
-          <Button
-            size="sm"
-            variant="ghost"
-            label={st ? "다시 생성" : "만들기"}
-            icon={<RefreshCw aria-hidden className={cn(generate.isPending && "animate-spin")} />}
-            isDisabled={busy || standup.isPending}
-            onClick={() => generate.mutate()}
-          />
+          <Button variant="outline" size="sm" disabled={!st} onClick={() => void copy()}>
+            {copied ? <Check aria-hidden /> : <Copy aria-hidden />}
+            {copied ? "복사했습니다" : "스탠드업 복사"}
+          </Button>
+          <Button variant="ghost" size="sm" disabled={busy || standup.isPending} onClick={() => generate.mutate()}>
+            <RefreshCw aria-hidden className={cn(generate.isPending && "animate-spin")} />
+            {st ? "다시 생성" : "만들기"}
+          </Button>
         </div>
-      </header>
+      }
+    >
       <div className="grid gap-x-8 gap-y-5 md:grid-cols-3">
         {STANDUP_SECTIONS.map((key) => (
           <Column
@@ -149,7 +145,7 @@ export function StandupPanel({ day }: { day: string }) {
           />
         ))}
       </div>
-    </section>
+    </Section>
   );
 }
 
@@ -212,7 +208,7 @@ function Column({
       </ul>
       {!ready ? null : adding ? (
         <form onSubmit={add} className="mt-2 flex gap-2">
-          <input
+          <Input
             autoFocus
             aria-label={`${info.title} 새 항목`}
             value={text}
@@ -220,9 +216,16 @@ function Column({
             onChange={(e) => setText(e.target.value)}
             onKeyDown={(e) => e.key === "Escape" && setAdding(false)}
             placeholder="한 줄로 적고 Enter"
-            className="min-w-0 flex-1 rounded-md border border-line bg-surface px-2.5 py-1.5 text-sm outline-none focus:border-line-strong"
+            className="h-7 flex-1"
           />
-          <Button size="sm" label="넣기" type="submit" isDisabled={busy || !text.trim()} />
+          <Button
+            variant="outline"
+            size="sm"
+            type="submit"
+            disabled={busy || !text.trim()}
+          >
+            넣기
+          </Button>
         </form>
       ) : (
         <button

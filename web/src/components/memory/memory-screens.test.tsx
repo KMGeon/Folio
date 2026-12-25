@@ -31,6 +31,7 @@ import { PagesView } from "./pages-view";
 import { RecallSearch } from "./recall-search";
 import { dayRange, totalsByModel, workSeries } from "./usage-stats";
 import { UsageView } from "./usage-view";
+import { pickOption } from "@/test/pick-option";
 
 type Route = (url: URL, init: RequestInit) => unknown;
 let routes: Record<string, Route> = {};
@@ -125,7 +126,7 @@ describe("EpisodesView", () => {
     const onChange = show({ profile: "work", id: 9 });
     expect(await screen.findByText("맞는 기억이 없습니다")).toBeInTheDocument();
 
-    await userEvent.selectOptions(screen.getByRole("combobox", { name: "종류" }), "event");
+    await pickOption(screen.getByRole("combobox", { name: "종류" }), "사건");
     expect(onChange).toHaveBeenLastCalledWith({ profile: "work", kind: "event", q: undefined, id: undefined });
 
     onChange.mockClear();
@@ -179,7 +180,7 @@ describe("RecallSearch", () => {
     const open = vi.fn();
     wrap(<RecallSearch onOpenEpisode={open} />);
     await userEvent.type(screen.getByRole("textbox", { name: "찾을 말" }), "배포 어떻게 해");
-    await userEvent.selectOptions(screen.getByRole("combobox", { name: "개수" }), "5");
+    await pickOption(screen.getByRole("combobox", { name: "개수" }), "5개");
     await userEvent.click(screen.getByRole("button", { name: "찾기" }));
 
     const found = await screen.findByRole("region", { name: "찾은 기억" });
@@ -343,7 +344,7 @@ describe("BriefView", () => {
     await userEvent.click(within(shared).getByRole("button", { name: "고치기" }));
     await userEvent.type(within(shared).getByRole("textbox", { name: "공용 · 모든 에이전트 내용" }), "123456");
     expect(within(shared).getByText("6,001 / 6,000자")).toBeInTheDocument();
-    expect(within(shared).getByRole("button", { name: "저장" })).toHaveAttribute("aria-disabled", "true");
+    expect(within(shared).getByRole("button", { name: "저장" })).toBeDisabled();
   });
 
   test("a member reads but has no edit button", async () => {

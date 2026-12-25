@@ -22,10 +22,20 @@ const SOURCE: Record<string, string> = { page: "페이지", episode: "메모" };
 const pick = (table: Record<string, string>, code: string | null | undefined) =>
   code ? (Object.hasOwn(table, code) ? table[code] : code) : "-";
 
+const PAGE_TYPE: Record<string, string> = {
+  work: "작업",
+  playbook: "방법서",
+  entity: "인물·대상",
+  reference: "참고 자료",
+  topic: "주제",
+  person: "사람",
+};
+
 export const episodeKindLabel = (kind: string | null | undefined) => pick(KIND, kind);
 export const cardKindLabel = (kind: string) => pick(CARD_KIND, kind);
 export const cardStatusLabel = (status: string) => pick(CARD_STATUS, status);
 export const sourceLabel = (source: string) => pick(SOURCE, source);
+export const pageTypeLabel = (type: string) => pick(PAGE_TYPE, type);
 /** Shared pages have no profile. */
 export const profileLabel = (profile: string | null | undefined) => profile ?? "공용";
 
@@ -40,7 +50,3 @@ export function pageHref(type: string, slug: string, profile?: string | null): s
 export function scorePercent(score: number): string {
   return `${Math.round(score * 100)}%`;
 }
-
-/** A plain native select, styled like the rest; native so it works with keyboards and tests alike. */
-export const SELECT_CLASS =
-  "h-8 rounded-md border border-line bg-surface px-2.5 text-sm text-fg outline-none focus-visible:ring-2 focus-visible:ring-brand";

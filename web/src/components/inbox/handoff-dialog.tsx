@@ -1,19 +1,18 @@
 "use client";
 
-import { Button } from "@astryxdesign/core/Button";
-import { Dialog, DialogHeader } from "@astryxdesign/core/Dialog";
-import { Layout, LayoutContent, LayoutFooter } from "@astryxdesign/core/Layout";
-import { SegmentedControl, SegmentedControlItem } from "@astryxdesign/core/SegmentedControl";
-import { TextInput } from "@astryxdesign/core/TextInput";
 import { useRef, useState } from "react";
 
+import { Button } from "@/components/ui/button";
+import { FilterChip } from "@/components/app/filter-chip";
+import { Modal } from "@/components/app/modal";
+import { Segmented } from "@/components/app/segmented";
+import { TextField } from "@/components/app/text-field";
 import { CodeBlock } from "@/components/app/code-block";
 import { CopyButton } from "@/components/app/copy-button";
 import type { InboxAgent } from "@/lib/api/inbox";
 import { useSite } from "@/lib/api/me";
 import { HANDOFF_STYLES, handoffDoc, styleAvailable, suggestHandoffStyle, type HandoffStyle } from "@/lib/inbox/handoff";
 import { useSiteOrigin } from "@/lib/site-origin";
-import { cn } from "@/lib/utils";
 
 /**
  * Makes the Markdown instructions to paste into an agent's chat. The agent may not
@@ -76,76 +75,53 @@ export function HandoffDialog({
   };
 
   return (
-    <Dialog isOpen={open} onOpenChange={onOpenChange} purpose="info" width={880}>
-      <Layout
-        header={
-          <DialogHeader
-            title="에이전트에 붙일 안내문"
-            subtitle="에이전트와 받는 방식을 고르면, 그 에이전트 채팅에 그대로 붙여 넣을 안내문이 만들어집니다. 토큰 같은 비밀값은 들어 있지 않습니다."
-          />
-        }
-        content={
-          <LayoutContent>
-            <div className="flex flex-col gap-4">
-              <div className="flex flex-col gap-2">
-                <TextInput
-                  label="에이전트 이름"
-                  description="토큰의 에이전트 칸에 넣을 이름과 같아야 합니다."
-                  value={name}
-                  autoComplete="off"
-                  placeholder="예: muse"
-                  onChange={(value) => setName(value)}
-                />
-                {known.length ? (
-                  <div role="group" aria-label="연결된 에이전트" className="flex flex-wrap gap-1.5">
-                    {known.map((a) => (
-                      <button
-                        key={a.name}
-                        type="button"
-                        aria-pressed={agent === a.name}
-                        onClick={() => pick(a.name)}
-                        className={cn(
-                          "h-7 cursor-pointer rounded-full border px-3 text-[13px] outline-none focus-visible:ring-2 focus-visible:ring-brand",
-                          agent === a.name ? "border-line-strong bg-raised text-fg" : "border-line text-fg-muted hover:text-fg",
-                        )}
-                      >
-                        {a.name}
-                      </button>
-                    ))}
-                  </div>
-                ) : null}
-              </div>
-              <div className="flex flex-col gap-1.5">
-                <SegmentedControl label="받는 방식" value={style} onChange={(v) => setStyle(v as HandoffStyle)}>
-                  {styles.map((s) => (
-                    <SegmentedControlItem key={s.style} value={s.style} label={s.label} />
-                  ))}
-                </SegmentedControl>
-                <span className="text-xs text-fg-muted">{HANDOFF_STYLES.find((s) => s.style === style)?.example}</span>
-                {signalUrl === null ? (
-                  <span className="text-xs text-fg-muted">
-                    가져가기 훅은 이 folio에 우편함 신호 주소(FOLIO_INBOX_SIGNAL_URL)가 설정되지 않아 고를 수 없습니다.
-                  </span>
-                ) : null}
-              </div>
-              <div className="flex flex-wrap items-center justify-between gap-2">
-                <span className="text-sm font-medium text-fg">안내문 ({agent || "이름 없음"} · Markdown)</span>
-                <CopyButton text={doc} label="안내문 복사" onFail={selectDoc} />
-              </div>
-              <div ref={docRef} className="max-h-[48vh] overflow-y-auto rounded-md" data-testid="handoff-doc">
-                <CodeBlock code={doc} language="markdown" hasCopyButton={false} />
-              </div>
-            </div>
-          </LayoutContent>
-        }
-        footer={
-          <LayoutFooter>
-            <div className="flex w-full justify-end">
-              <Button label="닫기" variant="primary" onClick={() => onOpenChange(false)} />
-            </div>
-          </LayoutFooter>
-        }
-      />
-    </Dialog>
+    <Modal
+      open={open}
+      onOpenChange={onOpenChange}
+      width="lg"
+      title="에이전트에 붙일 안내문"
+      description="에이전트와 받는 방식을 고르면, 그 에이전트 채팅에 그대로 붙여 넣을 안내문이 만들어집니다. 토큰 같은 비밀값은 들어 있지 않습니다."
+      footer={<Button onClick={() => onOpenChange(false)}>닫기</Button>}
+    >
+      <div className="flex flex-col gap-2">
+        <TextField
+          label="에이전트 이름"
+          description="토큰의 에이전트 칸에 넣을 이름과 같아야 합니다."
+          value={name}
+          autoComplete="off"
+          placeholder="예: muse"
+          onChange={setName}
+        />
+        {known.length ? (
+          <div role="group" aria-label="연결된 에이전트" className="flex flex-wrap gap-1.5">
+            {known.map((a) => (
+              <FilterChip key={a.name} label={a.name} active={agent === a.name} onClick={() => pick(a.name)} />
+            ))}
+          </div>
+        ) : null}
+      </div>
+      <div className="flex flex-col gap-1.5">
+        <Segmented
+          label="받는 방식"
+          size="default"
+          value={style}
+          onChange={setStyle}
+          options={styles.map((s) => ({ value: s.style, label: s.label }))}
+        />
+        <span className="text-xs text-fg-muted">{HANDOFF_STYLES.find((s) => s.style === style)?.example}</span>
+        {signalUrl === null ? (
+          <span className="text-xs text-fg-muted">
+            가져가기 훅은 이 folio에 우편함 신호 주소(FOLIO_INBOX_SIGNAL_URL)가 설정되지 않아 고를 수 없습니다.
+          </span>
+        ) : null}
+      </div>
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <span className="text-sm font-medium text-fg">안내문 ({agent || "이름 없음"} · Markdown)</span>
+        <CopyButton text={doc} label="안내문 복사" onFail={selectDoc} />
+      </div>
+      <div ref={docRef} className="max-h-[48vh] shrink-0 overflow-y-auto rounded-md" data-testid="handoff-doc">
+        <CodeBlock code={doc} language="markdown" hasCopyButton={false} />
+      </div>
+    </Modal>
   );
 }
