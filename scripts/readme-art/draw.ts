@@ -29,7 +29,7 @@ function banner({ title, lead, bold }: Banner) {
   // The forest drops acorns at random; a picture should come out the same every time, drawn alone or with the others.
   Math.random = seeded(4);
   const canvas = picture(WIDTH, 160, SCALE, (ctx) => {
-    const forest = createForest(WIDTH, 160, () => {});
+    const forest = createForest(WIDTH, 160);
     const step = 1 / 15;
     for (let i = 0; i < 15 * 5.6; i++) {
       if (i === 15 * 4) for (const x of [70, 176]) forest.drop({ x, y: 110 });

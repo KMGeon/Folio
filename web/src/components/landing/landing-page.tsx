@@ -10,7 +10,7 @@ import { cn } from "@/lib/utils";
 import { AgentFace } from "./agent-face";
 import { AgentMarks } from "./agent-marks";
 import { BenchmarkBars } from "./benchmark-bars";
-import { HeroScene } from "./hero-scene";
+import { ForestStage } from "./forest-stage";
 import { MemoryNetwork } from "./memory-network";
 import { Heading, Lines, PixelLink, TextLink, WRAP } from "./parts";
 import { Evening, PixelScene } from "./pixel-scene";
@@ -47,22 +47,24 @@ export function LandingPage({ locale }: { locale: Locale }) {
 
 function Hero({ text }: { text: LandingText["hero"] }) {
   return (
-    <HeroScene stored={text.stored} hint={text.hint}>
-      <div className={cn(WRAP, "pt-[104px] md:pt-[clamp(100px,14svh,150px)]")}>
-        <AgentMarks label={text.agents} />
-        <h1 className="mt-5 font-pixel text-[40px] leading-[1.24] font-bold [text-shadow:0_4px_#0b1f24] md:text-[72px]">
-          <Lines of={text.title} />
-        </h1>
-        <p className="mt-5 mb-7 font-pixel text-[18px] md:max-w-[min(34em,48vw)]">{text.lead}</p>
-        <div className="flex flex-wrap items-center gap-x-6 gap-y-4">
-          <PixelLink href="#install">{text.install}</PixelLink>
-          {/* On a plate: in a low window the sun stands right behind it. On phones the tree does, so it is left out. */}
-          <span className="bg-[#0f2a30e6] px-4 py-2.5 max-md:hidden">
-            <TextLink href="#paths">{text.more}</TextLink>
-          </span>
+    <section>
+      <ForestStage className="h-svh min-h-[680px] cursor-crosshair">
+        <div className={cn(WRAP, "pt-[104px] md:pt-[clamp(100px,14svh,150px)]")}>
+          <AgentMarks label={text.agents} />
+          <h1 className="mt-5 font-pixel text-[40px] leading-[1.24] font-bold [text-shadow:0_4px_#0b1f24] md:text-[72px]">
+            <Lines of={text.title} />
+          </h1>
+          <p className="mt-5 mb-7 font-pixel text-[18px] md:max-w-[min(34em,48vw)]">{text.lead}</p>
+          <div className="flex flex-wrap items-center gap-x-6 gap-y-4">
+            <PixelLink href="#install">{text.install}</PixelLink>
+            {/* On a plate: in a low window the sun stands right behind it. On phones the tree does, so it is left out. */}
+            <span className="bg-[#0f2a30e6] px-4 py-2.5 max-md:hidden">
+              <TextLink href="#paths">{text.more}</TextLink>
+            </span>
+          </div>
         </div>
-      </div>
-    </HeroScene>
+      </ForestStage>
+    </section>
   );
 }
 

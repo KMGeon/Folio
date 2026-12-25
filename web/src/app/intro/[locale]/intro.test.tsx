@@ -54,6 +54,15 @@ describe("the landing page", () => {
     expect(fetchSpy).not.toHaveBeenCalled();
   });
 
+  test.each([
+    ["en", "Click anywhere to drop an acorn", "Memories kept (example)"],
+    ["ko", "화면을 눌러 도토리를 떨어뜨려 보세요", "보관한 기억 (예시)"],
+  ] as const)("%s: the forest opens without a hint or counter", (locale, hint, counter) => {
+    show(locale, <LandingPage locale={locale} />);
+    expect(screen.queryByText(hint)).not.toBeInTheDocument();
+    expect(screen.queryByText(counter)).not.toBeInTheDocument();
+  });
+
   test("the English page has no Korean left but the button that switches to it", () => {
     const { container } = show("en", <LandingPage locale="en" />);
     screen.getByRole("button", { name: "한국어" }).remove();
@@ -91,15 +100,17 @@ describe("the memory network", () => {
     const press = (name: string | RegExp) => fireEvent.click(within(section).getByRole("button", { name }));
     const lit = () => [...section.querySelectorAll("[data-room][data-lit=true]")].map((el) => el.textContent);
     const story = () => section.querySelector("[aria-live]")!;
-    const talk = () => section.querySelector("[data-talk]")!;
-    return { section, press, lit, story, talk };
+    return { section, press, lit, story };
   };
 
-  test("a memory picked says who left it, who used it, and what came of it", () => {
-    const { section, press, lit, story, talk } = board();
+  test("picking a memory lights the path and announces it without a conversation panel", () => {
+    const { section, press, lit, story } = board();
     press("Payment timeout");
-    expect(story()).toHaveTextContent("Left byCodexPayment timeoutSet it to 30 secondsUsed byClaude Code");
-    expect(talk()).toHaveTextContent("Payments keep droppingClaude CodeFirst I'll check");
+    expect(section).not.toHaveTextContent("Set it to 30 seconds");
+    expect(section).not.toHaveTextContent("Payments keep dropping");
+    expect(within(section).queryByRole("button", { name: /^(Previous|Next) memory$/ })).toBeNull();
+    expect(story()).toHaveClass("sr-only");
+    expect(story()).toHaveTextContent("Codex shared Payment timeout with Claude Code.");
     expect(lit()).toEqual(["Claude Code", "Codex"]);
     expect(section).toHaveTextContent("2.4×");
   });
@@ -111,17 +122,11 @@ describe("the memory network", () => {
       return story().textContent;
     });
     expect(new Set(seen).size).toBe(3);
-    for (const words of seen) expect(words).toMatch(/^Left byCodex/);
+    for (const words of seen) expect(words).toMatch(/^Codex shared /);
   });
 
-  test("the arrows go on and back without coming closer; zooming out lets go", () => {
+  test("zooming in selects a memory and Escape restores the full network", () => {
     const { section, press, story } = board();
-    const first = story().textContent;
-    press("Next memory");
-    expect(story().textContent).not.toBe(first);
-    expect(section).toHaveTextContent("1×");
-    press("Previous memory");
-    expect(story().textContent).toBe(first);
     press("Zoom in");
     expect(section).toHaveTextContent("1.6×");
     fireEvent.keyDown(section, { key: "Escape" });

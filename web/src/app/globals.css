@@ -406,9 +406,6 @@ html:has([data-site]) [data-astryx-theme] {
   .pixel-thread::after {
     animation: pixel-thread 2.4s linear infinite;
   }
-  .pixel-hop {
-    animation: pixel-hop 0.3s steps(3);
-  }
 }
 
 @keyframes pixel-thread {
@@ -417,11 +414,5 @@ html:has([data-site]) [data-astryx-theme] {
   }
   to {
     left: calc(100% - 5px);
-  }
-}
-
-@keyframes pixel-hop {
-  50% {
-    transform: translateY(-6px);
   }
 }
