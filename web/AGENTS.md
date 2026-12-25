@@ -32,6 +32,7 @@ Next.js 16 · React 19 · TanStack Query · Tailwind 4 · Astryx 디자인 · vi
 | 로그인 여부 | `GET /api/me`. 401이면 앱 틀(`AppShell`)이 화면 대신 로그인 상자를 보인다 (돌려보내지 않음: 만료된 쿠키로 /login을 오가면 맴돈다) |
 | 다른 요청의 401 | `providers.tsx`가 `/api/me`를 다시 묻게 해서 위와 같이 처리 |
 | 로그아웃 | `POST /api/auth/logout` 뒤 `/login` |
+| 첫 화면과 로그인 화면 | `/`(소개)와 `/login`은 다른 화면이다. 둘 다 언어마다 미리 만들어 두고 `proxy.ts`가 골라 준다 (아래 "언어") |
 | 로그인 없이 보는 곳 | `/`, `/login`, 그리고 `/docs`·`/use-cases`·`/status` 아래 전부 (`src/lib/auth-routes.ts`). 여기에는 서버의 자료를 싣지 않는다 |
 | `proxy.ts` | 쿠키가 **있는지만** 보고 없으면 `/login?next=`로 보낸다. 맞는 쿠키인지는 server가 정한다 |
 
@@ -46,9 +47,21 @@ Next.js 16 · React 19 · TanStack Query · Tailwind 4 · Astryx 디자인 · vi
 | `src/lib/profile-param.ts` · `src/components/app/profile-picker.tsx` | 위쪽 줄의 칸 고르기. 고른 칸은 주소의 `?profile=`에 있고 홈·기억·페이지를 오갈 때 따라간다 |
 | `src/lib/theme-mode.ts` · `theme-script.ts` | 어두운·밝은 화면. 서버(`layout.tsx`)는 `theme-script.ts`만 부른다 (`theme-mode.ts`는 브라우저용이라 서버에서 부르면 화면이 500이 된다) |
 | `src/components/memory/` | 기억(`/memories`), 페이지(`/pages`, `/pages/[type]/[slug]`), 브리프(`/brief`), 드림 카드(`/dream`, 관리자), 사용량(`/usage`, 관리자) |
+| `src/app/intro/[locale]/` · `src/components/landing/` | 첫 화면과 로그인 화면. 그림은 `landing/pixel/`이 캔버스에 점 하나씩 그린다: `raster`(점·색 섞기) → `nature`(하늘·언덕·나무) · `cast`(다람쥐·에이전트·도토리) → `forest`(첫 장면) · `paths`(기억의 길) · `library`(나무 도서관) · `scenes`(나머지). 캔버스 크기·멈춤·움직임 줄이기는 모두 `use-pixel-canvas.ts`가 맡는다. 이미지 파일은 없다 |
+| `src/lib/i18n/` | 언어 고르기(`locale.ts`)와 두 화면의 글(`landing.ts`, `sign-in.ts`) |
 | `src/app/(site)/` · `src/components/site/` · `src/lib/site/` | 공개 화면: 문서, 쓰임새, 상태와 그 위 메뉴. 메뉴 항목은 `lib/site/menu.ts`, 문서의 갈래·순서는 `lib/site/docs.ts`. 새 문서는 `docs/*.md` → `scripts/sync_site_docs.py`의 `PAGES` → `docs.ts` 차례로 더한다 |
 | `src/content/docs.gen.ts` · `public/docs/` | 공개 문서의 글과 그림. **손으로 고치지 않는다.** 원본은 저장소의 `.md`이고 루트에서 `make site-docs`로 다시 만든다 |
 | `src/lib/api-docs.ts` | API 문서 화면(`/api-docs`, 공개 `/docs/api`)과 `/llms.txt`가 함께 읽는 한 벌. 주소는 사이트 뿌리부터 (`/memory/...`, `/mcp/inbox...`) |
+
+## 언어
+
+첫 화면(`/`)과 로그인 화면(`/login`)은 영어와 한국어가 있다. 나머지(문서, 쓰임새, 상태, 로그인한 화면)는 아직 한국어뿐이다.
+
+- 고르는 차례 (`chooseLocale`): 단추로 고른 값(쿠키 `folio_locale`) → 브라우저의 `Accept-Language` → 영어. 나라나 IP는 보지 않는다.
+- `proxy.ts`가 `/`를 `/intro/<언어>`로 안에서만 바꿔 답한다. 주소창은 그대로다. 언어마다 답이 다르므로 이 두 화면은 `Cache-Control: private`이다.
+- 글은 `src/lib/i18n/`에 두 언어를 같은 타입으로 적는다. 한쪽을 빠뜨리면 타입 검사가 실패하고, 영어 화면에 한글이 남으면 `intro.test.tsx`가 실패한다.
+- 서버의 오류 글은 한국어다. 영어 로그인 화면은 상태 코드로 영어 글을 고른다 (`sign-in-error.ts`).
+- 화면을 더 옮길 때: 글을 `src/lib/i18n/`으로 빼고, 부품에서는 `useLocale()`로 언어를 읽는다. 감싸는 `LocaleProvider`가 없으면 한국어다.
 
 ## API 타입 (생성, 손으로 쓰지 않음)
 

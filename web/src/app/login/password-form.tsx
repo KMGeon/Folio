@@ -11,13 +11,13 @@ import { useSignIn } from "./use-sign-in";
 export function PasswordForm({ next }: { next: string }) {
   const [handle, setHandle] = useState("");
   const [password, setPassword] = useState("");
-  const { busy, error, submit } = useSignIn(next, () => passwordLogin(handle.trim(), password));
+  const { text, busy, error, submit } = useSignIn(next, () => passwordLogin(handle.trim(), password));
 
   return (
     <form className="flex flex-col gap-4" onSubmit={(e) => void submit(e)}>
-      <TextInput label="아이디" value={handle} onChange={(v) => setHandle(v)} autoComplete="username" size="lg" />
+      <TextInput label={text.handle} value={handle} onChange={(v) => setHandle(v)} autoComplete="username" size="lg" />
       <TextInput
-        label="비밀번호"
+        label={text.password}
         type="password"
         value={password}
         onChange={(v) => setPassword(v)}
@@ -34,7 +34,7 @@ export function PasswordForm({ next }: { next: string }) {
         variant="primary"
         size="lg"
         width="100%"
-        label={busy ? "로그인하는 중입니다" : "로그인"}
+        label={busy ? text.submitting : text.submit}
         isDisabled={busy || !handle.trim() || !password}
       />
     </form>

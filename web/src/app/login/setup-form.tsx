@@ -17,7 +17,7 @@ export function SetupForm({ next }: { next: string }) {
   const [code, setCode] = useState("");
   const [handle, setHandle] = useState("");
   const [password, setPassword] = useState("");
-  const { busy, error, submit } = useSignIn(next, async () => {
+  const { text, busy, error, submit } = useSignIn(next, async () => {
     try {
       await setUpMaster(code.trim(), handle.trim(), password);
     } catch (e) {
@@ -30,24 +30,30 @@ export function SetupForm({ next }: { next: string }) {
 
   return (
     <form className="flex flex-col gap-4" onSubmit={(e) => void submit(e)}>
-      <p className="text-sm text-fg-muted">처음 여는 서버입니다. 관리자 계정을 만드세요.</p>
+      <p className="text-sm text-fg-muted">{text.setupLead}</p>
       <TextInput
-        label="설치 코드"
-        description="서버 설정 파일의 FOLIO_SETUP_CODE"
+        label={text.code}
+        description={text.codeHint}
         value={code}
         onChange={(v) => setCode(v)}
         autoComplete="off"
         size="lg"
       />
       <TextInput
-        label="아이디"
-        description="영문자와 숫자 2~32자"
+        label={text.handle}
+        description={text.handleHint}
         value={handle}
         onChange={(v) => setHandle(v)}
         autoComplete="username"
         size="lg"
       />
-      <PasswordInput value={password} onChange={setPassword} size="lg" />
+      <PasswordInput
+        label={text.newPassword}
+        description={text.passwordHint(PASSWORD_MIN)}
+        value={password}
+        onChange={setPassword}
+        size="lg"
+      />
       {error ? (
         <p role="alert" className="text-sm text-danger">
           {error}
@@ -58,7 +64,7 @@ export function SetupForm({ next }: { next: string }) {
         variant="primary"
         size="lg"
         width="100%"
-        label={busy ? "만드는 중입니다" : "관리자 만들기"}
+        label={busy ? text.creating : text.create}
         isDisabled={busy || !ready}
       />
     </form>

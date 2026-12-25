@@ -27,8 +27,9 @@ describe("proxy matcher", () => {
 });
 
 describe("proxy", () => {
-  const req = (path: string, cookie?: string) =>
-    new NextRequest(new URL(path, "https://folio.test"), cookie ? { headers: { cookie } } : undefined);
+  const req = (path: string, cookie = "", language = "") =>
+    new NextRequest(new URL(path, "https://folio.test"), { headers: { cookie, "accept-language": language } });
+  const copy = (...args: Parameters<typeof req>) => proxy(req(...args)).headers.get("x-middleware-rewrite");
 
   test("redirects to login without the session cookie", () => {
     const res = proxy(req("/memories?q=a"));
@@ -42,5 +43,18 @@ describe("proxy", () => {
 
   test("sends the main page on to home with the cookie", () => {
     expect(proxy(req("/", "folio_session=abc")).headers.get("location")).toBe("https://folio.test/home");
+  });
+
+  test("answers the landing page and the sign-in screen in the visitor's language, at the same address", () => {
+    expect(copy("/", "", "ko-KR,ko;q=0.9")).toBe("https://folio.test/intro/ko");
+    expect(copy("/", "", "de-DE")).toBe("https://folio.test/intro/en");
+    expect(copy("/login?next=%2Ftokens", "", "ko")).toBe("https://folio.test/intro/ko/login?next=%2Ftokens");
+    expect(copy("/", "folio_locale=en", "ko")).toBe("https://folio.test/intro/en");
+    expect(proxy(req("/")).headers.get("cache-control")).toBe("private, no-cache");
+  });
+
+  test("other pages keep their one language, and the copies have no address of their own", () => {
+    expect(copy("/docs", "", "en")).toBeNull();
+    expect(proxy(req("/intro/en")).headers.get("location")).toBe("https://folio.test/login?next=%2Fintro%2Fen");
   });
 });
