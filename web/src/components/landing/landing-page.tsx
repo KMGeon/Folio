@@ -1,5 +1,6 @@
 import Link from "next/link";
 
+import { SiteFooter } from "@/components/site/site-footer";
 import { landingText, type LandingText } from "@/lib/i18n/landing";
 import type { Locale } from "@/lib/i18n/locale";
 import { GITHUB_URL } from "@/lib/site/menu";
@@ -35,7 +36,7 @@ export function LandingPage({ locale }: { locale: Locale }) {
         <Install text={text.install} />
         <End text={text.end} />
       </main>
-      <Footer text={text.footer} />
+      <SiteFooter locale={locale} />
     </div>
   );
 }
@@ -176,33 +177,5 @@ function End({ text }: { text: LandingText["end"] }) {
         </div>
       </div>
     </section>
-  );
-}
-
-function Footer({ text }: { text: LandingText["footer"] }) {
-  const links = [
-    ["/docs", text.docs],
-    ["/use-cases", text.useCases],
-    ["/docs/security", text.security],
-    ["/status", text.status],
-    [GITHUB_URL, "GitHub"],
-  ];
-  return (
-    <footer className="bg-[#173a2a] py-10 text-[15px]">
-      <div className={cn(WRAP, "flex flex-wrap gap-x-7 gap-y-3")}>
-        <p className="mr-auto">{text.license}</p>
-        <nav aria-label={text.label}>
-          <ul className="flex flex-wrap gap-x-7 gap-y-2">
-            {links.map(([href, label]) => (
-              <li key={href}>
-                <Link href={href} className="pixel-focus hover:underline hover:underline-offset-4">
-                  {label}
-                </Link>
-              </li>
-            ))}
-          </ul>
-        </nav>
-      </div>
-    </footer>
   );
 }
