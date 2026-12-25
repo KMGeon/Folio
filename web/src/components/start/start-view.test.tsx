@@ -60,6 +60,19 @@ describe("StartView", () => {
     expect(screen.getByRole("link", { name: /토큰 만들기/ })).toHaveAttribute("href", "/tokens?new=1");
   });
 
+  test("links to the selected guide and shows the Hermes setup for this site", async () => {
+    render(<StartView />);
+    expect(screen.getByRole("link", { name: "Claude Code 상세 안내" })).toHaveAttribute("href", "/docs/claude-code");
+    await userEvent.click(screen.getByRole("radio", { name: "Codex" }));
+    expect(screen.getByRole("link", { name: "Codex 상세 안내" })).toHaveAttribute("href", "/docs/codex");
+    await userEvent.click(screen.getByRole("button", { name: /MCP/ }));
+    await userEvent.click(screen.getByRole("radio", { name: "Hermes" }));
+    expect(screen.getByRole("link", { name: "Hermes 상세 안내" })).toHaveAttribute("href", "/docs/hermes");
+    const steps = screen.getByRole("list", { name: "Hermes 설치 순서" });
+    expect(steps).toHaveTextContent(`FOLIO_BASE_URL=${window.location.origin}`);
+    expect(steps).toHaveTextContent("hermes mcp test folio");
+  });
+
   test("the copy button copies that step's code and nothing is fetched", async () => {
     render(<StartView />);
     const list = screen.getByRole("list", { name: "Claude Code 설치 순서" });
