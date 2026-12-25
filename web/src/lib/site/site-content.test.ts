@@ -17,7 +17,7 @@ import { USE_CASES, caseHref } from "./use-cases";
 const plugins = [createMarkdownHeadingLinks()];
 const docPaths = Object.keys(DOC_PAGES).map((slug) => `/docs/${slug}`);
 const apiPaths = ["/docs/api", ...API_SECTIONS.map((s) => `/docs/api/${s.id}`)];
-const PAGES = new Set(["/docs", ...apiPaths, "/status", "/use-cases", ...docPaths, ...USE_CASES.map(caseHref)]);
+const PAGES = new Set(["/docs", ...apiPaths, "/pricing", "/status", "/use-cases", ...docPaths, ...USE_CASES.map(caseHref)]);
 const headingIds = (path: string) => {
   const page = Object.entries(DOC_PAGES).find(([slug]) => path === `/docs/${slug}`)?.[1];
   return page ? parseOutlineFromMarkdown(page.body, { plugins }).map((h) => h.id) : [];

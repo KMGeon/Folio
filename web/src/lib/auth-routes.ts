@@ -8,7 +8,7 @@ export const SESSION_COOKIE = "folio_session";
 const PUBLIC_PATHS = new Set(["/", "/login"]);
 
 /** The public site (app/(site)): these pages and everything under them, pictures included. */
-const PUBLIC_SECTIONS = ["/docs", "/use-cases", "/status"];
+const PUBLIC_SECTIONS = ["/docs", "/use-cases", "/pricing", "/status"];
 
 function isPublic(pathname: string): boolean {
   return PUBLIC_PATHS.has(pathname) || PUBLIC_SECTIONS.some((s) => pathname === s || pathname.startsWith(`${s}/`));

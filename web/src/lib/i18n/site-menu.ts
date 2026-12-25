@@ -6,6 +6,7 @@ const EN: Record<string, readonly [label: string, description: string]> = {
   개발자: ["Developers", ""],
   쓰임새: ["Use cases", ""],
   벤치마크: ["Benchmark", ""],
+  요금: ["Pricing", ""],
   자료: ["Resources", ""],
   "전체 보기": ["All docs", "Every page on one screen"],
   시작하기: ["Get started", "Start the server and connect an agent"],

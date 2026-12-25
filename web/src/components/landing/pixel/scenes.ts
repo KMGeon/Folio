@@ -1,4 +1,4 @@
-import { agent, leaf, squirrel } from "./cast";
+import { acorn, agent, leaf, squirrel } from "./cast";
 import { RAMPS, grass, hill, pines, stars, tree, twinkle, wave } from "./nature";
 import { Raster, pick, type Line, type Scene } from "./raster";
 
@@ -174,6 +174,29 @@ export const statusScene: Scene = (w, h) => {
     const x = w * 0.08 + (w * 0.84 - 20) * at;
     for (const post of posts) agent(ctx, post, foot(post) - 3, Math.abs(x - post) < 26 ? "happy" : "waiting");
     squirrel(ctx, x, foot(x) + 4, { fur: "cream", running: t, flip: !out, load: "acorn" });
+  };
+};
+
+/** One acorn on the left; a whole heap on the right, with a letter and a page to go with it. */
+export const pricingScene: Scene = (w, h) => {
+  const { back, near, twinkling } = evening(w, h, RIGHT);
+  const still = back.finish();
+  const foot = footing(near);
+  const narrow = w < NARROW;
+  const heap = Math.trunc(w * (narrow ? 0.56 : 0.72));
+  const rows = [5, 4, 3, 2, 1];
+
+  return (ctx, t) => {
+    ctx.drawImage(still, 0, 0);
+    twinkling(ctx, t);
+    const left = w * (narrow ? 0.06 : 0.2);
+    squirrel(ctx, left, foot(left) + 2, { load: "acorn", eyesShut: blink(t) });
+    const ground = foot(heap);
+    rows.forEach((count, row) => {
+      for (let i = 0; i < count; i++) acorn(ctx, heap + (i - count / 2) * 8, ground - 8 - row * 6);
+    });
+    if (!narrow) squirrel(ctx, heap - 48, foot(heap - 48) + 2, { fur: "cream", load: "letter", eyesShut: blink(t, 1) });
+    squirrel(ctx, heap + 28, foot(heap + 28) + 2, { fur: "grey", flip: true, load: "page", eyesShut: blink(t, 2) });
   };
 };
 

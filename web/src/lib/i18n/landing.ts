@@ -14,7 +14,7 @@ export type LandingText = {
   benchmark: { title: Lines; lead: string; tokens: (count: string) => string; note: string; method: string };
   install: { title: Lines; lead: string; needs: string; plugin: string; mcp: string; mcpAgents: string; server: string; connect: string; rest: string; restLink: string; languages?: string };
   end: { title: Lines; lead: string; start: string; github: string };
-  footer: { label: string; license: string; docs: string; useCases: string; security: string; status: string };
+  footer: { label: string; license: string; docs: string; useCases: string; pricing: string; security: string; status: string };
   signIn: { title: string; lead: string; privacy: string; closed: string; back: string };
 };
 
@@ -87,7 +87,7 @@ const ko: LandingText = {
     restLink: "빠른 시작에서 이어 보기",
   },
   end: { title: ["오늘 심으면", "다음 대화부터 기억합니다"], lead: "오픈소스이고, 혼자서도 바로 띄울 수 있습니다.", start: "빠른 시작 열기", github: "GitHub에서 보기" },
-  footer: { label: "바닥 메뉴", license: "folio는 Apache 2.0 라이선스의 오픈소스입니다.", docs: "문서", useCases: "쓰임새", security: "보안과 개인정보", status: "상태" },
+  footer: { label: "바닥 메뉴", license: "folio는 Apache 2.0 라이선스의 오픈소스입니다.", docs: "문서", useCases: "쓰임새", pricing: "요금", security: "보안과 개인정보", status: "상태" },
   signIn: {
     title: "로그인",
     lead: "등록된 계정으로 로그인합니다.",
@@ -167,7 +167,7 @@ const en: LandingText = {
     languages: "The app and its docs are in Korean for now.",
   },
   end: { title: ["Plant it today,", "recall it tomorrow"], lead: "It is open source, and one person can run it.", start: "Open the quickstart", github: "View on GitHub" },
-  footer: { label: "Footer", license: "folio is open source under the Apache 2.0 license.", docs: "Docs", useCases: "Use cases", security: "Security and privacy", status: "Status" },
+  footer: { label: "Footer", license: "folio is open source under the Apache 2.0 license.", docs: "Docs", useCases: "Use cases", pricing: "Pricing", security: "Security and privacy", status: "Status" },
   signIn: {
     title: "Sign in",
     lead: "Use the account registered on this server.",

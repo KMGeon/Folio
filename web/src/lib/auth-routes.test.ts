@@ -46,7 +46,7 @@ describe("authRedirect", () => {
   });
 
   test("lets anyone read the public site, and only that", () => {
-    for (const path of ["/docs", "/docs/mcp", "/docs/assets/memory-layers.png", "/use-cases/coding", "/status"]) {
+    for (const path of ["/docs", "/docs/mcp", "/docs/assets/memory-layers.png", "/use-cases/coding", "/pricing", "/status"]) {
       expect(authRedirect(path, "", false)).toBeNull();
       expect(authRedirect(path, "", true)).toBeNull();
     }

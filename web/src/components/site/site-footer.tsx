@@ -12,6 +12,7 @@ export function SiteFooter({ locale = "ko" }: { locale?: Locale }) {
   const links = [
     ["/docs", text.docs],
     ["/use-cases", text.useCases],
+    ["/pricing", text.pricing],
     ["/docs/security", text.security],
     ["/status", text.status],
     [GITHUB_URL, "GitHub"],

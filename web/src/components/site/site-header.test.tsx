@@ -62,7 +62,7 @@ describe("SiteHeader", () => {
     const user = setup();
     await user.click(button("메뉴 열기"));
     const menu = within(screen.getByRole("navigation", { name: "전체 메뉴" }));
-    for (const name of ["전체 보기", "핵심 개념", "API 문서", "상태", "에이전트끼리 일 넘기기", "벤치마크", "GitHub"]) {
+    for (const name of ["전체 보기", "핵심 개념", "API 문서", "상태", "에이전트끼리 일 넘기기", "벤치마크", "요금", "GitHub"]) {
       expect(menu.getByRole("link", { name })).toBeVisible();
     }
   });

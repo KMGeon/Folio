@@ -32,7 +32,8 @@ function tour(locale: Locale): SiteMenu {
 }
 
 /**
- * The menu above every public page. From 1024px each menu drops down on hover, click or
+ * The menu above every public page. From 1024px (1280px on the landing page, which has more in it)
+ * each menu drops down on hover, click or
  * Enter; below that one button opens them all in a single list. Escape, a click elsewhere or
  * tabbing out closes it. The landing page adds a menu of its own sections and the language button:
  * the other pages are only in Korean.
@@ -86,11 +87,11 @@ export function SiteHeader({
         if (event.relatedTarget && !event.currentTarget.contains(event.relatedTarget)) close();
       }}
     >
-      <Link href="/" aria-label={text.home} className="pixel-focus mr-auto lg:mr-3">
+      <Link href="/" aria-label={text.home} className={cn("pixel-focus mr-auto", onLanding ? "xl:mr-3" : "lg:mr-3")}>
         <Wordmark />
       </Link>
 
-      <nav aria-label={text.label} className="mr-auto hidden lg:block">
+      <nav aria-label={text.label} className={cn("mr-auto hidden", onLanding ? "xl:block" : "lg:block")}>
         <ul className="flex items-center gap-6 xl:gap-7">
           {menus.map((menu) =>
             "href" in menu ? (
@@ -126,7 +127,7 @@ export function SiteHeader({
         {text.install}
       </PixelLink>
 
-      <PhoneMenu menus={menus} text={text} open={open?.key === "phone"} onPress={() => press("phone")} onPick={close} />
+      <PhoneMenu className={onLanding ? "xl:hidden" : "lg:hidden"} menus={menus} text={text} open={open?.key === "phone"} onPress={() => press("phone")} onPick={close} />
     </header>
   );
 }
@@ -193,12 +194,14 @@ function MenuLink({ item, onPick }: { item: DocLink; onPick: () => void }) {
 }
 
 function PhoneMenu({
+  className,
   menus,
   text,
   open,
   onPress,
   onPick,
 }: {
+  className: string;
   menus: SiteMenu[];
   text: { all: string; open: string; close: string };
   open: boolean;
@@ -208,7 +211,7 @@ function PhoneMenu({
   const id = useId();
   const Icon = open ? X : Menu;
   return (
-    <div className="lg:hidden">
+    <div className={className}>
       <button
         type="button"
         aria-expanded={open}

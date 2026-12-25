@@ -14,7 +14,7 @@ export function PageBanner({
 }: {
   title: readonly string[];
   lead: string;
-  scene: "docs" | "mail" | "status";
+  scene: "docs" | "mail" | "status" | "pricing";
   /** What the scene shows. */
   picture?: string;
   children?: ReactNode;

@@ -33,6 +33,7 @@ export const SITE_MENUS: SiteMenu[] = [
     items: USE_CASES.map((u) => ({ href: caseHref(u), label: u.label, description: u.summary })),
   },
   { label: "벤치마크", href: "/docs/benchmark" },
+  { label: "요금", href: "/pricing" },
   {
     label: "자료",
     items: [
