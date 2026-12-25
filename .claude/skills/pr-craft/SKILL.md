@@ -29,7 +29,7 @@ description: >-
 | "PR 만들어줘", "PR 올려줘" | 1 → 2 → 3 → 4 → 5 → 6 |
 | "PR 본문 다시 써줘", "PR 갱신" | 1 → 3 → 4 → 5(edit) → 6 |
 
-표에 꼭 맞는 줄이 없으면 사용자가 하지 말라고 한 단계만 빼고 순서대로 한다. merge는 사용자가 따로 요청할 때만 한다.
+표에 꼭 맞는 줄이 없으면 사용자가 하지 말라고 한 단계만 빼고 순서대로 한다. merge는 `AGENTS.md`의 병합 규칙을 따른다(CI가 통과하면 묻지 않고 한다). 사용자가 PR까지만 말했으면 하지 않는다.
 
 ## 안전 규칙
 
@@ -137,7 +137,7 @@ Merge commit 본문: <2~5줄. 최종 동작과 이유 / 핵심 구현 1~3개 / �
 
 하지 않은 단계의 줄은 지우지 않고 "안 함 (이유)"로 쓴다. 사용자가 무엇이 남았는지 바로 알 수 있다.
 
-Merge commit 본문을 미리 써 두면 merge할 때 "Merge pull request #N" 같은 의미 없는 기록이 남지 않는다. 사용자가 merge까지 요청하면 아래 명령을 쓴다.
+Merge commit 본문을 미리 써 두면 merge할 때 "Merge pull request #N" 같은 의미 없는 기록이 남지 않는다. merge할 때는 아래 명령을 쓴다.
 
 ```bash
 gh pr merge <번호> --merge --subject "<PR 제목>" --body "<merge commit 본문>"

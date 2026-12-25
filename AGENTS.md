@@ -56,4 +56,6 @@ server·memory 시험은 실제 PostgreSQL 컨테이너를 띄우므로 Docker�
 
 - 커밋 제목은 `feat(memory): …한다`처럼 갈래(폴더) + 한국어 한 문장. 한 커밋에는 한 가지 이유만, 바꾼 파일만 지정해 담는다.
 - 훅이 실패하면 원인을 고친다. `--no-verify`로 넘기지 않는다.
-- PR은 `.claude/skills/pr-craft/SKILL.md`의 양식을 따르고, 실제로 돌린 시험 결과만 적는다. 병합은 주인이 요청할 때만 merge commit으로 한다.
+- PR은 `.claude/skills/pr-craft/SKILL.md`의 양식을 따르고, 실제로 돌린 시험 결과만 적는다.
+- 병합: 맡은 일의 PR은 자동 검사(CI)가 모두 통과하면 묻지 않고 merge commit으로 병합한다. 남이나 다른 세션이 연 PR, 주인이 "PR까지만"이라고 한 일은 병합하지 않는다.
+- `main` 병합은 배포가 아니다. 배포는 버전 태그로 만드는 릴리스와 서버 업데이트이고, 하기 전에 주인에게 묻는다.
