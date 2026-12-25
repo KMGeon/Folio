@@ -178,7 +178,7 @@ export const DOC_PAGES = {
   "plugin-changelog": {
     "title": "플러그인 변경 기록",
     "source": "plugins/CHANGELOG.md",
-    "body": "에이전트 플러그인(Claude Code · Codex · Antigravity)과 그 안의 SDK 버전별 변경입니다. 서버는 [`CHANGELOG.md`](/docs/changelog)에 따로 적습니다.\n\n## 0.7.0 - 2026-12-25\n\n- Claude Code: 잠금·로그인·모르는 정보에 막혀 물으며 멈추려 하면, 전에 어떻게 풀었는지 기억에서 찾아 이어 가게 합니다. 허락을 묻는 말은 붙잡지 않고, 사람 말 하나에 3번까지만 합니다. `FOLIO_MEMORY_UNSTICK=false`로 끕니다.\n\n## 0.6.2 - 2026-12-24\n\n- 주인을 부르는 이름을 서버 설정에서 받습니다.\n- 이름이 긴 비밀값과 검색어도 기기를 떠나기 전에 가립니다.\n- 세션 시작 때 공용 브리프와 이 에이전트의 브리프 칸을 함께 받습니다.\n"
+    "body": "에이전트 플러그인(Claude Code · Codex · Antigravity)과 그 안의 SDK 버전별 변경입니다. 서버는 [`CHANGELOG.md`](/docs/changelog)에 따로 적습니다.\n\n## 0.8.0 - 2026-12-26\n\n- Codex 플러그인이 생겼습니다. 세션을 열 때 브리프를, 질문할 때 관련 기억을 넣고 대화를 올립니다. 우편함 도구와 새 편지 알림, 막혔을 때 전에 푼 방법을 찾아 주는 기능도 들어 있습니다. 설치 뒤 Codex에서 훅을 한 번 허락해야 합니다.\n- `folio-memory upload`가 Codex의 대화 기록 파일도 읽습니다.\n\n## 0.7.0 - 2026-12-25\n\n- Claude Code: 잠금·로그인·모르는 정보에 막혀 물으며 멈추려 하면, 전에 어떻게 풀었는지 기억에서 찾아 이어 가게 합니다. 허락을 묻는 말은 붙잡지 않고, 사람 말 하나에 3번까지만 합니다. `FOLIO_MEMORY_UNSTICK=false`로 끕니다.\n\n## 0.6.2 - 2026-12-24\n\n- 주인을 부르는 이름을 서버 설정에서 받습니다.\n- 이름이 긴 비밀값과 검색어도 기기를 떠나기 전에 가립니다.\n- 세션 시작 때 공용 브리프와 이 에이전트의 브리프 칸을 함께 받습니다.\n"
   },
   "benchmark": {
     "title": "벤치마크",
