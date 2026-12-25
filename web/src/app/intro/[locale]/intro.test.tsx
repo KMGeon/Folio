@@ -60,6 +60,13 @@ describe("the landing page", () => {
     expect(container.innerHTML).not.toMatch(HANGUL);
   });
 
+  test("each letter in the inbox comes with the face of the agent that wrote it", () => {
+    const { container } = show("en", <LandingPage locale="en" />);
+    const faces = [...container.querySelectorAll("#inbox [data-face]")].map((face) => face.getAttribute("data-face"));
+    expect(faces).toEqual(["Claude Code", "Hermes", "Muse"]);
+    expect(screen.getByText(landingText("en").inbox.approval)).toBeInTheDocument();
+  });
+
   test("the benchmark says plainly who came first", () => {
     show("en", <LandingPage locale="en" />);
     expect(screen.getByText(/Hindsight was the most accurate/)).toBeInTheDocument();
