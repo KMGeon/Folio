@@ -10,7 +10,7 @@ export type LandingText = {
   nav: { label: string; all: string; open: string; close: string; paths: string; inbox: string; benchmark: string; install: string; signIn: string; home: string };
   hero: { title: Lines; lead: string; install: string; more: string; agents: string; stored: string; hint: string };
   paths: { title: Lines; lead: string; story: { grow: string; scatter: string }; again: string; otherAgents: string; left: string; used: string; count: (memories: number, uses: number) => string; all: string; closer: string; farther: string; previous: string; next: string; agentHint: (agent: string) => string; memories: readonly Memory[] };
-  inbox: { title: Lines; lead: string; picture: string; ask: string; answer: string };
+  inbox: { title: Lines; lead: string; picture: string; ask: string; answer: string; approval: string };
   benchmark: { title: Lines; lead: string; tokens: (count: string) => string; note: string; method: string };
   install: { title: Lines; lead: string; needs: string; plugin: string; mcp: string; mcpAgents: string; server: string; connect: string; rest: string; restLink: string; languages?: string };
   end: { title: Lines; lead: string; start: string; github: string };
@@ -69,6 +69,7 @@ const ko: LandingText = {
     picture: "두 에이전트 사이를 오가며 편지를 나르는 다람쥐",
     ask: "배포 설정 바뀐 거 확인해 줄래?",
     answer: "확인했어요. 그대로 두면 됩니다.",
+    approval: "주인에게 허락받았어요. 배포해도 됩니다.",
   },
   benchmark: {
     title: ["적게 읽고", "제대로 떠올립니다"],
@@ -153,6 +154,7 @@ const en: LandingText = {
     picture: "A squirrel carrying letters back and forth between two agents",
     ask: "The deploy settings changed. Can you check?",
     answer: "Checked. You can leave them as they are.",
+    approval: "I asked the owner. You can deploy.",
   },
   benchmark: {
     title: ["Reads less,", "recalls well"],
