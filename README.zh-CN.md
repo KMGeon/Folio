@@ -42,7 +42,7 @@ Folio 像捡橡果一样拾起对话中掉落的事实，收进树中的图书�
   <img src="docs/assets/agents.png" width="100%" alt="Claude Code、Codex、Antigravity 和 MCP 代理共用一座树中图书馆。一只松鼠搬进橡果，另一只送出简报">
 </p>
 
-Claude Code 和 Antigravity 通过插件接入，Codex 等其他代理通过 MCP 接入。
+Claude Code、Codex 和 Antigravity 通过插件接入，其他代理通过 MCP 接入。
 
 ## 种下它
 

@@ -36,7 +36,7 @@
 
 에이전트는 페이지를 직접 고치지 못한다 (쓰는 쪽은 드림 하나).
 
-## 플러그인 훅 (Claude Code · Antigravity)
+## 플러그인 훅 (Claude Code · Codex · Antigravity)
 - **토큰 1개 사용**: 클라이언트 다중 토큰 매핑 없음. 지금처럼 API KEY 1개만 저장하고 요청마다 `repo`·`agent`를 실어 보낸다 (`profile`은 서버 규칙이 자동 판정).
 - **병행 기간 (확정 C5)**: P4~P6 동안 새 folio API와 기존 mem0에 동시 쓰기(dual-write) 후 시험지(96.7%) 비교 통과 시 mem0 쓰기 중단.
 
@@ -50,6 +50,6 @@
 ## 다른 에이전트
 | 에이전트 | 지금 | 바뀐 뒤 | 확인 필요 |
 |---|---|---|---|
-| Codex | mem0 MCP 검색만 (11/18 기록) | API KEY 1개 + folio MCP (`agent="codex"`) | 실제 설정 확인 안 함 |
+| Codex | mem0 MCP 검색만 (11/18 기록) | 플러그인 `plugins/codex` (훅 + stdio MCP, `agent="codex"`) | |
 | Hermes (프로필 6개+) | 키 1개 + `user_id=owner-*` | **API KEY 1개**(`inject_briefs=false`) + 요청에 `profile="hermes-*"`, `agent="hermes"` (격리 필요한 봇만 잠금 토큰 선택 발급) | Hermes 쪽 mem0 연결 코드 확인 안 함 |
 | Aside | MCP 연결, 23:30 복사 루틴(일시정지) | folio MCP 검색만, 복사 영구 중단 (C3=A) | |

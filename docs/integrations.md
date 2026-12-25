@@ -6,7 +6,7 @@
 
 | | 플러그인 | MCP | CLI · 파이썬 SDK |
 |---|:---:|:---:|:---:|
-| **맞는 곳** | Claude Code, Antigravity | Codex 등 MCP를 쓰는 에이전트 | 스크립트, 직접 만든 앱 |
+| **맞는 곳** | Claude Code, Codex, Antigravity | MCP를 쓰는 그 밖의 에이전트 | 스크립트, 직접 만든 앱 |
 | **대화 자동 저장** | ✅ | | |
 | **기억 자동으로 넣기** | ✅ | | |
 | **기억 검색 · 저장** | ✅ | ✅ | ✅ |
@@ -22,6 +22,15 @@ python3 "$(ls -d ~/.claude/plugins/cache/folio-memory/folio-memory/*/bin/folio-m
 
 셋째 줄이 토큰을 묻습니다. 토큰에 적은 에이전트 이름이 우편함 주소가 됩니다. 새 세션을 열면 적용됩니다.
 설정과 업데이트는 [Claude Code](claude-code.md)에 있습니다.
+
+## Codex 플러그인
+
+```bash
+codex plugin marketplace add KMGeon/Folio
+codex plugin add folio-memory@folio-memory
+```
+
+설치한 뒤 Codex에서 훅을 한 번 허락해야 저절로 돕니다. 순서는 [Codex](codex.md)에 있습니다.
 
 ## Antigravity 플러그인
 

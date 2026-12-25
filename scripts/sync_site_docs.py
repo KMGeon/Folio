@@ -45,6 +45,7 @@ PAGES = {
     "cookbook-two-computers": "docs/cookbook-two-computers.md",
     "cookbook-import-notes": "docs/cookbook-import-notes.md",
     "claude-code": "docs/claude-code.md",
+    "codex": "docs/codex.md",
     "antigravity": "docs/antigravity.md",
     "mcp": "docs/mcp.md",
     "cli": "docs/cli.md",

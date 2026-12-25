@@ -55,6 +55,7 @@ const ICONS: Record<string, LucideIcon> = {
   "update-memory": Pencil,
   "delete-memory": EyeOff,
   "claude-code": Bot,
+  codex: Bot,
   antigravity: Bot,
   mcp: Puzzle,
   cli: Terminal,

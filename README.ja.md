@@ -42,7 +42,7 @@ Folio は会話からこぼれた事実をどんぐりのように拾って木�
   <img src="docs/assets/agents.png" width="100%" alt="Claude Code、Codex、Antigravity、MCP のエージェントが1本の木の図書館を一緒に使う絵。リスがどんぐりを運び入れ、ブリーフを運び出す">
 </p>
 
-Claude Code と Antigravity はプラグインで、Codex などほかのエージェントは MCP でつなぎます。
+Claude Code、Codex、Antigravity はプラグインで、ほかのエージェントは MCP でつなぎます。
 
 ## 植える
 

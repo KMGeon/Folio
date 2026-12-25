@@ -1,8 +1,11 @@
 # 플러그인 변경 기록
 
-에이전트 플러그인(Claude Code · Antigravity)과 그 안의 SDK 버전별 변경입니다. 서버는 [`CHANGELOG.md`](../CHANGELOG.md)에 따로 적습니다.
+에이전트 플러그인(Claude Code · Codex · Antigravity)과 그 안의 SDK 버전별 변경입니다. 서버는 [`CHANGELOG.md`](../CHANGELOG.md)에 따로 적습니다.
 
 ## [다음 버전]
+
+- Codex 플러그인이 생겼습니다. 세션을 열 때 브리프를, 질문할 때 관련 기억을 넣고 대화를 올립니다. 우편함 도구와 새 편지 알림, 막혔을 때 전에 푼 방법을 찾아 주는 기능도 들어 있습니다. 설치 뒤 Codex에서 훅을 한 번 허락해야 합니다.
+- `folio-memory upload`가 Codex의 대화 기록 파일도 읽습니다.
 
 ## [0.7.0] - 2026-12-25
 
