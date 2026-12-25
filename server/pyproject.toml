@@ -1,6 +1,6 @@
 [project]
 name = "folio-server"
-version = "0.7.1"
+version = "0.7.2"
 description = "Folio 바깥 문: 로그인·토큰·우편함·작업, /memory/* 를 memory 서비스로 넘긴다"
 requires-python = ">=3.12"
 dependencies = [
