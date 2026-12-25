@@ -9,7 +9,7 @@ export type LandingText = {
   meta: { title: string; description: string };
   nav: { label: string; all: string; open: string; close: string; paths: string; inbox: string; benchmark: string; install: string; signIn: string; home: string };
   hero: { title: Lines; lead: string; install: string; more: string; agents: string; stored: string; hint: string };
-  paths: { title: Lines; lead: string; story: { grow: string; scatter: string }; again: string; otherAgents: string; left: string; used: string; count: (memories: number, uses: number) => string; all: string; closer: string; farther: string; previous: string; next: string; agentHint: (agent: string) => string; memories: readonly Memory[] };
+  paths: { title: Lines; lead: string; story: { grow: string; scatter: string }; again: string; otherAgents: string; topics: readonly [string, string, string, string]; topicHint: (topic: string) => string; left: string; used: string; count: (memories: number, uses: number) => string; all: string; closer: string; farther: string; previous: string; next: string; agentHint: (agent: string) => string; memories: readonly Memory[] };
   inbox: { title: Lines; lead: string; picture: string; ask: string; answer: string; approval: string };
   benchmark: { title: Lines; lead: string; tokens: (count: string) => string; note: string; method: string };
   install: { title: Lines; lead: string; needs: string; plugin: string; mcp: string; mcpAgents: string; server: string; connect: string; rest: string; restLink: string; languages?: string };
@@ -35,10 +35,12 @@ const ko: LandingText = {
   },
   paths: {
     title: ["한 에이전트가 남기면", "모두가 꺼내 씁니다"],
-    lead: "에이전트들이 지금도 기억을 주고받습니다. 도토리를 하나 누르면 가까이 다가가, 누가 남기고 누가 꺼내 썼는지 보여 줍니다.",
+    lead: "에이전트들이 지금도 기억을 주고받습니다. 주제를 눌러 기억을 넘겨 보세요. 도토리를 누르면 가까이 다가가 누가 남기고 누가 꺼내 썼는지 보여 줍니다.",
     story: { grow: "기억은 한 그루의 나무처럼 자라고", scatter: "흩어진 조각들이 하나로 이어집니다" },
     again: "처음부터 다시 보기",
     otherAgents: "MCP 에이전트",
+    topics: ["개발", "일정", "문서", "디자인"],
+    topicHint: (topic) => `${topic} 관련 기억 보기`,
     left: "남긴 곳",
     used: "꺼내 쓴 곳",
     count: (memories, uses) => `기억 ${memories}개 · 오늘 ${uses}번 꺼내 씀 (예시)`,
@@ -120,10 +122,12 @@ const en: LandingText = {
   },
   paths: {
     title: ["One agent learns it,", "the others use it"],
-    lead: "Agents pass memories to each other all day. Click an acorn to come closer and see who left it and who used it.",
+    lead: "Agents pass memories to each other all day. Pick a topic to cycle through its memories. Click an acorn to zoom in and see who left it and who used it.",
     story: { grow: "Memory grows like a tree", scatter: "and its pieces join into one" },
     again: "Play it again",
     otherAgents: "MCP agents",
+    topics: ["Code", "Schedule", "Docs", "Design"],
+    topicHint: (topic) => `Memories about ${topic}`,
     left: "Left by",
     used: "Used by",
     count: (memories, uses) => `${memories} memories · used ${uses} times today (example)`,

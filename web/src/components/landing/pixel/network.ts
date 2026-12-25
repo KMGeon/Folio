@@ -1,6 +1,8 @@
+import { burst, IMPACT } from "./burst";
 import { acorn, squirrel } from "./cast";
-import { INK, leaves, type Puff } from "./flat";
-import { Raster, seeded, type Frame, type Spot } from "./raster";
+import { flutter } from "./paper";
+import { seeded, type Frame, type Spot } from "./raster";
+import { bend, ink, Sheet, smooth, soft } from "./sheet";
 
 /** A round room of the network: an agent's, or without an id an empty one that fills the wood. */
 export type Cell = Spot & { r: number; id?: string };
@@ -18,15 +20,15 @@ export const WIDE: Layout = {
   ],
 };
 export const NARROW: Layout = {
-  width: 171,
+  width: 152,
   height: 362,
   cells: [
-    { x: 44, y: 46, r: 41 }, { x: 127, y: 142, r: 41 }, { x: 44, y: 222, r: 41 }, { x: 126, y: 314, r: 41 },
-    { id: "codex", x: 126, y: 58, r: 38 }, { id: "claude", x: 44, y: 134, r: 40 }, { id: "antigravity", x: 127, y: 226, r: 38 }, { id: "mcp", x: 46, y: 308, r: 38 },
+    { x: 39, y: 46, r: 35 }, { x: 113, y: 142, r: 35 }, { x: 39, y: 222, r: 35 }, { x: 113, y: 314, r: 35 },
+    { id: "codex", x: 113, y: 58, r: 35 }, { id: "claude", x: 39, y: 134, r: 36 }, { id: "antigravity", x: 113, y: 226, r: 35 }, { id: "mcp", x: 39, y: 308, r: 35 },
   ],
 };
 
-export type Stage = "grow" | "scatter" | "formed";
+export type Stage = "grow" | "scatter" | "reveal" | "formed";
 /** A memory: the agent that left it, and the one that used it since. */
 export type Trip = { by: string; reader: string };
 /** Where a memory hangs, on the rim of the room it was left in, and the way it takes from there. */
@@ -34,16 +36,7 @@ export type Knot = Spot & { angle: number; way: readonly [Spot, Spot, Spot] };
 /** From the place at 1× to the place on the canvas now. */
 export type View = (spot: Spot) => Spot;
 
-/** Seconds: an acorn falls, a tree grows and stands, its pixels fly off, and the network is there. */
-const FALL = 0.35;
-const GROWN = 1.5;
-const SCATTER = 1.9;
-const FLIGHT = 0.9;
-const FORMED = 3.5;
-const GROWTH_STEPS = 16;
-/** Seconds for the squirrel to take a memory to its reader, and how long it stands there. */
-const RUN = 1.4;
-const REST = 0.5;
+const LIGHT = ink("#fffdeb");
 /** Other memories on their way at the same time. */
 const OTHERS = 3;
 /** How fast the camera closes in: the share of the way it covers in a second. */
@@ -54,54 +47,12 @@ const STRANDS = ["#b0733c", "#c98d52", "#e6b877", "#8fb7a5", "#82b83a"].map(ink)
 const LIT_STRANDS = ["#82dc28", "#c4f27a", "#82dc28", "#f8cf86"].map(ink);
 const GROUND = { room: ink("#173f43"), empty: ink("#12343a"), lit: ink("#24563a"), grain: ink("#1f4e49"), litGrain: ink("#2f6a3f") };
 
-/** A colour as one number, in the byte order of image data. */
-function ink(hex: string): number {
-  const [r, g, b] = [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16));
-  return ((255 << 24) | (b << 16) | (g << 8) | r) >>> 0;
-}
-
-/** The pixels of one moment, written as numbers: tens of thousands of them, every frame. */
-class Sheet {
-  readonly image: ImageData;
-  readonly data: Uint32Array;
-
-  constructor(
-    readonly width: number,
-    readonly height: number,
-  ) {
-    this.image = new ImageData(width, height);
-    this.data = new Uint32Array(this.image.data.buffer);
-  }
-
-  set(x: number, y: number, color: number): void {
-    const [px, py] = [Math.floor(x), Math.floor(y)];
-    if (px >= 0 && py >= 0 && px < this.width && py < this.height) this.data[py * this.width + px] = color;
-  }
-
-  /** A strand from `a` to `b`, drawn towards `c` on its way. */
-  strand(a: Spot, c: Spot, b: Spot, color: number): void {
-    const steps = Math.ceil(Math.hypot(c.x - a.x, c.y - a.y) + Math.hypot(b.x - c.x, b.y - c.y));
-    for (let i = 0; i <= steps; i++) {
-      const at = bend(a, c, b, i / steps);
-      this.set(at.x, at.y, color);
-    }
-  }
-}
-
-function bend(a: Spot, c: Spot, b: Spot, u: number): Spot {
-  const v = 1 - u;
-  return { x: v * v * a.x + 2 * v * u * c.x + u * u * b.x, y: v * v * a.y + 2 * v * u * c.y + u * u * b.y };
-}
-
 const around = ({ x, y }: Spot, angle: number, r: number): Spot => ({ x: x + Math.cos(angle) * r, y: y + Math.sin(angle) * r });
-const clamp = (v: number) => Math.max(0, Math.min(1, v));
-const soft = (u: number) => u * u * (3 - 2 * u);
-
 const gap = (a: Spot, b: Spot) => Math.hypot(a.x - b.x, a.y - b.y);
 
 /** The least bent way from a knot to a room that keeps out of the other agents' rooms. */
 function route(from: Spot, start: Cell, to: Cell, { width, height, cells }: Layout): Knot["way"] {
-  const others = cells.filter((cell) => cell.id && cell !== to && cell !== start);
+  const others = cells.filter((cell, i) => (cell.id || i < 4) && cell !== to && cell !== start);
   const middle = { x: (from.x + to.x) / 2, y: (from.y + to.y) / 2 };
   const across = Math.atan2(to.y - from.y, to.x - from.x) + Math.PI / 2;
   // A little bent is best: straight, it looks like a ruler laid across the wood.
@@ -110,11 +61,16 @@ function route(from: Spot, start: Cell, to: Cell, { width, height, cells }: Layo
     const c = around(middle, across, by);
     return [from, c, around(to, Math.atan2(c.y - to.y, c.x - to.x), to.r)];
   });
-  const free = (way: Knot["way"]) =>
+  const free = (way: Knot["way"], margin: number) =>
     Array.from({ length: 24 }, (_, i) => bend(...way, i / 23)).every(
-      (spot) => spot.x > 3 && spot.y > 3 && spot.x < width - 3 && spot.y < height - 3 && others.every((cell) => gap(cell, spot) > cell.r + 3),
+      (spot) => spot.x > 3 && spot.y > 3 && spot.x < width - 3 && spot.y < height - 3 && others.every((cell) => gap(cell, spot) > cell.r + margin),
     );
-  return ways.find(free) ?? ways[0];
+  // In the narrow layout the path may skim the outer rings, but avoid the labels.
+  for (const margin of [3, -4, -10, -14]) {
+    const way = ways.find((way) => free(way, margin));
+    if (way) return way;
+  }
+  return ways[0];
 }
 
 const APART = 0.62;
@@ -148,114 +104,131 @@ type Options = {
   shown: () => number;
   zoom: () => number;
   /** For visitors who asked for less motion: the camera is simply there. */
-  calm: boolean;
+  calm: () => boolean;
   ready: () => boolean;
   onStage: (stage: Stage) => void;
   /** Every frame, so the words on the page can follow the picture. */
-  onView: (view: View, scale: number) => void;
+  onView: (view: View, scale: number, cells: readonly Cell[]) => void;
   onArrive: () => void;
 };
 
-/**
- * A tree of memory: an acorn grows into a tree, the tree comes apart, and its pixels settle as the
- * rooms of one network, ringed like wood, where squirrels keep carrying memories from agent to agent.
- * `clock` holds the seconds played, so a new size does not start the story again.
- */
+/** The intro and the interactive view share the same projected rings. Seconds below are
+ * animation time. Changing SPEED also changes the squirrel and the interval between turns. */
+export const SPEED = 1.2;
+export const SETTLED = 6;
+export const TURN_MS = Math.round(4000 / SPEED);
+
+export function stageAt(at: number): Stage {
+  return at < IMPACT ? "grow" : at < 4.35 ? "scatter" : at < SETTLED ? "reveal" : "formed";
+}
+
 export function networkScene(width: number, height: number, { clock, trips, shown, zoom, calm, ready, onStage, onView, onArrive }: Options): Frame {
-  const layout = width >= WIDE.width ? WIDE : NARROW;
+  const layout = height === WIDE.height ? WIDE : NARROW;
   const knots = hang(layout, trips);
   const middle = { x: layout.width / 2, y: height / 2 };
   const sheet = new Sheet(width, height);
-  const ground = height - 24;
-  const weave = weaver(layout, trips, knots);
+  const cells = layout.cells.map((cell) => ({ ...cell }));
+  const weave = weaver({ ...layout, cells }, trips, knots);
   const camera = { ...middle, z: 1 };
   const view: View = ({ x, y }) => ({ x: (x - camera.x) * camera.z + width / 2, y: (y - camera.y) * camera.z + height / 2 });
-
-  let tree: { step: number; canvas: HTMLCanvasElement } | null = null;
-  const grown = (step: number) => {
-    if (tree?.step !== step) tree = { step, canvas: paintTree(width, height, ground, step / GROWTH_STEPS, layout === WIDE ? 1.02 : 0.7) };
-    return tree.canvas;
-  };
-  let flight: ReturnType<typeof flock> | null = null;
+  let intro: ReturnType<typeof burst> | null = null;
   let told: Stage | null = null;
-  const foot = width / 2 - 62;
   const trip = { of: -1, since: 0, arrived: false };
 
-  return (ctx, t, step) => {
-    if (ready()) clock.at += step;
+  return (ctx, _seconds, step) => {
+    if (calm()) clock.at = SETTLED;
+    else if (ready()) clock.at += step * SPEED;
     const at = clock.at;
-    const stage: Stage = at < SCATTER ? "grow" : at < FORMED ? "scatter" : "formed";
+    const stage = stageAt(at);
     if (stage !== told) {
       told = stage;
       onStage(stage);
     }
-    ctx.clearRect(0, 0, width, height);
-
-    if (stage === "grow") {
-      Object.assign(camera, middle, { z: 1 });
-      trip.of = -1;
-      const size = soft(clamp((at - FALL) / (GROWN - FALL)));
-      ctx.drawImage(grown(Math.round(size * GROWTH_STEPS)), 0, 0);
-      if (at < FALL) acorn(ctx, Math.floor(width / 2) - 4, (ground - 8) * (at / FALL) ** 2);
-      squirrel(ctx, foot, ground + 2, { eyesShut: t % 3 < 0.13, load: at > GROWN ? "acorn" : undefined });
-      return;
-    }
-    sheet.data.fill(0);
-    if (stage === "scatter") {
-      if (!flight) {
-        weave(sheet, view, 1, 0, null);
-        flight = flock(grown(GROWTH_STEPS), sheet);
-        sheet.data.fill(0);
-      }
-      flight(sheet, at - SCATTER);
-      ctx.putImageData(sheet.image, 0, 0);
-      squirrel(ctx, foot, ground + 2, { load: "acorn" });
-      return;
-    }
-
-    flight = null;
+    // The initial sizing pass runs even when the board is several screens below the fold.
+    if (!at && !step) return;
     const now = shown();
-    if (trip.of !== now) Object.assign(trip, { of: now, since: at, arrived: false });
-    const close = calm ? 1 : 1 - Math.exp(-CLOSING * step);
+    sheet.data.fill(0);
+    if (at < 4.82) {
+      if (!intro) {
+        Object.assign(camera, middle, { z: 1 });
+        trip.of = -1;
+        cells.forEach((cell, i) => Object.assign(cell, layout.cells[i]));
+        const target = new Sheet(width, height);
+        weave(target, view, 1, 0, now);
+        const rooms = cells.filter((cell) => cell.id).map((cell) => ({ ...view(cell), r: cell.r }));
+        intro = burst(target, rooms, new Set(Object.values(GROUND)));
+      }
+      intro(ctx, sheet, at, view(knots[now]));
+      if (stage === "reveal") onView(view, 1, cells);
+      return;
+    }
+
+    intro = null;
+    if (trip.of !== now) Object.assign(trip, { of: now, since: Math.max(SETTLED, at), arrived: false });
+    const close = calm() ? 1 : 1 - Math.exp(-CLOSING * step);
     const goal = zoom() > 1 ? knots[now] : middle;
     camera.z += (zoom() - camera.z) * close;
     camera.x += (goal.x - camera.x) * close;
     camera.y += (goal.y - camera.y) * close;
 
-    weave(sheet, view, camera.z, at - FORMED, now);
-    ctx.putImageData(sheet.image, 0, 0);
-    onView(view, camera.z);
-
-    knots.forEach((knot, i) => {
-      const spot = view(knot);
-      if (i === now) {
-        ctx.fillStyle = "#17302a";
-        ctx.fillRect(Math.trunc(spot.x) - 8, Math.trunc(spot.y) - 8, 17, 17);
-        ctx.fillStyle = "#f8cf86";
-        ctx.fillRect(Math.trunc(spot.x) - 7, Math.trunc(spot.y) - 7, 15, 15);
+    const elapsed = Math.max(0, at - SETTLED);
+    const phase = elapsed * Math.PI / 4;
+    // Keep the four agent rooms fixed. Orbit the smaller rooms around their rest positions.
+    cells.forEach((cell, i) => {
+      if (cell.id) return;
+      const origin = layout.cells[i];
+      const angle = i * 1.7;
+      const radius = layout === WIDE ? Math.min(origin.r * 0.13, 3.7) : 1;
+      const dy = Math.sin(phase + angle) - Math.sin(angle);
+      const perspective = 820 / (820 - radius * 1.6 * dy);
+      cell.x = middle.x + (origin.x - middle.x + radius * (Math.cos(phase + angle) - Math.cos(angle))) * perspective;
+      cell.y = middle.y + (origin.y - middle.y + radius * 0.55 * dy) * perspective;
+      cell.r = origin.r * perspective;
+    });
+    weave(sheet, view, camera.z, phase, now);
+    const path = (u: number) => view(bend(...knots[now].way, u));
+    if (!calm()) {
+      for (let n = 0; n < 3; n++) {
+        const f = (elapsed / 4 + n / 3) % 1;
+        for (let j = 0; j < 10; j++) {
+          const p = path(Math.max(0, f - j / 210));
+          sheet.set(p.x, p.y, j < 3 ? LIGHT : j < 6 ? LIT_STRANDS[3] : LIT_STRANDS[1]);
+        }
+        const p = path(f);
+        for (let j = -2; j <= 2; j++) {
+          sheet.set(p.x, p.y + j, LIGHT);
+          sheet.set(p.x + j, p.y, LIGHT);
+        }
       }
+      flutter(sheet, elapsed, path);
+    }
+    ctx.putImageData(sheet.image, 0, 0);
+    onView(view, camera.z, cells);
+    knots.forEach((knot) => {
+      const spot = view(knot);
       acorn(ctx, spot.x - 4, spot.y - 5);
     });
-    if (!calm) {
+    if (!calm()) {
       for (let n = 0; n < OTHERS; n++) {
-        const turn = at / 2 + n / OTHERS;
+        const turn = elapsed / 2 + n / OTHERS;
         const i = (Math.floor(turn) * 5 + n * 4 + 1) % knots.length;
         if (i === now) continue;
         const spot = view(bend(...knots[i].way, soft(turn % 1)));
         acorn(ctx, spot.x - 4, spot.y - 5);
       }
     }
-    const u = calm ? 1 : clamp(((at - trip.since) % (RUN + REST)) / RUN);
-    if (u >= 1 && !trip.arrived) onArrive();
+    const u = calm() ? 1 : smooth(0.14, 3.2, Math.max(0, at - trip.since) % 4);
+    if (u >= 1 && !trip.arrived && !calm()) onArrive();
     trip.arrived = u >= 1;
     const [start, , end] = knots[now].way;
-    const spot = view(bend(...knots[now].way, soft(u)));
-    squirrel(ctx, spot.x - 10, spot.y + 4, { load: u < 1 ? "acorn" : "brief", running: u < 1 ? t : undefined, flip: end.x < start.x });
+    const spot = path(u);
+    const flip = end.x < start.x;
+    const running = u > 0 && u < 1;
+    const hop = running ? Math.floor(2 * Math.abs(Math.sin(elapsed * Math.PI * 2))) : 0;
+    const inset = (flip ? 4 : -4) * smooth(0.82, 1, u);
+    squirrel(ctx, spot.x - 10 + inset, spot.y + 3 - hop, { load: u < 1 ? "acorn" : "brief", running: running ? elapsed : undefined, flip, eyesShut: elapsed % 3 > 2.9 });
   };
 }
-
-/** The clock that shows the network at once. */
-export const SETTLED = FORMED;
 
 type Root = { cell: Cell; angle: number; tip: Spot; sway: number };
 
@@ -340,69 +313,4 @@ function ring(to: Sheet, cell: Cell, r: number, seed: number, phase: number, z: 
     const off = (Math.sin(a * 3 + seed + phase * 0.7) * 1.5 + Math.sin(a * 5 - seed * 1.7 - phase * 0.5) * 0.9) * z;
     to.set(cell.x + Math.cos(a) * (r + off), cell.y + Math.sin(a) * (r + off), color);
   }
-}
-
-/** Every pixel of the tree finds a place in the network. The top of the tree leaves first. */
-function flock(tree: HTMLCanvasElement, network: Sheet): (to: Sheet, seconds: number) => void {
-  const { width, height } = network;
-  const pixels = (data: Uint32Array) => {
-    const found: number[] = [];
-    data.forEach((color, i) => {
-      if (color) found.push(i);
-    });
-    return found;
-  };
-  const before = new Uint32Array(tree.getContext("2d")!.getImageData(0, 0, width, height).data.buffer);
-  const after = network.data.slice();
-  const [starts, ends] = [pixels(before), pixels(after)];
-  const count = Math.max(starts.length, ends.length);
-  const random = seeded(7);
-  const wild = Float32Array.from({ length: count * 3 }, () => random());
-
-  return (to, seconds) => {
-    for (let n = 0; n < count; n++) {
-      const a = starts[Math.floor((n * starts.length) / count)];
-      const b = ends[Math.floor((n * ends.length) / count)];
-      const [ax, ay] = [a % width, Math.floor(a / width)];
-      const u = clamp((seconds - (ay / height) * 0.45 - wild[n * 3] * 0.2) / FLIGHT);
-      const go = soft(u);
-      const loose = Math.sin(u * Math.PI);
-      const x = ax + ((b % width) - ax) * go + loose * ((wild[n * 3 + 1] - 0.5) * 90 + Math.sin(u * 5 + ay * 0.05) * 12);
-      const y = ay + (Math.floor(b / width) - ay) * go + loose * ((wild[n * 3 + 2] - 0.5) * 70 - 14);
-      to.set(x, y, u < 0.6 ? before[a] : after[b]);
-    }
-  };
-}
-
-/** Puffs of leaves on a trunk of length 1, from the back to the front. */
-const CROWN: readonly Puff[] = [
-  [-84, -128, 27], [90, -124, 26], [-62, -152, 33], [70, -148, 32], [-28, -172, 35], [44, -168, 35], [8, -180, 37], [-46, -130, 30], [44, -128, 30], [0, -138, 36],
-];
-
-/** The tree in flat colours, `grown` from 0 (bare ground) to 1. */
-function paintTree(width: number, height: number, ground: number, grown: number, size: number): HTMLCanvasElement {
-  const to = new Raster(width, height);
-  const middle = Math.floor(width / 2);
-  const reach = Math.min(width * 0.44, 190);
-  for (let x = Math.floor(middle - reach); x <= middle + reach; x++) {
-    const edge = ((x - middle) / reach) ** 2;
-    const depth = Math.floor(15 * Math.sqrt(1 - Math.min(1, edge)));
-    for (let j = 0; j < depth; j++) to.set(x, ground + j - 1, j === depth - 1 ? "#2f7a2c" : j < 5 ? "#8bd63a" : "#58a728");
-    if (x % 17 === 3) for (const [dx, dy] of [[0, 1], [0, 2], [2, 1], [2, 2], [2, 3]]) to.set(x + dx, ground - dy, "#58a728");
-  }
-  if (grown <= 0) return to.finish();
-  const s = size * (0.12 + grown * 0.88);
-  const tall = Math.round(128 * s);
-  for (let j = 0; j < tall; j++) {
-    const u = 1 - j / tall;
-    const half = Math.max(1, s * (9 + u * 5 + (u > 0.84 ? ((u - 0.84) / 0.16) ** 2 * 16 : 0)));
-    const [left, right] = [Math.round(middle - half), Math.round(middle + half)];
-    for (let x = left; x <= right; x++) {
-      const groove = (x * 7 + (j >> 3) * 5) % 13 === 0;
-      to.set(x, ground - j, x === left || x === right ? INK : x < left + 3 ? "#d9a05f" : x > right - half * 0.5 || groove ? "#8a5529" : "#b0733c");
-    }
-  }
-  const crown = CROWN.map(([x, y, r]): Puff => [middle + x * s, ground + y * s, Math.max(2, r * s * (0.55 + grown * 0.45))]);
-  leaves(to, crown, ["#c4f27a", "#8bd63a", "#58a728"], "#1f4a26");
-  return to.finish();
 }
