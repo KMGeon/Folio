@@ -67,7 +67,39 @@ const CLAUDE: Portrait = {
   ],
 };
 
-const FACES: Record<string, Portrait> = { "Claude Code": CLAUDE, Hermes: HERMES };
+/** After the furry character of Muse (Meta), smiling out of its hood. */
+const MUSE: Portrait = {
+  ground: "#8fc3dc",
+  colors: { l: "#e6d3b9", F: "#d0b799", d: "#a5876a", W: "#f9e3ba", K: "#2b1d18", p: "#ee9f8c" },
+  rows: [
+    "........................",
+    "........................",
+    "........llllllll........",
+    "......llllllllllll......",
+    ".....llllFFFFFFllll.....",
+    "....lllFFddddddFFlll....",
+    "....llFdWWWWWWWWdFll....",
+    "...lFFdWWWWWWWWWWdFFl...",
+    "...lFdWWWWWWWWWWWWdFl...",
+    "...lFdWWWWWWWWWWWWdFl...",
+    "...lFdWKKWWWWWWKKWdFl...",
+    "...FFdKWWKWWWWKWWKdFF...",
+    "...FFdWWWWWWWWWWWWdFF...",
+    "...FFdpppWKWWKWpppdFF...",
+    "...FFdpppWWKKWWpppdFF...",
+    "..FFFFdWWWWWWWWWWdFFFF..",
+    "..FFFFFddddddddddFFFFF..",
+    "..FFFFFFFFFFFFFFFFFFFF..",
+    ".FFFFFFFFFFFFFFFFFFFFFF.",
+    ".FFdFFFFdFFFFFFdFFFFdFF.",
+    "FFFdFFFFFFFFFFFFFFFFdFFF",
+    "FFFdFFdFFFFddFFFFdFFdFFF",
+    "FFdFFFFFFFFFFFFFFFFFFdFF",
+    "FFdFFFFdFFFFFFFFdFFFFdFF",
+  ],
+};
+
+const FACES: Record<string, Portrait> = { "Claude Code": CLAUDE, Hermes: HERMES, Muse: MUSE };
 
 /** The face of an agent the page quotes, three CSS pixels to a pixel at `size-[72px]`. Nothing for one it does not know. */
 export function AgentFace({ name, className }: { name: string; className?: string }) {

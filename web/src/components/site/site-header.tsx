@@ -31,10 +31,13 @@ export function SiteHeader({
   const text = landingText(locale).nav;
   return (
     <header className="relative flex h-16 w-full items-center gap-4 md:gap-6">
-      <Link href="/" aria-label={text.home} className="pixel-focus mr-auto md:mr-3">
-        <Wordmark />
-      </Link>
-      <nav aria-label={text.label} className="mr-auto hidden md:block">
+      {/* Both sides take the same width, so the menu sits in the middle of the page. */}
+      <div className="flex flex-1">
+        <Link href="/" aria-label={text.home} className="pixel-focus">
+          <Wordmark />
+        </Link>
+      </div>
+      <nav aria-label={text.label} className="hidden md:block">
         <ul className="flex items-center gap-7">
           {SITE_MENU.map(({ label, href }) => (
             <li key={href}>
@@ -46,14 +49,16 @@ export function SiteHeader({
         </ul>
       </nav>
 
-      {onLanding ? <LanguageButton locale={locale} className="text-lg" /> : null}
-      <a href={signInHref} className={LINK}>
-        {text.signIn}
-      </a>
-      <PixelLink href={installHref} small className="max-md:hidden">
-        {text.install}
-      </PixelLink>
-      <PhoneMenu text={text} />
+      <div className="flex flex-1 items-center justify-end gap-4 md:gap-6">
+        {onLanding ? <LanguageButton locale={locale} className="text-lg" /> : null}
+        <a href={signInHref} className={LINK}>
+          {text.signIn}
+        </a>
+        <PixelLink href={installHref} small className="max-md:hidden">
+          {text.install}
+        </PixelLink>
+        <PhoneMenu text={text} />
+      </div>
     </header>
   );
 }
