@@ -1,32 +1,32 @@
-import { ArrowRight } from "lucide-react";
 import type { Metadata } from "next";
 import Link from "next/link";
 
+import { CARD_LINK, WRAP } from "@/components/landing/parts";
+import { PageBanner } from "@/components/site/page-banner";
 import { USE_CASES, caseHref } from "@/lib/site/use-cases";
+import { cn } from "@/lib/utils";
 
 export const metadata: Metadata = { title: "쓰임새", description: "folio로 할 수 있는 일" };
 
 export default function UseCasesPage() {
   return (
-    <div className="pt-10 lg:pt-16">
-      <h1 className="text-[26px] leading-[1.3] font-bold lg:text-[32px]">어떤 일에 쓰나요?</h1>
-      <p className="mt-3 max-w-xl text-base text-fg-muted">
-        folio는 내 에이전트들이 함께 쓰는 기억입니다. 지금 겪는 불편에 가까운 것부터 보세요.
-      </p>
-      <ul className="mt-10 border-t border-line">
+    <>
+      <PageBanner
+        title={["어떤 일에", "쓰나요?"]}
+        lead="folio는 내 에이전트들이 함께 쓰는 기억입니다. 지금 겪는 불편에 가까운 것부터 보세요."
+        scene="mail"
+        picture="두 에이전트 사이를 오가며 편지를 나르는 다람쥐"
+      />
+      <ul className={cn(WRAP, "mt-14 grid gap-5 md:grid-cols-2")}>
         {USE_CASES.map((useCase) => (
-          <li key={useCase.slug} className="border-b border-line">
-            <Link
-              href={caseHref(useCase)}
-              className="group grid items-center gap-x-8 gap-y-1 py-6 md:grid-cols-[260px_1fr_auto]"
-            >
-              <span className="text-lg font-bold underline-offset-4 group-hover:underline">{useCase.label}</span>
-              <span className="text-base text-fg-muted">{useCase.summary}</span>
-              <ArrowRight aria-hidden className="size-4 text-fg-muted max-md:hidden" />
+          <li key={useCase.slug} className="md:first:col-span-2">
+            <Link href={caseHref(useCase)} className={cn(CARD_LINK, "flex h-full flex-col p-6 md:p-7")}>
+              <span className="font-pixel text-[24px] leading-[1.35] font-bold">{useCase.label}</span>
+              <span className="mt-2 text-[15px] leading-6 text-fg-muted">{useCase.summary}</span>
             </Link>
           </li>
         ))}
       </ul>
-    </div>
+    </>
   );
 }

@@ -6,6 +6,7 @@ import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 
 import { LandingPage } from "@/components/landing/landing-page";
 import { SignInScreen } from "@/components/landing/sign-in-screen";
+import { landingText } from "@/lib/i18n/landing";
 import type { Locale } from "@/lib/i18n/locale";
 import { LocaleProvider } from "@/lib/i18n/locale-context";
 
@@ -76,62 +77,76 @@ describe("the landing page", () => {
   });
 });
 
-describe("the memory paths", () => {
+describe("the memory network", () => {
   const board = () => {
     const { container } = show("en", <LandingPage locale="en" />);
     const section = container.querySelector<HTMLElement>("#paths")!;
-    const card = (name: RegExp) => within(section).getByRole("button", { name });
-    const lit = () => [...section.querySelectorAll("[data-lit=true]")].map((el) => el.textContent?.trim());
-    return { section, card, lit };
+    const press = (name: string | RegExp) => fireEvent.click(within(section).getByRole("button", { name }));
+    const lit = () => [...section.querySelectorAll("[data-room][data-lit=true]")].map((el) => el.textContent);
+    const story = () => section.querySelector("[aria-live]")!;
+    const talk = () => section.querySelector("[data-talk]")!;
+    return { section, press, lit, story, talk };
   };
 
-  test("a memory lights the agents that used it", () => {
-    const { section, card, lit } = board();
-    fireEvent.click(card(/^Payment timeout/));
-    expect(lit()).toEqual(["Payment timeoutSet it to 30 seconds", "Claude Code 2"]);
-    expect(section).toHaveTextContent("Payments keep dropping");
+  test("a memory picked says who left it, who used it, and what came of it", () => {
+    const { section, press, lit, story, talk } = board();
+    press("Payment timeout");
+    expect(story()).toHaveTextContent("Left byCodexPayment timeoutSet it to 30 secondsUsed byClaude Code");
+    expect(talk()).toHaveTextContent("Payments keep droppingClaude CodeFirst I'll check");
+    expect(lit()).toEqual(["Claude Code", "Codex"]);
+    expect(section).toHaveTextContent("2.4×");
   });
 
-  test("an agent lights every memory it used, and is the one that answers", () => {
-    const { section, card, lit } = board();
-    fireEvent.click(card(/^MCP agents/));
-    expect(lit()).toEqual(["ToneShort answers in plain English", "MCP agents 1"]);
-    expect(section.querySelector("[aria-live]")).toHaveTextContent("MCP agentsGot it: short and plain.");
-    fireEvent.click(card(/^Codex/));
-    expect(lit()).toHaveLength(4);
-    expect(card(/^Codex/)).toHaveAttribute("aria-pressed", "true");
+  test("an agent's room goes through the memories it left", () => {
+    const { press, story } = board();
+    const seen = [1, 2, 3].map(() => {
+      press("Memories left by Codex");
+      return story().textContent;
+    });
+    expect(new Set(seen).size).toBe(3);
+    for (const words of seen) expect(words).toMatch(/^Left byCodex/);
+  });
+
+  test("the arrows go on and back without coming closer; zooming out lets go", () => {
+    const { section, press, story } = board();
+    const first = story().textContent;
+    press("Next memory");
+    expect(story().textContent).not.toBe(first);
+    expect(section).toHaveTextContent("1×");
+    press("Previous memory");
+    expect(story().textContent).toBe(first);
+    press("Zoom in");
+    expect(section).toHaveTextContent("1.6×");
+    fireEvent.keyDown(section, { key: "Escape" });
+    expect(section).toHaveTextContent("1×");
+    expect(story()).toHaveAttribute("aria-live", "off");
   });
 
   test("goes through the memories by itself, silently, until the visitor picks one", () => {
     vi.useFakeTimers();
-    const { section, card, lit } = board();
-    const live = section.querySelector("[aria-live]");
-    act(() => vi.advanceTimersByTime(4600));
-    expect(lit()[0]).toMatch(/^Payment timeout/);
-    expect(live).toHaveAttribute("aria-live", "off");
-    fireEvent.click(card(/^Typeface/));
+    const { press, story } = board();
+    const first = story().textContent;
+    act(() => vi.advanceTimersByTime(3900));
+    expect(story().textContent).not.toBe(first);
+    expect(story()).toHaveAttribute("aria-live", "off");
+    press("Typeface");
     act(() => vi.advanceTimersByTime(20_000));
-    expect(lit()[0]).toMatch(/^Typeface/);
-    expect(live).toHaveAttribute("aria-live", "polite");
+    expect(story()).toHaveTextContent("Typeface");
+    expect(story()).toHaveAttribute("aria-live", "polite");
   });
 
   test("stands still for visitors who asked for less motion", () => {
     vi.useFakeTimers();
     calm = true;
-    const { lit } = board();
+    const { story } = board();
     act(() => vi.advanceTimersByTime(20_000));
-    expect(lit()[0]).toMatch(/^Deploy steps/);
+    expect(story()).toHaveTextContent("Deploy steps");
   });
-});
 
-test("the tree library: a floor picked by its words stays lit", () => {
-  vi.useFakeTimers();
-  show("ko", <LandingPage locale="ko" />);
-  const shelves = screen.getByRole("button", { name: /^서가/ });
-  fireEvent.click(shelves);
-  act(() => vi.advanceTimersByTime(20_000));
-  expect(shelves).toHaveAttribute("aria-pressed", "true");
-  expect(screen.getByRole("button", { name: /^대출 창구/ })).toHaveAttribute("aria-pressed", "false");
+  test("both languages have words for the same memories", () => {
+    expect(landingText("en").paths.memories).toHaveLength(12);
+    expect(landingText("ko").paths.memories).toHaveLength(12);
+  });
 });
 
 describe("the sign-in screen", () => {

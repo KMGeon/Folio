@@ -9,7 +9,7 @@ const button = (name: string) => screen.getByRole("button", { name });
 function setup() {
   render(
     <>
-      <SiteHeader signInHref="/home" />
+      <SiteHeader signInHref="/home" installHref="/docs/quickstart" />
       <p>본문</p>
     </>,
   );
@@ -67,11 +67,13 @@ describe("SiteHeader", () => {
     }
   });
 
-  test("the theme button is there without signing in, and this browser keeps the choice", async () => {
-    const user = setup();
-    await user.click(button("밝은 화면으로"));
-    expect(localStorage.getItem("folio-theme")).toBe("light");
-    await user.click(button("어두운 화면으로"));
-    expect(localStorage.getItem("folio-theme")).toBe("dark");
+  test("on the landing page it also leads through the sections, in the visitor's language", async () => {
+    render(<SiteHeader locale="en" signInHref="/login" installHref="#install" onLanding />);
+    const user = userEvent.setup();
+    await user.click(button("Tour"));
+    expect(screen.getByRole("link", { name: /^Memory paths/ })).toHaveAttribute("href", "#paths");
+    await user.click(button("Docs"));
+    expect(screen.getByRole("link", { name: /^Get started/ })).toHaveAttribute("href", "/docs/introduction");
+    expect(screen.getByRole("link", { name: "Sign in" })).toHaveAttribute("href", "/login");
   });
 });

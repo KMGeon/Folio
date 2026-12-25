@@ -6,6 +6,7 @@ import Link from "next/link";
 import type { ReactNode } from "react";
 
 import { CopyButton } from "@/components/app/copy-button";
+import { CARD_LINK } from "@/components/landing/parts";
 import { locateDoc, tabLinks, type DocLink } from "@/lib/site/docs";
 import { cn } from "@/lib/utils";
 
@@ -33,9 +34,9 @@ export function DocFrame({
   return (
     <div className="grid grid-cols-1 gap-12 xl:grid-cols-[minmax(0,1fr)_200px]">
       <article className="min-w-0">
-        <header className="mb-8 border-b border-line pb-6">
+        <header className="mb-8 border-b-2 border-line pb-7">
           {here ? (
-            <nav aria-label="현재 위치" className="mb-2 flex items-center gap-1 text-sm text-fg-muted">
+            <nav aria-label="현재 위치" className="mb-3 flex items-center gap-1 text-base text-fg-muted">
               <Link href={tabLinks(here.tab)[0].href} className="hover:text-fg">
                 {here.tab.label}
               </Link>
@@ -44,18 +45,18 @@ export function DocFrame({
             </nav>
           ) : null}
           <div className="flex flex-wrap items-start justify-between gap-x-6 gap-y-3">
-            <h1 className="text-[26px] leading-[1.3] font-bold text-balance lg:text-[30px]">{title}</h1>
+            <h1 className="font-pixel text-[30px] leading-[1.3] font-bold text-balance lg:text-[36px]">{title}</h1>
             <div className="-mr-2 pt-1">
               <CopyButton text={copyText} label="페이지 복사" />
             </div>
           </div>
-          {here ? <p className="mt-2 text-lg text-fg-muted">{here.link.description}</p> : null}
+          {here ? <p className="mt-3 text-[15px] leading-7 text-fg-muted">{here.link.description}</p> : null}
         </header>
 
         {children}
 
         {here ? (
-          <nav aria-label="앞뒤 문서" className="mt-14 grid gap-3 sm:grid-cols-2">
+          <nav aria-label="앞뒤 문서" className="mt-16 grid gap-4 sm:grid-cols-2">
             {here.previous ? <Step link={here.previous} side="previous" /> : <span className="max-sm:hidden" />}
             {here.next ? <Step link={here.next} side="next" /> : null}
           </nav>
@@ -70,8 +71,8 @@ export function DocFrame({
       </article>
       <aside className="hidden xl:block">
         {outline.length > 1 ? (
-          <div className="sticky top-[132px] max-h-[calc(100dvh-156px)] overflow-y-auto">
-            <p className="mb-3 text-sm font-bold">이 글의 목차</p>
+          <div className="sticky top-[164px] max-h-[calc(100dvh-188px)] overflow-y-auto">
+            <p className="mb-3 font-pixel text-[18px] leading-6 font-bold">이 글의 목차</p>
             <Outline items={outline} label="이 글의 목차" density="compact" />
           </div>
         ) : null}
@@ -87,14 +88,15 @@ function Step({ link, side }: { link: DocLink; side: "previous" | "next" }) {
     <Link
       href={link.href}
       className={cn(
-        "group flex items-center gap-3 rounded-xl border border-line p-4 outline-none transition-colors hover:border-fg focus-visible:ring-2 focus-visible:ring-fg",
+        CARD_LINK,
+        "group flex items-center gap-3 p-4",
         next && "flex-row-reverse text-right",
       )}
     >
       <Arrow aria-hidden className="size-4 shrink-0 text-fg-muted group-hover:text-fg" />
       <span className="min-w-0 flex-1">
-        <span className="block text-xs text-fg-muted">{next ? "다음" : "이전"}</span>
-        <span className="mt-0.5 block text-base font-medium">{link.label}</span>
+        <span className="block text-sm text-fg-muted">{next ? "다음" : "이전"}</span>
+        <span className="mt-0.5 block text-lg font-bold">{link.label}</span>
       </span>
     </Link>
   );

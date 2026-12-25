@@ -1,26 +1,31 @@
 import Link from "next/link";
 
+import { WRAP } from "@/components/landing/parts";
+import { landingText } from "@/lib/i18n/landing";
+import type { Locale } from "@/lib/i18n/locale";
 import { GITHUB_URL } from "@/lib/site/menu";
+import { cn } from "@/lib/utils";
 
-const LINKS = [
-  { href: "/docs", label: "문서" },
-  { href: "/use-cases", label: "쓰임새" },
-  { href: "/docs/security", label: "보안과 개인정보" },
-  { href: "/status", label: "상태" },
-  { href: GITHUB_URL, label: "GitHub" },
-];
-
-export function SiteFooter() {
+/** The ground under every public page. */
+export function SiteFooter({ locale = "ko" }: { locale?: Locale }) {
+  const text = landingText(locale).footer;
+  const links = [
+    ["/docs", text.docs],
+    ["/use-cases", text.useCases],
+    ["/docs/security", text.security],
+    ["/status", text.status],
+    [GITHUB_URL, "GitHub"],
+  ];
   return (
-    <footer className="border-t border-line">
-      <div className="mx-auto flex max-w-[1200px] flex-wrap items-center gap-x-6 gap-y-3 px-4 py-8 text-sm text-fg-muted md:px-6">
-        <p className="mr-auto">folio는 Apache 2.0 라이선스의 오픈소스입니다.</p>
-        <nav aria-label="바닥 메뉴">
-          <ul className="flex flex-wrap gap-x-5 gap-y-2">
-            {LINKS.map((link) => (
-              <li key={link.href}>
-                <Link href={link.href} className="hover:text-fg">
-                  {link.label}
+    <footer className="bg-[#173a2a] py-10 text-lg text-paper">
+      <div className={cn(WRAP, "flex flex-wrap gap-x-7 gap-y-3")}>
+        <p className="mr-auto text-lg text-paper">{text.license}</p>
+        <nav aria-label={text.label}>
+          <ul className="flex flex-wrap gap-x-7 gap-y-2">
+            {links.map(([href, label]) => (
+              <li key={href}>
+                <Link href={href} className="pixel-focus hover:underline hover:underline-offset-4">
+                  {label}
                 </Link>
               </li>
             ))}

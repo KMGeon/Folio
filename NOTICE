@@ -7,5 +7,8 @@ The web image includes these fonts, each under the SIL Open Font License 1.1 (ht
 - Pretendard, https://github.com/orioncactus/pretendard
 - Galmuri, https://github.com/quiple/galmuri (license: web/src/assets/fonts/Galmuri-OFL.md)
 
+The pixel portrait of Hermes (web/src/components/landing/agent-face.tsx) is redrawn after the app icon of
+Hermes Agent by Nous Research (https://github.com/NousResearch/hermes-agent), MIT License.
+
 bench/omnimemeval/omnimemeval.patch changes OmniMemEval (https://github.com/MemTensor/OmniMemEval),
 which is licensed under the Apache License, Version 2.0.

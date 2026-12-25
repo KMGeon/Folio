@@ -4,6 +4,7 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useEffect, useRef } from "react";
 
+import { WRAP } from "@/components/landing/parts";
 import { DOC_TABS, locateDoc, tabLinks } from "@/lib/site/docs";
 import { cn } from "@/lib/utils";
 
@@ -23,7 +24,8 @@ export function DocsTabs() {
   }, [pathname]);
 
   return (
-    <div className="docs-bar sticky top-[57px] z-10 flex h-11 items-center gap-4">
+    <div className="sticky top-[66px] z-10 border-b-2 border-[#1f4e49] bg-[#12343a]">
+      <div className={cn(WRAP, "flex h-12 items-center gap-4")}>
       <nav aria-label="문서 갈래" className="min-w-0 flex-1 self-stretch">
         <ul ref={row} className="relative flex h-full gap-5 overflow-x-auto [scrollbar-width:none] lg:gap-7">
           {DOC_TABS.map((tab) => (
@@ -32,8 +34,8 @@ export function DocsTabs() {
                 href={tabLinks(tab)[0].href}
                 aria-current={tab === active ? "true" : undefined}
                 className={cn(
-                  "flex h-full items-center border-b-2 text-base outline-none transition-colors focus-visible:bg-raised",
-                  tab === active ? "border-fg font-bold text-fg" : "border-transparent text-fg-muted hover:text-fg",
+                  "flex h-full items-center border-b-4 pt-1 text-lg outline-none focus-visible:bg-raised",
+                  tab === active ? "border-olive font-bold text-fg" : "border-transparent text-fg-muted hover:text-fg",
                 )}
               >
                 {tab.label}
@@ -43,6 +45,7 @@ export function DocsTabs() {
         </ul>
       </nav>
       <DocsSearch />
+      </div>
     </div>
   );
 }

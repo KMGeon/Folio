@@ -1,3 +1,6 @@
+import type { Locale } from "@/lib/i18n/locale";
+import { menuWords } from "@/lib/i18n/site-menu";
+
 import { DOC_TABS, docLink, tabLinks, type DocLink } from "./docs";
 import { USE_CASES, caseHref } from "./use-cases";
 
@@ -41,3 +44,12 @@ export const SITE_MENUS: SiteMenu[] = [
     ],
   },
 ];
+
+/** The same menu in the visitor's language. */
+export function siteMenus(locale: Locale): SiteMenu[] {
+  return SITE_MENUS.map((menu) => {
+    const { label } = menuWords(locale, menu.label);
+    if ("href" in menu) return { label, href: menu.href };
+    return { label, items: menu.items.map((item) => ({ ...item, ...menuWords(locale, item.label, item.description) })) };
+  });
+}

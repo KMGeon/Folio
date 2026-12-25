@@ -33,26 +33,26 @@ export function ApiOverview() {
     <DocFrame href="/docs/api" title="API 문서" copyText={copyText} outline={OVERVIEW_OUTLINE}>
       <ApiAuth origin={origin} />
       <section id="addresses" className="mb-10 scroll-mt-28">
-        <h2 className="text-lg font-bold">주소 전체</h2>
+        <h2 className="font-pixel text-[24px] leading-[34px] font-bold">주소 전체</h2>
         {API_SECTIONS.map((section) => (
           <div key={section.id} className="mt-5">
-            <h3 className="text-base font-bold">
+            <h3 className="text-[15px] leading-6 font-bold">
               <Link href={`/docs/api/${section.id}`} className="underline-offset-2 hover:underline">
                 {section.title}
               </Link>
             </h3>
-            <ul className="mt-2 border-t border-line">
+            <ul className="mt-2 border-t-2 border-line">
               {section.endpoints.map((ep) => (
-                <li key={ep.id} className="border-b border-line">
+                <li key={ep.id} className="border-b-2 border-line">
                   <Link
                     href={`/docs/api/${section.id}#${ep.id}`}
-                    className="group grid gap-x-4 gap-y-0.5 py-2.5 md:grid-cols-[minmax(0,5fr)_minmax(0,6fr)]"
+                    className="group grid gap-x-4 gap-y-0.5 py-3 hover:bg-moss md:grid-cols-[minmax(0,5fr)_minmax(0,6fr)]"
                   >
-                    <span className="flex min-w-0 gap-2 font-mono text-xs leading-[18px]">
-                      <span className="w-9 shrink-0 text-fg-muted">{ep.method}</span>
+                    <span className="flex min-w-0 gap-2 font-mono text-sm leading-5">
+                      <span className="w-12 shrink-0 text-fg-muted">{ep.method}</span>
                       <span className="break-all underline-offset-2 group-hover:underline">{ep.path}</span>
                     </span>
-                    <span className="text-sm text-fg-muted">{ep.summary}</span>
+                    <span className="text-base text-fg-muted">{ep.summary}</span>
                   </Link>
                 </li>
               ))}

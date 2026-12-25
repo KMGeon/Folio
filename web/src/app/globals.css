@@ -13,7 +13,7 @@
 /* The built folio theme (src/themes/folio/built/folio.css) is imported in layout.tsx. */
 
 /*
- * Dark first, light on request (src/lib/theme-mode.ts): `data-theme` on <html> picks one half
+ * Dark first, light on request (src/lib/theme-mode.ts; not on the public pages): `data-theme` on <html> picks one half
  * of every light-dark() token. A `.on-forest` block (the sign-in screen) is always dark.
  */
 @custom-variant dark (&:where([data-theme="dark"], [data-theme="dark"] *, .on-forest, .on-forest *));
@@ -56,9 +56,8 @@
   --color-current-fill: var(--color-background-inverted);
   --color-on-current: var(--color-on-accent);
   --color-on-olive: #131518;
-  /* The memory forest (landing page, sign-in screen): the same in either mode. */
+  /* The memory forest (every public page): the same in either mode. */
   --color-forest: #0f2a30;
-  --color-night: #0a1a2a;
   --color-moss: #24563a;
   --color-paper: #fbf5e2;
   --color-ink: #17302a;
@@ -86,7 +85,7 @@
   --text-lg--line-height: 22px;
   --font-heading: var(--font-sans);
   --font-mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
-  /* Headlines of the landing page and the sign-in screen: Galmuri, loaded in app/intro/[locale]/layout.tsx. */
+  /* Headlines of the public pages (app/pixel-font.ts). */
   --font-pixel: var(--font-galmuri), var(--font-sans);
 
   /*
@@ -194,33 +193,97 @@ html[data-theme="light"] > body > [data-astryx-theme] {
   }
 }
 
-/*
- * The docs' tab bar (docs-tabs.tsx). Its white fill and bottom line run to both edges of
- * the window while its content keeps the page's width; a border image adds no scroll width.
- */
-.docs-bar {
-  border-image: linear-gradient(to top, var(--color-border) 1px, var(--color-background-body) 1px) fill 0 / / 0 100vw;
-}
-
 /* The docs are read, not scanned: larger text and wider lines than the app's 13px / 18px. */
 .doc-text {
   --text-body-size: 15px;
   --text-body-leading: 26px;
-  --text-heading-2-size: 20px;
-  --text-heading-2-leading: 28px;
-  --text-heading-3-size: 16px;
-  --text-heading-3-leading: 24px;
+  --text-heading-3-size: 18px;
+  --text-heading-3-leading: 26px;
   font-size: 15px;
   line-height: 26px;
-}
-.doc-text table {
-  --text-body-size: 14px;
-  --text-body-leading: 22px;
 }
 
 /* A heading opened by its address lands below the header and the tab bar. */
 .doc-text :is(h2, h3, h4) {
-  scroll-margin-top: 124px;
+  scroll-margin-top: 140px;
+}
+
+/*
+ * The public pages (docs, use cases, status) lie under the same evening sky as the landing page,
+ * whatever the app's dark/light choice. Set from <html> down, on the theme provider's own
+ * wrapper too, so dialogs and toasts outside [data-site] get the same colours.
+ */
+html:has([data-site]),
+html:has([data-site]) [data-astryx-theme] {
+  color-scheme: dark;
+  --color-background-body: #0f2a30;
+  --color-background-surface: #12343a;
+  --color-background-card: #12343a;
+  --color-background-popover: #12343a;
+  --color-background-muted: #0b2227;
+  --color-background-inverted: #82dc28;
+  --color-border: #35624f;
+  --color-border-emphasized: #4b7d68;
+  --color-text-primary: #fbf5e2;
+  --color-text-secondary: #d5e3d8;
+  --color-text-disabled: #c5d6cb;
+  --color-icon-primary: #fbf5e2;
+  --color-icon-secondary: #d5e3d8;
+  --color-icon-disabled: #c5d6cb;
+  --color-accent: #82dc28;
+  --color-on-accent: #17302a;
+  --color-text-accent: #b5ec6a;
+  --color-icon-accent: #b5ec6a;
+  --color-accent-muted: #24563a;
+  --radius-inner: 0px;
+  --radius-element: 0px;
+  --radius-container: 0px;
+  --radius-page: 0px;
+}
+/*
+ * Every public page is set in pixel type (app/pixel-font.ts): one reading size, 15px, where
+ * the body cut is sharp, and `font-pixel` for the larger sizes. The app keeps Pretendard.
+ */
+[data-pixel] {
+  --font-family-body: var(--font-galmuri-body), var(--font-pretendard), sans-serif;
+  --font-family-heading: var(--font-galmuri), var(--font-pretendard), sans-serif;
+  --font-family-code: var(--font-galmuri-code), var(--font-galmuri), monospace;
+  --text-body-size: 15px;
+  --text-body-leading: 26px;
+  --text-label-size: 15px;
+  --text-supporting-size: 12px;
+  --text-code-size: 12px;
+  --text-code-leading: 20px;
+  --text-large-size: 15px;
+  font-family: var(--font-family-body);
+  font-size: 15px;
+  line-height: 26px;
+  /* The body cut is one thin pixel wide: the system's own smoothing keeps it from fading. */
+  -webkit-font-smoothing: auto;
+}
+[data-pixel] * {
+  /* Pixel letters carry their own spacing. */
+  letter-spacing: 0;
+}
+[data-pixel] :is(.text-xs, .text-sm, .text-base, .text-lg):not(.font-pixel, .font-mono) {
+  font-size: 15px;
+  line-height: 24px;
+}
+[data-pixel] :is(code, pre, kbd, .font-mono) {
+  font-family: var(--font-family-code);
+  font-size: 12px;
+}
+/* Pixel art has no round corners. */
+[data-site] * {
+  border-radius: 0;
+}
+[data-site] article {
+  --text-heading-2-size: 24px;
+  --text-heading-2-leading: 34px;
+}
+/* The list marker is set for the theme's shorter lines: bring it to the middle of a 26px one. */
+.doc-text ul > .astryx-list-item > span:first-child:not(:last-child) {
+  margin-top: 10px;
 }
 
 /*
@@ -253,7 +316,7 @@ html[data-theme="light"] > body > [data-astryx-theme] {
   color-scheme: dark;
 }
 
-/* The landing page and the sign-in screen are pixel art: corners cut one step, bars built from blocks. */
+/* The public pages are pixel art: corners cut one step, bars built from blocks. */
 @layer components {
   /* Astryx gives every heading and paragraph the theme's own colour and size; here each section sets them. */
   [data-landing] :is(h1, h2, h3, p) {

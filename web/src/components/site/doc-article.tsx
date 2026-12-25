@@ -23,8 +23,8 @@ const COMPONENTS: Partial<MarkdownComponents> = {
   // The docs quote nobody: a quote block is always a notice (> [!IMPORTANT] in the source).
   blockquote: function DocNotice({ children }) {
     return (
-      <div role="note" className="flex gap-3 border border-notice/30 bg-notice-muted px-4 py-3">
-        <Info aria-hidden className="mt-0.5 size-4 shrink-0 text-notice" />
+      <div role="note" className="flex gap-3 bg-[#173f43] px-4 py-3 shadow-[inset_4px_0_0_#8fb7a5]">
+        <Info aria-hidden className="mt-1 size-4 shrink-0 text-[#8fb7a5]" />
         <div className="min-w-0 flex-1">{children}</div>
       </div>
     );

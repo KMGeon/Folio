@@ -1,16 +1,8 @@
-import localFont from "next/font/local";
 import { notFound } from "next/navigation";
 
+import { pixelFonts } from "@/app/pixel-font";
 import { isLocale, LOCALES } from "@/lib/i18n/locale";
 import { LocaleProvider } from "@/lib/i18n/locale-context";
-
-/** Pixel type for the headlines, Hangul and Latin. Drawn on a 12px grid: use sizes near its multiples. */
-const galmuri = localFont({
-  src: "../../../assets/fonts/Galmuri11-Bold.woff2",
-  variable: "--font-galmuri",
-  weight: "700",
-  display: "swap",
-});
 
 export function generateStaticParams() {
   return LOCALES.map((locale) => ({ locale }));
@@ -25,7 +17,7 @@ export default async function IntroLayout({ children, params }: LayoutProps<"/in
   if (!isLocale(locale)) notFound();
   return (
     <LocaleProvider locale={locale}>
-      <div lang={locale} className={galmuri.variable}>
+      <div data-pixel lang={locale} className={pixelFonts}>
         {children}
       </div>
     </LocaleProvider>
