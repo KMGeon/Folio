@@ -145,6 +145,9 @@ jobs:
       - run: pnpm typecheck
       - run: pnpm test
       - run: pnpm build
+      # 빌드한 화면을 진짜 브라우저로 연다. 서버는 시험이 흉내 낸다 (web/e2e/fake-server.ts).
+      - run: pnpm exec playwright install --with-deps --only-shell chromium
+      - run: pnpm e2e
 
   api-types:
     needs: changes

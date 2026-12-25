@@ -1,0 +1,261 @@
+import type { Locator, Page } from "@playwright/test";
+
+import { expect, open, test } from "./fake-server";
+
+/** Opens a drop-down, checks that its list is whole and on the screen, and picks an option. */
+async function pick(page: Page, select: Locator, option: string) {
+  const width = (await select.boundingBox())!.width;
+  await select.click();
+  const list = page.getByRole("listbox");
+  await expect(list).toBeVisible();
+  // It grows as it opens: measure it once it stands still.
+  await expect.poll(async () => list.evaluate((e) => e.getAnimations({ subtree: true }).length)).toBe(0);
+  const box = (await list.boundingBox())!;
+  const view = page.viewportSize()!;
+  expect(box.x).toBeGreaterThanOrEqual(0);
+  expect(box.y).toBeGreaterThanOrEqual(0);
+  expect(box.x + box.width).toBeLessThanOrEqual(view.width);
+  expect(box.y + box.height).toBeLessThanOrEqual(view.height);
+  expect(box.width).toBeGreaterThanOrEqual(Math.floor(width) - 1);
+  await page.getByRole("option", { name: option, exact: true }).click();
+  await expect(list).toHaveCount(0);
+  await expect(select).toContainText(option);
+}
+
+test.describe("홈", () => {
+  test("the charts follow the span, and a bar tells its numbers", async ({ page }) => {
+    await open(page, "/home");
+    const saved = page.getByRole("region", { name: "쌓인 기억 흐름" });
+    const bars = saved.locator(".recharts-bar-rectangle path");
+    await expect(bars).toHaveCount(6); // seven days, one of them empty
+    const value = page.getByRole("group", { name: "쌓인 기억", exact: true });
+    const week = await value.innerText();
+
+    await bars.last().hover();
+    const tip = saved.locator(".recharts-tooltip-wrapper");
+    await expect(tip).toBeVisible();
+    await expect(tip).toContainText("오늘");
+    // The numbers of the pointer and of the table for screen readers are the same.
+    const row = saved.getByRole("row", { name: /^오늘/ });
+    expect(await tip.innerText()).toContain((await row.getByRole("cell").innerText()).trim());
+
+    await page.getByRole("radio", { name: "30일" }).click();
+    await expect(value).not.toHaveText(week);
+    await expect(saved.getByRole("row")).toHaveCount(31);
+  });
+
+  test("the names under the axis never touch, in any span and width", async ({ page }) => {
+    for (const width of [1440, 1024, 390]) {
+      await page.setViewportSize({ width, height: 900 });
+      await open(page, "/home");
+      for (const span of ["오늘", "7일", "30일", "전체"]) {
+        await page.getByRole("radio", { name: span }).click();
+        for (const chart of ["쌓인 기억 흐름", "기억 검색 흐름"]) {
+          const region = page.getByRole("region", { name: chart });
+          const names = region.locator(".recharts-xAxis-tick-labels text");
+          await expect(names.last()).toBeVisible();
+          const frame = (await region.boundingBox())!;
+          const boxes = await names.evaluateAll((all) => all.map((e) => e.getBoundingClientRect()).map((r) => [r.left, r.right]));
+          for (const [i, [left, right]] of boxes.entries()) {
+            expect(left, `${chart} ${span} ${width}`).toBeGreaterThanOrEqual(frame.x);
+            expect(right, `${chart} ${span} ${width}`).toBeLessThanOrEqual(frame.x + frame.width);
+            if (i) expect(left - boxes[i - 1][1], `${chart} ${span} ${width}`).toBeGreaterThan(4);
+          }
+        }
+      }
+    }
+  });
+
+  test("splitting by agent stacks the bars and names each agent", async ({ page }) => {
+    await open(page, "/home");
+    const saved = page.getByRole("region", { name: "쌓인 기억 흐름" });
+    await saved.getByRole("checkbox", { name: "에이전트별로 나눠 보기" }).click();
+    await expect(saved.getByRole("list", { name: "쌓인 기억 범례" }).getByRole("listitem")).toHaveCount(3);
+    const colours = await saved.locator(".recharts-bar-rectangle path").evaluateAll((all) => new Set(all.map((e) => getComputedStyle(e).fill)).size);
+    expect(colours).toBe(3);
+  });
+
+  test("the profile picked at the top goes along to the memories", async ({ page }) => {
+    await open(page, "/home");
+    await pick(page, page.getByRole("combobox", { name: "칸" }), "work");
+    await expect(page).toHaveURL(/profile=work/);
+    await page.getByRole("link", { name: /^기억/ }).first().click();
+    await expect(page).toHaveURL(/\/memories\?profile=work/);
+    await expect(page.getByRole("combobox", { name: "칸" })).toContainText("work");
+    await pick(page, page.getByRole("combobox", { name: "칸" }), "전체 칸");
+    await expect(page).not.toHaveURL(/profile=/);
+  });
+});
+
+test.describe("기억", () => {
+  test("the kind narrows the list, and a memory opens beside it", async ({ page }) => {
+    await open(page, "/memories");
+    const list = page.getByRole("region", { name: "기억 목록" }).getByRole("listitem");
+    await expect(list).toHaveCount(24);
+    await pick(page, page.getByRole("combobox", { name: "종류" }), "사건");
+    await expect(page).toHaveURL(/kind=event/);
+    await expect(list).toHaveCount(6);
+    await list.first().getByRole("button").click();
+    await expect(page.getByRole("complementary", { name: "기억 자세히" })).toContainText("기억 899");
+  });
+
+  test("searching by meaning asks for as many as picked", async ({ page, server }) => {
+    await open(page, "/memories?tab=recall");
+    await pick(page, page.getByRole("combobox", { name: "개수" }), "20개");
+    await page.getByLabel("찾을 말").fill("배포");
+    await page.getByRole("button", { name: "찾기" }).click();
+    await expect(page.getByRole("link", { name: "주제 페이지 1" })).toBeVisible();
+    expect(server.sent.at(-1)?.body).toMatchObject({ query: "배포", top_k: 20 });
+  });
+
+  test("a drop-down works from the keyboard alone", async ({ page }) => {
+    await open(page, "/memories");
+    await page.getByRole("combobox", { name: "종류" }).focus();
+    await page.keyboard.press("Enter");
+    await expect(page.getByRole("option", { name: "모든 종류" })).toBeFocused();
+    await page.keyboard.press("ArrowDown");
+    await expect(page.getByRole("option", { name: "메모" })).toBeFocused();
+    await page.keyboard.press("Enter");
+    await expect(page.getByRole("combobox", { name: "종류" })).toContainText("메모");
+    await expect(page.getByRole("combobox", { name: "종류" })).toBeFocused();
+  });
+});
+
+test("페이지: the filters, the pager and a row lead to the page", async ({ page }) => {
+  await open(page, "/pages");
+  const table = page.getByRole("table", { name: "페이지 목록" });
+  await expect(table.getByRole("row")).toHaveCount(51);
+  await page.getByRole("button", { name: "다음 쪽" }).click();
+  await expect(table.getByRole("row")).toHaveCount(11);
+  await page.getByRole("button", { name: /^참고 자료/ }).click();
+  await expect(table.getByRole("row")).toHaveCount(16);
+  await page.getByRole("button", { name: /^고정/ }).click();
+  await page.getByRole("button", { name: /^전체/ }).click();
+  await table.getByRole("row").nth(1).getByRole("cell").nth(2).click();
+  await expect(page).toHaveURL(/\/pages\/work\/page-1/);
+  await expect(page.getByRole("heading", { level: 1, name: "주제 페이지 1" })).toBeVisible();
+});
+
+test("브리프: an edit is saved and shown", async ({ page, server }) => {
+  await open(page, "/brief");
+  const shared = page.getByRole("region", { name: /공용/ });
+  await shared.getByRole("button", { name: "고치기" }).click();
+  await shared.getByRole("textbox").fill("새 규칙");
+  await shared.getByRole("button", { name: "저장" }).click();
+  await expect(page.getByText(/저장했습니다/)).toBeVisible();
+  await expect(shared).toContainText("새 규칙");
+  expect(server.sent.at(-1)).toMatchObject({ method: "PUT", body: { scope: "shared", body: "새 규칙" } });
+});
+
+test("드림: a waiting card is approved and moves to 반영됨", async ({ page }) => {
+  await open(page, "/dream");
+  await page.getByRole("radio", { name: "검토 대기" }).click();
+  await page.getByRole("button", { name: "승인" }).click();
+  await expect(page.getByText("검토 대기 카드가 없습니다")).toBeVisible();
+  await page.getByRole("radio", { name: "반영됨" }).click();
+  await expect(page.getByRole("button", { name: /페이지 합치기 제안/ })).toBeVisible();
+});
+
+test("우편함: a letter is marked read and every count follows", async ({ page }) => {
+  await open(page, "/inbox");
+  await expect(page.getByRole("button", { name: "모든 편지, 안 읽은 편지 1통" })).toBeVisible();
+  await page.getByRole("button", { name: "안 읽은 것만" }).click();
+  await page.getByRole("button", { name: "읽음으로 표시" }).click();
+  await expect(page.getByText("안 읽은 편지가 없습니다")).toBeVisible();
+  await expect(page.getByRole("button", { name: "모든 편지", exact: true })).toBeVisible();
+});
+
+test("우편함: the instructions window fits a phone and its button stays in sight", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 700 });
+  await open(page, "/inbox");
+  await page.getByRole("button", { name: "에이전트에 붙일 안내문" }).first().click();
+  const dialog = page.getByRole("dialog");
+  await expect(dialog.getByRole("button", { name: "닫기" }).first()).toBeInViewport();
+  const box = (await dialog.boundingBox())!;
+  expect(box.y).toBeGreaterThanOrEqual(0);
+  expect(box.y + box.height).toBeLessThanOrEqual(700);
+  expect(await dialog.evaluate((e) => e.scrollWidth <= e.clientWidth)).toBe(true);
+});
+
+test("토큰: made, shown once, then revoked", async ({ page }) => {
+  await open(page, "/tokens");
+  await page.getByRole("button", { name: "새 토큰" }).click();
+  await page.getByLabel(/^이름/).fill("시험 토큰");
+  await page.getByRole("button", { name: "만들기" }).click();
+  const shown = page.getByRole("alertdialog");
+  await expect(shown).toContainText("folio_example-token-shown-once");
+  // Escape and a click outside must not throw it away.
+  await page.keyboard.press("Escape");
+  await page.mouse.click(5, 5);
+  await expect(shown).toBeVisible();
+  await shown.getByRole("button", { name: "닫기" }).click();
+  await expect(page.getByText("folio_example-token-shown-once")).toHaveCount(0);
+
+  await page.getByRole("button", { name: "시험 토큰 폐기" }).click();
+  await page.getByRole("alertdialog").getByRole("button", { name: "폐기" }).click();
+  await expect(page.getByRole("row", { name: /시험 토큰/ })).toHaveCount(0);
+});
+
+test("예약 작업: the board and the runs answer the span and the picked job", async ({ page }) => {
+  await open(page, "/jobs");
+  await expect(page.getByTestId("job-mark")).toHaveCount(5);
+  await page.getByRole("radio", { name: "7일" }).click();
+  await expect(page.getByRole("group", { name: "지난 7일 성공률" })).toContainText("75%");
+  await page.getByRole("button", { name: "하루 정리" }).click();
+  await expect(page.getByRole("region", { name: "최근 실행 · 하루 정리" }).getByRole("row")).toHaveCount(2);
+});
+
+test("사용량: the numbers switch the chart", async ({ page }) => {
+  await open(page, "/usage");
+  await expect(page.locator(".recharts-bar-rectangle path").first()).toBeVisible();
+  await page.getByRole("button", { name: /^토큰/ }).click();
+  await expect(page.getByRole("table", { name: "하루 토큰" })).toBeAttached();
+});
+
+test("설정: another company empties its models, and a long list scrolls inside the screen", async ({ page, server }) => {
+  await open(page, "/settings");
+  const form = page.getByRole("form", { name: "정리용" });
+  await form.getByRole("combobox", { name: "회사" }).click();
+  await expect(page.getByRole("option", { name: /Google Gemini/ })).toHaveAttribute("aria-disabled", "true");
+  await page.keyboard.press("Escape");
+  await pick(page, form.getByRole("combobox", { name: "회사" }), "OpenAI");
+  const extract = form.getByRole("combobox", { name: /노트 뽑기/ });
+  await expect(extract).toContainText("고르세요");
+  await expect(form.getByRole("button", { name: "저장" })).toBeDisabled();
+  await pick(page, extract, "openai-model-40");
+  await pick(page, form.getByRole("combobox", { name: /페이지 정리/ }), "openai-model-1");
+  await form.getByRole("button", { name: "저장" }).click();
+  await expect.poll(() => server.sent.at(-1)?.body).toEqual({ provider: "openai", extract_model: "openai-model-40", dream_model: "openai-model-1" });
+});
+
+test("설정: a role is changed from its drop-down", async ({ page, server }) => {
+  await open(page, "/settings");
+  await pick(page, page.getByRole("combobox", { name: "friend 역할" }), "관리자");
+  await expect(page.getByText(/변경되었습니다/)).toBeVisible();
+  expect(server.sent.at(-1)).toMatchObject({ method: "PATCH", body: { role: "admin" } });
+});
+
+test("the screen turns light and stays so after a reload", async ({ page }) => {
+  await open(page, "/home");
+  await page.getByRole("button", { name: "밝은 화면으로" }).click();
+  await expect(page.locator("html")).toHaveAttribute("data-theme", "light");
+  await page.reload();
+  await expect(page.getByRole("button", { name: "어두운 화면으로" })).toBeVisible();
+});
+
+test("signing out from the account menu ends at the sign-in screen", async ({ page, server }) => {
+  await open(page, "/home");
+  await page.getByRole("button", { name: "계정 owner" }).click();
+  await page.getByRole("menuitem", { name: "로그아웃" }).click();
+  await expect(page).toHaveURL(/\/login/);
+  expect(server.signedIn).toBe(false);
+});
+
+test("a server that fails says so, and trying again brings the screen back", async ({ page, server }) => {
+  server.broken.add("/api/tokens");
+  await page.goto("/tokens");
+  await expect(page.getByRole("alert").filter({ hasText: "불러오지 못했습니다" })).toBeVisible();
+  server.broken.clear();
+  await page.getByRole("button", { name: "다시 시도" }).click();
+  await expect(page.getByRole("table", { name: "토큰 목록" })).toBeVisible();
+});

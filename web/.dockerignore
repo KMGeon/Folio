@@ -1,5 +1,9 @@
 node_modules
 .next
 coverage
+e2e
+playwright.config.ts
+test-results
+playwright-report
 *.tsbuildinfo
 .env*
