@@ -5,6 +5,7 @@ import Link from "next/link";
 import { useEffect, useId, useRef, useState, type PointerEvent } from "react";
 
 import { Brand } from "@/components/app/brand";
+import { ThemeButton } from "@/components/app/theme-button";
 import type { DocLink } from "@/lib/site/docs";
 import { SITE_MENUS } from "@/lib/site/menu";
 import { cn } from "@/lib/utils";
@@ -104,6 +105,9 @@ export function SiteHeader({
           )}
         </ul>
       </nav>
+
+      {/* The landing sky is dark in either mode: a switch there would seem to do nothing. */}
+      {tone === "paper" ? <ThemeButton /> : null}
 
       <a
         href={signInHref}
