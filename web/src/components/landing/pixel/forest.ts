@@ -41,7 +41,8 @@ export function createForest(w: number, h: number, onStored: () => void): Forest
   const backdrop = paintSky(w, h, horizon, narrow);
   const layers = paintHills(w, h, near);
   const tree = paintLibrary(w, h, { x: trunkX, foot, size, door, half: narrow ? 11 : 17, windows: !narrow });
-  const night = stars(w * 0.16, 9, 0, w, h * 0.36);
+  // Below the menu and clear of the headline: a star between letters reads as a dot in the text.
+  const night = stars(w * 0.16, 9, 0, w, h * 0.36).filter(({ x, y }) => y > 19 && (narrow ? y < 26 : x < w * 0.07 || x > w * 0.52));
 
   const random = seeded(21);
   const colors: readonly LeafColor[] = ["green", "green", "gold", "red"];
