@@ -124,7 +124,7 @@ export function TokensView() {
       key: "actions",
       header: <span className="sr-only">작업</span>,
       align: "end",
-      width: pixel(96),
+      width: pixel(116),
       renderCell: (row) => (
         <Button
           variant="ghost"

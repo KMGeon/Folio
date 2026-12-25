@@ -22,7 +22,6 @@
  * folio names for Tailwind classes in new code. Every one points at an Astryx
  * theme token, so colors come from the theme only.
  *   bg-surface / bg-raised / bg-body       surfaces
- *   bg-panel                               the one filled surface of a dashboard (no border)
  *   border-line / border-line-strong       lines
  *   text-fg / text-fg-muted / text-fg-faint  text
  *   bg-brand / text-brand / text-on-brand / bg-brand-muted  olive that reads as text in either mode
@@ -36,8 +35,6 @@
   --color-surface: var(--color-background-surface);
   --color-raised: var(--color-background-muted);
   --color-body: var(--color-background-body);
-  /* The one surface of a dashboard: a fill, no border. */
-  --color-panel: light-dark(#f5f6f4, #121414);
   --color-line: var(--color-border);
   --color-line-strong: var(--color-border-emphasized);
   --color-fg: var(--color-text-primary);
@@ -153,7 +150,7 @@ html[data-theme="light"] > body > [data-astryx-theme] {
 
 /*
  * Data tables (wrap an Astryx <Table density="spacious"> in .data-table):
- * 40px header band with 13px muted labels, 44px single-line body rows in 14px,
+ * 36px header band with 12px muted labels, 40px single-line body rows in 13px,
  * hairline row lines.
  * In the components layer, so it sits above Astryx's own styles.
  */
@@ -170,7 +167,7 @@ html[data-theme="light"] > body > [data-astryx-theme] {
     color: var(--color-text-secondary);
     font-size: 12px;
     font-weight: 500;
-    height: 40px;
+    height: 36px;
     padding-block: 4px;
     white-space: nowrap;
   }
@@ -184,11 +181,11 @@ html[data-theme="light"] > body > [data-astryx-theme] {
     height: 14px;
     color: var(--color-text-disabled);
   }
-  /* Every body row is one 44px line; small buttons and badges fit inside the 6px padding. */
+  /* Every body row is one 40px line; small buttons and badges fit inside the 6px padding. */
   .data-table td {
     font-size: 13px;
-    height: 44px;
-    padding-block: 6px;
+    height: 40px;
+    padding-block: 5px;
     border-color: var(--color-border);
   }
   .data-table tbody tr:last-child td {

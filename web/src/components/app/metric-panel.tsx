@@ -14,7 +14,7 @@ export type Metric<K extends string> = {
 };
 
 /**
- * The one surface of a dashboard. Large numbers on top are the switch: the picked one is lit and
+ * A chart with its numbers. The numbers on top are the switch: the picked one is lit and
  * its chart is drawn below, so a number and its picture are never two separate boxes.
  */
 export function MetricPanel<K extends string>({
@@ -34,8 +34,8 @@ export function MetricPanel<K extends string>({
   children: ReactNode;
 }) {
   return (
-    <section aria-label={label} className="min-w-0 rounded-xl bg-panel p-5 md:p-6">
-      <div className="mb-6 flex flex-wrap items-start justify-between gap-x-10 gap-y-4">
+    <section aria-label={label} className="min-w-0 rounded-lg border border-line bg-surface p-4">
+      <div className="mb-4 flex flex-wrap items-start justify-between gap-x-10 gap-y-4">
         <div role="group" aria-label="그래프로 볼 숫자" className="flex flex-wrap gap-x-10 gap-y-4">
           {metrics.map((m) => {
             const on = m.key === picked;
@@ -45,7 +45,7 @@ export function MetricPanel<K extends string>({
                 type="button"
                 aria-pressed={on}
                 onClick={() => onPick(m.key)}
-                className="group cursor-pointer rounded-md text-left outline-none focus-visible:ring-2 focus-visible:ring-fg focus-visible:ring-offset-4 focus-visible:ring-offset-panel"
+                className="group cursor-pointer rounded-md text-left outline-none focus-visible:ring-2 focus-visible:ring-fg focus-visible:ring-offset-4 focus-visible:ring-offset-surface"
               >
                 <span
                   className={cn(
@@ -57,15 +57,15 @@ export function MetricPanel<K extends string>({
                 </span>
                 <span
                   className={cn(
-                    "mt-2 block text-[34px] leading-none font-bold tracking-[-0.03em] tabular-nums md:text-[40px]",
+                    "mt-1 block text-2xl leading-8 font-bold tabular-nums",
                     on ? "text-fg" : "text-fg-faint group-hover:text-fg-muted",
                   )}
                 >
                   {m.value ?? "-"}
-                  <span className="ml-1 text-[15px] font-medium tracking-normal">{m.unit}</span>
+                  <span className="ml-0.5 text-[13px] font-medium">{m.unit}</span>
                 </span>
                 {/* The line is kept while the note loads, so nothing jumps. */}
-                <span className="mt-2 block min-h-[18px] text-[12px] text-fg-muted">{m.note}</span>
+                <span className="block min-h-[18px] text-[12px] text-fg-muted">{m.note}</span>
               </button>
             );
           })}

@@ -30,13 +30,17 @@ export function BarChart({
   series,
   unit,
   hasLegend = true,
+  isLow = false,
 }: {
   title: string;
   labels: string[];
   series: Series[];
   unit: string;
   hasLegend?: boolean;
+  /** A lower plot, for charts that stand side by side. */
+  isLow?: boolean;
 }) {
+  const height = isLow ? "h-36" : "h-52";
   const [at, setAt] = useState<number | null>(null);
   const totals = labels.map((_, i) => sum(series.map((s) => s.values[i] ?? 0)));
   const ticks = axisTicks(Math.max(0, ...totals));
@@ -44,21 +48,21 @@ export function BarChart({
   // The span may have shrunk while the pointer rests on a bar that is gone.
   const shown = at != null && at < labels.length ? at : null;
   const split = series.length > 1;
-  // At most eight names under the axis, four on a phone, counted back from the newest bar.
+  // At most eight names under the axis, four when the chart itself is narrow (under 512px), counted back from the newest bar.
   const every = Math.ceil(labels.length / 8);
   const named = (i: number, step: number) => (labels.length - 1 - i) % step === 0;
 
   return (
-    <div className="min-w-0">
+    <div className="@container min-w-0">
       <div className="flex gap-3" onPointerLeave={() => setAt(null)}>
-        <div aria-hidden className="relative h-52 w-8 shrink-0 text-right text-[11px] text-fg-faint tabular-nums">
+        <div aria-hidden className={cn("relative w-8 shrink-0 text-right text-[11px] text-fg-faint tabular-nums", height)}>
           {ticks.map((t) => (
             <span key={t} className="absolute right-0 translate-y-1/2 leading-none" style={{ bottom: `${(100 * t) / top}%` }}>
               {COMPACT.format(t)}
             </span>
           ))}
         </div>
-        <div aria-hidden className="relative h-52 min-w-0 flex-1">
+        <div aria-hidden className={cn("relative min-w-0 flex-1", height)}>
           {ticks.map((t) => (
             <span key={t} className="absolute inset-x-0 border-t border-line" style={{ bottom: `${(100 * t) / top}%` }} />
           ))}
@@ -129,7 +133,7 @@ export function BarChart({
                   "absolute left-1/2 -translate-x-1/2 whitespace-nowrap",
                   // The end names stay inside the chart when the bars are thin.
                   labels.length > 12 && i === labels.length - 1 && "right-0 left-auto translate-x-0",
-                  !named(i, every * 2) && "hidden sm:inline",
+                  !named(i, every * 2) && "hidden @lg:inline",
                 )}
               >
                 {label}
@@ -139,7 +143,7 @@ export function BarChart({
         ))}
       </div>
       {split && hasLegend ? (
-        <ul aria-label={`${title} 범례`} className="mt-4 ml-11 flex flex-wrap gap-x-5 gap-y-1.5 text-[12px] text-fg-muted">
+        <ul aria-label={`${title} 범례`} className="mt-3 ml-11 flex flex-wrap gap-x-5 gap-y-1.5 text-[12px] text-fg-muted">
           {series.map((s) => (
             <li key={s.name} className="flex items-center gap-1.5">
               <Dot color={s.color} />

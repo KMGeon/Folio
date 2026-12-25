@@ -122,21 +122,17 @@ describe("EpisodesView", () => {
 
   test("filters go back through onChange, and typing waits for Enter", async () => {
     serve({ "GET /memory/api/memory/profiles": () => PROFILES, "GET /memory/api/memory/episodes": () => ({ episodes: [], next_before_id: null }) });
-    const onChange = show({ id: 9 });
-    expect(await screen.findByText("아직 기억이 없습니다")).toBeInTheDocument();
-
-    await screen.findByRole("option", { name: "work (30)" });
-    await userEvent.selectOptions(screen.getByRole("combobox", { name: "칸" }), "work");
-    expect(onChange).toHaveBeenLastCalledWith({ profile: "work", kind: undefined, q: undefined, id: undefined });
+    const onChange = show({ profile: "work", id: 9 });
+    expect(await screen.findByText("맞는 기억이 없습니다")).toBeInTheDocument();
 
     await userEvent.selectOptions(screen.getByRole("combobox", { name: "종류" }), "event");
-    expect(onChange).toHaveBeenLastCalledWith({ profile: undefined, kind: "event", q: undefined, id: undefined });
+    expect(onChange).toHaveBeenLastCalledWith({ profile: "work", kind: "event", q: undefined, id: undefined });
 
     onChange.mockClear();
     await userEvent.type(screen.getByRole("searchbox", { name: "내용에 든 글자" }), "토큰");
     expect(onChange).not.toHaveBeenCalled();
     await userEvent.keyboard("{Enter}");
-    expect(onChange).toHaveBeenLastCalledWith({ profile: undefined, kind: undefined, q: "토큰", id: undefined });
+    expect(onChange).toHaveBeenLastCalledWith({ profile: "work", kind: undefined, q: "토큰", id: undefined });
   });
 
   test("picking one opens it beside the list, with whether it was redacted", async () => {
@@ -410,6 +406,12 @@ describe("CardsView", () => {
     });
     wrap(<CardsView />);
     const list = await screen.findByRole("list", { name: "카드" }); // 드림이 바로 반영하니 반영됨이 첫 탭
+    // Closed to one line until it is picked; a card that waits for a decision (above) starts open.
+    const line = within(list).getByRole("button", { name: /공용 브리프 정리/ });
+    expect(line).toHaveAttribute("aria-expanded", "false");
+    expect(within(list).getByText("새 공용 브리프")).not.toBeVisible();
+    await userEvent.click(line);
+    expect(within(list).getByText("새 공용 브리프")).toBeVisible();
     expect(within(list).queryByRole("button", { name: "승인" })).not.toBeInTheDocument();
     await userEvent.click(screen.getByRole("radio", { name: "반영 못 함" }));
     expect((await screen.findAllByText("반영 못 함 카드가 없습니다")).length).toBeGreaterThan(0);

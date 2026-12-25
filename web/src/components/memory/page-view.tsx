@@ -40,12 +40,12 @@ export function PageView({ type, slug, profile }: { type: string; slug: string; 
       </div>
       {page.isPending ? (
         <>
-          <PageHeader title={slug} />
+          <PageHeader title={slug} showTitle />
           <LoadingState />
         </>
       ) : page.isError ? (
         <>
-          <PageHeader title={slug} />
+          <PageHeader title={slug} showTitle />
           <ErrorState error={page.error} onRetry={() => void page.refetch()} />
         </>
       ) : (
@@ -63,6 +63,7 @@ function Loaded({ detail }: { detail: PageDetail }) {
     <>
       <PageHeader
         title={page.title}
+        showTitle
         description={page.summary || undefined}
         actions={
           <span className="flex flex-wrap items-center gap-1.5">
@@ -74,7 +75,7 @@ function Loaded({ detail }: { detail: PageDetail }) {
         }
       />
       <div className="grid items-start gap-4 xl:grid-cols-[minmax(0,1fr)_340px]">
-        <article aria-label="지금 내용" className="flex min-w-0 flex-col gap-3 rounded-lg border border-line bg-surface p-5">
+        <article aria-label="지금 내용" className="flex min-w-0 flex-col gap-3 rounded-lg border border-line bg-surface p-4">
           <p className="text-[12px] text-fg-faint">
             v{page.version} · {formatDateTime(page.updated_at)}에 바뀜{page.repo ? ` · ${page.repo}` : ""}
           </p>

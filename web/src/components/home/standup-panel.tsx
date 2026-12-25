@@ -111,11 +111,11 @@ export function StandupPanel({ day }: { day: string }) {
         : "불러오는 중입니다";
 
   return (
-    <section aria-label="오늘 스탠드업" className="min-w-0">
-      <header className="flex flex-wrap items-center justify-between gap-3 pb-4">
-        <div className="min-w-0">
-          <h2 className="text-[15px] font-semibold">오늘 스탠드업</h2>
-          <p role="status" className={cn("mt-0.5 text-[12px]", standup.isError ? "text-danger" : "text-fg-muted")}>
+    <section aria-label="오늘 스탠드업" className="min-w-0 rounded-lg border border-line bg-surface px-4 py-3">
+      <header className="flex flex-wrap items-center justify-between gap-3 pb-2">
+        <div className="flex min-w-0 flex-wrap items-baseline gap-x-3">
+          <h2 className="text-sm font-semibold">오늘 스탠드업</h2>
+          <p role="status" className={cn("text-[12px]", standup.isError ? "text-danger" : "text-fg-muted")}>
             {meta}
           </p>
         </div>
@@ -137,7 +137,7 @@ export function StandupPanel({ day }: { day: string }) {
           />
         </div>
       </header>
-      <div className="grid gap-x-12 gap-y-8 md:grid-cols-3">
+      <div className="grid gap-x-8 gap-y-5 md:grid-cols-3">
         {STANDUP_SECTIONS.map((key) => (
           <Column
             key={key}
@@ -185,7 +185,7 @@ function Column({
       aria-label={info.title}
       className="flex min-w-0 flex-col"
     >
-      <h3 className="flex items-baseline gap-2 border-b border-line pb-2 text-[13px] text-fg-muted">
+      <h3 className="flex items-baseline gap-2 border-b border-line pb-1.5 text-[13px] text-fg-muted">
         {info.title}
         {/* Something is stuck: the one count here that asks for a look. */}
         {ready ? <span className={cn("tabular-nums", section === "blockers" && items.length ? "font-semibold text-danger" : "text-fg-faint")}>{formatNumber(items.length)}</span> : null}
@@ -193,9 +193,9 @@ function Column({
       {ready && items.length === 0 ? <p className="pt-2.5 text-[13px] text-fg-faint">{info.empty}</p> : null}
       <ul aria-label={info.title} className="flex flex-col divide-y divide-line">
         {items.map((it, i) => (
-          <li key={`${i}-${it.text}`} className="group flex gap-2 py-2.5">
+          <li key={`${i}-${it.text}`} className="group flex gap-2 py-2">
             <div className="min-w-0 flex-1">
-              <p className="text-sm leading-relaxed">{it.text}</p>
+              <p className="text-sm">{it.text}</p>
               <Evidence item={it} />
             </div>
             <button
@@ -245,7 +245,7 @@ function Evidence({ item }: { item: StandupItem }) {
   const ids = item.episode_ids ?? [];
   if (!tags.length && !ids.length) return null;
   return (
-    <p className="mt-1.5 flex flex-wrap gap-1">
+    <p className="mt-1 flex flex-wrap gap-1">
       {tags.map((t) => (
         <span key={t} className="rounded-sm bg-raised px-1.5 py-px text-[11px] text-fg-muted">
           {t}

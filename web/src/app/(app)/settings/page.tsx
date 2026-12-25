@@ -8,10 +8,7 @@ export const metadata: Metadata = { title: "설정" };
 export default function SettingsPage() {
   return (
     <AdminOnly>
-      {/* Forms and text keep a readable width, left-aligned. */}
-      <div className="max-w-[960px]">
-        <SettingsView />
-      </div>
+      <SettingsView />
     </AdminOnly>
   );
 }

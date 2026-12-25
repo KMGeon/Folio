@@ -119,13 +119,13 @@ function Tile({
   children?: ReactNode;
 }) {
   return (
-    <div role="group" aria-label={label} className="flex items-start gap-3 rounded-lg border border-line bg-surface px-4 py-3">
-      <span aria-hidden className={`mt-0.5 flex size-9 shrink-0 items-center justify-center rounded-lg ${TILE_ICON[tone]}`}>
-        <Icon className="size-5" />
+    <div role="group" aria-label={label} className="flex items-start gap-3 rounded-lg border border-line bg-surface px-3.5 py-3">
+      <span aria-hidden className={`flex size-7 shrink-0 items-center justify-center rounded-md ${TILE_ICON[tone]}`}>
+        <Icon className="size-4" />
       </span>
-      <div className="flex min-w-0 flex-1 flex-col gap-1">
+      <div className="flex min-w-0 flex-1 flex-col gap-0.5">
         <span className="text-[13px] text-fg-muted">{label}</span>
-        <span className="text-2xl leading-tight font-semibold">{value}</span>
+        <span className="text-xl leading-tight font-bold">{value}</span>
         {children}
         <span className="text-xs text-fg-muted">{sub}</span>
       </div>
@@ -253,9 +253,9 @@ function RunsTable({ jobs, picked, onClear }: { jobs: ScheduledJob[]; picked: Sc
   }));
 
   return (
-    <section aria-labelledby="job-runs-heading" className="flex flex-col gap-3">
+    <section aria-labelledby="job-runs-heading" className="flex flex-col gap-2">
       <div className="flex flex-wrap items-center gap-2">
-        <Heading level={2} id="job-runs-heading">
+        <Heading level={3} accessibilityLevel={2} id="job-runs-heading">
           {picked ? `최근 실행 · ${picked.name}` : "최근 실행"}
         </Heading>
         {picked ? <Button label="전체 보기" size="sm" onClick={onClear} /> : null}
@@ -289,7 +289,7 @@ export function JobsView() {
     <>
       <PageHeader
         title="예약 작업"
-        description="정해진 때에 도는 작업이 제때 돌았는지 봅니다. 작업은 코드의 작업표에 적혀 있고, 돌 때마다 시작과 끝을 알립니다. 예정 시각이 지나도 소식이 없으면 '놓침'으로 남기고 메일을 보냅니다."
+        description="정해진 때에 도는 작업이 제때 돌았는지 봅니다. 예정 시각이 지나도 소식이 없으면 '놓침'으로 남기고 메일을 보냅니다."
         actions={
           <SegmentedControl label="기간" size="sm" value={span} onChange={(value) => setSpan(value as JobTimelineSpan)}>
             <SegmentedControlItem value="day" label={SPAN_WORDS.day} />
@@ -303,14 +303,14 @@ export function JobsView() {
       ) : !data ? (
         <ErrorState error={jobs.error} onRetry={() => void jobs.refetch()} />
       ) : (
-        <div className="flex flex-col gap-8">
+        <div className="flex flex-col gap-5">
           <div className="flex flex-col gap-4">
             <Notices data={data} error={jobs.isError ? jobs.error : null} onRetry={() => void jobs.refetch()} />
             <Tiles data={data} timeline={timeline.data} span={span} />
           </div>
 
-          <section aria-labelledby="job-board-heading" className="flex flex-col gap-3">
-            <Heading level={2} id="job-board-heading">
+          <section aria-labelledby="job-board-heading" className="flex flex-col gap-2">
+            <Heading level={3} accessibilityLevel={2} id="job-board-heading">
               실행 흐름
             </Heading>
             {timeline.isError && timeline.data ? (

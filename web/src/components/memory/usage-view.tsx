@@ -50,7 +50,7 @@ export function UsageView() {
         title="사용량"
         description="기억을 찾고 정리하는 데 AI를 얼마나 썼는지 봅니다."
         actions={
-          <SegmentedControl label="기간" value={String(days)} onChange={(v) => setDays(Number(v))}>
+          <SegmentedControl label="기간" size="sm" value={String(days)} onChange={(v) => setDays(Number(v))}>
             {SPANS.map((d) => (
               <SegmentedControlItem key={d} value={String(d)} label={`${d}일`} />
             ))}
@@ -86,7 +86,7 @@ function Loaded({ usage, days }: { usage: Usage; days: number }) {
   const series = workSeries(rows, range, measure);
 
   return (
-    <div className="flex flex-col gap-10">
+    <div className="flex flex-col gap-3">
       {calls === 0 ? (
         <EmptyState title="이 기간에 AI 호출이 없습니다" />
       ) : (
@@ -107,7 +107,7 @@ function Loaded({ usage, days }: { usage: Usage; days: number }) {
                 },
               ]}
             >
-              <div className="grid gap-x-10 gap-y-6 xl:grid-cols-[minmax(0,1fr)_300px]">
+              <div className="grid gap-x-8 gap-y-4 xl:grid-cols-[minmax(0,1fr)_300px]">
                 <BarChart
                   title={measure === "calls" ? "하루 AI 호출" : "하루 토큰"}
                   labels={labels}
@@ -143,7 +143,7 @@ function WorkList({ series, unit }: { series: ReturnType<typeof workSeries>; uni
   const rows = series.map((s) => ({ ...s, total: s.values.reduce((n, v) => n + v, 0) }));
   const all = rows.reduce((n, r) => n + r.total, 0);
   return (
-    <ul aria-label="하는 일별" className="grid content-start gap-x-10 gap-y-4 sm:grid-cols-2 xl:grid-cols-1">
+    <ul aria-label="하는 일별" className="grid content-start gap-x-8 gap-y-3 sm:grid-cols-2 xl:grid-cols-1">
       {rows.map((r) => (
         <li key={r.name}>
           <p className="flex items-center gap-2">
@@ -162,8 +162,8 @@ function WorkList({ series, unit }: { series: ReturnType<typeof workSeries>; uni
   );
 }
 
-const TH = "py-2 pr-4 font-medium whitespace-nowrap last:pr-0";
-const TD = "py-2.5 pr-4 whitespace-nowrap last:pr-0";
+const TH = "py-1.5 pr-4 font-medium whitespace-nowrap last:pr-0";
+const TD = "py-2 pr-4 whitespace-nowrap last:pr-0";
 const NUM = "text-right tabular-nums";
 
 function ModelTable({ totals }: { totals: Total[] }) {

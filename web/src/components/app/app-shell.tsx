@@ -4,8 +4,8 @@ import { DropdownMenu } from "@astryxdesign/core/DropdownMenu";
 import { useQueryClient } from "@tanstack/react-query";
 import { ChevronDown, ChevronRight, KeyRound, LogOut, Search } from "lucide-react";
 import Link from "next/link";
-import { usePathname, useRouter } from "next/navigation";
-import { Fragment, useState, type FormEvent, type ReactNode } from "react";
+import { usePathname, useRouter, useSearchParams } from "next/navigation";
+import { Fragment, Suspense, useState, type FormEvent, type ReactNode } from "react";
 
 import { LoginForm } from "@/app/login/login-form";
 import { isSignedOut } from "@/lib/api/client";
@@ -15,6 +15,7 @@ import { logout as endSession, useMeQuery, type Me } from "@/lib/api/me";
 import { BRIEF_LIMIT, SHARED_SCOPE, useBriefs, useMemoryStats } from "@/lib/api/memory";
 import { HOME_PATH } from "@/lib/auth-routes";
 import { formatNumber, formatRelative } from "@/lib/format";
+import { carryProfile, hasProfileParam } from "@/lib/profile-param";
 import { DEFAULT_TIMEZONE } from "@/lib/time-zone";
 import { useHydrated } from "@/lib/use-hydrated";
 import { cn } from "@/lib/utils";
@@ -34,6 +35,7 @@ import {
 } from "./nav-items";
 import { ChangePasswordDialog } from "./change-password-dialog";
 import { notify } from "./notify";
+import { ProfilePicker } from "./profile-picker";
 import { ThemeButton } from "./theme-button";
 
 const ROLE_LABEL = { master: "마스터", admin: "관리자", member: "구성원" } as const;
@@ -145,7 +147,7 @@ function Frame({ pathname, me, children }: { pathname: string; me: Me | undefine
           id="app-main"
           tabIndex={-1}
           data-app-content
-          className="relative w-full min-w-0 flex-1 overflow-x-auto px-4 pt-6 pb-12 outline-none md:px-6 lg:overflow-x-visible"
+          className="relative w-full min-w-0 flex-1 overflow-x-auto px-4 pt-4 pb-10 outline-none md:px-5 lg:overflow-x-visible"
         >
           <MeError />
           {/* Times drawn before the server's zone was known are drawn again once. */}
@@ -225,7 +227,7 @@ function UnreadBadge() {
 }
 
 /**
- * The side menu from 768px: one column (195px) with every area. A 44px logo row whose line
+ * The side menu from 768px: one column (176px) with every area, 28px a row. A 44px logo row whose line
  * runs level with the top bar; then the one-screen areas (홈, 우편함) as rows; then the others
  * under small headings; the state of the memory at the foot.
  */
@@ -234,8 +236,8 @@ function Sidebar({ areas, pathname, role }: { areas: NavArea[]; pathname: string
   const multi = areas.filter((a) => hasPanel(a) && !a.foot);
   const foot = areas.filter((a) => a.foot);
   return (
-    <aside className="sticky top-0 hidden h-dvh w-[195px] shrink-0 flex-col overflow-y-auto border-r border-line bg-surface pb-4 md:flex">
-      <div className="flex h-11 shrink-0 items-center border-b border-line px-5">
+    <aside className="sticky top-0 hidden h-dvh w-44 shrink-0 flex-col overflow-y-auto border-r border-line bg-surface pb-2 md:flex">
+      <div className="flex h-11 shrink-0 items-center border-b border-line px-3">
         <Link
           href={HOME_PATH}
           aria-label="folio 홈"
@@ -247,7 +249,7 @@ function Sidebar({ areas, pathname, role }: { areas: NavArea[]; pathname: string
           </span>
         </Link>
       </div>
-      <nav aria-label="바로 가기" className="mx-3 pt-3">
+      <nav aria-label="바로 가기" className="mx-2 pt-2">
         <ul className="flex flex-col">
           {single.map((area) => {
             const item = areaItems(area)[0];
@@ -265,7 +267,7 @@ function Sidebar({ areas, pathname, role }: { areas: NavArea[]; pathname: string
       {foot.map((area) => (
         <AreaSection key={area.key} area={area} pathname={pathname} role={role} />
       ))}
-      <div aria-hidden className="min-h-4 flex-1" />
+      <div aria-hidden className="min-h-2 flex-1" />
       <MemoryStatus />
     </aside>
   );
@@ -281,9 +283,9 @@ function MemoryStatus() {
   const used = briefs?.scopes.find((s) => s.scope === SHARED_SCOPE)?.body.length ?? 0;
   const limit = briefs?.limit ?? BRIEF_LIMIT;
   return (
-    <dl aria-label="기억 상태" className="mx-3 border-t border-line px-3 pt-3 text-[12px]">
+    <dl aria-label="기억 상태" className="mx-2 rounded-lg border border-line p-2.5 text-[12px]">
       {briefs ? (
-        <div className="mb-2.5">
+        <div className="mb-2">
           <div className="flex justify-between gap-2">
             <dt className="text-fg-muted">공용 브리프</dt>
             <dd className="tabular-nums">{Math.round((100 * used) / limit)}%</dd>
@@ -306,16 +308,16 @@ function MemoryStatus() {
 /** One area in the side menu: its name, then its screens (in titled groups when it has more than one). */
 function AreaSection({ area, pathname, role }: { area: NavArea; pathname: string; role: Me["role"] | undefined }) {
   return (
-    <nav aria-label={`${area.label} 메뉴`} className="mx-3 mt-4 flex flex-col">
+    <nav aria-label={`${area.label} 메뉴`} className="mx-2 mt-3 flex flex-col">
       {/* An area split into groups shows the groups' names; its own name is then on the nav only. */}
       {area.groups.some((g) => g.title) ? null : (
-        <p className="px-3 pb-1 text-[11px] leading-4 text-fg-faint">{area.label}</p>
+        <p className="px-2 text-[11px] leading-4 text-fg-faint">{area.label}</p>
       )}
       <p className="sr-only">{area.blurb}</p>
       {area.groups.map((group, i) => (
-        <div key={group.title ?? i} className={cn("flex flex-col", i > 0 && "mt-4")}>
+        <div key={group.title ?? i} className={cn("flex flex-col", i > 0 && "mt-3")}>
           {group.title ? (
-            <p className="px-3 pb-1 text-[11px] leading-4 text-fg-faint">{group.title}</p>
+            <p className="px-2 text-[11px] leading-4 text-fg-faint">{group.title}</p>
           ) : null}
           <ul aria-label={group.title} className="flex flex-col">
             {group.items.map((item) => (
@@ -330,22 +332,32 @@ function AreaSection({ area, pathname, role }: { area: NavArea; pathname: string
   );
 }
 
-function PanelLink({
-  item,
-  active,
-  role,
-}: {
-  item: NavItem;
-  active: boolean;
-  role: Me["role"] | undefined;
-}) {
+type PanelLinkProps = { item: NavItem; active: boolean; role: Me["role"] | undefined };
+
+function PanelLink(props: PanelLinkProps) {
+  if (!hasProfileParam(props.item.href)) return <PanelRowLink {...props} href={props.item.href} />;
+  // The address's query is known only in the browser; until then the plain link stands in.
+  return (
+    <Suspense fallback={<PanelRowLink {...props} href={props.item.href} />}>
+      <ProfileLink {...props} />
+    </Suspense>
+  );
+}
+
+/** A link to a screen about one profile, keeping the profile picked on the screen on show. */
+function ProfileLink(props: PanelLinkProps) {
+  const href = carryProfile(props.item.href, usePathname(), useSearchParams().toString());
+  return <PanelRowLink {...props} href={href} />;
+}
+
+function PanelRowLink({ item, active, role, href }: PanelLinkProps & { href: string }) {
   const Icon = item.icon;
   return (
     <Link
-      href={item.href}
+      href={href}
       aria-current={active ? "page" : undefined}
       className={cn(
-        "flex h-8 items-center gap-2.5 rounded-md px-3 text-[13px] outline-none transition-colors focus-visible:ring-2 focus-visible:ring-fg",
+        "flex h-7 items-center gap-2 rounded-md px-2 text-[13px] outline-none transition-colors focus-visible:ring-2 focus-visible:ring-fg",
         active ? "bg-raised font-bold text-fg" : "text-fg-muted hover:bg-raised hover:text-fg",
       )}
     >
@@ -437,7 +449,7 @@ function TopBar({
   const hasPassword = useLoginMethods().data?.password === true;
   const [changing, setChanging] = useState(false);
   return (
-    <div className="sticky top-0 z-20 flex h-11 shrink-0 items-center gap-2 border-b border-line bg-body px-3 md:px-6">
+    <div className="sticky top-0 z-20 flex h-11 shrink-0 items-center gap-2 border-b border-line bg-body px-3 md:px-5">
       <div role="group" aria-label="현재 위치" className="flex min-w-0 items-center gap-2">
         {area && AreaIcon ? (
           <AreaIcon aria-hidden className="size-4 shrink-0 text-fg-muted" />
@@ -450,6 +462,9 @@ function TopBar({
         ) : null}
         <span className="truncate text-[15px] font-bold text-fg">{where.title}</span>
       </div>
+      <Suspense>
+        <ProfilePicker />
+      </Suspense>
       <div className="ml-auto flex items-center gap-2">
         {/* The memory screen has its own search. */}
         {pathname === "/memories" ? null : <MemorySearch />}
@@ -495,10 +510,13 @@ function TopBar({
 /** Looks a word up in the memories, from any screen (from 768px; on a phone the memory screen has it). */
 function MemorySearch() {
   const router = useRouter();
+  const pathname = usePathname();
   const submit = (e: FormEvent<HTMLFormElement>) => {
     e.preventDefault();
     const q = String(new FormData(e.currentTarget).get("q") ?? "").trim();
-    if (q) router.push(`/memories?q=${encodeURIComponent(q)}`);
+    if (!q) return;
+    const base = carryProfile("/memories", pathname, window.location.search);
+    router.push(`${base}${base.includes("?") ? "&" : "?"}q=${encodeURIComponent(q)}`);
   };
   return (
     <form role="search" onSubmit={submit} className="relative hidden md:block">

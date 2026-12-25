@@ -8,9 +8,7 @@ export const metadata: Metadata = { title: "드림" };
 export default function DreamPage() {
   return (
     <AdminOnly>
-      <div className="max-w-[1100px]">
-        <CardsView />
-      </div>
+      <CardsView />
     </AdminOnly>
   );
 }

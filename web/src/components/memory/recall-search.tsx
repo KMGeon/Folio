@@ -9,7 +9,7 @@ import Link from "next/link";
 import { useState, type FormEvent } from "react";
 
 import { EmptyState, errorMessage } from "@/components/app/states";
-import { recall, useProfiles, type RecallResponse, type RecallResult } from "@/lib/api/memory";
+import { recall, type RecallResponse, type RecallResult } from "@/lib/api/memory";
 import { formatRelative } from "@/lib/format";
 
 import { SELECT_CLASS, episodeKindLabel, pageHref, scorePercent, sourceLabel } from "./labels";
@@ -20,13 +20,18 @@ const TOP_K = [5, 10, 20];
  * Search by meaning (`POST /memory/api/memory/recall`): the memory server mixes vector and keyword
  * search and re-ranks. Results are pages and notes, best first, with a score.
  */
-export function RecallSearch({ onOpenEpisode }: { onOpenEpisode?: (id: number) => void }) {
-  const profiles = useProfiles();
+export function RecallSearch({
+  profile,
+  onOpenEpisode,
+}: {
+  /** Undefined: the account's own profile. */
+  profile?: string;
+  onOpenEpisode?: (id: number) => void;
+}) {
   const [query, setQuery] = useState("");
-  const [profile, setProfile] = useState("");
   const [topK, setTopK] = useState(10);
   const search = useMutation({
-    mutationFn: (q: string) => recall({ query: q, top_k: topK, profile: profile || undefined }),
+    mutationFn: (q: string) => recall({ query: q, top_k: topK, profile }),
   });
 
   const submit = (event: FormEvent) => {
@@ -36,7 +41,7 @@ export function RecallSearch({ onOpenEpisode }: { onOpenEpisode?: (id: number) =
   };
 
   return (
-    <div className="flex flex-col gap-4">
+    <div className="flex flex-col gap-3">
       <form role="search" aria-label="뜻으로 찾기" onSubmit={submit} className="flex flex-wrap items-end gap-2">
         <div className="min-w-60 flex-1">
           <TextInput
@@ -48,17 +53,6 @@ export function RecallSearch({ onOpenEpisode }: { onOpenEpisode?: (id: number) =
             onChange={setQuery}
           />
         </div>
-        <label className="flex flex-col gap-1 text-xs text-fg-muted">
-          칸
-          <select className={SELECT_CLASS} value={profile} onChange={(e) => setProfile(e.target.value)}>
-            <option value="">기본 칸</option>
-            {(profiles.data ?? []).map((p) => (
-              <option key={p.name} value={p.name}>
-                {p.name}
-              </option>
-            ))}
-          </select>
-        </label>
         <label className="flex flex-col gap-1 text-xs text-fg-muted">
           개수
           <select className={SELECT_CLASS} value={topK} onChange={(e) => setTopK(Number(e.target.value))}>

@@ -13,6 +13,8 @@ const state = vi.hoisted(() => ({
   me: undefined as Me | undefined,
   meError: null as Error | null,
   pathname: "/memories",
+  search: "",
+  profiles: [] as { name: string }[],
   total: 7366 as number | null,
   unread: undefined as number | undefined,
   password: false,
@@ -46,6 +48,7 @@ vi.mock("@/lib/api/memory", () => ({
   BRIEF_LIMIT: 6000,
   SHARED_SCOPE: "shared",
   useBriefs: () => ({ data: { limit: 6000, scopes: [{ scope: "shared", body: "가".repeat(3000) }] } }),
+  useProfiles: () => ({ data: state.profiles }),
   useMemoryStats: () => {
     spies.summary();
     return { data: state.total === null ? undefined : { episodes: state.total, last_dream_at: null } };
@@ -58,6 +61,7 @@ vi.mock("@/lib/api/inbox", () => ({
 
 vi.mock("next/navigation", () => ({
   usePathname: () => state.pathname,
+  useSearchParams: () => new URLSearchParams(state.search),
   useRouter: () => ({ push: spies.push, replace: spies.replace, refresh: spies.refresh }),
 }));
 
@@ -105,6 +109,8 @@ const names = (list: HTMLElement) => within(list).getAllByRole("link").map((a) =
 
 beforeEach(() => {
   state.pathname = "/memories";
+  state.search = "";
+  state.profiles = [{ name: "personal" }, { name: "work" }];
   state.total = 7366;
   state.unread = undefined;
 });
@@ -330,6 +336,43 @@ describe("AppShell", () => {
     state.pathname = "/memories";
     renderShell();
     expect(screen.queryByRole("searchbox", { name: "기억 검색" })).not.toBeInTheDocument();
+  });
+
+  test("the top bar picks the profile, in the address, on the screens that are about one", async () => {
+    state.search = "q=배포&id=7";
+    const { unmount } = renderShell();
+    await userEvent.selectOptions(screen.getByRole("combobox", { name: "칸" }), "work");
+    expect(spies.replace).toHaveBeenCalledWith(`/memories?q=${encodeURIComponent("배포")}&profile=work`, { scroll: false });
+    unmount();
+    state.pathname = "/brief";
+    renderShell();
+    expect(screen.queryByRole("combobox", { name: "칸" })).not.toBeInTheDocument();
+  });
+
+  test("the picked profile goes along to the other screens that have one, and can be left", async () => {
+    state.search = "profile=old";
+    renderShell();
+    expect(panel("에이전트").getByRole("link", { name: "페이지" })).toHaveAttribute("href", "/pages?profile=old");
+    expect(panel("에이전트").getByRole("link", { name: "브리프" })).toHaveAttribute("href", "/brief");
+    // A profile the list does not hold is still shown, so it can be changed.
+    expect(screen.getByRole("combobox", { name: "칸" })).toHaveValue("old");
+    await userEvent.selectOptions(screen.getByRole("combobox", { name: "칸" }), "전체 칸");
+    expect(spies.replace).toHaveBeenCalledWith("/memories", { scroll: false });
+  });
+
+  test("a search from the top bar stays in the picked profile", async () => {
+    state.pathname = "/home";
+    window.history.replaceState(null, "", "/home?profile=work");
+    renderShell();
+    await userEvent.type(screen.getByRole("searchbox", { name: "기억 검색" }), "배포{Enter}");
+    expect(spies.push).toHaveBeenCalledWith(`/memories?profile=work&q=${encodeURIComponent("배포")}`);
+    window.history.replaceState(null, "", "/");
+  });
+
+  test("no picker while there is only one profile", () => {
+    state.profiles = [{ name: "personal" }];
+    renderShell();
+    expect(screen.queryByRole("combobox", { name: "칸" })).not.toBeInTheDocument();
   });
 
   test("the theme button turns the screen light and back, and this browser keeps the choice", async () => {
