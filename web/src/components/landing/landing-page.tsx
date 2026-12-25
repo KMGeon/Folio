@@ -91,6 +91,13 @@ function Inbox({ text }: { text: LandingText["inbox"] }) {
               {text.answer}
             </p>
           </div>
+          <div className={cn(letter, "bg-[#d9e9fb] text-ink")}>
+            <AgentFace name="Muse" />
+            <p>
+              <span className="block font-bold text-[#0b4bb3]">Muse</span>
+              {text.approval}
+            </p>
+          </div>
         </div>
       </div>
     </section>
