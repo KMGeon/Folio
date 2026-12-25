@@ -63,7 +63,7 @@ export function Providers({ children }: { children: ReactNode }) {
           <LayerProvider>
             <QueryClientProvider client={queryClient}>
               {children}
-              <Toaster position="bottom-right" />
+              <Toaster position="bottom-right" containerAriaLabel="알림" toastOptions={{ closeButtonAriaLabel: "알림 닫기" }} />
             </QueryClientProvider>
           </LayerProvider>
         </LinkProvider>
