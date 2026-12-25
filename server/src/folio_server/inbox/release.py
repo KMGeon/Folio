@@ -5,6 +5,6 @@
 """
 
 # 이 server 가 아는 최신 folio-memory 플러그인 판. plugins/sync.py --check 가 plugin.json 과 같은지 본다.
-PLUGIN_VERSION = "0.6.2"
+PLUGIN_VERSION = "0.7.0"
 # 판 모양: 숫자 세 마디만. 에이전트가 이 문자열을 명령에 쓰지 않지만, 이상한 값은 처음부터 받지 않는다.
 VERSION_PATTERN = r"^\d{1,4}\.\d{1,4}\.\d{1,4}$"
