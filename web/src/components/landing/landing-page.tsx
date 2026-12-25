@@ -5,15 +5,19 @@ import type { Locale } from "@/lib/i18n/locale";
 import { GITHUB_URL } from "@/lib/site/menu";
 import { cn } from "@/lib/utils";
 
+import { AgentMarks } from "./agent-marks";
 import { BenchmarkBars } from "./benchmark-bars";
 import { HeroScene } from "./hero-scene";
 import { LandingHeader } from "./landing-header";
+import { MemoryPaths } from "./memory-paths";
 import { Heading, Lines, PixelLink, TextLink, WRAP } from "./parts";
-import { PixelScene, type SceneName } from "./pixel-scene";
+import { PixelScene } from "./pixel-scene";
+import { TreeLibrary } from "./tree-library";
 
 /**
- * The public landing page, one day in the memory forest: evening (what Folio is), night and
- * morning (how it works), then daylight for the inbox, the benchmark and the install.
+ * The public landing page: evening in front of the library tree (what Folio is), the paths a
+ * memory takes and the library cut open (how it works), then daylight for the inbox, the
+ * benchmark and the install.
  * Its colours are its own and do not follow the light/dark switch. Uses no server data
  * and calls no `/api/*`.
  */
@@ -24,7 +28,8 @@ export function LandingPage({ locale }: { locale: Locale }) {
       <LandingHeader locale={locale} text={text.nav} />
       <main>
         <Hero text={text.hero} />
-        <HowItWorks text={text.how} />
+        <MemoryPaths text={text.paths} />
+        <TreeLibrary text={text.library} />
         <Inbox text={text.inbox} />
         <Benchmark text={text.benchmark} />
         <Install text={text.install} />
@@ -37,43 +42,22 @@ export function LandingPage({ locale }: { locale: Locale }) {
 
 function Hero({ text }: { text: LandingText["hero"] }) {
   return (
-    <HeroScene notes={text.notes.map((note) => ({ from: text.noteBy(note.agent), text: note.text }))}>
-      <div className={cn(WRAP, "relative pt-[104px] md:pt-[clamp(120px,19svh,200px)]")}>
-        <h1 className="font-pixel text-[40px] leading-[1.24] font-bold [text-shadow:0_4px_#0b1f24] md:text-[72px]">
+    <HeroScene stored={text.stored} hint={text.hint}>
+      <div className={cn(WRAP, "pt-[104px] md:pt-[clamp(100px,14svh,150px)]")}>
+        <AgentMarks label={text.agents} />
+        <h1 className="mt-5 font-pixel text-[40px] leading-[1.24] font-bold [text-shadow:0_4px_#0b1f24] md:text-[72px]">
           <Lines of={text.title} />
         </h1>
-        <p className="mt-5 mb-7 max-w-[34em] text-[16px] md:text-[19px]">{text.lead}</p>
+        <p className="mt-5 mb-7 text-[16px] md:max-w-[min(34em,48vw)] md:text-[19px]">{text.lead}</p>
         <div className="flex flex-wrap items-center gap-x-6 gap-y-4">
           <PixelLink href="#install">{text.install}</PixelLink>
-          <TextLink href="#how">{text.more}</TextLink>
+          {/* On a plate: in a low window the sun stands right behind it. On phones the tree does, so it is left out. */}
+          <span className="bg-[#0f2a30e6] px-4 py-2.5 max-md:hidden">
+            <TextLink href="#paths">{text.more}</TextLink>
+          </span>
         </div>
       </div>
     </HeroScene>
-  );
-}
-
-const ACT_SCENES: readonly SceneName[] = ["evening", "night", "morning"];
-
-function HowItWorks({ text }: { text: LandingText["how"] }) {
-  return (
-    <section id="how" className="bg-night py-20 md:py-[110px]">
-      <div className={WRAP}>
-        <Heading lines={text.title} />
-        <p className="mt-4 max-w-[42em] text-[#c5d6cb]">{text.lead}</p>
-      </div>
-      {/* Wide screens: one landscape. Phones: the same landscape cut in three, each part above its words. */}
-      <PixelScene name="day" scale={4} label={text.picture} className="mt-14 h-[min(520px,42vw)] w-full max-md:hidden" />
-      <ol className={cn(WRAP, "mt-8 grid gap-8 md:mt-9 md:grid-cols-3 md:gap-12")}>
-        {text.acts.map((act, i) => (
-          <li key={act.title}>
-            <PixelScene name={ACT_SCENES[i]} scale={4} className="-mx-6 mb-5 h-[300px] w-[calc(100%+48px)] md:hidden" />
-            <h3 className="font-pixel text-[24px] leading-[1.4] font-bold">{act.title}</h3>
-            <p className="mt-2 text-[16px] text-[#c5d6cb]">{act.body}</p>
-            <p className="mt-3 text-base text-[#a7dc72]">{act.sample}</p>
-          </li>
-        ))}
-      </ol>
-    </section>
   );
 }
 

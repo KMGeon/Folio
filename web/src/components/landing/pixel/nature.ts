@@ -1,4 +1,4 @@
-import { blend, pick, seeded, threshold, type Line, type Ramp, type Raster } from "./raster";
+import { pick, seeded, threshold, type Line, type Ramp, type Raster } from "./raster";
 
 /** Every ramp runs from dark to light, except the skies, which run from top to horizon. */
 export const RAMPS = {
@@ -8,9 +8,6 @@ export const RAMPS = {
   mid: ["#173a35", "#1f5045", "#2f6a50", "#4f8a57", "#8fae62"],
   far: ["#3a6a60", "#4f8069", "#7a9a70", "#b3ab72"],
   dusk: ["#0f2a30", "#15393b", "#1f4e49", "#3a6a58", "#6d8a62", "#b79a64", "#f0a860", "#f8cf86"],
-  night: ["#081320", "#0a1a2a", "#0d2435", "#123040", "#1c4350"],
-  daybreak: ["#1c4350", "#3f7f82", "#8cc4ae", "#f9efca"],
-  dawn: ["#5fa7a0", "#8cc4ae", "#bcdcb4", "#e4ecc0", "#f9efca", "#fbdca0"],
 } satisfies Record<string, Ramp>;
 
 /** A rolling line: two waves added up. */
@@ -22,24 +19,6 @@ export function sky(to: Raster, ramp: Ramp, height: number): void {
   for (let y = 0; y < height; y++) for (let x = 0; x < to.width; x++) to.set(x, y, pick(ramp, y / height, x, y));
 }
 
-/** Which two neighbours of `count` columns pixel `x` lies between, and how far along. */
-function between(x: number, width: number, count: number): [number, number] {
-  const at = (x / width) * (count - 1);
-  const left = Math.min(count - 2, Math.floor(at));
-  return [left, at - left];
-}
-
-/** A sky whose time of day changes from left to right. */
-export function skyAcross(to: Raster, skies: readonly Ramp[], height: number): void {
-  for (let x = 0; x < to.width; x++) {
-    const [i, t] = between(x, to.width, skies.length);
-    const eased = t * t * (3 - 2 * t);
-    for (let y = 0; y < height; y++) {
-      to.set(x, y, blend(pick(skies[i], y / height, x, y), pick(skies[i + 1], y / height, x, y), eased, x, y));
-    }
-  }
-}
-
 export function hill(to: Raster, line: Line, ramp: Ramp, depth: number): void {
   for (let x = 0; x < to.width; x++) {
     const top = Math.round(line(x));
@@ -48,17 +27,6 @@ export function hill(to: Raster, line: Line, ramp: Ramp, depth: number): void {
       const edge = y - top < 2 ? 0.25 : 0;
       const light = 1 - ((y - top) / depth) * 0.95 + slope * 0.03 + Math.sin(x * 0.05 + y * 0.12) * 0.06 + edge;
       to.set(x, y, pick(ramp, light, x, y));
-    }
-  }
-}
-
-/** A hill lit by the sky above it, for `skyAcross`. */
-export function hillAcross(to: Raster, line: Line, ramps: readonly Ramp[], depth: number): void {
-  for (let x = 0; x < to.width; x++) {
-    const [i, t] = between(x, to.width, ramps.length);
-    for (let y = Math.round(line(x)); y < to.height; y++) {
-      const light = 1.05 - (y - line(x)) / depth;
-      to.set(x, y, blend(pick(ramps[i], light, x, y), pick(ramps[i + 1], light, x, y), t, x, y));
     }
   }
 }
@@ -85,28 +53,25 @@ export function pine(to: Raster, x: number, base: number, height: number, ramp: 
   to.set(x, base + 1, ramp[0]);
 }
 
-/** Pines scattered along a line. `rampAt` gets how far across (0..1) the pine stands. */
+/** Pines scattered along a line. */
 export function pines(
   to: Raster,
-  { line, count, seed, min, spread, rampAt }: {
-    line: Line; count: number; seed: number; min: number; spread: number; rampAt: (across: number) => Ramp;
-  },
+  { line, count, seed, min, spread, ramp }: { line: Line; count: number; seed: number; min: number; spread: number; ramp: Ramp },
 ): void {
   const random = seeded(seed);
   for (let i = 0; i < count; i++) {
     const x = Math.floor(random() * to.width);
-    pine(to, x, Math.trunc(line(x) + 3), min + Math.floor(random() * spread), rampAt(x / to.width));
+    pine(to, x, Math.trunc(line(x) + 3), min + Math.floor(random() * spread), ramp);
   }
 }
 
-/** The sun with its dithered glow. `above` hides it behind a hill. */
+/** The sun with its dithered glow. */
 export function sun(
   to: Raster,
-  { x, y, radius, core, glow, above }: { x: number; y: number; radius: number; core: string; glow: string; above?: Line },
+  { x, y, radius, core, glow }: { x: number; y: number; radius: number; core: string; glow: string },
 ): void {
   for (let j = -radius * 2; j <= radius * 2; j++) {
     for (let i = -radius * 2; i <= radius * 2; i++) {
-      if (above && y + j >= above(x + i)) continue;
       const d = Math.hypot(i, j) / radius;
       if (d < 1) to.set(x + i, y + j, core);
       else if (d < 2 && (2 - d) * 0.57 > threshold(x + i, y + j)) to.set(x + i, y + j, glow);
@@ -114,15 +79,8 @@ export function sun(
   }
 }
 
-export function moon(to: Raster, x: number, y: number): void {
-  for (let j = -9; j <= 9; j++) {
-    for (let i = -9; i <= 9; i++) {
-      if (i * i + j * j < 78 && (i + 4) ** 2 + (j + 3) ** 2 > 58) to.set(x + i, y + j, "#fdeeb8");
-    }
-  }
-}
-
-type Blob = readonly [x: number, y: number, radius: number];
+/** One round clump of leaves. */
+export type Blob = readonly [x: number, y: number, radius: number];
 /** The crown, in trunk lengths from the foot of the tree. */
 const CROWN: readonly Blob[] = [
   [-0.62, 1.12, 0.36], [0.66, 1.06, 0.36], [-0.3, 1, 0.3], [0.34, 0.98, 0.28], [0, 1.5, 0.52], [-0.46, 1.42, 0.4],
@@ -131,7 +89,7 @@ const CROWN: readonly Blob[] = [
   [0.62, 0.86, 0.15], [-0.52, 0.88, 0.15], [-0.36, 1.24, 0.2], [0.2, 1.28, 0.2], [0.02, 1.72, 0.2], [0.62, 1.24, 0.18],
 ];
 
-function foliage(to: Raster, blobs: readonly Blob[], ramp: Ramp): void {
+export function foliage(to: Raster, blobs: readonly Blob[], ramp: Ramp): void {
   const random = seeded(7);
   const noise = Array.from({ length: 512 }, random);
   const pad = 3;

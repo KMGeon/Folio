@@ -1,51 +1,46 @@
 "use client";
 
-import { useRef, useState, type PointerEvent, type ReactNode } from "react";
+import { useCallback, useState, type ReactNode } from "react";
 
-import type { Spot } from "./pixel/raster";
-import { PixelScene } from "./pixel-scene";
+import { cn } from "@/lib/utils";
 
-/** How near the pointer has to be to a leaf, in CSS pixels. */
-const REACH = 40;
-const NOTE_WIDTH = 270;
+import { ForestStage } from "./forest-stage";
 
-/** The opening scene. Pointing at a falling leaf reads the (made-up) note it carries. */
-export function HeroScene({ notes, children }: { notes: readonly { from: string; text: string }[]; children: ReactNode }) {
-  const spots = useRef<readonly Spot[]>([]);
-  const [note, setNote] = useState<{ index: number; x: number; y: number } | null>(null);
+/** The board starts here, and counts every acorn the visitor sees carried in. */
+const STORED_BEFORE = 24;
 
-  const point = (event: PointerEvent<HTMLElement>) => {
-    const box = event.currentTarget.getBoundingClientRect();
-    const x = event.clientX - box.left;
-    const y = event.clientY - box.top;
-    const index = spots.current.findIndex((s) => Math.hypot(s.x - x, s.y - y) < REACH);
-    setNote(index < 0 ? null : { index, x: Math.min(x + 18, box.width - NOTE_WIDTH), y: Math.max(8, y - 72) });
-  };
-  const shown = note && notes[note.index % notes.length];
+/** The opening scene: the forest, the board that counts the acorns, and a hint until the first click. */
+export function HeroScene({ stored, hint, children }: { stored: string; hint: string; children: ReactNode }) {
+  const [carried, setCarried] = useState(0);
+  const [dropped, setDropped] = useState(false);
+  const store = useCallback(() => setCarried((n) => n + 1), []);
 
   return (
-    <section onPointerMove={point} onPointerLeave={() => setNote(null)} className="relative h-svh min-h-[680px] overflow-hidden">
-      <PixelScene
-        name="hero"
-        scale={5}
-        phoneScale={4}
-        className="absolute inset-0 size-full"
-        onSpots={(next) => {
-          spots.current = next;
-        }}
-      />
-      {children}
-      {note && shown ? (
-        // For the pointer only: the same kind of note is written out further down the page.
-        <p
-          aria-hidden
-          className="pointer-events-none absolute z-10 max-w-[250px] bg-paper px-3.5 py-2.5 text-base text-ink shadow-[4px_4px_0_#0b1f2499]"
-          style={{ left: note.x, top: note.y }}
-        >
-          <span className="block text-xs text-moss">{shown.from}</span>
-          {shown.text}
-        </p>
-      ) : null}
+    <section>
+      <ForestStage onStored={store} onDrop={() => setDropped(true)} className="h-svh min-h-[680px] cursor-crosshair">
+        {children}
+        {/* Both only make sense next to the moving picture. */}
+        <div aria-hidden className="pointer-events-none">
+          <p
+            className={cn(
+              "absolute bottom-3.5 left-1/2 -translate-x-1/2 bg-[#0f2a30e6] px-4 py-2 text-[15px] leading-6 whitespace-nowrap transition-opacity duration-300 motion-reduce:hidden md:bottom-[22px]",
+              dropped && "opacity-0",
+            )}
+          >
+            {hint}
+          </p>
+          <p
+            key={carried}
+            className={cn(
+              "absolute right-4 bottom-[66px] flex items-center gap-2 bg-[#5b3b22] px-3 py-2 text-base leading-6 shadow-[inset_0_0_0_3px_#a8713d] md:right-[max(24px,calc(50%-600px))] md:bottom-[22px] md:px-4 md:py-2.5",
+              carried > 0 && "pixel-hop",
+            )}
+          >
+            {stored}
+            <b className="font-pixel text-[24px] leading-none text-[#f8cf86]">{STORED_BEFORE + carried}</b>
+          </p>
+        </div>
+      </ForestStage>
     </section>
   );
 }

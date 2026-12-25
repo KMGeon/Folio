@@ -289,10 +289,46 @@ html[data-theme="light"] > body > [data-astryx-theme] {
   .pixel-blocks {
     background: repeating-linear-gradient(90deg, currentColor 0 12px, transparent 12px 16px);
   }
+  /* A dotted thread between two marks, with an acorn on its way. */
+  .pixel-thread {
+    position: relative;
+    height: 4px;
+    background: repeating-linear-gradient(90deg, #fbf5e2aa 0 3px, transparent 3px 8px);
+  }
+  .pixel-thread::after {
+    content: "";
+    position: absolute;
+    top: -1px;
+    left: 50%;
+    width: 5px;
+    height: 5px;
+    background: #f0a860;
+  }
 }
 
 @media (prefers-reduced-motion: no-preference) {
   html:has([data-landing]) {
     scroll-behavior: smooth;
+  }
+  .pixel-thread::after {
+    animation: pixel-thread 2.4s linear infinite;
+  }
+  .pixel-hop {
+    animation: pixel-hop 0.3s steps(3);
+  }
+}
+
+@keyframes pixel-thread {
+  from {
+    left: 0;
+  }
+  to {
+    left: calc(100% - 5px);
+  }
+}
+
+@keyframes pixel-hop {
+  50% {
+    transform: translateY(-6px);
   }
 }

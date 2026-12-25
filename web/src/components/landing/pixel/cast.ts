@@ -1,6 +1,6 @@
 /**
  * Who appears in the scenes. A squirrel is Folio at work, a screen with a face is an agent,
- * a leaf is something worth remembering. `ground` is always the row the feet stand on.
+ * an acorn is one thing worth remembering. `ground` is always the row the feet stand on.
  */
 type Ctx = CanvasRenderingContext2D;
 type Palette = Readonly<Record<string, string>>;
@@ -89,10 +89,9 @@ const FURS = {
   brown: { b: "#c07a3e", B: "#8a4e26", c: "#f7e3bd" },
   grey: { b: "#98a3ae", B: "#66727e", c: "#eef1ee" },
   cream: { b: "#ecca92", B: "#b98f52", c: "#fff6de" },
-  red: { b: "#d2603f", B: "#92352a", c: "#fadcc0" },
 };
 export type Fur = keyof typeof FURS;
-export type Load = "leaf" | "gold" | "page" | "brief" | "letter";
+export type Load = "acorn" | "page" | "brief" | "letter";
 
 const sprites = new Map<string, Sprite>();
 function sprite(key: string, rows: readonly string[], palette: Palette): Sprite {
@@ -102,6 +101,14 @@ function sprite(key: string, rows: readonly string[], palette: Palette): Sprite 
     sprites.set(key, made);
   }
   return made;
+}
+
+const ACORN = ["...S...", ".CCCCC.", "CCcCCCC", ".NNNNN.", ".NmNNN.", ".NNNNN.", "..NNN..", "...N..."];
+const ACORN_COLORS: Palette = { S: "#5b3b22", C: "#7a4e2a", c: "#a8713d", N: "#d98f3e", m: "#f8cf86" };
+
+/** One memory, 9×10 pixels with its outline. */
+export function acorn(ctx: Ctx, x: number, y: number): void {
+  ctx.drawImage(sprite("acorn", ACORN, ACORN_COLORS).right, Math.trunc(x), Math.trunc(y));
 }
 
 export type SquirrelPose = {
@@ -148,23 +155,15 @@ export function squirrel(ctx: Ctx, x: number, ground: number, pose: SquirrelPose
   paint(17, 10, 1, 1, "#f0a08a");
 
   if (!load) return;
-  carry(paint, load);
+  if (load === "acorn") acorn(ctx, left + (flip ? -5 : 16), top + 10);
+  else carry(paint, load);
   const reach = load === "brief" ? 3 : 2;
   paint(15, 13, reach, 2, coat.b);
   paint(15, 15, reach, 1, INK);
 }
 
-function carry(paint: ReturnType<typeof brush>, load: Load): void {
-  if (load === "leaf" || load === "gold") {
-    const { L, G, D } = LEAF_COLORS[load === "leaf" ? "green" : "gold"];
-    paint(18, 11, 4, 1, INK);
-    paint(17, 12, 6, 4, INK);
-    paint(18, 16, 3, 1, INK);
-    paint(19, 12, 3, 1, L);
-    paint(18, 13, 4, 2, G);
-    paint(18, 15, 2, 1, D);
-    paint(20, 14, 2, 1, D);
-  } else if (load === "brief") {
+function carry(paint: ReturnType<typeof brush>, load: Exclude<Load, "acorn">): void {
+  if (load === "brief") {
     paint(18, 7, 10, 11, INK);
     paint(19, 8, 8, 9, PAPER);
     paint(19, 8, 8, 2, OLIVE);
@@ -183,12 +182,12 @@ function carry(paint: ReturnType<typeof brush>, load: Load): void {
   }
 }
 
-/** `typing` works, `waiting` has not heard yet, `happy` got its page. */
-export type Mood = "typing" | "waiting" | "happy";
+/** `waiting` has not heard yet, `happy` got its page. */
+export type Mood = "waiting" | "happy";
 const GLOW = "#a9ec5e";
 
 /** An agent: a small screen with a face, 20 pixels wide. */
-export function agent(ctx: Ctx, x: number, ground: number, mood: Mood, t: number, light = "#f0a860"): void {
+export function agent(ctx: Ctx, x: number, ground: number, mood: Mood, light = "#f0a860"): void {
   const paint = brush(ctx, x, ground - 19);
   shadow(ctx, Math.trunc(x) + 2, ground, 16);
   paint(1, 0, 18, 16, INK);
@@ -204,14 +203,7 @@ export function agent(ctx: Ctx, x: number, ground: number, mood: Mood, t: number
   paint(3, 17, 14, 3, INK);
   paint(4, 18, 12, 1, "#efe6cf");
 
-  if (mood === "typing") {
-    let left = Math.trunc(t * 7) % 22;
-    for (const [row, length, color] of [[4, 7, GLOW], [6, 5, light], [8, 8, GLOW]] as const) {
-      const shown = Math.min(length, left);
-      if (shown > 0) paint(5, row, shown, 1, color);
-      left = Math.max(0, left - length);
-    }
-  } else if (mood === "waiting") {
+  if (mood === "waiting") {
     paint(7, 5, 2, 3, GLOW);
     paint(12, 5, 2, 3, GLOW);
     paint(9, 9, 3, 1, GLOW);

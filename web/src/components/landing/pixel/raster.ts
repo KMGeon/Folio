@@ -3,8 +3,8 @@
  * and the steps between them are mixed with an ordered 4×4 pattern.
  */
 
-/** Draws one moment of a scene; may say where its falling leaves are. */
-export type Frame = (ctx: CanvasRenderingContext2D, seconds: number) => readonly Spot[] | void;
+/** Draws one moment of a scene. `step` is the seconds since the last one, 0 when only drawing again. */
+export type Frame = (ctx: CanvasRenderingContext2D, seconds: number, step: number) => void;
 /** Prepares a scene for a canvas of this many art pixels. */
 export type Scene = (width: number, height: number) => Frame;
 export type Spot = { x: number; y: number };
@@ -40,7 +40,7 @@ function rgb(hex: string): Rgb {
 const blends = new Map<string, string>();
 const BLEND_STEPS = 8;
 
-/** Between two colours in eight dithered steps, for places where the time of day changes sideways. */
+/** Between two colours, in eight dithered steps. */
 export function blend(from: string, to: string, t: number, x: number, y: number): string {
   const at = t * BLEND_STEPS;
   const step = Math.min(BLEND_STEPS, Math.floor(at) + (at % 1 > threshold(x + 2, y + 1) ? 1 : 0));

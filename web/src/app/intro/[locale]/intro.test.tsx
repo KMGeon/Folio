@@ -1,5 +1,5 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { render, screen } from "@testing-library/react";
+import { act, fireEvent, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import type { ReactNode } from "react";
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
@@ -12,6 +12,9 @@ import { LocaleProvider } from "@/lib/i18n/locale-context";
 const HANGUL = /[가-힣]/;
 const fetchSpy = vi.fn();
 const reload = vi.fn();
+
+/** Whether the visitor asked for less motion. */
+let calm = false;
 
 const show = (locale: Locale, page: ReactNode) =>
   render(
@@ -26,9 +29,12 @@ beforeEach(() => {
   fetchSpy.mockReset();
   fetchSpy.mockImplementation(async () => Response.json({ google: false, password: true, setup_required: false }));
   vi.stubGlobal("fetch", fetchSpy);
+  calm = false;
+  vi.stubGlobal("matchMedia", () => Object.assign(new EventTarget(), { matches: calm }));
   vi.stubGlobal("location", { origin: "https://folio.test", search: "", assign: vi.fn(), reload });
 });
 afterEach(() => {
+  vi.useRealTimers();
   vi.restoreAllMocks();
   vi.unstubAllGlobals();
   reload.mockReset();
@@ -68,6 +74,64 @@ describe("the landing page", () => {
     expect(document.cookie).toContain(`folio_locale=${next}`);
     expect(reload).toHaveBeenCalledOnce();
   });
+});
+
+describe("the memory paths", () => {
+  const board = () => {
+    const { container } = show("en", <LandingPage locale="en" />);
+    const section = container.querySelector<HTMLElement>("#paths")!;
+    const card = (name: RegExp) => within(section).getByRole("button", { name });
+    const lit = () => [...section.querySelectorAll("[data-lit=true]")].map((el) => el.textContent?.trim());
+    return { section, card, lit };
+  };
+
+  test("a memory lights the agents that used it", () => {
+    const { section, card, lit } = board();
+    fireEvent.click(card(/^Payment timeout/));
+    expect(lit()).toEqual(["Payment timeoutSet it to 30 seconds", "Claude Code 2"]);
+    expect(section).toHaveTextContent("Payments keep dropping");
+  });
+
+  test("an agent lights every memory it used, and is the one that answers", () => {
+    const { section, card, lit } = board();
+    fireEvent.click(card(/^MCP agents/));
+    expect(lit()).toEqual(["ToneShort answers in plain English", "MCP agents 1"]);
+    expect(section.querySelector("[aria-live]")).toHaveTextContent("MCP agentsGot it: short and plain.");
+    fireEvent.click(card(/^Codex/));
+    expect(lit()).toHaveLength(4);
+    expect(card(/^Codex/)).toHaveAttribute("aria-pressed", "true");
+  });
+
+  test("goes through the memories by itself, silently, until the visitor picks one", () => {
+    vi.useFakeTimers();
+    const { section, card, lit } = board();
+    const live = section.querySelector("[aria-live]");
+    act(() => vi.advanceTimersByTime(4600));
+    expect(lit()[0]).toMatch(/^Payment timeout/);
+    expect(live).toHaveAttribute("aria-live", "off");
+    fireEvent.click(card(/^Typeface/));
+    act(() => vi.advanceTimersByTime(20_000));
+    expect(lit()[0]).toMatch(/^Typeface/);
+    expect(live).toHaveAttribute("aria-live", "polite");
+  });
+
+  test("stands still for visitors who asked for less motion", () => {
+    vi.useFakeTimers();
+    calm = true;
+    const { lit } = board();
+    act(() => vi.advanceTimersByTime(20_000));
+    expect(lit()[0]).toMatch(/^Deploy steps/);
+  });
+});
+
+test("the tree library: a floor picked by its words stays lit", () => {
+  vi.useFakeTimers();
+  show("ko", <LandingPage locale="ko" />);
+  const shelves = screen.getByRole("button", { name: /^서가/ });
+  fireEvent.click(shelves);
+  act(() => vi.advanceTimersByTime(20_000));
+  expect(shelves).toHaveAttribute("aria-pressed", "true");
+  expect(screen.getByRole("button", { name: /^대출 창구/ })).toHaveAttribute("aria-pressed", "false");
 });
 
 describe("the sign-in screen", () => {

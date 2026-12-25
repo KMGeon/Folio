@@ -7,16 +7,15 @@ import { landingText } from "@/lib/i18n/landing";
 import type { Locale } from "@/lib/i18n/locale";
 import { cn } from "@/lib/utils";
 
+import { ForestStage } from "./forest-stage";
 import { LanguageButton } from "./language-button";
 import { WRAP } from "./parts";
-import { PixelScene } from "./pixel-scene";
 
 /** The sign-in card in front of the evening forest, dark in either theme. */
 export function SignInScreen({ locale }: { locale: Locale }) {
   const { signIn } = landingText(locale);
   return (
-    <div className="on-forest relative isolate flex min-h-svh flex-col overflow-hidden bg-forest text-paper">
-      <PixelScene name="hero" scale={5} phoneScale={4} className="absolute inset-0 -z-10 size-full" />
+    <ForestStage className="on-forest flex min-h-svh flex-col bg-forest text-paper">
       <header className={cn(WRAP, "flex h-[76px] items-center justify-between text-[15px]")}>
         <Link href="/" aria-label={signIn.back} className="pixel-focus">
           <Wordmark />
@@ -39,6 +38,6 @@ export function SignInScreen({ locale }: { locale: Locale }) {
           </p>
         </div>
       </main>
-    </div>
+    </ForestStage>
   );
 }

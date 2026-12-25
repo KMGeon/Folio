@@ -13,7 +13,8 @@ const LINK = "pixel-focus py-2 whitespace-nowrap hover:underline hover:underline
 /** Over the evening sky. The section links are left out on phones, where the page is a short scroll. */
 export function LandingHeader({ locale, text }: { locale: Locale; text: LandingText["nav"] }) {
   const sections = [
-    ["#how", text.how],
+    ["#paths", text.paths],
+    ["#library", text.library],
     ["#inbox", text.inbox],
     ["#benchmark", text.benchmark],
     ["#install", text.install],
@@ -26,7 +27,7 @@ export function LandingHeader({ locale, text }: { locale: Locale; text: LandingT
           <Wordmark />
         </Link>
         <nav aria-label={text.label} className="mr-auto hidden lg:block">
-          <ul className="flex gap-7">
+          <ul className="flex gap-6 xl:gap-7">
             {sections.map(([href, label]) => (
               <li key={href}>
                 <Link href={href} className={LINK}>
