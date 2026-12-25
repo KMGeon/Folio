@@ -7,6 +7,7 @@ import { DOC_PAGES } from "@/content/docs.gen";
 
 import { API_SECTIONS } from "@/lib/api-docs";
 
+import { parseBenchmark } from "./benchmark";
 import { DOC_LINKS, locateDoc } from "./docs";
 import { SITE_MENU } from "./menu";
 import { searchDocs } from "./search";
@@ -83,6 +84,19 @@ describe("docs search", () => {
     expect(searchDocs(index, "웹훅 서명").every((e) => /서명/.test(`${e.heading}${e.text}`))).toBe(true);
     expect(searchDocs(index, "웹훅 없는낱말")).toEqual([]);
     expect(searchDocs(index, "  ")).toEqual([]);
+  });
+});
+
+describe("parseBenchmark", () => {
+  test("reads the numbers of the benchmark doc", () => {
+    const code = /```benchmark\n([\s\S]*?)```/.exec(DOC_PAGES.benchmark.body)?.[1] ?? "";
+    expect(parseBenchmark(code)?.rows).toHaveLength(5);
+  });
+
+  test("gives up on anything else", () => {
+    expect(parseBenchmark("그림")).toBeNull();
+    expect(parseBenchmark('{"title":"가","rows":[]}')).toBeNull();
+    expect(parseBenchmark('{"title":"가","rows":[{"system":"나","accuracy":1}]}')).toBeNull();
   });
 });
 
