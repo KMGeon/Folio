@@ -161,9 +161,9 @@ function FloorTile({
       )}
     >
       <span className="text-xs text-fg-muted">{level}</span>
-      <span className="text-2xl leading-8 font-bold tabular-nums">
+      <span className="font-pixel text-2xl leading-8 font-bold tabular-nums">
         {value}
-        <span className="ml-1 text-[13px] font-medium text-fg-muted">{unit}</span>
+        <span className="ml-1 font-sans text-[13px] font-medium text-fg-muted">{unit}</span>
       </span>
       {next ? <span className="ml-auto text-[11px] text-fg-faint">{next}</span> : null}
       <span className="w-full truncate text-xs text-fg-muted">{note}</span>

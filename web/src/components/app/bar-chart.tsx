@@ -39,7 +39,10 @@ const GAP = 2;
 /** One row of the chart: the bar's name and one value per series, by place (`s0`, `s1`, …). */
 type Row = { label: string } & Record<`s${number}`, number>;
 
-/** A part of a bar. Only the top one is rounded; the others leave a gap to the one above. */
+/** The step cut out of the top corners of a bar, in px: pixel art has no round ones. */
+const STEP = 4;
+
+/** A part of a bar. Only the top one has its corners cut; the others leave a gap to the one above. */
 function part(place: number, count: number) {
   return function Part({ x, y, width, height, fill, payload }: BarShapeProps) {
     const row = payload as Row;
@@ -48,11 +51,13 @@ function part(place: number, count: number) {
     const cut = isTop ? 0 : Math.min(GAP, Math.max(0, height - 1));
     const top = y + cut;
     const tall = height - cut;
-    const r = isTop ? Math.min(4, width / 2, tall) : 0;
+    const [left, right, foot] = [Math.round(x), Math.round(x + width), y + height];
+    // Thin bars have no room for a step.
+    const step = isTop && right - left > STEP * 3 ? Math.min(STEP, tall / 2) : 0;
     return (
       <path
         fill={fill}
-        d={`M${x},${y + height}V${top + r}q0,${-r} ${r},${-r}H${x + width - r}q${r},0 ${r},${r}V${y + height}Z`}
+        d={`M${left},${foot}V${top + step}h${step}v${-step}H${right - step}v${step}h${step}V${foot}Z`}
       />
     );
   };

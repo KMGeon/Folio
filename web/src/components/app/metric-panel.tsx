@@ -57,12 +57,12 @@ export function MetricPanel<K extends string>({
                 </span>
                 <span
                   className={cn(
-                    "mt-1 block text-2xl leading-8 font-bold tabular-nums",
+                    "mt-1 block font-pixel text-2xl leading-8 font-bold tabular-nums",
                     on ? "text-fg" : "text-fg-faint group-hover:text-fg-muted",
                   )}
                 >
                   {m.value ?? "-"}
-                  <span className="ml-0.5 text-[13px] font-medium">{m.unit}</span>
+                  <span className="ml-1 font-sans text-[13px] font-medium">{m.unit}</span>
                 </span>
                 {/* The line is kept while the note loads, so nothing jumps. */}
                 <span className="block min-h-[18px] text-[12px] text-fg-muted">{m.note}</span>

@@ -294,6 +294,25 @@ html:has([data-site]) [data-astryx-theme] {
 }
 
 /*
+ * The signed-in screens borrow the stepped corners of the pixel art: cards three dots deep, controls
+ * two, labels one (a dot is 2px). A browser without `corner-shape` keeps the plain round corners.
+ */
+@supports (corner-shape: notch) {
+  html:has([data-app-content]) :is(.rounded-xl, .rounded-lg, .rounded-2xl, .rounded-md, .rounded, .rounded-sm, .rounded-full, .rounded-\[4px\]) {
+    corner-shape: notch;
+  }
+  html:has([data-app-content]) :is(.rounded-xl, .rounded-lg) {
+    border-radius: 6px;
+  }
+  html:has([data-app-content]) :is(.rounded-2xl, .rounded-md) {
+    border-radius: 4px;
+  }
+  html:has([data-app-content]) :is(.rounded, .rounded-sm, .rounded-full, .rounded-\[4px\]) {
+    border-radius: 2px;
+  }
+}
+
+/*
  * The signed-in screens always keep room for the (thin) page scrollbar, from 768px up,
  * so long and short pages line up.
  */

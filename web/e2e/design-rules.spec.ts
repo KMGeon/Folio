@@ -8,8 +8,8 @@ const SCREENS = [
   "/home", "/inbox", "/memories", "/memories?id=900", "/memories?tab=recall", "/pages", "/pages/work/page-1", "/brief", "/dream",
   "/start", "/tokens", "/api-docs", "/usage", "/jobs", "/settings",
 ];
-/** Text sizes of the app. 15px: the logo and the name in the top bar. */
-const SIZES = [11, 12, 13, 14, 15, 20, 24];
+/** Text sizes of the app. 18 and 24px: the pixel font, sharp only at multiples of its grid. */
+const SIZES = [11, 12, 13, 14, 15, 18, 24];
 
 /** Everything on the page that breaks a rule, in words. */
 function breaches(page: Page) {
@@ -62,7 +62,7 @@ function breaches(page: Page) {
       if (seen(h) && getComputedStyle(h).fontSize !== "14px" && !h.closest("[aria-label$=대화]")) found.add(`card title is ${getComputedStyle(h).fontSize}: ${name(h)}`);
     }
     for (const b of main.querySelectorAll("[data-slot=button], [data-slot=toggle], [data-slot=select-trigger], [data-slot=input]")) {
-      if (seen(b) && getComputedStyle(b).borderTopLeftRadius !== "6px") found.add(`corner is ${getComputedStyle(b).borderTopLeftRadius}: ${name(b)}`);
+      if (seen(b) && getComputedStyle(b).borderTopLeftRadius !== "4px") found.add(`corner is ${getComputedStyle(b).borderTopLeftRadius}: ${name(b)}`);
     }
     for (const row of main.querySelectorAll("[data-slot=table-header] tr")) {
       const h = row.getBoundingClientRect().height;
@@ -110,4 +110,12 @@ test("the frame: 176px menu, 44px bar, 12px between cards", async ({ page }) => 
   const [a, b] = [(await cards.nth(0).boundingBox())!, (await cards.nth(1).boundingBox())!];
   expect(Math.round(b.x - a.x - a.width)).toBe(12);
   expect((await page.locator("#app-main").boundingBox())!.y).toBe(44);
+});
+
+test("the side menu fits a window 640px high without scrolling", async ({ page }) => {
+  await page.setViewportSize({ width: 1024, height: 640 });
+  await open(page, "/home");
+  const menu = page.locator("aside").first();
+  await expect(menu.getByText("마지막 드림")).toBeInViewport({ ratio: 1 });
+  expect(await menu.evaluate((el) => el.scrollHeight - el.clientHeight)).toBe(0);
 });
