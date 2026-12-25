@@ -2,7 +2,7 @@
 
     uv run --with matplotlib python bench/scripts/chart.py bench/results/locomo-2026-12-21.json docs/assets/benchmark-locomo.png [ko|en|ja|zh-CN]
 
-Folio 줄은 파란색, 나머지는 회색 (강조 하나 + 회색). 세 칸이 같은 순서(정답률 높은 순)를 쓴다.
+첫 화면의 벤치마크 구간과 같은 저녁 숲 색이다: Folio 줄은 올리브 연두, 나머지는 흐린 이끼색. 세 칸이 같은 순서(정답률 높은 순)를 쓴다.
 """
 
 from __future__ import annotations
@@ -17,8 +17,8 @@ import matplotlib.pyplot as plt
 import matplotlib.ticker
 from matplotlib import font_manager
 
-ACCENT, MUTED = "#257de0", "#b4b4b4"
-INK, INK2, GRID, AXIS = "#191919", "#666666", "#e7e7e7", "#c2c2c2"
+ACCENT, MUTED = "#82dc28", "#7fa896"
+GROUND, INK, INK2, GRID, AXIS = "#0f2a30", "#fbf5e2", "#c5d6cb", "#1f4e49", "#3a6a58"
 
 FOLIO_ROWS = ("Folio (드림+원문 근거)", "Folio (원문 검색)", "Folio (드림 페이지만)")  # summarize.py 이름
 OTHERS = {"Hindsight (오픈소스)": "Hindsight", "mem0 (오픈소스)": "mem0"}
@@ -68,7 +68,7 @@ def main(src: str, out: str, lang: str = "ko") -> None:
     labels = OTHERS | dict(zip(FOLIO_ROWS, text["rows"], strict=True))
     font_manager.fontManager.addfont(FONTS + text["font"])
     family = font_manager.FontProperties(fname=FONTS + text["font"]).get_name()
-    plt.rcParams.update({"font.family": family, "font.size": 11, "text.color": INK})
+    plt.rcParams.update({"font.family": family, "font.size": 11, "text.color": INK, "axes.facecolor": GROUND, "ytick.labelcolor": INK})
     data = json.load(open(src))
     rows = sorted(data.items(), key=lambda kv: kv[1]["overall"])  # 위에서부터 높은 순 (barh 는 아래부터 그림)
     names = [labels.get(k, k) for k, _ in rows]
@@ -81,7 +81,7 @@ def main(src: str, out: str, lang: str = "ko") -> None:
     ]
     fig, axes = plt.subplots(1, 3, figsize=(13.5, 3.9), dpi=200, gridspec_kw={"wspace": 0.08})
     for i, (ax, (title, sub, vals, fmt, xmax)) in enumerate(zip(axes, panels, strict=True)):
-        ax.barh(range(len(vals)), vals, color=colors, height=0.62, edgecolor="white", linewidth=2)
+        ax.barh(range(len(vals)), vals, color=colors, height=0.62, edgecolor=GROUND, linewidth=2)
         top = xmax or max(vals) * 1.22
         ax.set_xlim(0, top)
         for y, v in enumerate(vals):
@@ -102,7 +102,7 @@ def main(src: str, out: str, lang: str = "ko") -> None:
         if k.startswith("Folio"):
             lbl.set_fontweight("bold")
     fig.text(0.005, -0.04, text["note"], fontsize=9, color=INK2)
-    fig.savefig(out, bbox_inches="tight", facecolor="white", pad_inches=0.25)
+    fig.savefig(out, bbox_inches="tight", facecolor=GROUND, pad_inches=0.3)
 
 
 if __name__ == "__main__":

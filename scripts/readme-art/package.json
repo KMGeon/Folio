@@ -1,0 +1,13 @@
+{
+  "name": "folio-readme-art",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "draw": "tsx draw.ts"
+  },
+  "dependencies": {
+    "@napi-rs/canvas": "^1.2.1",
+    "tsx": "^4.20.0",
+    "wawoff2": "^2.0.1"
+  }
+}
