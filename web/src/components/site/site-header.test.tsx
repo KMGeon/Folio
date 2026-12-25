@@ -74,9 +74,4 @@ describe("SiteHeader", () => {
     await user.click(button("어두운 화면으로"));
     expect(localStorage.getItem("folio-theme")).toBe("dark");
   });
-
-  test("the landing screen, always dark, has no theme button", () => {
-    render(<SiteHeader tone="night" signInHref="#sign-in" />);
-    expect(screen.queryByRole("button", { name: /화면으로$/ })).not.toBeInTheDocument();
-  });
 });

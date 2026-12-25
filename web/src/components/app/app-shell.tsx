@@ -99,7 +99,7 @@ function SignedOut({ pathname }: { pathname: string }) {
   return (
     <main id="app-main" className="flex min-h-dvh items-center justify-center bg-body px-4">
       <div className="flex w-full max-w-sm flex-col gap-5 rounded-xl border border-line bg-surface p-6">
-        <Brand size="sm" decorative />
+        <Brand decorative />
         <div className="flex flex-col gap-1">
           <h1 className="text-lg font-semibold">로그인이 필요합니다</h1>
           <p className="text-sm text-fg-muted">세션이 없거나 만료되었습니다. 다시 로그인하면 이 화면으로 돌아옵니다.</p>
@@ -243,7 +243,7 @@ function Sidebar({ areas, pathname, role }: { areas: NavArea[]; pathname: string
           aria-label="folio 홈"
           className="inline-flex items-center gap-2 rounded-md px-1 py-0.5 outline-none focus-visible:ring-2 focus-visible:ring-fg"
         >
-          <Brand size="sm" decorative />
+          <Brand decorative />
           <span aria-hidden className="text-[15px] font-bold">
             folio
           </span>

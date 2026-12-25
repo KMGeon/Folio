@@ -159,7 +159,7 @@ describe("AppShell", () => {
     renderShell();
     const home = screen.getByRole("link", { name: "folio 홈" });
     expect(home).toHaveAttribute("href", "/home");
-    expect(home.querySelector('img[src*="folio-mark"]')).not.toBeNull();
+    expect(home.querySelector('svg[data-brand="folio"]')).not.toBeNull();
   });
 
   test("on a memory screen 에이전트 is marked and its panel shows the memory screens", () => {

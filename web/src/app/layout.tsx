@@ -1,5 +1,4 @@
 import type { Metadata, Viewport } from "next";
-import { Newsreader } from "next/font/google";
 import localFont from "next/font/local";
 
 // globals.css MUST be the first stylesheet: it declares the cascade layer order.
@@ -14,16 +13,6 @@ const pretendard = localFont({
   src: "../../node_modules/pretendard/dist/web/variable/woff2/PretendardVariable.woff2",
   variable: "--font-pretendard",
   weight: "45 920",
-  display: "swap",
-});
-
-/** Serif italic for the "folio" wordmark only (`font-serif`); Korean text stays in Pretendard. */
-const newsreader = Newsreader({
-  subsets: ["latin"],
-  style: "italic",
-  variable: "--font-newsreader",
-  // Used on / and /login only; the signed-in screens should not download it.
-  preload: false,
   display: "swap",
 });
 
@@ -43,7 +32,7 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
   return (
     <html
       lang="ko"
-      className={`${pretendard.variable} ${newsreader.variable}`}
+      className={pretendard.variable}
       data-astryx-theme="folio"
       data-theme="dark"
       suppressHydrationWarning

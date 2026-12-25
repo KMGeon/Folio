@@ -4,7 +4,7 @@ import { ChevronDown, Menu, X } from "lucide-react";
 import Link from "next/link";
 import { useEffect, useId, useRef, useState, type PointerEvent } from "react";
 
-import { Brand } from "@/components/app/brand";
+import { Wordmark } from "@/components/app/brand";
 import { ThemeButton } from "@/components/app/theme-button";
 import type { DocLink } from "@/lib/site/docs";
 import { SITE_MENUS } from "@/lib/site/menu";
@@ -12,28 +12,17 @@ import { cn } from "@/lib/utils";
 
 const FOCUS = "outline-none focus-visible:ring-2 focus-visible:ring-fg";
 /** The drop shadow of every opened menu (docs/design-system.md). */
-const PANEL = "border border-line shadow-[0_8px_24px_rgba(0,0,0,.1)]";
-
-type Tone = "paper" | "night";
-/** The landing's own surface colour is see-through, so an opened menu there takes the night sky. */
-const PANEL_FILL: Record<Tone, string> = { paper: "bg-surface", night: "bg-space" };
+const PANEL = "border border-line bg-surface shadow-[0_8px_24px_rgba(0,0,0,.1)]";
 
 /** `pointer`: opened by hovering, so leaving closes it. `press`: opened by a click or a key. */
 type Open = { key: string; by: "pointer" | "press" } | null;
 
 /**
- * The public site's menu: on the landing screen (`tone="night"`) and above the docs,
- * use cases and status. From 768px each menu drops down on hover, click or Enter;
+ * The public site's menu, above the docs, use cases and status (the landing page has its own). From 768px each menu drops down on hover, click or Enter;
  * on a phone one button opens them all in a single list. Escape, a click elsewhere or
  * tabbing out closes it. `signInHref` is where 로그인 goes.
  */
-export function SiteHeader({
-  tone = "paper",
-  signInHref,
-}: {
-  tone?: Tone;
-  signInHref: string;
-}) {
+export function SiteHeader({ signInHref }: { signInHref: string }) {
   const [open, setOpen] = useState<Open>(null);
   const root = useRef<HTMLElement>(null);
   const close = () => setOpen(null);
@@ -71,10 +60,7 @@ export function SiteHeader({
       }}
     >
       <Link href="/" aria-label="folio 첫 화면" className={cn("mr-auto flex items-center gap-2.5 rounded-md", FOCUS)}>
-        <Brand decorative className="size-6" />
-        <span aria-hidden className="font-serif text-xl leading-none italic">
-          folio
-        </span>
+        <Wordmark />
       </Link>
 
       <nav aria-label="사이트 메뉴" className="hidden md:block">
@@ -94,7 +80,6 @@ export function SiteHeader({
                 key={menu.label}
                 label={menu.label}
                 items={menu.items}
-                tone={tone}
                 open={open?.key === menu.label}
                 onPress={() => press(menu.label)}
                 onHover={() => setOpen((now) => (now?.key === menu.label ? now : { key: menu.label, by: "pointer" }))}
@@ -106,8 +91,7 @@ export function SiteHeader({
         </ul>
       </nav>
 
-      {/* The landing sky is dark in either mode: a switch there would seem to do nothing. */}
-      {tone === "paper" ? <ThemeButton /> : null}
+      <ThemeButton />
 
       <a
         href={signInHref}
@@ -119,7 +103,7 @@ export function SiteHeader({
         로그인
       </a>
 
-      <PhoneMenu tone={tone} open={open?.key === "phone"} onPress={() => press("phone")} onPick={close} />
+      <PhoneMenu open={open?.key === "phone"} onPress={() => press("phone")} onPick={close} />
     </header>
   );
 }
@@ -127,7 +111,6 @@ export function SiteHeader({
 function DropMenu({
   label,
   items,
-  tone,
   open,
   onPress,
   onHover,
@@ -136,7 +119,6 @@ function DropMenu({
 }: {
   label: string;
   items: DocLink[];
-  tone: Tone;
   open: boolean;
   onPress: () => void;
   onHover: () => void;
@@ -166,7 +148,7 @@ function DropMenu({
       </button>
       {/* The padding above the box bridges the gap, so the mouse never leaves the menu on its way down. */}
       <div id={id} hidden={!open} className="absolute top-full right-0 z-30 pt-2">
-        <ul className={cn("w-[320px] p-2", PANEL, PANEL_FILL[tone])}>
+        <ul className={cn("w-[320px] p-2", PANEL)}>
           {items.map((item) => (
             <li key={item.href}>
               <MenuLink item={item} onPick={onPick} />
@@ -192,12 +174,10 @@ function MenuLink({ item, onPick }: { item: DocLink; onPick: () => void }) {
 }
 
 function PhoneMenu({
-  tone,
   open,
   onPress,
   onPick,
 }: {
-  tone: Tone;
   open: boolean;
   onPress: () => void;
   onPick: () => void;
@@ -223,7 +203,6 @@ function PhoneMenu({
         className={cn(
           "absolute inset-x-0 top-full z-30 max-h-[calc(100svh-96px)] overflow-y-auto overscroll-contain p-4",
           PANEL,
-          PANEL_FILL[tone],
         )}
       >
         {SITE_MENUS.map((menu) =>

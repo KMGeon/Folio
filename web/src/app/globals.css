@@ -14,9 +14,9 @@
 
 /*
  * Dark first, light on request (src/lib/theme-mode.ts): `data-theme` on <html> picks one half
- * of every light-dark() token. A `.on-space` block (the landing sky) is always dark.
+ * of every light-dark() token. A `.on-forest` block (the sign-in screen) is always dark.
  */
-@custom-variant dark (&:where([data-theme="dark"], [data-theme="dark"] *, .on-space, .on-space *));
+@custom-variant dark (&:where([data-theme="dark"], [data-theme="dark"] *, .on-forest, .on-forest *));
 
 /*
  * folio names for Tailwind classes in new code. Every one points at an Astryx
@@ -56,6 +56,12 @@
   --color-current-fill: var(--color-background-inverted);
   --color-on-current: var(--color-on-accent);
   --color-on-olive: #131518;
+  /* The memory forest (landing page, sign-in screen): the same in either mode. */
+  --color-forest: #0f2a30;
+  --color-night: #0a1a2a;
+  --color-moss: #24563a;
+  --color-paper: #fbf5e2;
+  --color-ink: #17302a;
   /* Chart series, in this fixed order (docs/design-system.md: checked for colour blindness). */
   --color-chart-1: light-dark(#58a312, #62ab1b);
   --color-chart-2: light-dark(#2563d9, #3f86ee);
@@ -80,10 +86,8 @@
   --text-lg--line-height: 22px;
   --font-heading: var(--font-sans);
   --font-mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
-  /* Only the "folio" wordmark: Newsreader italic, loaded in layout.tsx. */
-  --font-serif: var(--font-newsreader), ui-serif, Georgia, serif;
-
-  --color-space: var(--space);
+  /* Headlines of the landing page and the sign-in screen: Galmuri, loaded in app/intro/[locale]/layout.tsx. */
+  --font-pixel: var(--font-galmuri), var(--font-sans);
 
   /*
    * Corners: controls 6px (rounded-md), cards and panels 10px (rounded-lg/xl),
@@ -103,9 +107,6 @@
 
   /* Olive green. Fills only: 1.7:1 on white, so text uses text-brand. */
   --olive: #82dc28;
-
-  /* Background of the intro (/). The WebGL sky reads this same variable. */
-  --space: #05060f;
 }
 
 /*
@@ -233,10 +234,10 @@ html[data-theme="light"] > body > [data-astryx-theme] {
 }
 
 /*
- * The landing sky stays dark (a full-bleed hero, like the storefront banners): inside
- * `.on-space` the text and line tokens switch to light-on-dark.
+ * The sign-in card stands in the evening forest, dark in either mode: inside
+ * `.on-forest` the text and line tokens switch to light-on-dark.
  */
-.on-space {
+.on-forest {
   --color-text-primary: #f5f5f7;
   --color-text-secondary: #c4c4cc;
   --color-text-disabled: #9a9aa3;
@@ -252,231 +253,46 @@ html[data-theme="light"] > body > [data-astryx-theme] {
   color-scheme: dark;
 }
 
-/* Landing background (night-library.tsx): a fine grain over the canvas. */
-.grain {
-  opacity: 0.07;
-  mix-blend-mode: overlay;
-  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='2' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
-}
-
-/*
- * Landing opening: the page starts empty and pieces arrive one after another.
- * `--d` is each piece's delay.
- */
-@keyframes intro-in {
-  from {
-    opacity: 0;
-    filter: blur(10px);
-    transform: translateY(14px);
+/* The landing page and the sign-in screen are pixel art: corners cut one step, bars built from blocks. */
+@layer components {
+  /* Astryx gives every heading and paragraph the theme's own colour and size; here each section sets them. */
+  [data-landing] :is(h1, h2, h3, p) {
+    color: inherit;
+    font-size: inherit;
+    line-height: inherit;
   }
-  to {
-    opacity: 1;
-    filter: blur(0);
-    transform: none;
+  .pixel-corners {
+    --cut: 4px;
+    clip-path: polygon(
+      var(--cut) 0,
+      calc(100% - var(--cut)) 0,
+      calc(100% - var(--cut)) var(--cut),
+      100% var(--cut),
+      100% calc(100% - var(--cut)),
+      calc(100% - var(--cut)) calc(100% - var(--cut)),
+      calc(100% - var(--cut)) 100%,
+      var(--cut) 100%,
+      var(--cut) calc(100% - var(--cut)),
+      0 calc(100% - var(--cut)),
+      0 var(--cut),
+      var(--cut) var(--cut)
+    );
   }
-}
-
-.intro {
-  animation: intro-in 1100ms cubic-bezier(0.2, 0.7, 0.2, 1) var(--d, 0ms) both;
-}
-
-/* Live feed (live-feed.tsx). */
-@keyframes live-pulse {
-  0% {
-    box-shadow: 0 0 0 0 color-mix(in oklab, var(--olive) 70%, transparent);
+  .pixel-focus:focus-visible {
+    outline: 3px solid currentColor;
+    outline-offset: 3px;
   }
-  100% {
-    box-shadow: 0 0 0 7px transparent;
+  /* The cut corners would clip an outline outside the button. */
+  .pixel-corners.pixel-focus:focus-visible {
+    outline-offset: -8px;
   }
-}
-
-.live-dot {
-  width: 6px;
-  height: 6px;
-  border-radius: 9999px;
-  background: var(--olive);
-  animation: live-pulse 1.6s ease-out infinite;
-}
-
-@keyframes caret-blink {
-  50% {
-    opacity: 0;
+  .pixel-blocks {
+    background: repeating-linear-gradient(90deg, currentColor 0 12px, transparent 12px 16px);
   }
 }
 
-.caret {
-  display: inline-block;
-  width: 1.5px;
-  height: 1em;
-  margin-left: 1px;
-  vertical-align: -0.15em;
-  background: var(--olive);
-  animation: caret-blink 0.9s steps(1) infinite;
-}
-
-@keyframes feed-wait {
-  0%,
-  100% {
-    opacity: 0.25;
-  }
-  50% {
-    opacity: 1;
-  }
-}
-
-.feed-wait {
-  width: 6px;
-  height: 6px;
-  border-radius: 9999px;
-  background: currentColor;
-  animation: feed-wait 1.2s ease-in-out infinite;
-}
-
-/* A new row grows in from nothing and pushes the older ones down. */
-@keyframes feed-grow {
-  from {
-    grid-template-rows: 0fr;
-    opacity: 0;
-    transform: translateY(-6px) scale(0.98);
-  }
-  to {
-    grid-template-rows: 1fr;
-    opacity: 1;
-    transform: none;
-  }
-}
-
-.feed-row {
-  display: grid;
-  animation: feed-grow 520ms cubic-bezier(0.2, 0.7, 0.2, 1) both;
-}
-
-.feed-mask {
-  mask-image: linear-gradient(to bottom, black 62%, transparent);
-}
-
-@keyframes saved-in {
-  from {
-    opacity: 0;
-    transform: scale(0.6);
-  }
-}
-
-.saved {
-  animation: saved-in 320ms cubic-bezier(0.3, 1.6, 0.5, 1) both;
-}
-
-/* Auto tour (auto-tour.tsx): the bar fills over the time left on this scene. */
-@keyframes tour-bar {
-  from {
-    width: 0;
-  }
-  to {
-    width: 100%;
-  }
-}
-
-.tour-bar {
-  animation: tour-bar var(--hold, 4s) linear both;
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .intro,
-  .live-dot,
-  .caret,
-  .feed-wait,
-  .feed-row,
-  .saved {
-    animation: none;
-  }
-}
-
-/*
- * Landing scroll story. `ScrollRoot` sets `--p` (scroll progress, 0..1) on the
- * landing <main>. A piece with `--a --b --c --d` (see `scrub()` in story.tsx)
- * gets `--in` (0→1 over p a→b) and `--out` (0→1 over p c→d) and, with `.scrub`,
- * fades and rises in and out with them. Plain CSS: nothing re-renders on scroll.
- */
-.scrub,
-.scrub-vars {
-  --in: clamp(0, (var(--p, 0) - var(--a)) / (var(--b) - var(--a)), 1);
-  --out: clamp(0, (var(--p, 0) - var(--c)) / (var(--d) - var(--c)), 1);
-}
-
-.scrub {
-  opacity: calc(var(--in) * (1 - var(--out)));
-  translate: 0 calc((1 - var(--in)) * var(--rise, 28px) - var(--out) * var(--rise, 28px));
-}
-
-/* Note cards: fly in from far out to their spot, then fall together into the page. */
-.scrub-drift {
-  --rise: 0px;
-  --spread: calc((1 + 2 * (1 - var(--in))) * (1 - var(--out)));
-  transform: translate(-50%, -50%) translate(calc(var(--x) * var(--spread)), calc(var(--y) * var(--spread)))
-    rotate(calc(var(--r) * var(--spread))) scale(calc(0.8 + 0.2 * var(--in)));
-}
-
-.brief-meter {
-  width: calc(var(--in) * 92%);
-}
-
-/* The letter crosses the 340px inbox picture: 24px insets, 32px wide. */
-.letter {
-  translate: calc(var(--in) * 252px) -50%;
-}
-
-.rail-mark {
-  opacity: calc(0.4 + 0.6 * var(--in) * (1 - var(--out)));
-}
-
-.rail-fill {
-  width: calc(var(--p, 0) * 100%);
-}
-
-@keyframes hint-drop {
-  0% {
-    transform: translateY(0);
-    opacity: 0;
-  }
-  30% {
-    opacity: 1;
-  }
-  100% {
-    transform: translateY(8px);
-    opacity: 0;
-  }
-}
-
-.scroll-hint-dot {
-  position: relative;
-  width: 14px;
-  height: 22px;
-  border: 1px solid currentColor;
-  border-radius: 9999px;
-}
-
-.scroll-hint-dot::after {
-  content: "";
-  position: absolute;
-  top: 4px;
-  left: 50%;
-  width: 2px;
-  height: 5px;
-  margin-left: -1px;
-  border-radius: 9999px;
-  background: currentColor;
-  animation: hint-drop 1.8s ease-in-out infinite;
-}
-
-/* Less motion: scenes still cross-fade, but nothing travels or bounces. */
-@media (prefers-reduced-motion: reduce) {
-  .scrub {
-    translate: none;
-  }
-  .scrub-drift {
-    transform: translate(-50%, -50%) translate(var(--x), var(--y));
-  }
-  .scroll-hint-dot::after {
-    animation: none;
+@media (prefers-reduced-motion: no-preference) {
+  html:has([data-landing]) {
+    scroll-behavior: smooth;
   }
 }
