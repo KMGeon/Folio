@@ -1,5 +1,6 @@
 """문서 옮기기: 링크·그림·GitHub 전용 문법이 화면에서 통하는 모양으로 바뀌는지."""
 
+import json
 import sys
 import unittest
 from pathlib import Path
@@ -31,10 +32,19 @@ class ConvertTest(unittest.TestCase):
 
     def test_images(self):
         images: set[str] = set()
-        html = '# 제목\n\n<p align="center">\n  <img src="assets/benchmark-locomo.png" alt="비교" width="100%">\n</p>\n'
-        _, body = sync.convert("docs/benchmark.md", html, images)
-        self.assertEqual(body.strip(), "![비교](/docs/assets/benchmark-locomo.png)")
-        self.assertEqual(images, {"docs/assets/benchmark-locomo.png"})
+        html = '# 제목\n\n<p align="center">\n  <img src="assets/memory-layers.png" alt="비교" width="100%">\n</p>\n'
+        _, body = sync.convert("docs/memory-layers.md", html, images)
+        self.assertEqual(body.strip(), "![비교](/docs/assets/memory-layers.png)")
+        self.assertEqual(images, {"docs/assets/memory-layers.png"})
+
+    def test_benchmark_picture_becomes_numbers(self):
+        images: set[str] = set()
+        _, body = sync.convert("docs/benchmark.md", "# 제목\n\n![비교](assets/benchmark-locomo.png)\n", images)
+        got = json.loads(body.strip().removeprefix("```benchmark\n").removesuffix("```"))
+        self.assertEqual(got["title"], "비교")
+        self.assertEqual([r["system"] for r in got["rows"]][:2], ["Hindsight", "Folio 페이지 + 원문 근거"])
+        self.assertEqual(got["rows"][1], {"system": "Folio 페이지 + 원문 근거", "accuracy": 82.73, "tokens": 8726, "seconds": 0.571})
+        self.assertEqual(images, set())
 
     def test_github_alert(self):
         self.assertEqual(convert("> [!IMPORTANT]\n> 글"), "> **중요**: 글")

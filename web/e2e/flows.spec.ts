@@ -39,6 +39,13 @@ test.describe("홈", () => {
     const row = saved.getByRole("row", { name: /^오늘/ });
     expect(await tip.innerText()).toContain((await row.getByRole("cell").innerText()).trim());
 
+    // The arrow keys do what the pointer does.
+    await page.mouse.move(0, 0);
+    await expect(tip).toBeHidden();
+    await saved.locator(".recharts-surface").focus();
+    await page.keyboard.press("ArrowRight");
+    await expect(tip).toBeVisible();
+
     await page.getByRole("radio", { name: "30일" }).click();
     await expect(value).not.toHaveText(week);
     await expect(saved.getByRole("row")).toHaveCount(31);

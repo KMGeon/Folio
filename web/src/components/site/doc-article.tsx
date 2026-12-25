@@ -6,9 +6,11 @@ import { useOutlineFromMarkdown } from "@astryxdesign/core/Outline";
 import { Info } from "lucide-react";
 
 import { CodeBlock } from "@/components/app/code-block";
+import { parseBenchmark } from "@/lib/site/benchmark";
 import { parseSequence } from "@/lib/site/sequence";
 import { useSiteOrigin } from "@/lib/site-origin";
 
+import { BenchmarkChart } from "./benchmark-chart";
 import { DocFrame } from "./doc-frame";
 import { SequenceDiagram } from "./sequence-diagram";
 
@@ -17,6 +19,8 @@ const HEADING_LINKS = [createMarkdownHeadingLinks()];
 
 const COMPONENTS: Partial<MarkdownComponents> = {
   code: function DocCode({ code, language }) {
+    const benchmark = language === "benchmark" ? parseBenchmark(code) : null;
+    if (benchmark) return <BenchmarkChart benchmark={benchmark} />;
     const sequence = language === "mermaid" ? parseSequence(code) : null;
     return sequence ? <SequenceDiagram sequence={sequence} /> : <CodeBlock code={code} language={language} />;
   },

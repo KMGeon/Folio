@@ -6,7 +6,7 @@ import { CARD, PixelLink, TextLink, WRAP } from "@/components/landing/parts";
 import { PageBanner } from "@/components/site/page-banner";
 import { cn } from "@/lib/utils";
 
-export const metadata: Metadata = { title: "요금", description: "folio 기본과 PRO 요금제" };
+export const metadata: Metadata = { title: "요금", description: "설치 없이 쓰는 folio의 기본과 PRO. 직접 설치하면 모두 무료" };
 
 const BASIC = [
   "대화에서 나온 사실을 기억으로 남깁니다",
@@ -19,12 +19,16 @@ const PRO = [
   { name: "드림", body: "쌓인 기억을 주제별 페이지로 알아서 정리합니다", href: "/docs/dream" },
 ];
 
+/**
+ * The two plans are for the service we host. Self-hosting is free with every feature, and
+ * every install serves this page too, so it always says which of the two a price is for.
+ */
 export default function PricingPage() {
   return (
     <>
       <PageBanner
         title={["기억은 무료,", "PRO는 곧 엽니다"]}
-        lead="기억만 쓴다면 기본으로 충분합니다. 우편함과 드림까지 쓰는 PRO는 아직 준비하고 있습니다."
+        lead="설치 없이 쓰는 folio 서비스의 요금입니다. 내 서버에 직접 설치하면 우편함과 드림까지 모두 무료입니다."
         scene="pricing"
         picture="도토리 한 알을 든 다람쥐와, 도토리 더미 곁에서 편지와 책장을 든 다람쥐들"
       />
@@ -35,9 +39,7 @@ export default function PricingPage() {
               <Feature key={line}>{line}</Feature>
             ))}
           </ul>
-          <div className="mt-auto pt-8">
-            <PixelLink href="/docs/quickstart">설치하기</PixelLink>
-          </div>
+          <Note>새 가입은 아직 열지 않았습니다.</Note>
         </Plan>
 
         <Plan name="PRO" price="$5.99" per="/ 월" lead="에이전트끼리 일을 나눌 때" badge="오픈 전" className="shadow-[inset_0_0_0_2px_#82dc28]">
@@ -50,8 +52,18 @@ export default function PricingPage() {
               </Feature>
             ))}
           </ul>
-          <p className="mt-auto pt-8 text-[15px] leading-6 text-fg-muted">아직 신청이나 결제를 받지 않습니다.</p>
+          <Note>아직 신청이나 결제를 받지 않습니다.</Note>
         </Plan>
+
+        <section aria-label="직접 설치" className={cn(CARD, "flex flex-wrap items-center gap-x-8 gap-y-6 p-6 md:col-span-2 md:p-8")}>
+          <div className="mr-auto">
+            <h2 className="font-pixel text-[24px] leading-[1.35] font-bold">내 서버에 설치하면 모두 무료</h2>
+            <p className="mt-2 text-[15px] leading-6 text-fg-muted">
+              기억, 우편함, 드림을 제한 없이 씁니다. AI 회사에 내는 사용료는 따로 듭니다.
+            </p>
+          </div>
+          <PixelLink href="/docs/quickstart">설치하기</PixelLink>
+        </section>
       </div>
     </>
   );
@@ -88,6 +100,10 @@ function Plan({
       {children}
     </section>
   );
+}
+
+function Note({ children }: { children: ReactNode }) {
+  return <p className="mt-auto pt-8 text-[15px] leading-6 text-fg-muted">{children}</p>;
 }
 
 function Feature({ children }: { children: ReactNode }) {

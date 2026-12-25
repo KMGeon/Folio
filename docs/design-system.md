@@ -126,6 +126,7 @@
 | 문서 갈래 탭 | 머리 줄 바로 아래 48px, 고른 탭은 굵은 글자 + 아래 4px 초록 줄. 오른쪽에 검색 (⌘K) |
 | 문서 세 칸 | 왼쪽 목록 232px, 글, 오른쪽 목차 200px (1280px부터). 1024px 아래에서는 목록을 접는다 |
 | 문서 본문 | 15px / 26px, 표도 같다. 소제목은 24px, 그 아래 소제목은 18px |
+| 벤치마크 그래프 | 그림 파일이 아니라 화면이 그린다 (`components/site/benchmark-chart.tsx`). Folio는 올리브 연두, 나머지는 `#7fa896`. 숫자는 `make site-docs`가 `bench/results/`에서 옮긴다 |
 | 알림 상자 | 청록 바탕 + 왼쪽 4px 줄 (`> [!IMPORTANT]`) |
 | 바닥 | 첫 화면과 같은 땅속 그림 (`components/site/site-footer.tsx`) |
 

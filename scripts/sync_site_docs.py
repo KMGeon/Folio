@@ -6,7 +6,8 @@
     python3 scripts/sync_site_docs.py --check  # 커밋된 것이 원본과 같은지만 본다 (make check, CI)
 
 옮기면서 바꾸는 것: 문서끼리의 링크 → /docs/<이름>, 그 밖의 저장소 파일 → GitHub 주소,
-그림 → /docs/assets/, GitHub 전용 문법(알림 상자, <img>) → 보통 마크다운.
+그림 → /docs/assets/, GitHub 전용 문법(알림 상자, <img>) → 보통 마크다운,
+벤치마크 그림 → 결과 숫자를 담은 ```benchmark 상자 (화면이 그래프로 그린다).
 """
 
 from __future__ import annotations
@@ -61,10 +62,36 @@ PAGES = {
     "benchmark": "docs/benchmark.md",
 }
 BY_SOURCE = {source: slug for slug, source in PAGES.items()} | {"docs/README.md": ""}
+# GitHub 에서는 그림으로, 화면에서는 그래프로 보일 것: 그림 → 그 그림을 만든 결과 파일
+CHARTS = {"docs/assets/benchmark-locomo.png": "bench/results/locomo-2026-12-21.json"}
+# 결과 파일의 이름(summarize.py) → 화면에 보일 이름
+SYSTEMS = {
+    "Hindsight (오픈소스)": "Hindsight",
+    "mem0 (오픈소스)": "mem0",
+    "Folio (드림+원문 근거)": "Folio 페이지 + 원문 근거",
+    "Folio (원문 검색)": "Folio 원문만",
+    "Folio (드림 페이지만)": "Folio 페이지만",
+}
 ALERTS = {"NOTE": "참고", "TIP": "도움말", "IMPORTANT": "중요", "WARNING": "주의", "CAUTION": "주의"}
 FENCE = re.compile(r"(^```.*?^```[^\S\n]*$)", re.M | re.S)
 HTML_IMAGE = re.compile(r'<p align="center">\s*<img src="([^"]+)" alt="([^"]*)"[^>]*>\s*</p>')
 LINK = re.compile(r"(!?)\[((?:[^\[\]]|\[[^\]]*\])*)\]\(([^)\s]+)\)")
+
+
+def chart(alt: str, results: Path) -> str:
+    """결과 파일 → 화면이 그래프로 그릴 상자. 정답률 높은 순."""
+    data = json.loads(results.read_text(encoding="utf-8"))
+    rows = [
+        {
+            "system": SYSTEMS[name],
+            "accuracy": r["overall"],
+            "tokens": r["context_tokens"],
+            "seconds": r["search_p50_ms"] / 1000,
+        }
+        for name, r in sorted(data.items(), key=lambda kv: -kv[1]["overall"])
+    ]
+    lines = ",\n".join("    " + json.dumps(row, ensure_ascii=False) for row in rows)
+    return f'```benchmark\n{{\n  "title": {json.dumps(alt, ensure_ascii=False)},\n  "rows": [\n{lines}\n  ]\n}}\n```'
 
 
 def convert(source: str, text: str, images: set[str]) -> tuple[str, str]:
@@ -79,6 +106,8 @@ def convert(source: str, text: str, images: set[str]) -> tuple[str, str]:
         repo_path = posixpath.normpath(posixpath.join(posixpath.dirname(source), path))
         if not (ROOT / repo_path).exists():
             raise SystemExit(f"{source}: 없는 파일을 가리킵니다: {target}")
+        if bang and repo_path in CHARTS:
+            return chart(label, ROOT / CHARTS[repo_path])
         if bang:
             images.add(repo_path)
             return f"![{label}](/docs/assets/{posixpath.basename(repo_path)})"
