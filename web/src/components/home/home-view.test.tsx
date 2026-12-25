@@ -79,6 +79,9 @@ vi.mock("@/components/home/standup-panel", () => ({
   StandupPanel: ({ day }: { day: string }) => <div data-testid="standup">{day}</div>,
 }));
 
+const nav = vi.hoisted(() => ({ search: "" }));
+vi.mock("next/navigation", () => ({ useSearchParams: () => new URLSearchParams(nav.search) }));
+
 import { HomeView } from "./home-view";
 
 function agent(over: Partial<InboxAgent>): InboxAgent {
@@ -131,9 +134,12 @@ function job(over: Partial<ScheduledJob>): ScheduledJob {
 }
 
 const region = (name: string) => within(screen.getByRole("region", { name }));
-const flow = () => region("기억 흐름");
-const now = () => region("지금");
+const number = (name: string) => within(region("요약").getByRole("group", { name }));
+const card = (name: string) => region("요약").getByRole("group", { name });
+const saved = () => region("쌓인 기억 흐름");
+const searches = () => region("기억 검색 흐름");
 beforeEach(() => {
+  nav.search = "";
   mocks.episodesError = false;
   mocks.episodesQuery.mockReset();
   mocks.statsError = false;
@@ -183,45 +189,45 @@ beforeEach(() => {
 });
 
 describe("HomeView", () => {
-  test("the two numbers are the switch of one chart", async () => {
+  test("two numbers of the span with today's share, and a chart for each", () => {
     render(<HomeView />);
     expect(screen.getByRole("heading", { level: 1 })).toHaveTextContent(/^\d+월 \d+일 .요일$/);
-    const saved = flow().getByRole("button", { name: /^쌓인 기억/ });
-    const searches = flow().getByRole("button", { name: /^기억 검색/ });
-    expect(saved).toHaveTextContent("70개오늘 7개");
-    expect(searches).toHaveTextContent("90번오늘 9번");
-    expect(saved).toHaveAttribute("aria-pressed", "true");
-    expect(flow().getByRole("table", { name: "쌓인 기억" })).toBeInTheDocument();
-    await userEvent.click(searches);
-    expect(searches).toHaveAttribute("aria-pressed", "true");
-    expect(flow().getByRole("table", { name: "기억 검색" })).toBeInTheDocument();
-    expect(flow().queryByRole("table", { name: "쌓인 기억" })).not.toBeInTheDocument();
+    expect(card("쌓인 기억")).toHaveTextContent("70개오늘 7개");
+    expect(card("기억 검색")).toHaveTextContent("90번오늘 9번");
+    expect(saved().getByRole("table", { name: "쌓인 기억" })).toBeInTheDocument();
+    expect(searches().getByRole("table", { name: "기억 검색" })).toBeInTheDocument();
   });
 
-  test("what stands now, each a door to its screen; cards only while some wait", () => {
+  test("what stands now, each a door to its screen; the dream's cards only while some wait", () => {
     const { unmount } = render(<HomeView />);
-    expect(now().getByRole("link", { name: "정리된 페이지 38" })).toHaveAttribute("href", "/pages");
-    expect(now().getByRole("link", { name: "안 읽은 편지 3" })).toHaveAttribute("href", "/inbox");
-    expect(now().getByRole("link", { name: "검토할 드림 카드 4" })).toHaveAttribute("href", "/dream");
+    expect(card("정리된 페이지")).toHaveTextContent("38쪽");
+    expect(number("정리된 페이지").getByRole("link", { name: "정리된 페이지" })).toHaveAttribute("href", "/pages");
+    expect(card("안 읽은 편지")).toHaveTextContent("3통");
+    expect(number("안 읽은 편지").getByRole("link")).toHaveAttribute("href", "/inbox");
+    expect(screen.getByRole("link", { name: "검토할 드림 카드 4" })).toHaveAttribute("href", "/dream");
     unmount();
     if (mocks.stats) mocks.stats.pending_cards = 0;
     render(<HomeView />);
-    expect(now().queryByRole("link", { name: /드림 카드/ })).not.toBeInTheDocument();
+    expect(screen.queryByRole("link", { name: /드림 카드/ })).not.toBeInTheDocument();
+    expect(card("정리된 페이지")).toHaveTextContent("마지막 드림 2시간 전");
   });
 
-  test("the span and the profile rule the numbers and the charts", async () => {
+  test("the span and the profile in the address rule the numbers and the charts", async () => {
+    nav.search = "profile=work";
     render(<HomeView />);
+    expect(mocks.trendCalls).toContainEqual(["7d", "work"]);
+    expect(card("정리된 페이지")).toHaveTextContent("8쪽");
+    expect(number("쌓인 기억").getByRole("link")).toHaveAttribute("href", "/memories?profile=work");
+    expect(number("정리된 페이지").getByRole("link", { name: "정리된 페이지" })).toHaveAttribute("href", "/pages?profile=work");
     await userEvent.click(screen.getByRole("radio", { name: "오늘" }));
-    expect(flow().getByRole("button", { name: /^쌓인 기억/ })).toHaveTextContent(/7개$/);
-    await userEvent.selectOptions(screen.getByRole("combobox", { name: "칸" }), "work");
-    expect(mocks.trendCalls.at(-1)).toEqual(["today", "work"]);
-    expect(now().getByRole("link", { name: "정리된 페이지 8" })).toBeInTheDocument();
-    expect(flow().getByRole("rowheader", { name: "오전 9시" })).toBeInTheDocument();
+    expect(card("쌓인 기억")).toHaveTextContent(/7개$/);
+    expect(mocks.trendCalls.every(([, profile]) => profile === "work")).toBe(true);
+    expect(saved().getByRole("rowheader", { name: "오전 9시" })).toBeInTheDocument();
   });
 
   test("the saved chart can be split by agent, in a fixed order with totals", async () => {
     render(<HomeView />);
-    const chart = flow();
+    const chart = saved();
     expect(chart.queryByRole("list")).not.toBeInTheDocument();
     await userEvent.click(chart.getByRole("checkbox", { name: "에이전트별로 나눠 보기" }));
     const legend = within(chart.getByRole("list", { name: "쌓인 기억 범례" }));
@@ -254,8 +260,10 @@ describe("HomeView", () => {
     mocks.statsError = true;
     mocks.trendError = true;
     render(<HomeView />);
-    expect(flow().getByRole("button", { name: /^쌓인 기억/ })).toHaveTextContent("-개");
-    expect(flow().getByText("기억 엔진에서 읽지 못했습니다")).toBeInTheDocument();
+    expect(card("쌓인 기억")).toHaveTextContent("-개");
+    expect(card("정리된 페이지")).toHaveTextContent("-쪽");
+    expect(saved().getByText("기억 엔진에서 읽지 못했습니다")).toBeInTheDocument();
+    expect(searches().getByText("기억 엔진에서 읽지 못했습니다")).toBeInTheDocument();
     expect(region("칸별 기억").getByText("칸을 불러오지 못했습니다")).toBeInTheDocument();
   });
 
@@ -312,7 +320,7 @@ describe("HomeView", () => {
     render(<HomeView />);
     expect(region("최근 기억").getByText("기억을 불러오지 못했습니다")).toBeInTheDocument();
     expect(region("최근 편지").getByText("편지를 불러오지 못했습니다")).toBeInTheDocument();
-    expect(now().getByRole("link", { name: "정리된 페이지 -" })).toHaveAttribute("href", "/pages");
-    expect(now().getByRole("link", { name: "안 읽은 편지 3" })).toBeInTheDocument();
+    expect(card("정리된 페이지")).toHaveTextContent("-쪽");
+    expect(card("안 읽은 편지")).toHaveTextContent("3통");
   });
 });

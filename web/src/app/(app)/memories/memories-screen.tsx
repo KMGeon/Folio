@@ -36,7 +36,7 @@ function toSearch(p: EpisodeParams & { tab: Tab }): string {
 
 /**
  * 기억: every note and event, newest first (목록), or a search by meaning (뜻으로 찾기).
- * Filters, the tab and the picked memory live in the address.
+ * Filters, the tab and the picked memory live in the address; the top bar picks the profile there too.
  */
 export function MemoriesScreen() {
   const search = useSearchParams();
@@ -59,19 +59,15 @@ export function MemoriesScreen() {
             에이전트가 남긴 메모와 세션에서 뽑은 사건입니다. 지우거나 고치지 않고 덧붙이기만 합니다.
           </>
         }
+        actions={
+          <SegmentedControl label="보기" size="sm" value={params.tab} onChange={(v) => go({ ...params, tab: v as Tab })}>
+            <SegmentedControlItem value="list" label="목록" />
+            <SegmentedControlItem value="recall" label="뜻으로 찾기" />
+          </SegmentedControl>
+        }
       />
-      <div className="mb-4">
-        <SegmentedControl
-          label="보기"
-          value={params.tab}
-          onChange={(v) => go({ ...params, tab: v as Tab })}
-        >
-          <SegmentedControlItem value="list" label="목록" />
-          <SegmentedControlItem value="recall" label="뜻으로 찾기" />
-        </SegmentedControl>
-      </div>
       {params.tab === "recall" ? (
-        <RecallSearch onOpenEpisode={(id) => go({ tab: "list", id })} />
+        <RecallSearch profile={params.profile} onOpenEpisode={(id) => go({ tab: "list", profile: params.profile, id })} />
       ) : (
         <EpisodesView params={params} onChange={(p) => go({ ...p, tab: "list" })} />
       )}

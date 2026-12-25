@@ -42,7 +42,7 @@ function RoleEditor() {
   const busy = change.isPending || stop.isPending;
 
   return (
-    <section className="mt-8 rounded-lg border border-line bg-surface p-5" aria-labelledby="account-roles-title">
+    <section className="min-w-0 rounded-lg border border-line bg-surface p-4" aria-labelledby="account-roles-title">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <h2 id="account-roles-title" className="text-lg font-semibold">
           계정 권한

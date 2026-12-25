@@ -121,7 +121,7 @@ export function InboxView({ signalUrl }: { signalUrl: string | null }) {
             }}
           />
         ) : null}
-        <div className="grid h-[calc(100dvh-10.5rem)] min-h-[26rem] grid-cols-[minmax(0,1fr)] grid-rows-[auto_minmax(0,1fr)] overflow-hidden rounded-xl border border-line bg-surface md:h-[calc(100dvh-8rem)] md:min-h-[28rem] md:grid-cols-[17rem_minmax(0,1fr)] md:grid-rows-[minmax(0,1fr)]">
+        <div className="grid h-[calc(100dvh-10.5rem)] min-h-[26rem] grid-cols-[minmax(0,1fr)] grid-rows-[auto_minmax(0,1fr)] overflow-hidden rounded-xl border border-line bg-surface md:h-[calc(100dvh-6.25rem)] md:min-h-[28rem] md:grid-cols-[17rem_minmax(0,1fr)] md:grid-rows-[minmax(0,1fr)]">
           <AddressBook
             agents={ordered}
             tones={tones}

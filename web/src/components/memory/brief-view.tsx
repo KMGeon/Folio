@@ -63,10 +63,17 @@ export function BriefView() {
       ) : briefs.isError ? (
         <ErrorState error={briefs.error} onRetry={() => void briefs.refetch()} />
       ) : (
-        <div className="flex flex-col gap-4">
-          {briefs.data.scopes.map((b) => (
-            <BriefCard key={b.scope} brief={b} limit={briefs.data.limit || BRIEF_LIMIT} canEdit={canEdit} />
-          ))}
+        // The shared brief beside the agents' own, on a wide screen.
+        <div className="grid items-start gap-3 xl:grid-cols-2">
+          {[briefs.data.scopes.filter((b) => b.scope === SHARED_SCOPE), briefs.data.scopes.filter((b) => b.scope !== SHARED_SCOPE)].map(
+            (column, i) => (
+              <div key={i} className="flex min-w-0 flex-col gap-3">
+                {column.map((b) => (
+                  <BriefCard key={b.scope} brief={b} limit={briefs.data.limit || BRIEF_LIMIT} canEdit={canEdit} />
+                ))}
+              </div>
+            ),
+          )}
         </div>
       )}
     </>
@@ -92,21 +99,23 @@ function BriefCard({ brief, limit, canEdit }: { brief: BriefScope; limit: number
   });
 
   return (
-    <section aria-label={title} className="flex flex-col gap-3 rounded-lg border border-line bg-surface p-5">
-      <header className="flex flex-wrap items-start justify-between gap-2">
-        <div>
-          <h2 className="text-[15px] font-semibold">{title}</h2>
-          <p className="text-[13px] text-fg-muted">{blurb}</p>
-          {edited ? <p className="mt-1 text-xs text-fg-muted">{edited}</p> : null}
+    <section aria-label={title} className="flex flex-col gap-2.5 rounded-lg border border-line bg-surface p-4">
+      <header className="flex items-start justify-between gap-3">
+        <div className="min-w-0">
+          <h2 className="text-sm font-semibold">{title}</h2>
+          <p className="text-[12px] text-fg-muted">{blurb}</p>
+          {edited ? <p className="text-xs text-fg-faint">{edited}</p> : null}
         </div>
         {canEdit && draft === null ? (
-          <Button size="sm" label="고치기" icon={<Pencil aria-hidden />} onClick={() => setDraft(body)} />
+          <span className="shrink-0">
+            <Button size="sm" label="고치기" icon={<Pencil aria-hidden />} onClick={() => setDraft(body)} />
+          </span>
         ) : null}
       </header>
 
       {draft === null ? (
         body.trim() ? (
-          <p className="text-sm leading-relaxed whitespace-pre-wrap break-words">{body}</p>
+          <p className="text-sm leading-5 whitespace-pre-wrap break-words">{body}</p>
         ) : (
           <p className="text-sm text-fg-muted">비어 있습니다</p>
         )

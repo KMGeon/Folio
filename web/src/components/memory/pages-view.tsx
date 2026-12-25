@@ -6,7 +6,7 @@ import { pixel, proportional, Table, type TableColumn } from "@astryxdesign/core
 import { TextInput } from "@astryxdesign/core/TextInput";
 import { Clock, FolderGit2, GitCommitVertical, Hash, Layers, Search, Shapes, Type, UserRound } from "lucide-react";
 import Link from "next/link";
-import { useRouter } from "next/navigation";
+import { useRouter, useSearchParams } from "next/navigation";
 import { useState } from "react";
 
 import { ColumnLabel, TABLE_LOOK, TableFrame, useRowClick } from "@/components/app/data-table";
@@ -21,15 +21,15 @@ import {
   useEpisodes,
   useMemoryStats,
   usePages,
-  useProfiles,
   type EpisodeKind,
   type PageSummary,
 } from "@/lib/api/memory";
 import { formatNumber, formatRelative } from "@/lib/format";
+import { PROFILE_PARAM } from "@/lib/profile-param";
 import { useHydrated } from "@/lib/use-hydrated";
 import { cn } from "@/lib/utils";
 
-import { SELECT_CLASS, episodeKindLabel, pageHref, profileLabel } from "./labels";
+import { episodeKindLabel, pageHref, profileLabel } from "./labels";
 
 /** Korean names for page types. Unknown types keep their code. */
 const TYPE_NAME: Record<string, string> = {
@@ -62,8 +62,7 @@ export function PagesView() {
 }
 
 function Floors() {
-  const profiles = useProfiles();
-  const [profile, setProfile] = useState("");
+  const profile = useSearchParams().get(PROFILE_PARAM) ?? "";
   const [floor, setFloor] = useState<Floor>("pages");
   const pages = usePages({ profile: profile || undefined });
   const stats = useMemoryStats();
@@ -87,23 +86,10 @@ function Floors() {
     <>
       <PageHeader
         title="페이지"
-        description="기억이 쌓이는 세 층을 한 화면에서 봅니다. 메모(1층)를 드림이 페이지(2층)로 정리하고, 그중 꼭 필요한 것만 브리프(3층)에 올립니다."
-        actions={
-          <label className="flex flex-col gap-1 text-xs text-fg-muted">
-            칸
-            <select className={SELECT_CLASS} value={profile} onChange={(e) => setProfile(e.target.value)}>
-              <option value="">기본 칸</option>
-              {(profiles.data ?? []).map((p) => (
-                <option key={p.name} value={p.name}>
-                  {p.name} ({formatNumber(p.pages)})
-                </option>
-              ))}
-            </select>
-          </label>
-        }
+        description="메모(1층)를 드림이 페이지(2층)로 정리하고, 그중 꼭 필요한 것만 브리프(3층)에 올립니다."
       />
 
-      <div role="tablist" aria-label="기억 층" className="mb-5 grid gap-2.5 sm:grid-cols-3">
+      <div role="tablist" aria-label="기억 층" className="mb-3 grid gap-3 sm:grid-cols-3">
         <FloorTile
           active={floor === "notes"}
           onClick={() => setFloor("notes")}
@@ -180,17 +166,17 @@ function FloorTile({
       aria-selected={active}
       onClick={onClick}
       className={cn(
-        "relative flex flex-col items-start rounded-xl border bg-surface px-4 py-3.5 text-left outline-none transition-colors focus-visible:ring-2 focus-visible:ring-brand",
+        "flex flex-wrap items-baseline gap-x-2 rounded-lg border bg-surface px-3.5 py-2.5 text-left outline-none transition-colors focus-visible:ring-2 focus-visible:ring-brand",
         active ? "border-brand shadow-[inset_0_0_0_1px_var(--color-brand)]" : "border-line hover:border-line-strong",
       )}
     >
       <span className="text-xs text-fg-muted">{level}</span>
-      <span className="mt-1 text-[26px] leading-tight font-bold tabular-nums">
+      <span className="text-xl leading-7 font-bold tabular-nums">
         {value}
-        <span className="ml-1 text-sm font-medium text-fg-muted">{unit}</span>
+        <span className="ml-1 text-[13px] font-medium text-fg-muted">{unit}</span>
       </span>
-      <span className="text-xs text-fg-muted">{note}</span>
-      {next ? <span className="absolute top-3.5 right-4 text-[11px] text-fg-faint">{next}</span> : null}
+      {next ? <span className="ml-auto text-[11px] text-fg-faint">{next}</span> : null}
+      <span className="w-full truncate text-xs text-fg-muted">{note}</span>
     </button>
   );
 }
@@ -274,12 +260,12 @@ function PagesTable({ pages, all }: { pages: ReturnType<typeof usePages>; all: P
       header: <ColumnLabel icon={Type} label="제목" />,
       width: proportional(1, { minWidth: 320 }),
       renderCell: (row) => (
-        <div className="flex min-w-0 flex-col py-0.5">
-          <Link href={row.href} className="truncate font-medium text-fg hover:underline">
+        <div className="flex min-w-0 items-baseline gap-2.5">
+          <Link href={row.href} title={row.title} className="max-w-[60%] shrink-0 truncate font-medium text-fg hover:underline">
             {row.pinned ? <span title="고정됨: 드림이 고치지 않습니다">📌 </span> : null}
             {row.title}
           </Link>
-          {row.summary ? <span className="truncate text-[13px] text-fg-muted">{row.summary}</span> : null}
+          {row.summary ? <span className="min-w-0 truncate text-[12px] text-fg-muted">{row.summary}</span> : null}
         </div>
       ),
     },
@@ -322,7 +308,7 @@ function PagesTable({ pages, all }: { pages: ReturnType<typeof usePages>; all: P
 
   return (
     <>
-      <div className="mb-3 flex flex-wrap items-end gap-2">
+      <div className="mb-3 flex flex-wrap items-center gap-2">
         <div className="min-w-60 flex-1">
           <TextInput
             type="search"
@@ -335,18 +321,18 @@ function PagesTable({ pages, all }: { pages: ReturnType<typeof usePages>; all: P
             onChange={(v) => narrow(() => setQ(v))}
           />
         </div>
-      </div>
-      <div role="group" aria-label="종류로 거르기" className="mb-3 flex flex-wrap gap-1.5">
-        <FilterChip label="전체" count={all.length} active={!type && !pinnedOnly} onClick={() => narrow(() => (setType(""), setPinnedOnly(false)))} />
-        {types.map(([t, n]) => (
-          <FilterChip key={t} label={typeName(t)} count={n} active={type === t} onClick={() => narrow(() => setType(type === t ? "" : t))} />
-        ))}
-        <FilterChip
-          label="📌 고정"
-          count={all.filter((p) => p.pinned).length}
-          active={pinnedOnly}
-          onClick={() => narrow(() => setPinnedOnly(!pinnedOnly))}
-        />
+        <div role="group" aria-label="종류로 거르기" className="flex flex-wrap gap-1.5">
+          <FilterChip label="전체" count={all.length} active={!type && !pinnedOnly} onClick={() => narrow(() => (setType(""), setPinnedOnly(false)))} />
+          {types.map(([t, n]) => (
+            <FilterChip key={t} label={typeName(t)} count={n} active={type === t} onClick={() => narrow(() => setType(type === t ? "" : t))} />
+          ))}
+          <FilterChip
+            label="📌 고정"
+            count={all.filter((p) => p.pinned).length}
+            active={pinnedOnly}
+            onClick={() => narrow(() => setPinnedOnly(!pinnedOnly))}
+          />
+        </div>
       </div>
 
       {pages.isPending ? (
@@ -442,38 +428,40 @@ function NotesTable({
 
   return (
     <>
-      <form
-        className="mb-3"
-        onSubmit={(e) => {
-          e.preventDefault();
-          setQ(draft.trim());
-        }}
-      >
-        <TextInput
-          type="search"
-          label="메모 내용에서 찾기"
-          isLabelHidden
-          width="100%"
-          startIcon={Search}
-          value={draft}
-          placeholder="메모 내용으로 찾기 (Enter)"
-          onChange={setDraft}
-        />
-      </form>
-      {kinds.length ? (
-        <div role="group" aria-label="종류로 거르기" className="mb-3 flex flex-wrap gap-1.5">
-          <FilterChip label="전체" count={total} active={!kind} onClick={() => setKind(undefined)} />
-          {kinds.map(([k, n]) => (
-            <FilterChip
-              key={k}
-              label={episodeKindLabel(k)}
-              count={n}
-              active={kind === k}
-              onClick={() => setKind(kind === k ? undefined : episodeKindFrom(k))}
-            />
-          ))}
-        </div>
-      ) : null}
+      <div className="mb-3 flex flex-wrap items-center gap-2">
+        <form
+          className="min-w-60 flex-1"
+          onSubmit={(e) => {
+            e.preventDefault();
+            setQ(draft.trim());
+          }}
+        >
+          <TextInput
+            type="search"
+            label="메모 내용에서 찾기"
+            isLabelHidden
+            width="100%"
+            startIcon={Search}
+            value={draft}
+            placeholder="메모 내용으로 찾기 (Enter)"
+            onChange={setDraft}
+          />
+        </form>
+        {kinds.length ? (
+          <div role="group" aria-label="종류로 거르기" className="flex flex-wrap gap-1.5">
+            <FilterChip label="전체" count={total} active={!kind} onClick={() => setKind(undefined)} />
+            {kinds.map(([k, n]) => (
+              <FilterChip
+                key={k}
+                label={episodeKindLabel(k)}
+                count={n}
+                active={kind === k}
+                onClick={() => setKind(kind === k ? undefined : episodeKindFrom(k))}
+              />
+            ))}
+          </div>
+        ) : null}
+      </div>
 
       {episodes.isPending ? (
         <LoadingState />

@@ -13,11 +13,10 @@ import {
   episodeKindFrom,
   useEpisode,
   useEpisodes,
-  useProfiles,
   type Episode,
   type EpisodeFilter,
 } from "@/lib/api/memory";
-import { formatDateTime, formatNumber, formatRelative } from "@/lib/format";
+import { formatDateTime, formatRelative } from "@/lib/format";
 import { cn } from "@/lib/utils";
 
 import { SELECT_CLASS, episodeKindLabel } from "./labels";
@@ -42,10 +41,10 @@ export function EpisodesView({
   const set = (patch: Partial<EpisodeParams>) => onChange({ ...params, ...patch });
 
   return (
-    <div className="flex flex-col gap-4">
+    <div className="flex flex-col gap-3">
       <Filters params={params} onChange={(f) => set({ ...f, id: undefined })} />
-      <div className={cn("grid items-start gap-4", params.id != null && "lg:grid-cols-[minmax(0,1fr)_400px]")}>
-        <section aria-label="기억 목록" className="min-w-0">
+      <div className={cn("grid items-start gap-3", params.id != null && "lg:grid-cols-[minmax(0,1fr)_380px]")}>
+        <section aria-label="기억 목록" className="@container min-w-0">
           {episodes.isPending ? (
             <LoadingState />
           ) : episodes.isError && !rows.length ? (
@@ -57,11 +56,14 @@ export function EpisodesView({
             />
           ) : (
             <>
-              <ul className="flex flex-col divide-y divide-line rounded-lg border border-line bg-surface">
-                {rows.map((e) => (
-                  <EpisodeRow key={e.id} episode={e} active={e.id === params.id} onPick={() => set({ id: e.id })} />
-                ))}
-              </ul>
+              <div className="overflow-hidden rounded-lg border border-line bg-surface">
+                <ColumnNames />
+                <ul className="flex flex-col divide-y divide-line">
+                  {rows.map((e) => (
+                    <EpisodeRow key={e.id} episode={e} active={e.id === params.id} onPick={() => set({ id: e.id })} />
+                  ))}
+                </ul>
+              </div>
               <MoreRows
                 hasMore={!!episodes.hasNextPage}
                 loading={episodes.isFetchingNextPage}
@@ -78,7 +80,6 @@ export function EpisodesView({
 }
 
 function Filters({ params, onChange }: { params: EpisodeParams; onChange: (f: EpisodeFilter) => void }) {
-  const profiles = useProfiles();
   const [q, setQ] = useState(params.q ?? "");
   // The address can change under us (back button): follow it.
   const [shownQ, setShownQ] = useState(params.q);
@@ -92,44 +93,25 @@ function Filters({ params, onChange }: { params: EpisodeParams; onChange: (f: Ep
   };
 
   return (
-    <form role="search" aria-label="기억 거르기" onSubmit={submit} className="flex flex-wrap items-end gap-2">
-      <label className="flex flex-col gap-1 text-xs text-fg-muted">
-        칸
-        <select
-          className={SELECT_CLASS}
-          value={params.profile ?? ""}
-          onChange={(e) => onChange({ ...params, profile: e.target.value || undefined })}
-        >
-          <option value="">모든 칸</option>
-          {(profiles.data ?? []).map((p) => (
-            <option key={p.name} value={p.name}>
-              {p.name} ({formatNumber(p.episodes)})
-            </option>
-          ))}
-          {params.profile && !profiles.data?.some((p) => p.name === params.profile) ? (
-            <option value={params.profile}>{params.profile}</option>
-          ) : null}
-        </select>
-      </label>
-      <label className="flex flex-col gap-1 text-xs text-fg-muted">
-        종류
-        <select
-          className={SELECT_CLASS}
-          value={params.kind ?? ""}
-          onChange={(e) => onChange({ ...params, kind: episodeKindFrom(e.target.value) })}
-        >
-          <option value="">모든 종류</option>
-          {EPISODE_KINDS.map((k) => (
-            <option key={k} value={k}>
-              {episodeKindLabel(k)}
-            </option>
-          ))}
-        </select>
-      </label>
+    <form role="search" aria-label="기억 거르기" onSubmit={submit} className="flex flex-wrap items-center gap-2">
+      <select
+        aria-label="종류"
+        className={SELECT_CLASS}
+        value={params.kind ?? ""}
+        onChange={(e) => onChange({ ...params, kind: episodeKindFrom(e.target.value) })}
+      >
+        <option value="">모든 종류</option>
+        {EPISODE_KINDS.map((k) => (
+          <option key={k} value={k}>
+            {episodeKindLabel(k)}
+          </option>
+        ))}
+      </select>
       <div className="min-w-48 flex-1">
         <TextInput
           type="search"
           label="내용에 든 글자"
+          isLabelHidden
           width="100%"
           startIcon={Search}
           value={q}
@@ -142,7 +124,34 @@ function Filters({ params, onChange }: { params: EpisodeParams; onChange: (f: Ep
   );
 }
 
+/**
+ * The columns of the list, by the width of the list itself: from 672px one 40px line with who and
+ * when, from 1024px also the kind, the profile and the repository. Below that the same facts are a
+ * second line under the memory.
+ */
+const COLUMN = {
+  kind: "@2xl:hidden @5xl:block @5xl:w-14",
+  profile: "@2xl:hidden @5xl:block @5xl:w-20",
+  agent: "@2xl:w-28",
+  repo: "@2xl:hidden @5xl:block @5xl:w-36",
+  at: "@2xl:w-20 @2xl:text-right",
+};
+
+function ColumnNames() {
+  return (
+    <div aria-hidden className="hidden h-9 items-center gap-4 border-b border-line bg-raised px-4 text-[12px] font-medium text-fg-muted @2xl:flex">
+      <span className="min-w-0 flex-1">내용</span>
+      <span className={COLUMN.kind}>종류</span>
+      <span className={COLUMN.profile}>칸</span>
+      <span className={COLUMN.agent}>에이전트</span>
+      <span className={COLUMN.repo}>저장소</span>
+      <span className={COLUMN.at}>받은 때</span>
+    </div>
+  );
+}
+
 function EpisodeRow({ episode: e, active, onPick }: { episode: Episode; active: boolean; onPick: () => void }) {
+  const fact = "max-w-full truncate @2xl:shrink-0";
   return (
     <li>
       <button
@@ -150,17 +159,18 @@ function EpisodeRow({ episode: e, active, onPick }: { episode: Episode; active: 
         onClick={onPick}
         aria-current={active ? "true" : undefined}
         className={cn(
-          "flex w-full flex-col gap-1 px-4 py-3 text-left outline-none transition-colors focus-visible:ring-2 focus-visible:ring-brand",
+          "flex w-full flex-col gap-1 px-4 py-2.5 text-left outline-none transition-colors focus-visible:ring-2 focus-visible:ring-brand focus-visible:ring-inset",
+          "@2xl:h-10 @2xl:flex-row @2xl:items-center @2xl:gap-4 @2xl:py-0",
           active ? "bg-raised" : "hover:bg-raised/60",
         )}
       >
-        <span className="line-clamp-2 text-sm whitespace-pre-line">{e.body}</span>
-        <span className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-[12px] text-fg-faint">
-          <span>{episodeKindLabel(e.kind)}</span>
-          <span>· {e.profile}</span>
-          {e.agent ? <span>· {e.agent}</span> : null}
-          {e.repo ? <span>· {e.repo}</span> : null}
-          <span>· {formatRelative(e.created_at)}</span>
+        <span className="line-clamp-2 min-w-0 text-sm @2xl:line-clamp-1 @2xl:flex-1">{e.body}</span>
+        <span className="flex max-w-full flex-wrap items-center gap-x-3 gap-y-0.5 text-[12px] text-fg-muted @2xl:contents">
+          <span className={cn(fact, COLUMN.kind)}>{episodeKindLabel(e.kind)}</span>
+          <span className={cn(fact, COLUMN.profile)}>{e.profile}</span>
+          <span className={cn(fact, COLUMN.agent, !e.agent && "hidden @2xl:block")}>{e.agent ?? "-"}</span>
+          <span className={cn(fact, COLUMN.repo, !e.repo && "hidden")}>{e.repo ?? "-"}</span>
+          <span className={cn(fact, COLUMN.at)}>{formatRelative(e.created_at)}</span>
         </span>
       </button>
     </li>
@@ -217,7 +227,7 @@ function EpisodeDetail({ id, onClose }: { id: number; onClose: () => void }) {
   return (
     <aside
       aria-label="기억 자세히"
-      className="flex flex-col gap-3 rounded-lg border border-line bg-surface p-4 lg:sticky lg:top-20"
+      className="flex flex-col gap-3 rounded-lg border border-line bg-surface p-4 lg:sticky lg:top-15"
     >
       <header className="flex items-center justify-between gap-2">
         <h2 className="text-[15px] font-semibold">기억 #{id}</h2>

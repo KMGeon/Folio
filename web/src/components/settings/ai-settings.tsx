@@ -27,7 +27,7 @@ import { formatNumber } from "@/lib/format";
 export function AiSettings() {
   const settings = useAiSettings();
   return (
-    <section className="mt-8 rounded-lg border border-line bg-surface p-5" aria-labelledby="ai-title">
+    <section className="min-w-0 rounded-lg border border-line bg-surface p-4" aria-labelledby="ai-title">
       <h2 id="ai-title" className="text-lg font-semibold">
         AI 모델
       </h2>

@@ -4,14 +4,15 @@ import { Badge } from "@astryxdesign/core/Badge";
 import { Button } from "@astryxdesign/core/Button";
 import { SegmentedControl, SegmentedControlItem } from "@astryxdesign/core/SegmentedControl";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { Check, X } from "lucide-react";
-import { useState } from "react";
+import { Check, ChevronRight, X } from "lucide-react";
+import { useId, useState } from "react";
 
 import { notify } from "@/components/app/notify";
 import { PageHeader } from "@/components/app/page-header";
 import { EmptyState, ErrorState, LoadingState, errorMessage } from "@/components/app/states";
 import { decideCard, memoryKeys, useCards, useMemoryStats, type Card, type CardStatus } from "@/lib/api/memory";
 import { formatDateTime, formatRelative } from "@/lib/format";
+import { cn } from "@/lib/utils";
 
 import { cardKindLabel, cardStatusLabel, profileLabel } from "./labels";
 
@@ -39,8 +40,8 @@ export function CardsView() {
           </>
         }
       />
-      <div className="mb-4">
-        <SegmentedControl label="카드 상태" value={status} onChange={(v) => setStatus(v as CardStatus)}>
+      <div className="mb-3">
+        <SegmentedControl label="카드 상태" size="sm" value={status} onChange={(v) => setStatus(v as CardStatus)}>
           {TABS.map((s) => (
             <SegmentedControlItem key={s} value={s} label={cardStatusLabel(s)} />
           ))}
@@ -56,7 +57,7 @@ export function CardsView() {
           description={status === "applied" ? "드림이 큰 변경을 반영하면 여기에 나옵니다." : undefined}
         />
       ) : (
-        <ul aria-label="카드" className="flex flex-col gap-3">
+        <ul aria-label="카드" className="divide-y divide-line overflow-hidden rounded-lg border border-line bg-surface">
           {cards.data.map((c) => (
             <CardItem key={c.id} card={c} />
           ))}
@@ -66,6 +67,7 @@ export function CardsView() {
   );
 }
 
+/** One 40px line; the change itself opens under it. A card that waits for a decision starts open. */
 function CardItem({ card }: { card: Card }) {
   const queryClient = useQueryClient();
   const decide = useMutation({
@@ -77,44 +79,59 @@ function CardItem({ card }: { card: Card }) {
     },
   });
   const pending = card.status === "pending";
+  const [open, setOpen] = useState(pending);
+  const bodyId = useId();
 
   return (
-    <li className="flex flex-col gap-3 rounded-lg border border-line bg-surface p-4">
-      <div className="flex flex-wrap items-center gap-1.5">
-        <Badge label={cardKindLabel(card.kind)} variant="info" />
-        <Badge label={profileLabel(card.profile)} />
-        {!pending ? <Badge label={cardStatusLabel(card.status)} /> : null}
-        <span className="ml-auto text-[12px] text-fg-faint">{formatDateTime(card.created_at)}</span>
-      </div>
-      <div>
-        <h2 className="text-[15px] font-semibold">{card.title}</h2>
-        {card.reason ? <p className="mt-0.5 text-sm text-fg-muted">{card.reason}</p> : null}
-      </div>
-      <Proposal card={card} />
-      {decide.isError ? (
-        <p role="alert" className="text-sm text-danger">
-          {errorMessage(decide.error)}
-        </p>
-      ) : null}
-      {pending ? (
-        <div className="flex gap-2">
-          <Button
-            variant="primary"
-            size="sm"
-            label="승인"
-            icon={<Check aria-hidden />}
-            isDisabled={decide.isPending}
-            onClick={() => decide.mutate("approve")}
-          />
-          <Button
-            size="sm"
-            label="거절"
-            icon={<X aria-hidden />}
-            isDisabled={decide.isPending}
-            onClick={() => decide.mutate("reject")}
-          />
+    <li>
+      <h2>
+        <button
+          type="button"
+          aria-expanded={open}
+          aria-controls={bodyId}
+          onClick={() => setOpen(!open)}
+          className="flex min-h-10 w-full flex-wrap items-center gap-x-2.5 gap-y-1 px-3 py-1.5 text-left outline-none transition-colors hover:bg-raised/60 focus-visible:ring-2 focus-visible:ring-fg focus-visible:ring-inset"
+        >
+          <ChevronRight aria-hidden className={cn("size-4 shrink-0 text-fg-faint transition-transform", open && "rotate-90")} />
+          <Badge label={cardKindLabel(card.kind)} variant="info" />
+          <span className="min-w-0 truncate text-sm font-semibold">{card.title}</span>
+          {card.reason && !open ? <span className="hidden min-w-0 flex-1 truncate text-[13px] text-fg-muted md:block">{card.reason}</span> : null}
+          <span className="ml-auto flex shrink-0 items-center gap-3 text-[12px] text-fg-muted">
+            {profileLabel(card.profile)}
+            <span className="tabular-nums">{formatDateTime(card.created_at)}</span>
+          </span>
+        </button>
+      </h2>
+      <div id={bodyId} hidden={!open} className="px-4 pb-4 md:pl-9">
+        <div className="flex flex-col gap-3">
+          {card.reason ? <p className="text-sm text-fg-muted">{card.reason}</p> : null}
+          <Proposal card={card} />
+          {decide.isError ? (
+            <p role="alert" className="text-sm text-danger">
+              {errorMessage(decide.error)}
+            </p>
+          ) : null}
+          {pending ? (
+            <div className="flex gap-2">
+              <Button
+                variant="primary"
+                size="sm"
+                label="승인"
+                icon={<Check aria-hidden />}
+                isDisabled={decide.isPending}
+                onClick={() => decide.mutate("approve")}
+              />
+              <Button
+                size="sm"
+                label="거절"
+                icon={<X aria-hidden />}
+                isDisabled={decide.isPending}
+                onClick={() => decide.mutate("reject")}
+              />
+            </div>
+          ) : null}
         </div>
-      ) : null}
+      </div>
     </li>
   );
 }

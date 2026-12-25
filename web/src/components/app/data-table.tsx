@@ -8,7 +8,7 @@ import { cn } from "@/lib/utils";
 
 /**
  * Props every data table shares: 16px cell padding (`spacious`; globals.css fixes
- * rows at one 44px line), hairline row lines and a quiet hover. Spread onto `<Table>`.
+ * rows at one 40px line), hairline row lines and a quiet hover. Spread onto `<Table>`.
  */
 export const TABLE_LOOK = { density: "spacious", dividers: "rows", hasHover: true } as const;
 
