@@ -1,5 +1,5 @@
 {
-  "description": "folio-memory 훅: 실패해도 대화를 막지 않는다 (오류는 ~/.local/state/folio-memory/hook.log). Stop의 inbox-watch는 뒤에서 돌며(asyncRewake) 새 편지가 오면 대화를 깨운다.",
+  "description": "folio-memory 훅: 실패해도 대화를 막지 않는다 (오류는 ~/.local/state/folio-memory/hook.log). Stop의 unstick은 막혀서 물으며 멈추려 할 때 전에 푼 방법을 기억에서 찾아 이어 가게 하고, inbox-watch는 뒤에서 돌며(asyncRewake) 새 편지가 오면 대화를 깨운다.",
   "hooks": {
     "SessionStart": [
       {
@@ -31,6 +31,11 @@
             "type": "command",
             "command": "python3 \"${CLAUDE_PLUGIN_ROOT}/bin/folio-memory\" hook stop --agent claude-code",
             "timeout": 10
+          },
+          {
+            "type": "command",
+            "command": "python3 \"${CLAUDE_PLUGIN_ROOT}/bin/folio-memory\" hook unstick --agent claude-code",
+            "timeout": 6
           },
           {
             "type": "command",

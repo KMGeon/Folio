@@ -9,6 +9,7 @@
                   우편함의 원하는 판과 맞추고 내 판 보고 (release.py)
 - user-prompt   : 프롬프트로 검색해 관련 기억 주입 (짧은 말·슬래시 명령은 건너뜀, 세션 안에서 이미 넣은 기억은 다시 안 넣음)
 - stop          : 대화 기록 파일에서 새 줄만 서버로 올림 (추출은 서버 작업자가 30분 조용해진 뒤)
+- unstick       : (Claude Code, Stop) 막혀서 사람에게 물으며 멈추려 하면 전에 어떻게 풀었는지 찾아 이어 가게 한다 — unstick.py
 - inbox-watch   : (Claude Code, asyncRewake) 새 편지가 오면 쉬는 대화를 깨운다 — inbox_watch.py
 
 session-start·user-prompt 때 우편함도 본다 (server_url이 있을 때만, 검색과 함께 돈다).
@@ -29,7 +30,7 @@ from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 from typing import Any
 
-from . import brief_file, inbox_watch, release
+from . import brief_file, inbox_watch, release, unstick
 from .client import Hit, MemoryClient
 from .inbox import InboxClient, Unread, unread_status
 from .redaction import redact
@@ -245,11 +246,16 @@ def run(event: str, agent: str, stdin_text: str, client: MemoryClient | None = N
         payload = json.loads(stdin_text or "{}")
     except ValueError:
         payload = {}
-    inp = normalize(agent, payload if isinstance(payload, dict) else {})
+    payload = payload if isinstance(payload, dict) else {}
+    inp = normalize(agent, payload)
     client = client or MemoryClient()
     if not client.config.configured:
         log("not configured: run 'folio-memory login' or set FOLIO_MEMORY_API_KEY")
         return {}
+    if event == "unstick":  # 멈추지 말라는 답은 Claude Code Stop 훅의 것이라 다른 에이전트는 쓰지 않는다
+        if agent != "claude-code" or private(inp["cwd"]):
+            return {}
+        return _safe(agent, event, unstick.decide, client, agent, payload, repo_of(inp["cwd"])) or {}
     if event not in HANDLERS:
         log(f"{agent}: unknown hook event {event!r}")
         return {}
