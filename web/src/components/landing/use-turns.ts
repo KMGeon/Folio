@@ -1,17 +1,33 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useState, type RefObject } from "react";
 
-/**
- * Counts up every `ms` while `running`, for a picture that shows its parts in turn until the visitor
- * picks one. Stays at 0 for visitors who asked for less motion.
- */
-export function useTurns(ms: number, running: boolean): number {
+/** The visitor should come back to the same memory after scrolling away or switching tabs. */
+export function useTurns(ms: number, running: boolean, board: RefObject<HTMLCanvasElement | null>): number {
   const [turn, setTurn] = useState(0);
   useEffect(() => {
-    if (!running || window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
-    const timer = setInterval(() => setTurn((n) => n + 1), ms);
-    return () => clearInterval(timer);
-  }, [ms, running]);
+    if (!running) return;
+    const motion = window.matchMedia("(prefers-reduced-motion: reduce)");
+    let timer: number | undefined;
+    let visible = typeof IntersectionObserver === "undefined";
+    const sync = () => {
+      window.clearInterval(timer);
+      if (visible && !document.hidden && !motion.matches) timer = window.setInterval(() => setTurn((n) => n + 1), ms);
+    };
+    const seen = visible ? null : new IntersectionObserver(([entry]) => {
+      visible = entry.isIntersecting;
+      sync();
+    });
+    if (board.current) seen?.observe(board.current);
+    motion.addEventListener("change", sync);
+    document.addEventListener("visibilitychange", sync);
+    sync();
+    return () => {
+      window.clearInterval(timer);
+      seen?.disconnect();
+      motion.removeEventListener("change", sync);
+      document.removeEventListener("visibilitychange", sync);
+    };
+  }, [ms, running, board]);
   return turn;
 }

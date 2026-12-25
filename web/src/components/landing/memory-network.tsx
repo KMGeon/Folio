@@ -9,14 +9,14 @@ import { cn } from "@/lib/utils";
 
 import { AGENTS, type AgentId } from "./agents";
 import { Heading, WRAP } from "./parts";
-import { NARROW, SETTLED, WIDE, hang, networkScene, type Stage, type View } from "./pixel/network";
+import { NARROW, SETTLED, TURN_MS, WIDE, hang, networkScene, type Cell, type Stage, type View } from "./pixel/network";
 import { Evening } from "./pixel-scene";
 import type { Scene, Spot } from "./pixel/raster";
+import { TopicIcon } from "./topic-icon";
 import { usePixelCanvas } from "./use-pixel-canvas";
 import { useTurns } from "./use-turns";
 
 const SCALE = 2;
-const TURN_MS = 3800;
 const ZOOMS = [1, 1.6, 2.4, 3.4];
 const CLOSE = 2;
 /** Names of the memories nearby show from this close. */
@@ -39,7 +39,9 @@ const MEMORIES: readonly { by: AgentId; reader: AgentId }[] = [
   { by: "mcp", reader: "antigravity" },
 ];
 /** Shown in this order, so that each one leads to another part of the network. */
-const ORDER = [0, 3, 8, 1, 9, 6, 5, 10, 7, 2, 4, 11];
+const ORDER = [8, 0, 3, 1, 9, 6, 5, 10, 7, 2, 4, 11];
+/** Indices into MEMORIES, ordered like the four illustrated rooms in both layouts. */
+const TOPICS = [[0, 3, 4, 9, 10], [8, 5, 11], [2, 1], [6, 7]];
 const ROOMS: readonly AgentId[] = ["claude", "codex", "antigravity", "mcp"];
 const HUNG = [NARROW, WIDE].map((layout) => ({ layout, knots: hang(layout, MEMORIES) }));
 
@@ -55,29 +57,28 @@ export function MemoryNetwork({ locale }: { locale: Locale }) {
   const [uses, setUses] = useState(USES_BEFORE);
   // Until the first frame the network's words are simply there: they do not depend on the picture.
   const [stage, setStage] = useState<Stage>("formed");
-  const turn = useTurns(TURN_MS, picked === null && stage === "formed");
+  const canvas = useRef<HTMLCanvasElement>(null);
+  const turn = useTurns(TURN_MS, picked === null && stage === "formed", canvas);
   const shown = picked ?? ORDER[turn % ORDER.length];
   const { by, reader } = MEMORIES[shown];
   const { title, body, ask, answer } = text.memories[shown];
   const name = (id: AgentId) => (id === "mcp" ? text.otherAgents : AGENTS[id].name);
 
-  const canvas = useRef<HTMLCanvasElement>(null);
   const words = useRef<HTMLDivElement>(null);
   const clock = useRef({ at: 0 });
   const looking = useRef({ shown, zoom: ZOOMS[zoom] });
   const scene = useCallback<Scene>((width, height) => {
-    const calm = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-    if (calm) clock.current.at = SETTLED;
+    const motion = window.matchMedia("(prefers-reduced-motion: reduce)");
     return networkScene(width, height, {
       clock: clock.current,
       trips: MEMORIES,
       shown: () => looking.current.shown,
       zoom: () => looking.current.zoom,
-      calm,
+      calm: () => motion.matches,
       // The story waits until most of the board is on screen.
       ready: () => clock.current.at > 0 || (canvas.current?.getBoundingClientRect().top ?? 0) < window.innerHeight * 0.55,
       onStage: setStage,
-      onView: (view, scale) => follow(words.current, view, scale, width),
+      onView: (view, scale, cells) => follow(words.current, view, scale, width, cells),
       onArrive: () => setUses((n) => n + 1),
     });
   }, []);
@@ -93,6 +94,7 @@ export function MemoryNetwork({ locale }: { locale: Locale }) {
     setPicked(memory);
     setZoom(close);
   };
+  const cycle = (memories: number[], close?: number) => look(memories[(memories.indexOf(shown) + 1) % memories.length], close);
   const lookAtAll = () => {
     setPicked(null);
     setZoom(0);
@@ -116,7 +118,7 @@ export function MemoryNetwork({ locale }: { locale: Locale }) {
             {text.count(MEMORIES.length, uses)}
           </p>
           <div className="flex items-center gap-1">
-            {zoom > 0 ? (
+            {picked !== null ? (
               <button type="button" onClick={lookAtAll} className="pixel-focus mr-3 flex cursor-pointer items-center gap-2 py-2 hover:underline hover:underline-offset-4">
                 <Undo2 aria-hidden className="size-4" />
                 {text.all}
@@ -134,11 +136,12 @@ export function MemoryNetwork({ locale }: { locale: Locale }) {
 
         <div
           // Clipped, not hidden: focus on a name outside the view must not scroll the picture away.
-          className="relative mt-2 h-[calc(var(--narrow)*1px)] overflow-clip bg-[#0f2a3066] after:pointer-events-none after:absolute after:inset-0 after:shadow-[inset_0_0_0_2px_#35624f] lg:h-[calc(var(--wide)*1px)]"
+          data-stage={stage}
+          className="relative mt-2 max-sm:-mx-4 h-[calc(var(--narrow)*1px)] overflow-clip bg-[#0f2a3066] after:pointer-events-none after:absolute after:inset-0 after:shadow-[inset_0_0_0_2px_#35624f] lg:h-[calc(var(--wide)*1px)]"
           style={{ "--narrow": NARROW.height * SCALE, "--wide": WIDE.height * SCALE } as CSSProperties}
         >
           <canvas ref={canvas} aria-hidden className="absolute inset-0 size-full [image-rendering:pixelated]" />
-          <div ref={words} className={cn("group/words transition-opacity duration-300 motion-reduce:transition-none", stage !== "formed" && "pointer-events-none opacity-0")}>
+          <div ref={words} className={cn("group/words transition-opacity duration-300 motion-reduce:transition-none", (stage === "grow" || stage === "scatter") && "pointer-events-none opacity-0")}>
             {ROOMS.map((id) => {
               const { Mark } = AGENTS[id];
               const spots = room(id);
@@ -150,21 +153,36 @@ export function MemoryNetwork({ locale }: { locale: Locale }) {
                   data-lit={id === by || id === reader}
                   aria-label={text.agentHint(name(id))}
                   // Each press goes on to the next memory this agent left.
-                  onClick={() => {
-                    const own = ORDER.filter((i) => MEMORIES[i].by === id);
-                    look(own[(own.indexOf(shown) + 1) % own.length]);
-                  }}
+                  onClick={() => cycle(ORDER.filter((i) => MEMORIES[i].by === id))}
                   style={home(spots, spots.map(({ r }) => r * 1.3))}
                   className="pixel-focus absolute top-[var(--ny)] left-[var(--nx)] flex size-[var(--ns)] -translate-1/2 cursor-pointer flex-col items-center justify-center gap-2 text-center leading-6 lg:top-[var(--wy)] lg:left-[var(--wx)] lg:size-[var(--ws)]"
                 >
-                  <Mark className="size-8 lg:size-10" />
-                  <span className="font-bold">{name(id)}</span>
+                  <Mark className={cn("size-10 shrink-0 lg:size-12", (id === "codex" || id === "claude") && "lg:size-16")} />
+                  <span className="text-[13px] leading-tight font-bold whitespace-nowrap lg:text-[18px] xl:text-[20px]">{name(id)}</span>
+                </button>
+              );
+            })}
+            {TOPICS.map((memories, i) => {
+              const spots = HUNG.map(({ layout }) => layout.cells[i]);
+              return (
+                <button
+                  type="button"
+                  key={i}
+                  data-topic={i}
+                  aria-pressed={picked !== null && memories.includes(picked)}
+                  aria-label={text.topicHint(text.topics[i])}
+                  onClick={() => cycle(memories, 0)}
+                  style={home(spots, spots.map(({ r }) => r * 1.28))}
+                  className="pixel-focus absolute top-[var(--ny)] left-[var(--nx)] flex size-[var(--ns)] -translate-1/2 cursor-pointer flex-col items-center justify-center gap-2 text-[16px] font-bold text-[#d5ead1] hover:text-paper aria-pressed:text-[#c4f27a] lg:top-[var(--wy)] lg:left-[var(--wx)] lg:size-[var(--ws)] lg:text-[20px]"
+                >
+                  <TopicIcon index={i} />
+                  {text.topics[i]}
                 </button>
               );
             })}
             {MEMORIES.map((memory, i) => {
               const { Mark } = AGENTS[memory.by];
-              const current = i === shown;
+              const current = zoom > 0 && i === picked;
               return (
                 <button
                   key={i}
@@ -180,11 +198,12 @@ export function MemoryNetwork({ locale }: { locale: Locale }) {
                 >
                   <span
                     className={cn(
-                      "absolute left-1/2 flex -translate-x-1/2 items-center gap-2 px-2.5 py-1 leading-6 whitespace-nowrap",
-                      nameBelow(HUNG[1].knots[i].angle) ? "top-full mt-1.5" : "bottom-full mb-1.5",
+                      "pointer-events-none absolute left-1/2 flex -translate-x-1/2 items-center gap-2 px-2.5 py-1 leading-6 whitespace-nowrap",
+                      nameBelow(HUNG[0].knots[i].angle) ? "top-full mt-1.5" : "bottom-full mb-1.5",
+                      nameBelow(HUNG[1].knots[i].angle) ? "lg:top-full lg:bottom-auto lg:mt-1.5 lg:mb-0" : "lg:top-auto lg:bottom-full lg:mt-0 lg:mb-1.5",
                       current
                         ? "bg-moss font-bold shadow-[inset_0_0_0_2px_#82dc28,0_3px_0_#82dc28]"
-                        : "bg-[#0f2a30] opacity-0 shadow-[inset_0_0_0_2px_#35624f] group-hover:opacity-100 group-focus-visible:opacity-100 group-data-[near=true]/words:opacity-100",
+                        : "bg-[#0f2a30] opacity-0 shadow-[inset_0_0_0_2px_#35624f] group-hover:opacity-100 group-focus-visible:opacity-100 lg:group-data-[near=true]/words:opacity-100",
                     )}
                   >
                     <Mark className="size-4" />
@@ -207,7 +226,7 @@ export function MemoryNetwork({ locale }: { locale: Locale }) {
             >
               <RotateCcw aria-hidden className="size-4" />
             </button>
-          ) : (
+          ) : stage === "reveal" ? null : (
             <p aria-hidden className="absolute top-5 left-1/2 -translate-x-1/2 bg-paper px-4 py-2 whitespace-nowrap text-ink">
               {text.story[stage]}
             </p>
@@ -290,16 +309,16 @@ function home(spots: readonly Spot[], sizes: readonly number[]): CSSProperties {
 }
 
 /** Keeps the words on their rooms and knots while the camera moves. */
-function follow(words: HTMLElement | null, view: View, scale: number, width: number): void {
+function follow(words: HTMLElement | null, view: View, scale: number, width: number, cells: readonly Cell[]): void {
   if (!words) return;
   words.dataset.near = String(scale > NAMED_FROM);
-  const { layout, knots } = HUNG[width >= WIDE.width ? 1 : 0];
-  for (const el of words.querySelectorAll<HTMLElement>("[data-room], [data-knot]")) {
-    const { room: id, knot } = el.dataset;
-    const at: Spot = id ? layout.cells.find((cell) => cell.id === id)! : knots[Number(knot)];
-    const now = view(at);
+  const { layout, knots } = HUNG[cells.length === WIDE.cells.length ? 1 : 0];
+  for (const el of words.querySelectorAll<HTMLElement>("[data-room], [data-knot], [data-topic]")) {
+    const { room: id, knot, topic } = el.dataset;
+    const at = topic !== undefined ? layout.cells[Number(topic)] : id ? layout.cells.find((cell) => cell.id === id)! : knots[Number(knot)];
+    const now = view(topic !== undefined ? cells[Number(topic)] : at);
     const x = (now.x - width / 2 - (at.x - layout.width / 2)) * SCALE;
     const y = (now.y - at.y) * SCALE;
-    el.style.transform = scale === 1 ? "" : `translate(${Math.round(x)}px, ${Math.round(y)}px)`;
+    el.style.transform = scale === 1 && topic === undefined ? "" : `translate(${Math.round(x)}px, ${Math.round(y)}px)`;
   }
 }
