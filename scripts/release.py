@@ -55,6 +55,7 @@ LINES = {
         ("server/uv.lock", locked("folio-memory")),
         ("server/src/folio_server/inbox/release.py", r'^PLUGIN_VERSION = "'),
         ("plugins/claude-code/.claude-plugin/plugin.json", JSON),
+        ("plugins/codex/.codex-plugin/plugin.json", JSON),
         ("plugins/antigravity/plugin.json", JSON),
         (".claude-plugin/marketplace.json", JSON),
     )),

@@ -65,7 +65,7 @@ jobs:
             web: ['web/**']
             db: ['memory/docker/postgres/**']
             selfhost: ['selfhost/**', 'scripts/smoke.sh', '**/Dockerfile']
-            plugins: ['plugins/**', 'memory/sdk/**', '.claude-plugin/**']
+            plugins: ['plugins/**', 'memory/sdk/**', '.claude-plugin/**', '.agents/plugins/**']
 
   public-check:
     runs-on: ubuntu-latest

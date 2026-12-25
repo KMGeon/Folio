@@ -1,0 +1,23 @@
+{
+  "mcpServers": {
+    "folio-memory": {
+      "command": "python3",
+      "args": [
+        "./bin/folio-memory",
+        "mcp"
+      ],
+      "cwd": ".",
+      "env_vars": [
+        "FOLIO_MEMORY_URL",
+        "FOLIO_MEMORY_SERVER_URL",
+        "FOLIO_MEMORY_API_KEY",
+        "FOLIO_MEMORY_PROFILE",
+        "FOLIO_MEMORY_TIMEOUT",
+        "FOLIO_MEMORY_CONFIG",
+        "FOLIO_MEMORY_STATE_DIR",
+        "XDG_CONFIG_HOME",
+        "XDG_STATE_HOME"
+      ]
+    }
+  }
+}
