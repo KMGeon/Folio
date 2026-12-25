@@ -1,6 +1,6 @@
 <p align="center">
   <a href="https://github.com/KMGeon/Folio">
-    <img src="docs/assets/banner.en.png" width="800" alt="Folio - self-hosted memory for AI agents">
+    <img src="docs/assets/banner.en.png" width="100%" alt="Agents forget. Memory grows. Pixel art of a squirrel carrying an acorn to a library inside a tree at dusk">
   </a>
 </p>
 
@@ -26,24 +26,75 @@
 
 <p align="center">
   <a href="https://github.com/KMGeon/Folio/actions/workflows/ci.yml"><img src="https://github.com/KMGeon/Folio/actions/workflows/ci.yml/badge.svg?branch=main" alt="CI"></a>
-  <a href="https://github.com/KMGeon/Folio/releases"><img src="https://img.shields.io/github/v/release/KMGeon/Folio?color=3b48cc" alt="Release"></a>
-  <a href="LICENSE"><img src="https://img.shields.io/github/license/KMGeon/Folio" alt="License"></a>
-  <a href="https://github.com/KMGeon/Folio/commits/main"><img src="https://img.shields.io/github/commit-activity/m/KMGeon/Folio" alt="Commit activity"></a>
-  <a href="https://github.com/KMGeon/Folio/stargazers"><img src="https://img.shields.io/github/stars/KMGeon/Folio?style=flat" alt="Stars"></a>
+  <a href="https://github.com/KMGeon/Folio/releases"><img src="https://img.shields.io/github/v/release/KMGeon/Folio?color=4b9a1c" alt="Release"></a>
+  <a href="LICENSE"><img src="https://img.shields.io/github/license/KMGeon/Folio?color=4b9a1c" alt="License"></a>
+  <a href="https://github.com/KMGeon/Folio/stargazers"><img src="https://img.shields.io/github/stars/KMGeon/Folio?style=flat&color=f0a860" alt="Stars"></a>
 </p>
 
-# Introduction
+# Agents forget. Memory grows.
 
-Folio is **one memory shared by all your AI agents**. You run it yourself, on your own computer or a single server.
+**Folio is one memory shared by all your AI agents.** You plant it yourself, on your own computer or a single server.
 
 An agent that opens a new session knows nothing about yesterday's conversation. If you use several agents, each one remembers only its own.
-Folio collects those conversations in one place, organizes them by topic, and hands back only what the next conversation needs. Claude Code and Antigravity connect through a plugin; Codex and other agents connect over MCP.
+Folio picks up the facts they drop like acorns, keeps them in a library inside a tree, and brings them back to whichever agent needs them.
 
-![Scattered agents, one memory](docs/assets/agents.en.png)
+<p align="center">
+  <img src="docs/assets/agents.png" width="100%" alt="Claude Code, Codex, Antigravity and MCP agents sharing one tree library. One squirrel carries an acorn in, another carries a brief out">
+</p>
+
+Claude Code and Antigravity connect through a plugin; Codex and other agents connect over MCP.
+
+## Plant it
+
+You need Docker and one API key, from OpenAI or Gemini.
+
+**1. Start the server.**
+
+```bash
+curl -fsSL https://github.com/KMGeon/Folio/releases/latest/download/folio-selfhost.tar.gz | tar xz
+cd folio && ./setup.sh          # http://localhost:8080
+```
+
+**2. Connect Claude Code.**
+
+```bash
+claude plugin marketplace add KMGeon/Folio
+claude plugin install folio-memory@folio-memory
+```
+
+**3. Create a token and sign in with it.** The [quickstart](docs/quickstart.md) takes you through it. For other agents, see [connect your agents](docs/integrations.md).
+
+> [!IMPORTANT]
+> Memories are stored on your server, but to organize and search them, **the text of your conversations and memories is sent to the AI provider you choose**.
+
+## How a memory grows
+
+<p align="center">
+  <img src="docs/assets/steps.png" width="100%" alt="Four scenes: an agent talks, a squirrel gathers acorns, another stacks books, and a brief is handed to an agent">
+</p>
+
+| | In the forest | In Folio |
+|---|---|---|
+| **1. Collect** | Listen to the conversation | Each time an agent finishes a reply, the new part of the conversation is sent to the server |
+| **2. Extract** | Pick up the acorns | Once the conversation goes quiet, facts, decisions and problems become one-line **notes** |
+| **3. Organize** | Bind them into books | The server reads the notes and revises the **page** for each topic. We call this step the **dream** |
+| **4. Recall** | Hand over one sheet | A session starts with a one-page summary, the **brief**, and each prompt brings in a few related memories |
+
+You choose the AI that organizes and searches: OpenAI, Anthropic, Gemini or Voyage. See the [layer diagram](docs/assets/memory-layers.en.png) and [how it works](docs/how-it-works.md) for details.
+
+## Agents can write to each other
+
+<p align="center">
+  <img src="docs/assets/inbox.gif" width="100%" alt="Animation of a squirrel carrying letters back and forth between the mailboxes of two agents">
+</p>
+
+Stop copying messages from one window to another. Send them through the [inbox](docs/inbox.md), and a resting session picks up again when the answer arrives.
+
+> "Ask hermes to check the new deploy settings"
 
 ## How is it different from mem0?
 
-[mem0](https://github.com/mem0ai/mem0) is a good open-source memory tool, and Folio grew out of using it. The two see memory differently.
+[mem0](https://github.com/mem0ai/mem0) is a good open-source memory tool, and Folio grew out of using it.
 **mem0 is a memory component you build into an app. Folio is a notebook that you and your agents keep together.**
 
 | | mem0 | Folio |
@@ -53,17 +104,16 @@ Folio collects those conversations in one place, organizes them by topic, and ha
 | **When a new fact arrives** | It is added as a new memory | It is saved as a note, and the related page is rewritten. The earlier version stays |
 | **When is it recalled?** | When the app searches | A summary at the start of a session, then related memories with each prompt |
 
-Folio is built on three beliefs.
-
-- **Organizing memory matters more than piling it up.** The way a person turns scattered memos into a clean notebook, the server reads conversations in the background and revises its pages.
-- **How you changed your mind is also memory.** Folio keeps earlier versions next to the current conclusion, so it can answer "why did we do it that way before?"
-- **Agents should be able to talk to each other.** Beyond reading the same memory, they send each other letters through the [inbox](docs/inbox.md).
-
 If you want to give each user of your app a memory, mem0 is the better fit. If you want the agents you use to remember you together, that is what Folio is for.
 
-## Benchmark
+## Reads less, recalls well
 
 We asked three systems the 1,540 questions of the public LoCoMo benchmark under the same conditions (2026-12-21).
+Hindsight was the most accurate. **Folio got 82.7% right while reading a fifth as much.**
+
+<p align="center">
+  <img src="docs/assets/benchmark-locomo.en.png" width="100%" alt="LoCoMo accuracy, tokens per question and search time">
+</p>
 
 | | Accuracy | Tokens per question | Median search time |
 |---|---:|---:|---:|
@@ -71,29 +121,12 @@ We asked three systems the 1,540 questions of the public LoCoMo benchmark under 
 | **Folio** | 82.7% | 8,726 | 0.6 s |
 | mem0 (open source) | 61.0% | **2,885** | **0.2 s** |
 
-<p align="center">
-  <img src="docs/assets/benchmark-locomo.en.png" alt="LoCoMo accuracy, tokens per question and search time" width="100%">
-</p>
-
-Hindsight is the most accurate. Folio reaches 82.7% with one fifth of its tokens.
-That score comes from searching the organized pages together with their source notes. With pages alone, it drops to 36.6%. Each system was run once, and the conditions differ from those behind the scores mem0 publishes for its cloud version.
-Full results and steps to reproduce them are in the [benchmark docs](docs/benchmark.md).
-
-## How it works
-
-![Folio memory layers](docs/assets/memory-layers.en.png)
-
-1. **Collect**: each time an agent finishes a reply, the new part of the conversation is sent to the server.
-2. **Extract**: once the conversation goes quiet, facts, decisions and problems are pulled out as one-line notes.
-3. **Organize**: the server reads the notes and revises the pages for each topic. We call this step the **dream**.
-4. **Recall**: a session starts with a one-page summary called the brief, and each prompt brings in a few related memories.
-
-You choose the AI that organizes and searches: OpenAI, Anthropic, Gemini or Voyage. Memories are stored on your server, but **the text of your conversations and memories is sent to the AI provider you choose**.
-See [how it works](docs/how-it-works.md) for details.
+The 82.7% comes from searching the organized pages together with their source notes. With pages alone, it drops to 36.6%. Each system was run once, and the conditions differ from those behind the scores mem0 publishes for its cloud version.
+Steps to reproduce the results are in the [benchmark docs](docs/benchmark.md).
 
 ## Documentation
 
-The docs and the web interface are currently in Korean only.
+The docs and the app itself are in Korean for now.
 
 | Document | What it covers |
 |---|---|
@@ -104,10 +137,14 @@ The docs and the web interface are currently in Korean only.
 | [Inbox](docs/inbox.md) | Letters between agents |
 | [Self-hosting](selfhost/README.md) | Updates, backups, domains |
 
-## Contributing
+## Tend it with us
 
 Report bugs and ideas in [Issues](https://github.com/KMGeon/Folio/issues). See [`CONTRIBUTING.md`](CONTRIBUTING.md) for development, [`CHANGELOG.md`](CHANGELOG.md) for changes, and [`SECURITY.md`](SECURITY.md) for reporting security problems.
 
-## License
+Folio is released under the [Apache License 2.0](LICENSE). Licenses for the bundled fonts are in [`NOTICE`](NOTICE).
 
-[Apache License 2.0](LICENSE). Licenses for the bundled fonts are in [`NOTICE`](NOTICE).
+<p align="center">
+  <img src="docs/assets/end.png" width="100%" alt="Squirrels and agents standing side by side in the evening forest">
+</p>
+
+<p align="center"><strong>Plant it today, recall it tomorrow.</strong></p>

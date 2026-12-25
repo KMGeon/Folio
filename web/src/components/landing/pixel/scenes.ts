@@ -5,7 +5,7 @@ import { Raster, pick, type Line, type Scene } from "./raster";
 /** Narrower than this many art pixels is a phone. */
 const NARROW = 200;
 /** The row feet stand on under a 20-pixel figure at `x`. */
-const footing = (line: Line) => (x: number) => Math.trunc(line(x + 10)) + 1;
+export const footing = (line: Line) => (x: number) => Math.trunc(line(x + 10)) + 1;
 const blink = (t: number, offset = 0) => (t + offset) % 3.2 < 0.15;
 /** 0→1→0 over `period` seconds, and whether it is on the way out. */
 function roundTrip(t: number, period: number): { at: number; out: boolean } {
@@ -45,7 +45,7 @@ function nightSky(w: number, h: number, seed: number, height: number, clear: Cle
 }
 
 /** The evening of the first scene, for any height: words go on the deep part, the glow and the hills stay at its foot. */
-function evening(w: number, h: number, clear: Clear, hills = HILLS): { back: Raster; near: Line; twinkling: (ctx: CanvasRenderingContext2D, t: number) => void } {
+export function evening(w: number, h: number, clear: Clear, hills = HILLS): { back: Raster; near: Line; twinkling: (ctx: CanvasRenderingContext2D, t: number) => void } {
   const back = new Raster(w, h);
   const top = Math.max(0, h - hills);
   for (let y = 0; y < h; y++) {
@@ -120,7 +120,7 @@ export const mailScene: Scene = (w, h) => {
 const BOOKS = ["#e0563f", "#82dc28", "#f0a860", "#3f7f82", "#fbf5e2", "#4b9a1c", "#b9772f"];
 
 /** Books lying on each other, the lowest widest. */
-function pile(to: Raster, line: Line, x: number, count: number): void {
+export function pile(to: Raster, line: Line, x: number, count: number): void {
   const ground = Math.trunc(line(x + 9)) + 1;
   for (let k = 0; k < count; k++) {
     const [left, width] = [x + ((k * 5) % 3), 18 - k];
