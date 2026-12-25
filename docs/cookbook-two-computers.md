@@ -32,7 +32,7 @@ MEMORY_WORK_REPO_PATTERNS=["acme-*"]
 
 ## 4. 컴퓨터마다 연결하기
 
-각 컴퓨터에서 [플러그인을 설치](claude-code.md#설치)하고 자기 토큰을 넣습니다.
+각 컴퓨터에서 플러그인([Claude Code](claude-code.md#설치), [Codex](codex.md#설치))을 설치하고 자기 토큰을 넣습니다.
 
 ## 5. 이 컴퓨터에만 맞는 것 알려 주기
 
