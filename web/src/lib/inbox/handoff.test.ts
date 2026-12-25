@@ -36,7 +36,7 @@ describe("pullHookScript", () => {
 
 describe("handoffDoc", () => {
   test("there is one style per way of receiving", () => {
-    expect(HANDOFF_STYLES.map((s) => s.style)).toEqual(["plugin", "pull", "webhook"]);
+    expect(HANDOFF_STYLES.map((s) => s.style)).toEqual(["plugin", "codex", "pull", "webhook"]);
   });
 
   test("the pull document splits the token-free signal from the token-held connector", () => {
@@ -61,6 +61,18 @@ describe("handoffDoc", () => {
     expect(doc).toContain("5초쯤 안에");
     // The `me` desk is gone: nothing tells the agent to write to it.
     expect(doc).not.toContain("받는 이는 `me`");
+  });
+
+  test("the Codex document installs the Codex plugin and asks a person to trust its hooks", () => {
+    const doc = handoffDoc("codex", "codex", TARGETS);
+    expect(doc.startsWith("# folio 우편함 연결 안내 (codex · Codex 플러그인)")).toBe(true);
+    expect(doc).toContain("codex plugin add folio-memory@folio-memory");
+    expect(doc).toMatch(/~\/\.codex\/plugins\/cache\/.*login --server/);
+    expect(doc).toContain("`/hooks`");
+    expect(doc).toContain("업데이트는 스스로 하지 않습니다");
+    expect(doc).toContain("`inbox_reply`");
+    // Only Claude Code wakes a resting session and updates itself.
+    expect(doc).not.toMatch(/30초|claude plugin/);
   });
 
   test("the plugin document fits the Mac running the folio Claude Code plugin", () => {
@@ -124,6 +136,8 @@ describe("handoffDoc", () => {
     expect(suggestHandoffStyle({ name: "macbook" })).toBe("plugin");
     expect(suggestHandoffStyle({ name: "macmini" })).toBe("plugin");
     expect(suggestHandoffStyle({ name: "claude-code" })).toBe("plugin");
+    expect(suggestHandoffStyle({ name: "codex" })).toBe("codex");
+    expect(suggestHandoffStyle({ name: "macbook-codex" })).toBe("codex");
     expect(suggestHandoffStyle({ name: "muse" })).toBe("pull");
     expect(suggestHandoffStyle({ name: "hermes" })).toBe("webhook");
     expect(suggestHandoffStyle({ name: "pickle", webhook: { url: "x" } })).toBe("webhook");
@@ -141,7 +155,7 @@ describe("handoffDoc", () => {
 
   test("without a signal address the pull style is not available, and asking for it is an error", () => {
     const none = { ...TARGETS, signalUrl: null };
-    expect(HANDOFF_STYLES.filter((s) => styleAvailable(s.style, none)).map((s) => s.style)).toEqual(["plugin", "webhook"]);
+    expect(HANDOFF_STYLES.filter((s) => styleAvailable(s.style, none)).map((s) => s.style)).toEqual(["plugin", "codex", "webhook"]);
     expect(styleAvailable("pull", TARGETS)).toBe(true);
     expect(() => handoffDoc("pull", "muse", none)).toThrow("signal address");
   });
