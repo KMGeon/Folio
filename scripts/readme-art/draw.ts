@@ -14,9 +14,6 @@ const OLIVE = "#82dc28";
 const WIDTH = 320;
 const SCALE = 4;
 
-// The forest drops acorns at random; the pictures should come out the same every time.
-Math.random = seeded(4);
-
 type Banner = { title: readonly string[]; lead: string; bold: boolean };
 // Galmuri has no simplified Chinese, and its bold cut has no kana.
 const BANNERS: Record<string, Banner> = {
@@ -29,6 +26,8 @@ const BANNERS: Record<string, Banner> = {
 const START = 2;
 
 function banner({ title, lead, bold }: Banner) {
+  // The forest drops acorns at random; a picture should come out the same every time, drawn alone or with the others.
+  Math.random = seeded(4);
   const canvas = picture(WIDTH, 160, SCALE, (ctx) => {
     const forest = createForest(WIDTH, 160, () => {});
     const step = 1 / 15;
