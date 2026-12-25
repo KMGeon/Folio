@@ -10,7 +10,7 @@ This block is written and re-added by `next dev` — verify at `node_modules/nex
 
 # web — 작업 안내 (사람·AI 공통)
 
-Next.js 16 · React 19 · TanStack Query · Tailwind 4 · Astryx 디자인 · vitest · pnpm.
+Next.js 16 · React 19 · TanStack Query · Tailwind 4 · shadcn(로그인한 화면) · Astryx(공개 화면) · vitest · Playwright · pnpm.
 화면만 있다. DB에 직접 붙지 않고, 같은 도메인의 `/api/*`(server)와 `/memory/*`만 부른다. server는 `/memory/<경로>`를 memory `/<경로>`로 그대로 넘기므로, 기억 API는 `/memory/api/memory/...`다 (`docs/CONTRACTS.md` §3·§4·§6).
 
 ## 명령
@@ -21,6 +21,7 @@ Next.js 16 · React 19 · TanStack Query · Tailwind 4 · Astryx 디자인 · vi
 | 개발 서버 | `pnpm dev` (`/api`·`/memory`는 `FOLIO_API_ORIGIN`, 기본 `http://localhost:8000`으로 넘김) |
 | 검사 | `pnpm lint` · `npx tsc --noEmit` |
 | 시험 | `pnpm test` |
+| 브라우저 시험 | `pnpm build && pnpm e2e` (처음 한 번 `pnpm exec playwright install --only-shell chromium`) |
 | 빌드 | `pnpm build` (빌드 때 넣을 값·비밀값 없음, Docker도 build arg 없음) |
 
 ## 로그인
@@ -43,7 +44,9 @@ Next.js 16 · React 19 · TanStack Query · Tailwind 4 · Astryx 디자인 · vi
 | `src/lib/api/client.ts` | `apiFetch`, `ApiError`, `buildQuery`, `pathSegment` |
 | `src/lib/api/memory.ts` | memory API 모양과 훅: 에피소드(무한 스크롤), recall, 페이지, 브리프, 카드, stats, profiles, `/api/usage` |
 | `src/lib/api/{me,tokens,inbox,jobs}.ts` | server 자체 경로 |
-| `src/components/app/{stat-card,metric-panel,bar-chart,section}.tsx` | 대시보드 조각: 숫자 카드(홈), 숫자가 스위치인 그래프(사용량), 막대 그래프, 제목 있는 카드 |
+| `src/components/ui/` | shadcn 부품. `components.json`의 설정으로 `pnpm dlx shadcn add <이름>`이 만들고, 모서리·글자 크기를 우리 값에 맞춰 고쳐 둔 것이다. 다시 받아 덮어쓰지 않는다 |
+| `src/components/app/` | 화면이 실제로 부르는 조각. `ui/`를 감싸 한 가지 모양만 남긴다: 제목 있는 카드(`section`), 숫자 카드(`stat-card`), 숫자가 스위치인 그래프(`metric-panel`), 막대 그래프(`bar-chart`, Recharts), 표(`data-table`), 선택 상자(`select-field`), 입력칸(`text-field`), 보기 방식(`segmented`), 거르기(`filter-chip`), 창(`modal`), 알림 줄(`notice`) |
+| `e2e/` | 빌드한 앱을 진짜 브라우저로 여는 시험. `fake-server.ts`가 서버를 흉내 내고, `design-rules.spec.ts`가 모든 화면에서 디자인 규칙의 숫자를 재고, `flows.spec.ts`가 눌러 본다. 새 화면은 `SCREENS`에 더한다 |
 | `src/lib/profile-param.ts` · `src/components/app/profile-picker.tsx` | 위쪽 줄의 칸 고르기. 고른 칸은 주소의 `?profile=`에 있고 홈·기억·페이지를 오갈 때 따라간다 |
 | `src/lib/theme-mode.ts` · `theme-script.ts` | 로그인한 화면의 어두운·밝은 화면. 공개 화면은 늘 저녁이고 색은 `globals.css`의 `html:has([data-site])`에 있다. 서버(`layout.tsx`)는 `theme-script.ts`만 부른다 (`theme-mode.ts`는 브라우저용이라 서버에서 부르면 화면이 500이 된다) |
 | `src/components/memory/` | 기억(`/memories`), 페이지(`/pages`, `/pages/[type]/[slug]`), 브리프(`/brief`), 드림 카드(`/dream`, 관리자), 사용량(`/usage`, 관리자) |
@@ -88,4 +91,5 @@ Next.js 16 · React 19 · TanStack Query · Tailwind 4 · Astryx 디자인 · vi
 - 공개 저장소다. 실제 IP·이메일·호스트 이름·`/Users/<이름>/` 경로·토큰을 코드와 시험에 넣지 않는다. 시험 주소는 `100.64.0.x` · `192.0.2.x`, 도메인은 `*.example.com`, 이메일은 `@example.com`.
 - 배포마다 다른 값은 상수로 쓰지 않는다. 위 설정 표처럼 실행 때 읽는다.
 - memory 응답 모양이 바뀌면 `src/lib/api/memory.ts`의 타입과 `components/memory/memory-screens.test.tsx`를 같이 고친다.
+- 로그인한 화면에는 `@astryxdesign`과 맨 `<select>`를 쓰지 않는다 (`pnpm lint`가 막는다). 필요한 부품이 없으면 shadcn에서 받아 `components/app`에서 감싼다.
 - 옛 mem0 화면(엔티티·카테고리·지도·요청 기록·분석)과 하네스 드림은 뺐다. 되살리지 말고 memory의 페이지·카드 위에 만든다.
