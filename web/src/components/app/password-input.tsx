@@ -9,19 +9,21 @@ export function PasswordInput({
   value,
   onChange,
   label = "새 비밀번호",
+  description = `${PASSWORD_MIN}자 이상`,
   size,
   isDisabled,
 }: {
   value: string;
   onChange: (value: string) => void;
   label?: string;
+  description?: string;
   size?: TextInputSize;
   isDisabled?: boolean;
 }) {
   return (
     <TextInput
       label={label}
-      description={`${PASSWORD_MIN}자 이상`}
+      description={description}
       type="password"
       value={value}
       onChange={(v) => onChange(v)}
