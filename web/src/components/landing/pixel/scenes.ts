@@ -1,6 +1,6 @@
-import { agent, leaf, squirrel } from "./cast";
-import { grass, hill, pines, sky, tree, wave } from "./nature";
-import { Raster, type Line, type Scene } from "./raster";
+import { acorn, agent, leaf, squirrel } from "./cast";
+import { RAMPS, grass, hill, pines, stars, tree, twinkle, wave } from "./nature";
+import { Raster, pick, type Line, type Scene } from "./raster";
 
 /** Narrower than this many art pixels is a phone. */
 const NARROW = 200;
@@ -25,15 +25,81 @@ function mailbox(to: Raster, line: Line, x: number, light: string, dark: string)
   for (let i = 2; i < 6; i++) to.set(x + i, ground - 22, "#24302a");
 }
 
+/** The evening sky down to the glow, and the glow itself down to the hills. */
+const DEEP = RAMPS.dusk.slice(0, 4);
+const GLOW = RAMPS.dusk.slice(3);
+/** Rows of hills at the foot of a picture; the rest of it is sky. */
+const HILLS = 80;
+
+/** Where across the width (0 to 1) nothing is written: a star between letters reads as a dot in the text. */
+type Clear = (across: number) => boolean;
+const MARGINS: Clear = (u) => u < 0.07 || u > 0.93;
+const RIGHT: Clear = (u) => u < 0.07 || u > 0.5;
+const SIDES: Clear = (u) => Math.abs(u - 0.5) > 0.27;
+/** Rows above the first line of any section. */
+const HEADROOM = 16;
+
+/** Stars down to `height`, only where no words stand. A phone's words fill the width, so only the top is left. */
+function nightSky(w: number, h: number, seed: number, height: number, clear: Clear) {
+  return stars((w * h) / 2600, seed, 0, w, height).filter(({ x, y }) => y < HEADROOM || (w > NARROW && clear(x / w)));
+}
+
+/** The evening of the first scene, for any height: words go on the deep part, the glow and the hills stay at its foot. */
+function evening(w: number, h: number, clear: Clear, hills = HILLS): { back: Raster; near: Line; twinkling: (ctx: CanvasRenderingContext2D, t: number) => void } {
+  const back = new Raster(w, h);
+  const top = Math.max(0, h - hills);
+  for (let y = 0; y < h; y++) {
+    for (let x = 0; x < w; x++) back.set(x, y, y < top ? pick(DEEP, y / top, x, y) : pick(GLOW, (y - top) / (hills * 0.62), x, y));
+  }
+  const line = (at: number) => top + hills * at;
+  const far = wave(line(0.52), hills * 0.05, 0.018, 1, hills * 0.02, 0.06, 2);
+  const mid = wave(line(0.64), hills * 0.06, 0.03, 2, 2, 0.09);
+  const near = wave(line(0.82), hills * 0.015, 0.03, 0);
+  hill(back, far, RAMPS.far, hills * 0.3);
+  hill(back, mid, RAMPS.mid, hills * 0.3);
+  pines(back, { line: mid, count: w / 12, seed: 8, min: 8, spread: 12, ramp: RAMPS.mid.slice(0, 4) });
+  hill(back, near, RAMPS.near, hills * 0.2);
+  const night = nightSky(w, h, 9, Math.max(top * 0.7, hills * 0.2), clear);
+  return { back, near, twinkling: (ctx, t) => twinkle(ctx, night, t, "#8fb7a5") };
+}
+
+/** Behind a section of the landing page: the evening, ending in a glow over the hills. */
+export const duskScene: Scene = (w, h) => {
+  const { back, twinkling } = evening(w, h, MARGINS, 64);
+  const still = back.finish();
+  return (ctx, t) => {
+    ctx.drawImage(still, 0, 0);
+    twinkling(ctx, t);
+  };
+};
+
+/** Between two evenings: the sky grows lighter and dark again, with no ground to stand on. */
+export const nightScene: Scene = (w, h) => {
+  const back = new Raster(w, h);
+  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) back.set(x, y, pick(DEEP, Math.sin((y / h) * Math.PI) * 0.92, x, y));
+  const still = back.finish();
+  const night = nightSky(w, h, 5, h, MARGINS);
+  return (ctx, t) => {
+    ctx.drawImage(still, 0, 0);
+    twinkle(ctx, night, t, "#8fb7a5");
+  };
+};
+
+/** Behind the docs: the deep part of the evening only, so words read well anywhere on it. */
+export const skyScene: Scene = (w, h) => {
+  const back = new Raster(w, h);
+  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) back.set(x, y, pick(DEEP, 0.12 + (y / h) * 0.72, x, y));
+  const still = back.finish();
+  const night = nightSky(w, h, 3, h * 0.8, MARGINS);
+  return (ctx, t) => {
+    ctx.drawImage(still, 0, 0);
+    twinkle(ctx, night, t, "#8fb7a5");
+  };
+};
+
 /** Two agents, two mailboxes, and a squirrel that carries the letter and brings back the answer. */
 export const mailScene: Scene = (w, h) => {
-  const back = new Raster(w, h);
-  sky(back, ["#8cc4ae", "#bcdcb4", "#e4ecc0", "#f9efca"], h * 0.8);
-  const far = wave(h * 0.6, h * 0.06, 0.03, 2, 2, 0.09);
-  const near = wave(h * 0.8, h * 0.015, 0.03, 0);
-  hill(back, far, ["#4f8a57", "#7fb27a", "#b9d58e"], h * 0.3);
-  pines(back, { line: far, count: w / 12, seed: 8, min: 8, spread: 12, ramp: ["#2f6a50", "#4f8a57", "#8fc07a"] });
-  hill(back, near, ["#173a2a", "#24563a", "#4b9a1c", "#82b83a", "#c4f27a"], h * 0.2);
+  const { back, near, twinkling } = evening(w, h, RIGHT);
   mailbox(back, near, Math.trunc(w * 0.1), "#82dc28", "#4b9a1c");
   mailbox(back, near, Math.trunc(w * 0.9 - 22), "#e0563f", "#a93527");
   const still = back.finish();
@@ -42,6 +108,7 @@ export const mailScene: Scene = (w, h) => {
 
   return (ctx, t) => {
     ctx.drawImage(still, 0, 0);
+    twinkling(ctx, t);
     const { at, out } = roundTrip(t, 12);
     const x = w * 0.1 + 24 + (w * 0.8 - 68) * at;
     agent(ctx, left, foot(left), at < 0.14 ? "happy" : "waiting");
@@ -50,17 +117,114 @@ export const mailScene: Scene = (w, h) => {
   };
 };
 
-/** Morning: everyone remembers. */
+const BOOKS = ["#e0563f", "#82dc28", "#f0a860", "#3f7f82", "#fbf5e2", "#4b9a1c", "#b9772f"];
+
+/** Books lying on each other, the lowest widest. */
+function pile(to: Raster, line: Line, x: number, count: number): void {
+  const ground = Math.trunc(line(x + 9)) + 1;
+  for (let k = 0; k < count; k++) {
+    const [left, width] = [x + ((k * 5) % 3), 18 - k];
+    for (let j = 0; j < 5; j++) {
+      for (let i = 0; i < width; i++) {
+        const edge = j === 0 || j === 4 || i === 0 || i === width - 1;
+        const pages = i > width - 4 && !edge;
+        to.set(left + i, ground - k * 4 - j, edge ? "#141416" : pages ? "#fffaf0" : BOOKS[k % BOOKS.length]);
+      }
+    }
+  }
+}
+
+/** The library outdoors: a squirrel carries pages from the tree to the pile an agent reads from. */
+export const docsScene: Scene = (w, h) => {
+  const { back, near, twinkling } = evening(w, h, RIGHT);
+  const trunk = Math.trunc(w * 0.84);
+  tree(back, trunk, Math.trunc(near(trunk)) + 3, HILLS * 0.42);
+  const reader = Math.trunc(w * 0.1);
+  pile(back, near, reader + 24, 5);
+  pile(back, near, reader + 45, 3);
+  const still = back.finish();
+  const foot = footing(near);
+
+  return (ctx, t) => {
+    ctx.drawImage(still, 0, 0);
+    twinkling(ctx, t);
+    const { at, out } = roundTrip(t, 14);
+    agent(ctx, reader, foot(reader), at > 0.86 ? "happy" : "waiting");
+    const [from, to] = [trunk - 34, reader + 68];
+    const x = from + (to - from) * at;
+    squirrel(ctx, x, foot(x), { running: t, flip: out, load: out ? "page" : undefined });
+    if (w > NARROW) {
+      const rest = trunk + 14;
+      squirrel(ctx, rest, foot(rest) + 2, { fur: "grey", load: "brief", eyesShut: blink(t) });
+    }
+  };
+};
+
+/** Three agents, and a squirrel that walks past to ask each of them if it is well. */
+export const statusScene: Scene = (w, h) => {
+  const { back, near, twinkling } = evening(w, h, RIGHT);
+  const still = back.finish();
+  const foot = footing(near);
+  const posts = [0.2, 0.5, 0.8].map((u) => Math.trunc(w * u - 10));
+
+  return (ctx, t) => {
+    ctx.drawImage(still, 0, 0);
+    twinkling(ctx, t);
+    const { at, out } = roundTrip(t, 16);
+    const x = w * 0.08 + (w * 0.84 - 20) * at;
+    for (const post of posts) agent(ctx, post, foot(post) - 3, Math.abs(x - post) < 26 ? "happy" : "waiting");
+    squirrel(ctx, x, foot(x) + 4, { fur: "cream", running: t, flip: !out, load: "acorn" });
+  };
+};
+
+/** One acorn on the left; a whole heap on the right, with a letter and a page to go with it. */
+export const pricingScene: Scene = (w, h) => {
+  const { back, near, twinkling } = evening(w, h, RIGHT);
+  const still = back.finish();
+  const foot = footing(near);
+  const narrow = w < NARROW;
+  const heap = Math.trunc(w * (narrow ? 0.56 : 0.72));
+  const rows = [5, 4, 3, 2, 1];
+
+  return (ctx, t) => {
+    ctx.drawImage(still, 0, 0);
+    twinkling(ctx, t);
+    const left = w * (narrow ? 0.06 : 0.2);
+    squirrel(ctx, left, foot(left) + 2, { load: "acorn", eyesShut: blink(t) });
+    const ground = foot(heap);
+    rows.forEach((count, row) => {
+      for (let i = 0; i < count; i++) acorn(ctx, heap + (i - count / 2) * 8, ground - 8 - row * 6);
+    });
+    if (!narrow) squirrel(ctx, heap - 48, foot(heap - 48) + 2, { fur: "cream", load: "letter", eyesShut: blink(t, 1) });
+    squirrel(ctx, heap + 28, foot(heap + 28) + 2, { fur: "grey", flip: true, load: "page", eyesShut: blink(t, 2) });
+  };
+};
+
+/** The edge of the wood at the foot of a page, on the page's own ground. */
+export const meadowScene: Scene = (w, h) => {
+  const back = new Raster(w, h);
+  const far = wave(h * 0.62, h * 0.07, 0.022, 1, 2, 0.07);
+  const near = wave(h * 0.82, h * 0.02, 0.03, 0);
+  hill(back, far, RAMPS.mid, h * 0.4);
+  pines(back, { line: far, count: w / 14, seed: 21, min: 7, spread: 10, ramp: RAMPS.mid.slice(0, 4) });
+  hill(back, near, ["#173a2a", "#173a2a", "#24563a", "#4b9a1c", "#82b83a", "#c4f27a"], h * 0.18);
+  grass(back, near, ["#82dc28", "#4b9a1c", "#c4f27a"], 5, 0.5);
+  const still = back.finish();
+  const foot = footing(near);
+
+  return (ctx, t) => {
+    ctx.clearRect(0, 0, w, h);
+    ctx.drawImage(still, 0, 0);
+    const { at, out } = roundTrip(t, 40);
+    const x = -24 + (w + 28) * at;
+    squirrel(ctx, x, foot(x), { running: t, flip: !out, load: "acorn" });
+  };
+};
+
+/** The end of the evening: everyone remembers. */
 export const endScene: Scene = (w, h) => {
   const narrow = w < NARROW;
-  const back = new Raster(w, h);
-  sky(back, ["#efe5c4", "#e4ecc0", "#bcdcb4", "#e4ecc0", "#f9efca", "#fbdca0"], h * 0.88);
-  const near = wave(h * 0.89, h * 0.012, 0.02, 0);
-  const mid = wave(h * 0.8, h * 0.03, 0.024, 3);
-  hill(back, wave(h * 0.72, h * 0.05, 0.018, 1, 2, 0.06, 2), ["#7fb27a", "#a5c98a", "#cfe0a4"], h * 0.2);
-  hill(back, mid, ["#2f6a50", "#4f8a57", "#7fb27a", "#b9d58e"], h * 0.2);
-  pines(back, { line: mid, count: w / 9, seed: 15, min: 7, spread: 12, ramp: ["#24563a", "#3a7a4a", "#7fb27a"] });
-  hill(back, near, ["#173a2a", "#24563a", "#4b9a1c", "#82dc28", "#c4f27a"], h * 0.16);
+  const { back, near, twinkling } = evening(w, h, SIDES, 84);
   grass(back, near, ["#82dc28", "#4b9a1c", "#c4f27a"], 8, 0.6);
   const trees = narrow ? [[0.86, 0.16]] : [[0.07, 0.24], [0.93, 0.27], [0.8, 0.13]];
   for (const [across, size] of trees) tree(back, Math.trunc(w * across), Math.trunc(near(w * across)) + 3, h * size);
@@ -70,6 +234,7 @@ export const endScene: Scene = (w, h) => {
 
   return (ctx, t) => {
     ctx.drawImage(still, 0, 0);
+    twinkling(ctx, t);
     const hop = (offset: number) => ((t * 1.6 + offset) % 1 < 0.35 ? 2 : 0);
     const stand = (x: number, hops: number, pose: Parameters<typeof squirrel>[3]) => squirrel(ctx, x, foot(x) - hops, pose);
     stand(center - 10, hop(0), { load: "brief", eyesShut: blink(t) });

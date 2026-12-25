@@ -17,7 +17,6 @@ export function SiteFooter({ locale = "ko" }: { locale?: Locale }) {
       title: text.tour,
       links: [
         ["/#paths", nav.paths],
-        ["/#library", nav.library],
         ["/#inbox", nav.inbox],
         ["/#benchmark", nav.benchmark],
       ],
@@ -30,6 +29,7 @@ export function SiteFooter({ locale = "ko" }: { locale?: Locale }) {
         ["/docs/selfhost", text.selfhost],
         ["/docs/api", text.api],
         ["/use-cases", text.useCases],
+        ["/pricing", text.pricing],
       ],
     },
     {

@@ -18,8 +18,6 @@ type Options = {
   scale: number;
   phoneScale?: number;
   fps?: number;
-  /** A drawing of one fixed size, scaled by CSS, instead of one that fills its box. */
-  size?: { width: number; height: number };
 };
 
 /**
@@ -30,11 +28,9 @@ type Options = {
 export function usePixelCanvas(
   ref: RefObject<HTMLCanvasElement | null>,
   scene: Scene,
-  { scale, phoneScale = scale, fps = DEFAULT_FPS, size: fixed }: Options,
+  { scale, phoneScale = scale, fps = DEFAULT_FPS }: Options,
 ): () => void {
   const again = useRef<() => void>(() => {});
-  const fixedWidth = fixed?.width;
-  const fixedHeight = fixed?.height;
 
   useEffect(() => {
     const canvas = ref.current;
@@ -65,8 +61,8 @@ export function usePixelCanvas(
       const pixel = window.innerWidth < PHONE_WIDTH ? phoneScale : scale;
       // A box without a size is hidden at this width.
       if (!canvas.clientWidth || !canvas.clientHeight) return;
-      const width = fixedWidth ?? Math.ceil(canvas.clientWidth / pixel);
-      const height = fixedHeight ?? Math.ceil(canvas.clientHeight / pixel);
+      const width = Math.ceil(canvas.clientWidth / pixel);
+      const height = Math.ceil(canvas.clientHeight / pixel);
       if (made === `${width}x${height}`) return;
       made = `${width}x${height}`;
       canvas.width = width;
@@ -92,7 +88,7 @@ export function usePixelCanvas(
       seen.disconnect();
       calm.removeEventListener("change", run);
     };
-  }, [ref, scene, scale, phoneScale, fps, fixedWidth, fixedHeight]);
+  }, [ref, scene, scale, phoneScale, fps]);
 
   return useCallback(() => again.current(), []);
 }

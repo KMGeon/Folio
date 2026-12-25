@@ -24,7 +24,7 @@ export function SignInScreen({ locale }: { locale: Locale }) {
       </header>
       <main className={cn(WRAP, "flex flex-1 items-start pt-4 pb-10 md:items-center md:pt-0")}>
         <div className="w-full max-w-[400px] bg-[#0f2a30f2] p-7 shadow-[6px_6px_0_#0b1f2499]">
-          <h1 className="font-pixel text-[28px] leading-[1.3] font-bold">{signIn.title}</h1>
+          <h1 className="font-pixel text-[30px] leading-[1.3] font-bold">{signIn.title}</h1>
           <p className="mt-2 text-lg text-fg-muted">{signIn.lead}</p>
           <div className="mt-6">
             <LoginForm />

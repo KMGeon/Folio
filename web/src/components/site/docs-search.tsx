@@ -59,7 +59,7 @@ export function DocsSearch() {
         aria-label="문서 검색"
         aria-keyshortcuts="Meta+K Control+K"
         onClick={() => setOpen(true)}
-        className="flex h-8 shrink-0 items-center gap-2 rounded-[5px] border border-line-strong px-2.5 text-sm text-fg-muted outline-none transition-colors hover:border-fg-muted hover:text-fg focus-visible:ring-2 focus-visible:ring-fg md:w-56"
+        className="flex pixel-focus h-9 shrink-0 cursor-pointer items-center gap-2 bg-surface px-3 text-base text-fg-muted shadow-[inset_0_0_0_2px_#35624f] hover:text-fg hover:shadow-[inset_0_0_0_2px_#82dc28] md:w-60"
       >
         <Search aria-hidden className="size-4" />
         <span aria-hidden className="max-md:hidden">

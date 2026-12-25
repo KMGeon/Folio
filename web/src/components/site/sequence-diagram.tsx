@@ -12,12 +12,12 @@ export function SequenceDiagram({ sequence }: { sequence: Sequence }) {
   const x = (i: number) => COLUMN * (i + 0.5);
   const told = messages.map((m) => `${people[m.from]}에서 ${people[m.to]}(으)로: ${m.text}`).join(". ");
   return (
-    <div className="overflow-x-auto rounded-xl border border-line p-1">
+    <div className="overflow-x-auto bg-surface p-3 shadow-[inset_0_0_0_2px_#35624f]">
       <svg role="img" aria-label={told} viewBox={`0 0 ${width} ${height}`} width={width} height={height} className="mx-auto block text-fg">
         {people.map((name, i) => (
           <g key={name}>
             <line x1={x(i)} x2={x(i)} y1={36} y2={height} className="stroke-line-strong" />
-            <rect x={x(i) - 66} y={4} width={132} height={32} rx={4} className="fill-raised stroke-line-strong" />
+            <rect x={x(i) - 66} y={4} width={132} height={32} strokeWidth={2} className="fill-moss stroke-olive" />
             <text x={x(i)} y={25} textAnchor="middle" fontSize={13} fontWeight={600} fill="currentColor">
               {name}
             </text>
@@ -37,7 +37,7 @@ export function SequenceDiagram({ sequence }: { sequence: Sequence }) {
                 fill="currentColor"
                 strokeWidth={5}
                 paintOrder="stroke"
-                className="stroke-body"
+                className="stroke-surface"
               >
                 {m.text}
               </text>

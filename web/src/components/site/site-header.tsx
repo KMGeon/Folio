@@ -1,44 +1,82 @@
 "use client";
 
-import { ChevronDown, Menu, X } from "lucide-react";
+import { Menu, X } from "lucide-react";
 import Link from "next/link";
-import { useEffect, useId, useRef, useState, type PointerEvent } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 
 import { Wordmark } from "@/components/app/brand";
-import { ThemeButton } from "@/components/app/theme-button";
-import type { DocLink } from "@/lib/site/docs";
-import { SITE_MENUS } from "@/lib/site/menu";
+import { LanguageButton } from "@/components/landing/language-button";
+import { PixelLink } from "@/components/landing/parts";
+import { landingText } from "@/lib/i18n/landing";
+import type { Locale } from "@/lib/i18n/locale";
+import { SITE_MENU } from "@/lib/site/menu";
 import { cn } from "@/lib/utils";
 
-const FOCUS = "outline-none focus-visible:ring-2 focus-visible:ring-fg";
-/** The drop shadow of every opened menu (docs/design-system.md). */
-const PANEL = "border border-line bg-surface shadow-[0_8px_24px_rgba(0,0,0,.1)]";
-
-/** `pointer`: opened by hovering, so leaving closes it. `press`: opened by a click or a key. */
-type Open = { key: string; by: "pointer" | "press" } | null;
+const LINK = "pixel-focus py-2 text-lg whitespace-nowrap underline-offset-4 hover:underline";
 
 /**
- * The public site's menu, above the docs, use cases and status (the landing page has its own). From 768px each menu drops down on hover, click or Enter;
- * on a phone one button opens them all in a single list. Escape, a click elsewhere or
- * tabbing out closes it. `signInHref` is where 로그인 goes.
+ * The menu above every public page: three links, behind one button on a phone.
+ * The landing page adds the language button: the other pages are only in Korean.
  */
-export function SiteHeader({ signInHref }: { signInHref: string }) {
-  const [open, setOpen] = useState<Open>(null);
-  const root = useRef<HTMLElement>(null);
-  const close = () => setOpen(null);
+export function SiteHeader({
+  locale = "ko",
+  signInHref,
+  installHref,
+  onLanding = false,
+}: {
+  locale?: Locale;
+  signInHref: string;
+  installHref: string;
+  onLanding?: boolean;
+}) {
+  const text = landingText(locale).nav;
+  return (
+    <header className={cn("relative flex w-full items-center gap-4 md:gap-6", onLanding ? "h-[76px]" : "h-16")}>
+      <Link href="/" aria-label={text.home} className="pixel-focus mr-auto md:mr-3">
+        <Wordmark />
+      </Link>
+      <nav aria-label={text.label} className="mr-auto hidden md:block">
+        <ul className="flex items-center gap-7">
+          {SITE_MENU.map(({ label, href }) => (
+            <li key={href}>
+              <Link href={href} className={LINK}>
+                {label}
+              </Link>
+            </li>
+          ))}
+        </ul>
+      </nav>
+
+      {onLanding ? <LanguageButton locale={locale} className="text-lg" /> : null}
+      <a href={signInHref} className={LINK}>
+        {text.signIn}
+      </a>
+      <PixelLink href={installHref} small className="max-md:hidden">
+        {text.install}
+      </PixelLink>
+      <PhoneMenu text={text} />
+    </header>
+  );
+}
+
+/** Escape, a press elsewhere, tabbing out or picking a link closes it. */
+function PhoneMenu({ text }: { text: { all: string; open: string; close: string } }) {
+  const id = useId();
+  const [open, setOpen] = useState(false);
+  const root = useRef<HTMLDivElement>(null);
+  const button = useRef<HTMLButtonElement>(null);
+  const close = () => setOpen(false);
 
   useEffect(() => {
     if (!open) return;
     const onKey = (event: KeyboardEvent) => {
       if (event.key !== "Escape") return;
-      // Focus inside the closing list would be lost: hand it back to the button that opened it.
-      if (root.current?.contains(document.activeElement)) {
-        root.current.querySelector<HTMLElement>('[aria-expanded="true"]')?.focus();
-      }
-      setOpen(null);
+      // Focus inside the closing list would be lost: hand it back to the button.
+      if (root.current?.contains(document.activeElement)) button.current?.focus();
+      setOpen(false);
     };
     const onPress = (event: Event) => {
-      if (!root.current?.contains(event.target as Node)) setOpen(null);
+      if (!root.current?.contains(event.target as Node)) setOpen(false);
     };
     document.addEventListener("keydown", onKey);
     document.addEventListener("pointerdown", onPress);
@@ -48,192 +86,42 @@ export function SiteHeader({ signInHref }: { signInHref: string }) {
     };
   }, [open]);
 
-  const press = (key: string) =>
-    setOpen((now) => (now?.key === key && now.by === "press" ? null : { key, by: "press" }));
-
+  const Icon = open ? X : Menu;
   return (
-    <header
+    <div
       ref={root}
-      className="relative flex h-14 w-full items-center gap-2"
+      className="md:hidden"
       onBlur={(event) => {
         if (event.relatedTarget && !event.currentTarget.contains(event.relatedTarget)) close();
       }}
     >
-      <Link href="/" aria-label="folio 첫 화면" className={cn("mr-auto flex items-center gap-2.5 rounded-md", FOCUS)}>
-        <Wordmark />
-      </Link>
-
-      <nav aria-label="사이트 메뉴" className="hidden md:block">
-        <ul className="flex items-center lg:gap-2">
-          {SITE_MENUS.map((menu) =>
-            "href" in menu ? (
-              <li key={menu.label}>
-                <Link
-                  href={menu.href}
-                  className={cn("block rounded-md px-3 py-2 text-base text-fg-muted transition-colors hover:text-fg", FOCUS)}
-                >
-                  {menu.label}
-                </Link>
-              </li>
-            ) : (
-              <DropMenu
-                key={menu.label}
-                label={menu.label}
-                items={menu.items}
-                open={open?.key === menu.label}
-                onPress={() => press(menu.label)}
-                onHover={() => setOpen((now) => (now?.key === menu.label ? now : { key: menu.label, by: "pointer" }))}
-                onLeave={() => setOpen((now) => (now?.key === menu.label && now.by === "pointer" ? null : now))}
-                onPick={close}
-              />
-            ),
-          )}
-        </ul>
-      </nav>
-
-      <ThemeButton />
-
-      <a
-        href={signInHref}
-        className={cn(
-          "ml-2 rounded-md border border-line-strong px-4 py-1.5 text-sm transition-colors hover:border-fg-muted",
-          FOCUS,
-        )}
-      >
-        로그인
-      </a>
-
-      <PhoneMenu open={open?.key === "phone"} onPress={() => press("phone")} onPick={close} />
-    </header>
-  );
-}
-
-function DropMenu({
-  label,
-  items,
-  open,
-  onPress,
-  onHover,
-  onLeave,
-  onPick,
-}: {
-  label: string;
-  items: DocLink[];
-  open: boolean;
-  onPress: () => void;
-  onHover: () => void;
-  onLeave: () => void;
-  onPick: () => void;
-}) {
-  const id = useId();
-  // A finger "hovers" for a moment before its tap; only a real mouse opens by hovering.
-  const mouse = (then: () => void) => (event: PointerEvent) => {
-    if (event.pointerType === "mouse") then();
-  };
-  return (
-    <li className="relative" onPointerEnter={mouse(onHover)} onPointerLeave={mouse(onLeave)}>
       <button
+        ref={button}
         type="button"
         aria-expanded={open}
         aria-controls={id}
-        onClick={onPress}
-        className={cn(
-          "flex items-center gap-1 rounded-md px-3 py-2 text-base transition-colors hover:text-fg",
-          open ? "text-fg" : "text-fg-muted",
-          FOCUS,
-        )}
+        aria-label={open ? text.close : text.open}
+        onClick={() => setOpen(!open)}
+        className="pixel-focus -mr-2.5 flex size-10 cursor-pointer items-center justify-center"
       >
-        {label}
-        <ChevronDown aria-hidden className={cn("size-3.5 transition-transform", open && "rotate-180")} />
-      </button>
-      {/* The padding above the box bridges the gap, so the mouse never leaves the menu on its way down. */}
-      <div id={id} hidden={!open} className="absolute top-full right-0 z-30 pt-2">
-        <ul className={cn("w-[320px] p-2", PANEL)}>
-          {items.map((item) => (
-            <li key={item.href}>
-              <MenuLink item={item} onPick={onPick} />
-            </li>
-          ))}
-        </ul>
-      </div>
-    </li>
-  );
-}
-
-function MenuLink({ item, onPick }: { item: DocLink; onPick: () => void }) {
-  return (
-    <Link
-      href={item.href}
-      onClick={onPick}
-      className={cn("block rounded-md px-3 py-2.5 transition-colors hover:bg-fg/5", FOCUS)}
-    >
-      <span className="block text-base font-medium text-fg">{item.label}</span>
-      <span className="mt-0.5 block text-sm text-fg-muted">{item.description}</span>
-    </Link>
-  );
-}
-
-function PhoneMenu({
-  open,
-  onPress,
-  onPick,
-}: {
-  open: boolean;
-  onPress: () => void;
-  onPick: () => void;
-}) {
-  const id = useId();
-  const Icon = open ? X : Menu;
-  return (
-    <div className="md:hidden">
-      <button
-        type="button"
-        aria-expanded={open}
-        aria-controls={id}
-        aria-label={open ? "메뉴 닫기" : "메뉴 열기"}
-        onClick={onPress}
-        className={cn("flex size-10 items-center justify-center rounded-md", FOCUS)}
-      >
-        <Icon aria-hidden className="size-5" />
+        <Icon aria-hidden className="size-6" />
       </button>
       <nav
         id={id}
-        aria-label="전체 메뉴"
+        aria-label={text.all}
         hidden={!open}
-        className={cn(
-          "absolute inset-x-0 top-full z-30 max-h-[calc(100svh-96px)] overflow-y-auto overscroll-contain p-4",
-          PANEL,
-        )}
+        className="absolute inset-x-0 top-full z-30 bg-paper p-2.5 text-ink shadow-[inset_0_0_0_2px_#17302a,6px_6px_0_#17302a40]"
       >
-        {SITE_MENUS.map((menu) =>
-          "href" in menu ? (
-            <Link
-              key={menu.label}
-              href={menu.href}
-              onClick={onPick}
-              className={cn("block rounded-md py-2.5 text-base font-medium", FOCUS)}
-            >
-              {menu.label}
-            </Link>
-          ) : (
-            <section key={menu.label} className="border-line not-first:border-t not-first:pt-3 not-last:pb-3">
-              <p className="pb-1 text-xs text-fg-muted">{menu.label}</p>
-              <ul>
-                {menu.items.map((item) => (
-                  <li key={item.href}>
-                    <Link
-                      href={item.href}
-                      onClick={onPick}
-                      className={cn("block rounded-md py-2.5 text-base font-medium", FOCUS)}
-                    >
-                      {item.label}
-                    </Link>
-                  </li>
-                ))}
-              </ul>
-            </section>
-          ),
-        )}
+        {SITE_MENU.map(({ label, href }) => (
+          <Link
+            key={href}
+            href={href}
+            onClick={close}
+            className="pixel-focus block px-3 py-2.5 text-lg font-semibold hover:bg-[#dcf3b8]"
+          >
+            {label}
+          </Link>
+        ))}
       </nav>
     </div>
   );
