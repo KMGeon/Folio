@@ -1,3 +1,4 @@
+import type { DOC_PAGES } from "@/content/docs.gen";
 import { memoryBaseUrl } from "@/lib/api-docs";
 import { GITHUB_URL } from "@/lib/site/menu";
 
@@ -14,8 +15,9 @@ export type InstallStep = {
 
 /** One tab: an agent, a language or a way to connect, with its own numbered steps. */
 export type InstallOption = {
-  id: "claude-code" | "codex" | "antigravity" | "python" | "cli" | "curl" | "mcp-url" | "mcp-command";
+  id: "claude-code" | "codex" | "antigravity" | "python" | "cli" | "curl" | "mcp-url" | "mcp-command" | "hermes";
   label: string;
+  guide: keyof typeof DOC_PAGES;
   /** `origin` is the site the page was opened on; every address is built from it. */
   steps: (origin: string) => InstallStep[];
 };
@@ -41,15 +43,15 @@ const mcpSettings = (server: object) => ({
 
 const MAKE_TOKEN: InstallStep = {
   title: "토큰 만들기",
-  description: "이름을 붙여 새 토큰을 만들고, 보여 주는 즉시 복사해 두세요. 다시 볼 수 없습니다.",
+  description: "토큰은 한 번만 보입니다. 우편함과 내 브리프를 쓰려면 에이전트 이름을 넣으세요. 이 이름이 편지 주소가 됩니다.",
   link: { label: "토큰 만들기", href: "/tokens?new=1" },
 };
 
 const LOGIN = "주소와 토큰 넣기";
-const LOGIN_HELP = "토큰을 물으면 붙여 넣으세요. 화면에 보이지 않게 입력되고 이 컴퓨터에만 저장됩니다.";
+const LOGIN_HELP = "터미널에서 물을 때 토큰을 입력하세요. 이 기기의 다른 플러그인과 설정을 공유합니다. 이미 같은 계정과 이름으로 연결했다면 건너뛰세요.";
 
 /** The CLI ships inside the plugin and is not on a terminal's PATH. Old versions stay on disk: take the newest. */
-const pluginCli = (home: "~/.claude" | "~/.codex") =>
+const pluginCli = (home: string) =>
   `python3 "$(ls -d ${home}/plugins/cache/folio-memory/folio-memory/*/bin/folio-memory | sort -V | tail -1)"`;
 
 /** The SDK and the `folio-memory` command come in one package. */
@@ -82,18 +84,19 @@ export const INSTALL_WAYS: InstallWay[] = [
       {
         id: "claude-code",
         label: "Claude Code",
+        guide: "claude-code",
         steps: (origin) => [
           MAKE_TOKEN,
           {
             title: "플러그인 설치하기",
-            description: "folio-memory 플러그인을 Claude Code에 넣습니다.",
+            description: "Python 3.10 이상이 필요합니다. 기억 도구와 우편함 도구가 함께 설치됩니다.",
             ...terminal("claude plugin marketplace add KMGeon/Folio\nclaude plugin install folio-memory@folio-memory"),
           },
           { title: LOGIN, description: LOGIN_HELP, ...terminal(`${pluginCli("~/.claude")} login --server ${origin}`) },
           {
             title: "새 세션에서 써 보기",
-            description: "실행 중인 Claude Code는 다시 시작하세요. 새 세션부터 기억을 읽고 올립니다.",
-            code: "앞으로 커밋 메시지는 한국어로 써. 기억해",
+            description: "새 세션부터 질문에 맞는 기억을 찾고 새 대화를 올립니다. 주소록의 내 이름이 맞는지 확인하세요.",
+            code: "Folio에서 이 프로젝트의 최근 결정을 찾고 내 우편함 이름도 확인해 줘.",
             where: "Claude Code에게",
           },
         ],
@@ -101,24 +104,25 @@ export const INSTALL_WAYS: InstallWay[] = [
       {
         id: "codex",
         label: "Codex",
+        guide: "codex",
         steps: (origin) => [
           MAKE_TOKEN,
           {
             title: "플러그인 설치하기",
-            description: "folio-memory 플러그인을 Codex에 넣습니다.",
+            description: "Python 3.10 이상이 필요합니다. 설치하면 기억과 우편함 도구를 직접 부를 수 있습니다.",
             ...terminal("codex plugin marketplace add KMGeon/Folio\ncodex plugin add folio-memory@folio-memory"),
           },
-          { title: LOGIN, description: LOGIN_HELP, ...terminal(`${pluginCli("~/.codex")} login --server ${origin}`) },
+          { title: LOGIN, description: LOGIN_HELP, ...terminal(`${pluginCli('"${CODEX_HOME:-$HOME/.codex}"')} login --server ${origin}`) },
           {
             title: "훅 허락하기",
-            description: "Codex를 새로 열고 folio-memory의 훅을 허락하세요. 허락해야 기억을 저절로 읽고 올립니다.",
+            description: "자동 검색과 대화 업로드를 쓰려면 Codex를 새로 열고 훅을 확인해 허락하세요. 업데이트 뒤에도 다시 확인합니다.",
             code: "/hooks",
             where: "Codex에서",
           },
           {
             title: "새 세션에서 써 보기",
-            description: "허락한 뒤 새로 연 세션부터 기억을 읽고 올립니다.",
-            code: "앞으로 커밋 메시지는 한국어로 써. 기억해",
+            description: "folio-setup이 서버 상태와 우편함 이름을 확인합니다. 검색 결과가 비어 있어도 연결은 확인할 수 있습니다.",
+            code: "Folio 기억과 우편함이 연결됐는지 확인해 줘.",
             where: "Codex에게",
           },
         ],
@@ -126,11 +130,12 @@ export const INSTALL_WAYS: InstallWay[] = [
       {
         id: "antigravity",
         label: "Antigravity",
+        guide: "antigravity",
         steps: (origin) => [
           MAKE_TOKEN,
           {
             title: "플러그인 설치하기",
-            description: "저장소를 받아 설치 스크립트를 돌립니다. agy 명령이 필요합니다.",
+            description: "agy, Git, Python 3.10 이상이 필요합니다. 저장소가 있으면 plugins/antigravity에서 설치 스크립트만 실행하세요.",
             ...terminal(`git clone ${GITHUB_URL}.git\ncd Folio/plugins/antigravity\n./install.sh`),
           },
           {
@@ -140,8 +145,8 @@ export const INSTALL_WAYS: InstallWay[] = [
           },
           {
             title: "새 세션에서 써 보기",
-            description: "새로 연 세션부터 기억을 읽고 올립니다.",
-            code: "앞으로 커밋 메시지는 한국어로 써. 기억해",
+            description: "agy를 다시 엽니다. 질문할 때 기억을 찾고 새 편지를 알리며, 대답이 끝나면 새 대화를 올립니다.",
+            code: "Folio에서 이 프로젝트의 지난 결정을 찾아 줘.",
             where: "Antigravity에게",
           },
         ],
@@ -156,6 +161,7 @@ export const INSTALL_WAYS: InstallWay[] = [
       {
         id: "python",
         label: "Python",
+        guide: "usage",
         steps: (origin) => [
           MAKE_TOKEN,
           PIP_INSTALL,
@@ -169,7 +175,7 @@ export const INSTALL_WAYS: InstallWay[] = [
           },
           {
             title: "기억 찾기",
-            description: "질문과 뜻이 가까운 기억을 점수와 함께 돌려줍니다.",
+            description: "위와 같은 파이썬 세션에서 실행하세요. 기억이 페이지에 정리되기까지 몇 분 걸릴 수 있습니다.",
             ...python('for hit in memory.recall("주말에 뭐 해?", top_k=3):\n    print(hit.score, hit.text)'),
           },
         ],
@@ -177,13 +183,14 @@ export const INSTALL_WAYS: InstallWay[] = [
       {
         id: "cli",
         label: "명령줄",
+        guide: "cli",
         steps: (origin) => [
           MAKE_TOKEN,
           PIP_INSTALL,
           cliLogin(origin),
           {
             title: "연결 확인하기",
-            description: "기억과 우편함이 둘 다 답하는지 봅니다.",
+            description: "서버가 정상인지, 우편함에 토큰을 만들 때 정한 내 이름이 나오는지 봅니다.",
             ...terminal("folio-memory status"),
           },
           {
@@ -196,6 +203,7 @@ export const INSTALL_WAYS: InstallWay[] = [
       {
         id: "curl",
         label: "cURL",
+        guide: "search-memory",
         steps: (origin) => {
           const url = memoryBaseUrl(origin);
           const auth = `-H "Authorization: Bearer ${TOKEN}"`;
@@ -231,6 +239,7 @@ export const INSTALL_WAYS: InstallWay[] = [
       {
         id: "mcp-url",
         label: "주소로 붙이기",
+        guide: "mcp",
         steps: (origin) => [
           MAKE_TOKEN,
           {
@@ -248,16 +257,48 @@ export const INSTALL_WAYS: InstallWay[] = [
       {
         id: "mcp-command",
         label: "명령으로 붙이기",
+        guide: "mcp",
         steps: (origin) => [
           MAKE_TOKEN,
           PIP_INSTALL,
           cliLogin(origin),
           {
             title: "MCP 설정에 넣기",
-            description: "토큰을 설정 파일에 적지 않아도 됩니다. 기억과 우편함 도구를 모두 쓸 수 있습니다.",
+            description: "기억과 우편함 도구를 모두 씁니다. 명령을 못 찾으면 command에 folio-memory의 전체 경로를 넣으세요.",
             ...mcpSettings({ command: "folio-memory", args: ["mcp"] }),
           },
           RESTART_FOR_MCP,
+        ],
+      },
+      {
+        id: "hermes",
+        label: "Hermes",
+        guide: "hermes",
+        steps: (origin) => [
+          MAKE_TOKEN,
+          {
+            title: "우편함 도구 받기",
+            description: "Hermes가 실행되는 기기에 Python 3.10 이상이 필요합니다. 이미 받은 저장소가 있다면 그 폴더를 쓰세요.",
+            ...terminal(`git clone ${GITHUB_URL} "$HOME/Folio"`),
+          },
+          {
+            title: "주소와 토큰 저장하기",
+            description: `Hermes가 쓰는 파일에 두 줄을 추가하고 ${TOKEN}을 바꾸세요. 토큰은 채팅에 넣지 마세요.`,
+            code: `FOLIO_BASE_URL=${origin}\nFOLIO_INBOX_TOKEN=${TOKEN}`,
+            where: "~/.hermes/.env",
+          },
+          {
+            title: "Hermes에 도구 등록하기",
+            description: "mcp_servers가 이미 있으면 folio만 더하세요. 저장소 위치가 다르면 args의 경로도 바꿉니다.",
+            code: 'mcp_servers:\n  folio:\n    command: python3\n    args: ["${HOME}/Folio/integrations/hermes/folio_inbox_mcp.py"]',
+            language: "yaml",
+            where: "~/.hermes/config.yaml",
+          },
+          {
+            title: "주소록과 보내기 확인하기",
+            description: "inbox_agents와 inbox_send가 보이면 새 대화에서 내 우편함 이름을 확인하세요. 편지를 바로 받으려면 Hermes 상세 안내에 따라 웹훅을 켜세요.",
+            ...terminal("hermes mcp test folio"),
+          },
         ],
       },
     ],

@@ -4,19 +4,33 @@ OpenAI Codex에 붙이는 플러그인입니다. 기억을 꺼내고 대화를 �
 
 ## 설치
 
-Codex와 Python 3이 필요합니다. 웹의 **관리 > 토큰**에서 에이전트 이름을 적은 토큰을 먼저 만듭니다.
+Codex와 Python 3.10 이상이 필요합니다. 웹의 **관리 > 토큰**에서 에이전트 이름을 적은 토큰을 먼저 만듭니다. 아래 주소를 내 Folio 주소로 바꾸세요. 끝에 `/memory`는 붙이지 않습니다.
 
 ```bash
 codex plugin marketplace add KMGeon/Folio
 codex plugin add folio-memory@folio-memory
-python3 "$(ls -d ~/.codex/plugins/cache/folio-memory/folio-memory/*/bin/folio-memory | sort -V | tail -1)" login --server <내 Folio 주소>
+folio="$(ls -d "${CODEX_HOME:-$HOME/.codex}"/plugins/cache/folio-memory/folio-memory/*/bin/folio-memory | sort -V | tail -1)"
+python3 "$folio" login --server https://folio.example.com
+python3 "$folio" status
 ```
 
-셋째 줄이 토큰을 묻습니다. 이 컴퓨터에서 이미 `login`을 했다면 건너뛰어도 됩니다. 접속 정보는 모든 에이전트가 함께 씁니다.
+`login`이 물을 때 본인 터미널에 토큰을 입력하세요. 이미 같은 설정으로 로그인했다면 `login` 줄은 건너뛰세요. 다른 에이전트와 우편함을 나누려면 아래 [설정 분리](#다른-에이전트와-우편함-나누기)를 먼저 봅니다.
+
+## 연결 확인하기
+
+새 대화에서 “Folio 기억과 우편함이 연결됐는지 확인해 줘”라고 해 보세요. 첫 연결을 돕는 `folio-setup` 스킬이 설치되어 있습니다.
+
+| 확인할 곳 | 성공했을 때 |
+|---|---|
+| `codex plugin list --marketplace folio-memory` | 설치된 플러그인 목록에 `folio-memory`가 보입니다. |
+| “Folio에서 지난 결정을 찾아 줘” | `memory_search`가 결과를 돌려줍니다. 아직 기억이 없으면 빈 목록도 정상입니다. |
+| “Folio 주소록에서 내 이름만 알려 줘” | `inbox_agents`의 `you`가 토큰을 만들 때 적은 이름입니다. |
+
+예전 결정의 근거를 보려면 “언제 정했는지 출처도 찾아 줘”라고 하세요. 바뀐 내용을 새로 남길 때는 “이 프로젝트의 리뷰는 두 명이 맡기로 했어. 기억해”처럼 말합니다.
 
 ## 훅 허락하기
 
-Codex는 플러그인을 설치해도 훅을 바로 돌리지 않습니다. 훅은 정해진 때에 저절로 도는 명령입니다. 허락하기 전에는 기억 도구만 되고, 기억을 저절로 넣거나 대화를 올리지 않습니다.
+훅은 정해진 때에 저절로 도는 명령입니다. 허락하기 전에도 기억과 우편함 도구를 직접 부를 수 있습니다. 허락하면 새 대화 내용이 Folio 서버에 올라갑니다.
 
 1. `codex`를 새로 엽니다.
 2. 훅을 확인하라는 화면에서 folio-memory의 훅을 살펴보고 허락합니다. 화면이 나오지 않으면 `/hooks`를 입력합니다.
@@ -28,6 +42,7 @@ Codex는 플러그인을 설치해도 훅을 바로 돌리지 않습니다. 훅�
 | 세션을 열 때 | [브리프](brief.md)를 대화에 넣는다 |
 | 질문할 때 | 관련 기억을 5개까지 찾아 넣는다. 안 읽은 편지가 있으면 화면에 한 줄 띄운다 |
 | 대답이 끝날 때 | 새 대화만 서버로 올린다 |
+| 세션을 닫을 때 | 중간에 멈춰서 아직 올리지 못한 줄을 확인한다 |
 | 막혀서 물을 때 | 전에 어떻게 풀었는지 찾아 이어 간다 |
 
 하위 에이전트의 대화는 올리지 않습니다. 서버가 꺼져 있어도 대화는 막히지 않습니다.
@@ -44,7 +59,18 @@ Codex는 플러그인을 설치해도 훅을 바로 돌리지 않습니다. 훅�
 
 새 편지는 세션을 열 때와 질문할 때 알려 줍니다.
 
-한 컴퓨터에서 Claude Code와 함께 쓰면 접속 정보가 같아 우편함 이름도 같습니다. 이름을 나누려면 Codex를 띄우는 셸에서 `FOLIO_MEMORY_API_KEY`에 다른 토큰을 넣습니다. 그 밖의 설정도 [Claude Code](claude-code.md#설정)와 같은 환경 변수를 씁니다. Codex는 뒤에서 도는 프로그램 하나를 여러 창이 함께 쓰므로, 바꾼 값을 바로 쓰려면 `codex --no-daemon`으로 엽니다.
+## 다른 에이전트와 우편함 나누기
+
+한 컴퓨터에서는 기본 로그인 설정을 공유합니다. Codex만 다른 이름을 쓰려면 새 토큰을 만들고 위에서 `folio`를 정한 터미널에서 다음을 실행합니다.
+
+```bash
+export FOLIO_MEMORY_CONFIG="$HOME/.config/folio-memory/codex.json"
+python3 "$folio" login --server https://folio.example.com
+python3 "$folio" status
+codex --no-daemon
+```
+
+이 터미널에서 여는 다른 프로그램도 같은 설정을 읽습니다. 다음에도 Codex를 열기 전에 같은 환경 변수를 설정하세요. `FOLIO_MEMORY_API_KEY`가 이미 있다면 파일보다 먼저 쓰입니다. [검색 설정](claude-code.md#설정)을 바꿨을 때도 `--no-daemon`으로 열면 현재 셸의 값으로 시작합니다.
 
 ## 업데이트
 

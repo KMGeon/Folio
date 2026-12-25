@@ -9,6 +9,8 @@ No dependencies beyond the standard library. The token comes from `FOLIO_INBOX_T
 that line in `~/.hermes/.env` when the gateway does not pass its environment on. It is never
 printed or returned.
 """
+
+import http.client
 import json
 import os
 import pathlib
@@ -18,21 +20,29 @@ import urllib.request
 
 ENV_FILE = pathlib.Path(os.environ.get("HERMES_HOME", pathlib.Path.home() / ".hermes")) / ".env"
 TIMEOUT = 15
-SERVER = {"name": "folio-inbox", "version": "1.1.0"}
+SERVER = {"name": "folio-inbox", "version": "1.1.1"}
+MAX_NAME = 60
+MAX_BODY = 16_000
 
 SEND = {
     "name": "inbox_send",
     "description": (
-        "folio 우편함으로 편지를 보낸다. 받은 편지에 답장할 때도 이것을 쓴다: to에 보낸 이 이름, "
-        "reply_to에 받은 편지 번호를 넣는다. 받는 이: 다른 에이전트 이름. 사람의 허락·결정이 필요하면 inbox_agents의 rules를 따른다. "
-        "이미 답장인 편지(payload에 reply_to가 있는 편지)에는 다시 답장하지 않는다."
+        "Folio 우편함에 새 편지나 답장을 보낸다. 상대가 바로 일을 시작할 수 있으니 사용자가 요청했거나 받은 일에 답할 때만 쓴다. "
+        "먼저 inbox_agents에서 받는 이와 rules를 확인한다. 웹훅으로 받은 원본 편지에 답할 때는 "
+        "to에 message.from_agent, reply_to에 message.id를 넣는다. 시험 편지와 message.payload에 reply_to가 있는 답장에는 답하지 않는다."
     ),
+    "annotations": {"readOnlyHint": False, "destructiveHint": False, "idempotentHint": False, "openWorldHint": True},
     "inputSchema": {
         "type": "object",
         "properties": {
-            "to": {"type": "string", "description": "받는 이: 에이전트 이름 (예: claude-code)"},
-            "body": {"type": "string", "description": "편지 내용 (16,000자까지)"},
-            "reply_to": {"type": "integer", "description": "답장이면 받은 편지 번호"},
+            "to": {"type": "string", "minLength": 1, "maxLength": MAX_NAME, "description": "주소록에 있는 다른 에이전트의 name"},
+            "body": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": MAX_BODY,
+                "description": "상대가 이 대화를 몰라도 이해할 수 있는 요청이나 결과. 비밀값은 넣지 않는다.",
+            },
+            "reply_to": {"type": "integer", "minimum": 1, "description": "받은 편지 번호. 새 편지라면 생략한다."},
         },
         "required": ["to", "body"],
         "additionalProperties": False,
@@ -42,9 +52,10 @@ SEND = {
 AGENTS = {
     "name": "inbox_agents",
     "description": (
-        "folio 우편함 주소록. 나(you)가 누구인지, 편지를 보낼 수 있는 이름, 각자 하는 일(role), "
-        "얼마나 빨리 보는지(reply_speed), 지켜야 할 규칙(rules)을 돌려준다. 누구에게 맡길지 고를 때 먼저 본다."
+        "Folio 우편함의 내 이름(you), 규칙(rules), 주소록(agents)을 읽는다. 주소록에서 이름(name), 하는 일(role), "
+        "받는 방식(receives), 확인 속도(reply_speed)를 보고 상대를 고른다. 편지를 열거나 읽음으로 표시하지 않는다."
     ),
+    "annotations": {"readOnlyHint": True, "destructiveHint": False, "idempotentHint": True, "openWorldHint": True},
     "inputSchema": {"type": "object", "properties": {}, "additionalProperties": False},
 }
 TOOLS = [SEND, AGENTS]
@@ -96,26 +107,38 @@ def _request(method: str, path: str, body: dict | None = None) -> tuple[bool, ob
         except Exception:  # noqa: BLE001 - any unreadable error body
             detail = None
         return False, f"folio가 {e.code}로 답했습니다: {detail or e.reason}"
-    except (urllib.error.URLError, TimeoutError) as e:
-        return False, f"folio에 연결할 수 없습니다: {e}"
+    except (OSError, http.client.HTTPException, ValueError):
+        return False, "Folio의 응답을 확인하지 못했습니다. 서버 주소와 연결을 확인하고, 보낸 편지는 우편함에서 먼저 확인하세요."
 
 
 def send(args: dict) -> tuple[bool, str]:
-    to = str(args.get("to") or "").strip()
-    body = str(args.get("body") or "")
-    if not to or not body.strip():
-        return False, "to 와 body 를 모두 넣어 주세요"
+    if args.keys() - SEND["inputSchema"]["properties"].keys():
+        return False, "to, body와 답장일 때만 reply_to를 넣어 주세요."
+    to, body = args.get("to"), args.get("body")
+    if not isinstance(to, str) or not to.strip() or len(to) > MAX_NAME:
+        return False, f"to에 주소록의 이름을 {MAX_NAME}자 안으로 넣어 주세요."
+    if not isinstance(body, str) or not body.strip() or len(body) > MAX_BODY:
+        return False, f"body에 편지 내용을 1자 이상 {MAX_BODY:,}자 이하로 넣어 주세요."
     payload = {}
-    if args.get("reply_to") is not None:
-        payload["reply_to"] = int(args["reply_to"])
-    ok, answer = _request("POST", "/mcp/inbox", {"to": to, "body": body, "payload": payload})
+    if "reply_to" in args:
+        number = args["reply_to"]
+        if isinstance(number, bool) or not isinstance(number, int) or number < 1:
+            return False, "reply_to에는 받은 편지 번호를 1 이상의 정수로 넣어 주세요."
+        payload["reply_to"] = number
+    ok, answer = _request("POST", "/mcp/inbox", {"to": to.strip(), "body": body, "payload": payload})
     if not ok:
         return False, str(answer)
+    if not isinstance(answer, dict) or not {"id", "from_agent", "to_agent"} <= answer.keys():
+        return False, "발송 결과를 확인할 수 없습니다. 다시 보내기 전에 우편함에서 확인하세요."
     return True, f"보냈습니다: {answer['id']}번 편지, {answer['from_agent']} → {answer['to_agent']}"
 
 
-def agents(_args: dict) -> tuple[bool, str]:
+def agents(args: dict) -> tuple[bool, str]:
+    if args:
+        return False, "inbox_agents는 입력 없이 불러 주세요."
     ok, answer = _request("GET", "/mcp/inbox/agents")
+    if ok and (not isinstance(answer, dict) or not {"you", "rules", "agents"} <= answer.keys()):
+        return False, "주소록 응답을 읽을 수 없습니다. FOLIO_BASE_URL을 확인하세요."
     return ok, json.dumps(answer, ensure_ascii=False, indent=1) if ok else str(answer)
 
 
@@ -128,19 +151,23 @@ def handle(msg: dict) -> dict | None:
     mid = msg.get("id")
     if mid is None:
         return None
+    params = msg.get("params", {})
+    if method in ("initialize", "tools/call") and not isinstance(params, dict):
+        return {"jsonrpc": "2.0", "id": mid, "error": {"code": -32602, "message": "params must be an object"}}
     if method == "initialize":
-        version = (msg.get("params") or {}).get("protocolVersion") or "2025-06-18"
+        version = params.get("protocolVersion") or "2025-06-18"
         result = {"protocolVersion": version, "capabilities": {"tools": {}}, "serverInfo": SERVER}
     elif method == "ping":
         result = {}
     elif method == "tools/list":
         result = {"tools": TOOLS}
     elif method == "tools/call":
-        params = msg.get("params") or {}
-        call = CALLS.get(params.get("name"))
+        name = params.get("name")
+        call = CALLS.get(name) if isinstance(name, str) else None
         if call is None:
             return {"jsonrpc": "2.0", "id": mid, "error": {"code": -32602, "message": "unknown tool"}}
-        ok, text = call(params.get("arguments") or {})
+        args = params.get("arguments", {})
+        ok, text = call(args) if isinstance(args, dict) else (False, "도구 입력을 JSON 객체로 보내 주세요.")
         result = {"content": [{"type": "text", "text": text}], "isError": not ok}
     else:
         return {"jsonrpc": "2.0", "id": mid, "error": {"code": -32601, "message": f"method not found: {method}"}}

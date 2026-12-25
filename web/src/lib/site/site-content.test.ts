@@ -76,6 +76,7 @@ describe("docs search", () => {
 
   test("a page's name comes first, a heading leads to its place", () => {
     expect(top("브리프")).toBe("/docs/brief");
+    expect(top("Hermes")).toBe("/docs/hermes");
     expect(top("백업에서 되살리기")).toBe("/docs/selfhost#백업에서-되살리기");
     expect(top("/recall")).toBe("/docs/api/read#recall");
   });

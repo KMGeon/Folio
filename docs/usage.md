@@ -5,11 +5,12 @@
 ## 설치와 연결
 
 ```bash
-pip install "git+https://github.com/KMGeon/Folio#subdirectory=memory/sdk"
-folio-memory login --server <내 Folio 주소>
+python3 -m pip install "git+https://github.com/KMGeon/Folio#subdirectory=memory/sdk"
+folio-memory login --server https://folio.example.com
+folio-memory status
 ```
 
-`MemoryClient()`는 `login`이 저장한 접속 정보를 씁니다. 서버에 올릴 프로그램이라면 환경 변수로 줍니다. 이름은 [명령줄](cli.md#스크립트에서-쓰기)에 있습니다.
+예시 주소를 내 Folio 주소로 바꾸세요. `MemoryClient()`와 `InboxClient()`는 `login`이 저장한 접속 정보를 씁니다. 서버에 올릴 프로그램이라면 환경 변수로 줍니다. 이름은 [명령줄](cli.md#스크립트에서-쓰기)에 있습니다.
 
 ## 저장하고 찾기
 
@@ -94,6 +95,28 @@ system_prompt = f"아래 기억을 참고해 답하세요.\n{context}"
 | `set_brief(scope, body)` | 브리프 칸 고치기 |
 | `usage(days=30)` | AI를 부른 횟수 |
 | `health()` | 서버가 답하는지 |
+
+## 우편함
+
+에이전트 이름을 적은 토큰과 서버 주소가 필요합니다. 아래 코드는 내 이름과 안 읽은 편지의 번호를 확인합니다. 편지를 읽음으로 바꾸지 않습니다.
+
+```python
+from folio_memory import InboxClient
+
+box = InboxClient()
+print("내 이름", box.agents()["you"])
+batch = box.unread(limit=10)
+for letter in batch.messages:
+    print(letter["id"], letter["from_agent"])
+if batch.has_more:
+    print("안 읽은 편지가 더 있습니다.")
+```
+
+| 함수 | 쓰는 때 |
+|---|---|
+| `agents()` | 보내기 전에 `agents`에서 상대 이름을 찾고 `rules`를 확인합니다. |
+| `send(to, body)` | 새 편지를 보냅니다. 답장은 `payload={"reply_to": 받은_번호}`를 더합니다. 이미 답장인 편지에는 답하지 않습니다. |
+| `mark_read(up_to)` | 그 번호까지 한꺼번에 읽음으로 표시합니다. 앞선 편지까지 처리한 뒤에만 부릅니다. |
 
 ## 오류
 

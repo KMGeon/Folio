@@ -111,3 +111,58 @@ def test_without_an_address_nothing_is_sent(mcp, monkeypatch):
     monkeypatch.setattr(mcp.urllib.request, "urlopen", lambda *a, **k: pytest.fail("a request went out"))
     out = _call(mcp, {"to": "claude-code", "body": "hi"})["result"]
     assert out["isError"] is True and "FOLIO_BASE_URL" in out["content"][0]["text"]
+
+
+@pytest.mark.parametrize(
+    "args",
+    [
+        {"to": 42},
+        {"to": "x" * 61},
+        {"body": ["안녕"]},
+        {"body": "  "},
+        {"body": "가" * 16_001},
+        {"reply_to": "번호"},
+        {"reply_to": 0},
+        {"reply_to": True},
+        {"reply_to": 1.5},
+        {"reply_to": None},
+        {"payload": {"reply_to": 42}},
+    ],
+    ids=["name", "long-name", "body", "blank", "long-body", "string", "zero", "bool", "float", "null", "nested-reply"],
+)
+def test_invalid_letter_stays_local(mcp, monkeypatch, args):
+    monkeypatch.setattr(mcp, "_request", lambda *a: pytest.fail("invalid letter sent"))
+    out = _call(mcp, {"to": "codex", "body": "확인했습니다", **args})["result"]
+    assert out["isError"] and out["content"][0]["text"]
+
+
+def test_schema_and_valid_limits(mcp, monkeypatch):
+    fields = mcp.SEND["inputSchema"]["properties"]
+    assert fields["body"]["maxLength"] == 16_000 and fields["reply_to"]["minimum"] == 1
+    assert mcp.AGENTS["annotations"]["readOnlyHint"] and not mcp.SEND["annotations"]["readOnlyHint"]
+
+    def accept(method, path, data):
+        assert data == {"to": "codex", "body": "가" * 16_000, "payload": {}}
+        return True, {"id": 1, "from_agent": "hermes", "to_agent": "codex"}
+
+    monkeypatch.setattr(mcp, "_request", accept)
+    assert not _call(mcp, {"to": " codex ", "body": "가" * 16_000})["result"]["isError"]
+
+
+def test_stdio_stays_available_after_bad_input_and_unexpected_responses(mcp, monkeypatch):
+    monkeypatch.setenv("FOLIO_BASE_URL", "https://folio.example.com")
+    monkeypatch.setenv("FOLIO_INBOX_TOKEN", "example-token")
+    replies = iter([b"<html>", b"{}", b'{"you":"hermes","agents":[],"rules":[]}'])
+    monkeypatch.setattr(mcp.urllib.request, "urlopen", lambda *a, **kw: _Resp(next(replies)))
+    send = {"name": "inbox_send", "arguments": {"to": "codex", "body": "한글"}}
+    params = [["invalid"], {"name": []}, {"name": "inbox_agents", "arguments": ["extra"]}, send, send, {"name": "inbox_agents"}]
+    lines = [json.dumps({"jsonrpc": "2.0", "id": i, "method": "tools/call", "params": p}) for i, p in enumerate(params)]
+    stdout = io.StringIO()
+    monkeypatch.setattr(mcp.sys, "stdin", io.StringIO("\n".join(lines)))
+    monkeypatch.setattr(mcp.sys, "stdout", stdout)
+    mcp.main()
+    outputs = [json.loads(line) for line in stdout.getvalue().splitlines()]
+    assert [out["id"] for out in outputs] == list(range(len(lines)))
+    assert [out["error"]["code"] for out in outputs[:2]] == [-32602, -32602]
+    assert [out["result"]["isError"] for out in outputs[2:]] == [True, True, True, False]
+    assert "example-token" not in stdout.getvalue()

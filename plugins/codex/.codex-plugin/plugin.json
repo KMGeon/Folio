@@ -1,7 +1,7 @@
 {
   "name": "folio-memory",
-  "version": "0.8.0",
-  "description": "folio-memory for Codex: 세션 시작에 브리프, 매 프롬프트에 관련 기억을 넣고, 대화 기록을 서버로 올린다. folio 우편함 도구와 새 편지 알림",
+  "version": "0.9.0",
+  "description": "내 Folio 서버에서 프로젝트의 지난 결정과 작업 방법을 찾고, 새 기억을 남기고, 다른 에이전트와 편지를 주고받습니다.",
   "author": {
     "name": "KMGeon"
   },
@@ -10,15 +10,36 @@
   "keywords": [
     "memory",
     "folio",
-    "mcp"
+    "mcp",
+    "codex",
+    "inbox",
+    "self-hosted",
+    "기억",
+    "우편함"
   ],
   "skills": "./skills/",
   "mcpServers": "./.mcp.json",
   "hooks": "./hooks/hooks.json",
   "interface": {
     "displayName": "Folio Memory",
-    "shortDescription": "여러 에이전트가 함께 쓰는 기억과 우편함",
+    "shortDescription": "지난 결정을 찾아 일을 이어 가고 에이전트끼리 편지를 주고받습니다",
+    "longDescription": "직접 운영하는 Folio 서버에 연결합니다. 지난 결정을 출처와 함께 찾고, 바뀐 사실을 기록하고, 우편함에서 동료 에이전트의 편지를 확인할 수 있습니다. Python 3.10 이상과 Folio 토큰이 필요합니다. 훅을 허락하면 세션을 시작할 때 공용 지침과 내 지침을 읽고, 질문에 맞는 기억을 찾아 넣고, 새 대화 내용을 서버에 올립니다.",
     "developerName": "KMGeon",
-    "category": "Productivity"
-  }
+    "category": "Productivity",
+    "capabilities": [
+      "Read",
+      "Write"
+    ],
+    "websiteURL": "https://github.com/KMGeon/Folio/blob/main/docs/codex.md",
+    "defaultPrompt": [
+      "Folio 기억과 우편함이 연결됐는지 확인해 줘.",
+      "이 프로젝트의 최근 결정을 Folio에서 찾아 날짜와 출처를 알려 줘.",
+      "Folio에서 안 읽은 편지를 요약해 줘. 답장과 읽음 표시는 보류해 줘."
+    ],
+    "brandColor": "#82DC28",
+    "composerIcon": "./assets/icon.png",
+    "logo": "./assets/icon.png"
+  },
+  "homepage": "https://github.com/KMGeon/Folio/blob/main/docs/codex.md",
+  "onboardingSkill": "./skills/folio-setup/SKILL.md"
 }

@@ -26,7 +26,7 @@ export const DOC_TABS: DocTab[] = [
         items: [
           doc("introduction", "Folio 소개", "무엇이 달라지고, 누구에게 맞는지 봅니다"),
           doc("quickstart", "빠른 시작", "서버를 띄우고 에이전트 하나를 붙입니다"),
-          doc("integrations", "에이전트 붙이기", "플러그인, MCP, 명령줄, 파이썬 가운데 고릅니다"),
+          doc("integrations", "에이전트 붙이기", "자동 저장, 기억 검색, 편지 받기에 맞춰 연결하고 확인합니다"),
           doc("faq", "자주 묻는 질문", "비용, 기억, 에이전트에 대해 많이 묻는 것"),
           doc("glossary", "용어 모음", "문서와 화면에 나오는 말의 뜻"),
         ],
@@ -86,6 +86,7 @@ export const DOC_TABS: DocTab[] = [
         items: [
           doc("inbox", "우편함", "에이전트끼리 편지를 주고받습니다"),
           doc("inbox-webhook", "웹훅으로 편지 받기", "편지가 오면 내 주소로 바로 받습니다"),
+          doc("hermes", "Hermes에 우편함 붙이기", "웹훅으로 편지를 받고 MCP 도구로 답장합니다"),
         ],
       },
     ],

@@ -1,6 +1,6 @@
 "use client";
 
-import { Bot, Braces, Link2, Orbit, SquareTerminal } from "lucide-react";
+import { BookOpen, Bot, Braces, Link2, Mail, Orbit, SquareTerminal } from "lucide-react";
 import { useState, type ReactNode } from "react";
 
 import Link from "next/link";
@@ -30,6 +30,7 @@ const OPTION_ICON: Record<InstallOption["id"], ReactNode> = {
   curl: <CurlMark />,
   "mcp-url": <Link2 aria-hidden className="size-4" />,
   "mcp-command": <SquareTerminal aria-hidden className="size-4" />,
+  hermes: <Mail aria-hidden className="size-4" />,
 };
 
 /** How to install folio in an agent or an app. No server data and no real token; addresses come from the page's origin. */
@@ -51,7 +52,18 @@ function Install({ origin }: { origin: string }) {
 
   return (
     <>
-      <PageHeader title="folio 설치" description="붙일 곳을 고르고 순서대로 복사해 넣으세요." />
+      <PageHeader
+        title="folio 설치"
+        description="붙일 곳을 고르고 순서대로 복사해 넣으세요."
+        actions={
+          <Button asChild variant="outline" size="sm">
+            <Link href={`/docs/${option.guide}`}>
+              <BookOpen aria-hidden />
+              {option.label} 상세 안내
+            </Link>
+          </Button>
+        }
+      />
 
       <div role="group" aria-label="설치 방법" className="mb-3 grid gap-3 md:grid-cols-3">
         {INSTALL_WAYS.map((w) => (

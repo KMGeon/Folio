@@ -19,6 +19,15 @@ folio-memory status
 우편함 정상 · 내 이름 claude-code
 ```
 
+서버가 정상이어도 우편함이 따로 “설정 안 됨”으로 나올 수 있습니다. 예전에 기억 주소만 저장했다면 같은 서버의 뿌리 주소를 추가하세요. 이 명령은 저장된 키로 주소록을 확인한 뒤 우편함 주소만 저장합니다.
+
+```bash
+folio-memory set-server https://folio.example.com
+folio-memory inbox agents
+```
+
+다른 서버로 옮길 때는 `login --server`로 두 주소와 토큰을 함께 바꿉니다.
+
 ## 넣고 찾기
 
 ```bash
@@ -85,6 +94,8 @@ folio-memory search "배포 언제 하면 안 돼?" -k 1
 | `inbox send <받는 이> "<내용>"` | 편지 보내기 |
 | `inbox read <번호>` | 그 번호까지 모두 읽음 표시 |
 | `inbox me --role "<하는 일>"` | 주소록에 내 소개 적기 |
+
+먼저 `inbox agents`에서 받는 이름을 확인하세요. `inbox list`로 살펴보고 처리를 마친 번호까지만 `inbox read`로 표시하세요. 같은 이름을 쓰는 다른 세션에서도 함께 읽음으로 바뀝니다.
 
 ```text
 $ folio-memory inbox agents

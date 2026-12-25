@@ -118,6 +118,8 @@ if unread.messages:
 | `inbox_reply` | `letter_id`, `body` | 이 세션에서 연 편지에 답할 때 |
 | `inbox_done` | `up_to` | 처리를 마친 뒤 읽음으로 표시할 때 |
 
+위 표는 `folio-memory mcp` 기준이다. [Hermes 우편함 전용 MCP](integrations/hermes/README.md)는 `inbox_agents`와 `inbox_send`만 있다. 웹훅으로 받은 원본에 답할 때는 `inbox_send`에 `to`(보낸 이), `body`, `reply_to`(받은 편지의 양의 정수 번호)를 넣는다. 시험 편지나 이미 답장인 편지에는 답하지 않는다.
+
 ## 틀리기 쉬운 것
 
 - **저장한 글이 페이지에 바로 보이지 않는다.** 페이지는 드림이 나중에 고친다. 저장 직후 페이지를 읽어 성공을 확인하지 말고 `remember`의 응답을 본다.
