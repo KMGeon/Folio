@@ -1,6 +1,6 @@
 "use client";
 
-import { ArrowLeft, ArrowRight, Minus, Plus, RotateCcw, Undo2 } from "lucide-react";
+import { Minus, Plus, RotateCcw, Undo2 } from "lucide-react";
 import { useCallback, useEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
 
 import { landingText } from "@/lib/i18n/landing";
@@ -46,7 +46,6 @@ const ROOMS: readonly AgentId[] = ["claude", "codex", "antigravity", "mcp"];
 const HUNG = [NARROW, WIDE].map((layout) => ({ layout, knots: hang(layout, MEMORIES) }));
 
 const room = (id: string) => HUNG.map(({ layout }) => layout.cells.find((cell) => cell.id === id)!);
-const step = (from: number, by: number) => ORDER[(ORDER.indexOf(from) + by + ORDER.length) % ORDER.length];
 
 /** Agents at work: memories hang in a network of rooms, squirrels carry them, and the camera follows the one picked. */
 export function MemoryNetwork({ locale }: { locale: Locale }) {
@@ -61,7 +60,6 @@ export function MemoryNetwork({ locale }: { locale: Locale }) {
   const turn = useTurns(TURN_MS, picked === null && stage === "formed", canvas);
   const shown = picked ?? ORDER[turn % ORDER.length];
   const { by, reader } = MEMORIES[shown];
-  const { title, body, ask, answer } = text.memories[shown];
   const name = (id: AgentId) => (id === "mcp" ? text.otherAgents : AGENTS[id].name);
 
   const words = useRef<HTMLDivElement>(null);
@@ -207,7 +205,7 @@ export function MemoryNetwork({ locale }: { locale: Locale }) {
                     )}
                   >
                     <Mark className="size-4" />
-                    {text.memories[i].title}
+                    {text.memories[i]}
                   </span>
                 </button>
               );
@@ -233,38 +231,15 @@ export function MemoryNetwork({ locale }: { locale: Locale }) {
           )}
         </div>
 
-        <div className="bg-[#0b2227]">
-          <div className="grid grid-cols-[44px_1fr_44px] items-center gap-2 px-3 py-4 md:px-5">
-            <Tool label={text.previous} onPress={() => look(step(shown, -1), zoom)}>
-              <ArrowLeft aria-hidden className="size-5" />
-            </Tool>
-            {/* Read out only for a visitor who picked something: until then it changes by itself. */}
-            <div aria-live={picked === null ? "off" : "polite"} className="grid items-center gap-x-8 gap-y-3 text-center md:min-h-14 md:grid-cols-[1fr_auto_1fr]">
-              <Agent id={by} label={text.left} name={name(by)} className="md:justify-self-end" />
-              <p className="max-md:order-first">
-                <b className="block font-pixel text-[24px] leading-8">{title}</b>
-                {body}
-              </p>
-              <Agent id={reader} label={text.used} name={name(reader)} className="md:justify-self-start" />
-            </div>
-            <Tool label={text.next} onPress={() => look(step(shown, 1), zoom)} className="justify-self-end">
-              <ArrowRight aria-hidden className="size-5" />
-            </Tool>
-          </div>
-          <div data-talk className="flex min-h-[124px] flex-col items-start justify-center gap-3 border-t-2 border-[#1f4e49] px-6 py-4 md:min-h-[74px] md:flex-row md:items-center md:justify-center md:gap-3.5">
-            <p className="bg-paper px-3.5 py-1.5 text-ink">{ask}</p>
-            <p>
-              <b className="mr-2.5 text-[#a7dc72]">{name(reader)}</b>
-              {answer}
-            </p>
-          </div>
-        </div>
+        <p className="sr-only" aria-live={picked === null ? "off" : "polite"}>
+          {text.route(text.memories[shown], name(by), name(reader))}
+        </p>
       </div>
     </section>
   );
 }
 
-function Tool({ label, disabled, onPress, className, children }: { label: string; disabled?: boolean; onPress: () => void; className?: string; children: ReactNode }) {
+function Tool({ label, disabled, onPress, children }: { label: string; disabled: boolean; onPress: () => void; children: ReactNode }) {
   return (
     <button
       type="button"
@@ -272,23 +247,10 @@ function Tool({ label, disabled, onPress, className, children }: { label: string
       title={label}
       disabled={disabled}
       onClick={onPress}
-      className={cn("pixel-focus flex size-11 cursor-pointer items-center justify-center enabled:hover:bg-moss disabled:cursor-default disabled:opacity-35", className)}
+      className="pixel-focus flex size-11 cursor-pointer items-center justify-center enabled:hover:bg-moss disabled:cursor-default disabled:opacity-35"
     >
       {children}
     </button>
-  );
-}
-
-function Agent({ id, label, name, className }: { id: AgentId; label: string; name: string; className?: string }) {
-  const { Mark } = AGENTS[id];
-  return (
-    <div className={cn("flex items-center gap-3 text-left max-md:justify-center", className)}>
-      <Mark className="size-7" />
-      <p className="leading-6">
-        {label}
-        <b className="block">{name}</b>
-      </p>
-    </div>
   );
 }
 

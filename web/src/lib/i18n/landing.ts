@@ -2,14 +2,12 @@ import type { Locale } from "./locale";
 
 /** A headline is written line by line: pixel type breaks where the writer says. */
 type Lines = readonly string[];
-/** A memory in the network, what someone asks later, and what the agent that reads it answers. */
-type Memory = { title: string; body: string; ask: string; answer: string };
 
 export type LandingText = {
   meta: { title: string; description: string };
   nav: { label: string; all: string; open: string; close: string; paths: string; inbox: string; benchmark: string; install: string; signIn: string; home: string };
   hero: { title: Lines; lead: string; install: string; more: string; agents: string };
-  paths: { title: Lines; lead: string; story: { grow: string; scatter: string }; again: string; otherAgents: string; topics: readonly [string, string, string, string]; topicHint: (topic: string) => string; left: string; used: string; count: (memories: number, uses: number) => string; all: string; closer: string; farther: string; previous: string; next: string; agentHint: (agent: string) => string; memories: readonly Memory[] };
+  paths: { title: Lines; lead: string; story: { grow: string; scatter: string }; again: string; otherAgents: string; topics: readonly [string, string, string, string]; topicHint: (topic: string) => string; route: (title: string, by: string, reader: string) => string; count: (memories: number, uses: number) => string; all: string; closer: string; farther: string; agentHint: (agent: string) => string; memories: readonly string[] };
   inbox: { title: Lines; lead: string; picture: string; ask: string; answer: string; approval: string };
   benchmark: { title: Lines; lead: string; tokens: (count: string) => string; note: string; method: string };
   install: { title: Lines; lead: string; needs: string; plugin: string; mcp: string; mcpAgents: string; server: string; connect: string; rest: string; restLink: string; languages?: string };
@@ -39,28 +37,25 @@ const ko: LandingText = {
     otherAgents: "MCP 에이전트",
     topics: ["개발", "일정", "문서", "디자인"],
     topicHint: (topic) => `${topic} 관련 기억 보기`,
-    left: "남긴 곳",
-    used: "꺼내 쓴 곳",
+    route: (title, by, reader) => `“${title}” 기억을 ${by}에서 남기고 ${reader}에서 꺼내 썼습니다.`,
     count: (memories, uses) => `기억 ${memories}개 · 오늘 ${uses}번 꺼내 씀 (예시)`,
     all: "전체 보기",
     closer: "가까이",
     farther: "멀리",
-    previous: "이전 기억",
-    next: "다음 기억",
     agentHint: (agent) => `${agent}가 남긴 기억 보기`,
     memories: [
-      { title: "배포 순서", body: "배포 전에 테스트를 모두 돌린다", ask: "배포하자", answer: "테스트부터 모두 돌릴게요. 배포 전 규칙이니까요." },
-      { title: "말투", body: "한국어로 짧게 답한다", ask: "(새 대화를 열면)", answer: "한국어로, 짧게 답할게요." },
-      { title: "회의록 형식", body: "결정과 담당자만 남긴다", ask: "오늘 회의 정리해 줘", answer: "결정 두 건과 담당자만 남겼어요." },
-      { title: "결제 타임아웃", body: "30초로 맞춘다", ask: "결제가 자꾸 끊겨", answer: "타임아웃이 30초로 맞춰져 있는지 먼저 볼게요." },
-      { title: "브랜치 이름", body: "빗금 대신 하이픈을 쓴다", ask: "브랜치 새로 따 줘", answer: "fix-login-button으로 만들었어요. 하이픈으로요." },
-      { title: "백업 시간", body: "매일 새벽 4시에 돈다", ask: "백업 언제 돌아?", answer: "매일 새벽 4시예요. 지난 백업도 확인할까요?" },
-      { title: "화면 글꼴", body: "Pretendard 하나만 쓴다", ask: "설정 화면 만들어 줘", answer: "글꼴은 정해 둔 대로 Pretendard 하나만 쓸게요." },
-      { title: "버튼 색", body: "주 버튼만 연두로 칠한다", ask: "버튼 두 개 넣어 줘", answer: "저장만 연두로, 취소는 테두리만 뒀어요." },
-      { title: "발표 날짜", body: "금요일 오후 2시", ask: "발표 준비 일정 짜 줘", answer: "금요일 2시 발표에 맞춰 목요일까지로 짰어요." },
-      { title: "오류 원인", body: "토큰이 만료돼 있었다", ask: "로그인이 또 안 돼", answer: "지난번엔 토큰 만료였어요. 그것부터 볼게요." },
-      { title: "점검 결과", body: "디스크가 80% 찼다", ask: "서버 느린데 왜 그래?", answer: "아침 점검 때 디스크가 80%였어요. 로그부터 볼게요." },
-      { title: "휴가 일정", body: "다음 주 화요일까지 쉰다", ask: "검토 요청 언제 보내지?", answer: "화요일까지 휴가예요. 수요일 아침에 보낼게요." },
+      "배포 순서",
+      "말투",
+      "회의록 형식",
+      "결제 타임아웃",
+      "브랜치 이름",
+      "백업 시간",
+      "화면 글꼴",
+      "버튼 색",
+      "발표 날짜",
+      "오류 원인",
+      "점검 결과",
+      "휴가 일정",
     ],
   },
   inbox: {
@@ -124,28 +119,25 @@ const en: LandingText = {
     otherAgents: "MCP agents",
     topics: ["Code", "Schedule", "Docs", "Design"],
     topicHint: (topic) => `Memories about ${topic}`,
-    left: "Left by",
-    used: "Used by",
+    route: (title, by, reader) => `${by} shared ${title} with ${reader}.`,
     count: (memories, uses) => `${memories} memories · used ${uses} times today (example)`,
     all: "Show all",
     closer: "Zoom in",
     farther: "Zoom out",
-    previous: "Previous memory",
-    next: "Next memory",
     agentHint: (agent) => `Memories left by ${agent}`,
     memories: [
-      { title: "Deploy steps", body: "Run every test before a deploy", ask: "Let's deploy", answer: "I'll run every test first. That's the rule before a deploy." },
-      { title: "Tone", body: "Short answers in plain English", ask: "(a new chat opens)", answer: "Got it: short and plain." },
-      { title: "Meeting notes", body: "Keep decisions and owners only", ask: "Write up today's meeting", answer: "Two decisions, each with its owner. Nothing else." },
-      { title: "Payment timeout", body: "Set it to 30 seconds", ask: "Payments keep dropping", answer: "First I'll check that the timeout is still 30 seconds." },
-      { title: "Branch names", body: "Hyphens, no slashes", ask: "Start a new branch", answer: "Made fix-login-button, with hyphens." },
-      { title: "Backup time", body: "Runs every day at 4 a.m.", ask: "When do backups run?", answer: "Every day at 4 a.m. Shall I check the last one?" },
-      { title: "Typeface", body: "Use Pretendard only", ask: "Build a settings screen", answer: "I'll set it in Pretendard only, as you decided." },
-      { title: "Button colour", body: "Only the main button is green", ask: "Add two buttons", answer: "Save is green. Cancel only has an outline." },
-      { title: "Talk date", body: "Friday at 2 p.m.", ask: "Plan my prep for the talk", answer: "It's Friday at 2, so everything is done by Thursday." },
-      { title: "Cause of the error", body: "The token had expired", ask: "Sign-in is broken again", answer: "Last time the token had expired. I'll check that first." },
-      { title: "Health check", body: "The disk is 80% full", ask: "Why is the server slow?", answer: "This morning the disk was 80% full. I'll start with the logs." },
-      { title: "Days off", body: "Away until next Tuesday", ask: "When do I ask for a review?", answer: "They're away until Tuesday. I'll send it Wednesday morning." },
+      "Deploy steps",
+      "Tone",
+      "Meeting notes",
+      "Payment timeout",
+      "Branch names",
+      "Backup time",
+      "Typeface",
+      "Button colour",
+      "Talk date",
+      "Cause of the error",
+      "Health check",
+      "Days off",
     ],
   },
   inbox: {
