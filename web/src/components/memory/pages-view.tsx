@@ -1,15 +1,15 @@
 "use client";
 
-import { Badge } from "@astryxdesign/core/Badge";
-import { Button } from "@astryxdesign/core/Button";
-import { pixel, proportional, Table, type TableColumn } from "@astryxdesign/core/Table";
-import { TextInput } from "@astryxdesign/core/TextInput";
-import { Clock, FolderGit2, GitCommitVertical, Hash, Layers, Search, Shapes, Type, UserRound } from "lucide-react";
+import { Clock, FolderGit2, GitCommitVertical, Hash, Layers, Pin, Search, Shapes, Type, UserRound } from "lucide-react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useState } from "react";
 
-import { ColumnLabel, TABLE_LOOK, TableFrame, useRowClick } from "@/components/app/data-table";
+import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
+import { TextField } from "@/components/app/text-field";
+import { FilterChip } from "@/components/app/filter-chip";
+import { ColumnLabel, DataTable, type TableColumn } from "@/components/app/data-table";
 import { Pager } from "@/components/app/pager";
 import { PageHeader } from "@/components/app/page-header";
 import { EmptyState, ErrorState, LoadingState } from "@/components/app/states";
@@ -29,17 +29,7 @@ import { PROFILE_PARAM } from "@/lib/profile-param";
 import { useHydrated } from "@/lib/use-hydrated";
 import { cn } from "@/lib/utils";
 
-import { episodeKindLabel, pageHref, profileLabel } from "./labels";
-
-/** Korean names for page types. Unknown types keep their code. */
-const TYPE_NAME: Record<string, string> = {
-  work: "작업",
-  playbook: "방법서",
-  entity: "인물·대상",
-  topic: "주제",
-  person: "사람",
-};
-const typeName = (type: string) => (Object.hasOwn(TYPE_NAME, type) ? TYPE_NAME[type] : type);
+import { episodeKindLabel, pageHref, pageTypeLabel, profileLabel } from "./labels";
 
 type Floor = "notes" | "pages" | "brief";
 const PAGE_SIZE = 50;
@@ -166,34 +156,17 @@ function FloorTile({
       aria-selected={active}
       onClick={onClick}
       className={cn(
-        "flex flex-wrap items-baseline gap-x-2 rounded-lg border bg-surface px-3.5 py-2.5 text-left outline-none transition-colors focus-visible:ring-2 focus-visible:ring-brand",
-        active ? "border-brand shadow-[inset_0_0_0_1px_var(--color-brand)]" : "border-line hover:border-line-strong",
+        "flex cursor-pointer flex-wrap items-baseline gap-x-2 rounded-lg border bg-surface px-4 py-3 text-left outline-none transition-colors focus-visible:ring-2 focus-visible:ring-brand",
+        active ? "border-brand" : "border-line hover:border-line-strong",
       )}
     >
       <span className="text-xs text-fg-muted">{level}</span>
-      <span className="text-xl leading-7 font-bold tabular-nums">
+      <span className="font-pixel text-2xl leading-8 font-bold tabular-nums">
         {value}
-        <span className="ml-1 text-[13px] font-medium text-fg-muted">{unit}</span>
+        <span className="ml-1 font-sans text-[13px] font-medium text-fg-muted">{unit}</span>
       </span>
       {next ? <span className="ml-auto text-[11px] text-fg-faint">{next}</span> : null}
       <span className="w-full truncate text-xs text-fg-muted">{note}</span>
-    </button>
-  );
-}
-
-function FilterChip({ label, count, active, onClick }: { label: string; count?: number; active: boolean; onClick: () => void }) {
-  return (
-    <button
-      type="button"
-      aria-pressed={active}
-      onClick={onClick}
-      className={cn(
-        "inline-flex h-7 items-center gap-1.5 rounded-full border px-3 text-[13px] whitespace-nowrap outline-none transition-colors focus-visible:ring-2 focus-visible:ring-brand",
-        active ? "border-line-strong bg-raised text-fg" : "border-line text-fg-muted hover:border-line-strong hover:text-fg",
-      )}
-    >
-      {label}
-      {count == null ? null : <span className="text-fg-faint tabular-nums">{formatNumber(count)}</span>}
     </button>
   );
 }
@@ -222,7 +195,6 @@ function PagesTable({ pages, all }: { pages: ReturnType<typeof usePages>; all: P
   const [type, setType] = useState("");
   const [pinnedOnly, setPinnedOnly] = useState(false);
   const [page, setPage] = useState(1);
-  const rowClick = useRowClick<PageRow>((row) => router.push(row.href));
 
   const types = Object.entries(
     all.reduce<Record<string, number>>((acc, p) => ({ ...acc, [p.type]: (acc[p.type] ?? 0) + 1 }), {}),
@@ -258,11 +230,13 @@ function PagesTable({ pages, all }: { pages: ReturnType<typeof usePages>; all: P
     {
       key: "title",
       header: <ColumnLabel icon={Type} label="제목" />,
-      width: proportional(1, { minWidth: 320 }),
+      minWidth: 320,
       renderCell: (row) => (
         <div className="flex min-w-0 items-baseline gap-2.5">
           <Link href={row.href} title={row.title} className="max-w-[60%] shrink-0 truncate font-medium text-fg hover:underline">
-            {row.pinned ? <span title="고정됨: 드림이 고치지 않습니다">📌 </span> : null}
+            {row.pinned ? (
+              <Pin aria-label="고정됨: 드림이 고치지 않습니다" className="mr-1 inline size-3.5 align-[-2px] text-brand" />
+            ) : null}
             {row.title}
           </Link>
           {row.summary ? <span className="min-w-0 truncate text-[12px] text-fg-muted">{row.summary}</span> : null}
@@ -272,36 +246,36 @@ function PagesTable({ pages, all }: { pages: ReturnType<typeof usePages>; all: P
     {
       key: "type",
       header: <ColumnLabel icon={Shapes} label="종류" />,
-      width: pixel(112),
+      width: 112,
       renderCell: (row) => (
         <span className="flex gap-1">
-          <Badge label={typeName(row.type)} />
-          {row.status !== "active" ? <Badge label={row.status} variant="warning" /> : null}
+          <Badge>{pageTypeLabel(row.type)}</Badge>
+          {row.status !== "active" ? <Badge variant="warning">{row.status}</Badge> : null}
         </span>
       ),
     },
     {
       key: "profile",
       header: <ColumnLabel icon={UserRound} label="칸" />,
-      width: pixel(104),
+      width: 104,
       renderCell: (row) => <span className="truncate text-fg-muted">{profileLabel(row.profile)}</span>,
     },
     {
       key: "repo",
       header: <ColumnLabel icon={FolderGit2} label="저장소" />,
-      width: pixel(140),
+      width: 140,
       renderCell: (row) => (row.repo ? <span className="truncate text-fg-muted">{row.repo}</span> : faint),
     },
     {
       key: "version",
       header: <ColumnLabel icon={GitCommitVertical} label="판" />,
-      width: pixel(72),
+      width: 72,
       renderCell: (row) => <span className="text-fg-muted tabular-nums">v{row.version}</span>,
     },
     {
       key: "updated_at",
       header: <ColumnLabel icon={Clock} label="바뀐 때" />,
-      width: pixel(120),
+      width: 120,
       renderCell: (row) => <span className="whitespace-nowrap text-fg-muted">{formatRelative(row.updated_at)}</span>,
     },
   ];
@@ -310,12 +284,11 @@ function PagesTable({ pages, all }: { pages: ReturnType<typeof usePages>; all: P
     <>
       <div className="mb-3 flex flex-wrap items-center gap-2">
         <div className="min-w-60 flex-1">
-          <TextInput
+          <TextField
             type="search"
             label="제목과 요약에서 찾기"
-            isLabelHidden
-            width="100%"
-            startIcon={Search}
+            hideLabel
+            icon={Search}
             value={q}
             placeholder="제목, 요약, 주소로 찾기"
             onChange={(v) => narrow(() => setQ(v))}
@@ -324,10 +297,11 @@ function PagesTable({ pages, all }: { pages: ReturnType<typeof usePages>; all: P
         <div role="group" aria-label="종류로 거르기" className="flex flex-wrap gap-1.5">
           <FilterChip label="전체" count={all.length} active={!type && !pinnedOnly} onClick={() => narrow(() => (setType(""), setPinnedOnly(false)))} />
           {types.map(([t, n]) => (
-            <FilterChip key={t} label={typeName(t)} count={n} active={type === t} onClick={() => narrow(() => setType(type === t ? "" : t))} />
+            <FilterChip key={t} label={pageTypeLabel(t)} count={n} active={type === t} onClick={() => narrow(() => setType(type === t ? "" : t))} />
           ))}
           <FilterChip
-            label="📌 고정"
+            label="고정"
+            icon={<Pin aria-hidden />}
             count={all.filter((p) => p.pinned).length}
             active={pinnedOnly}
             onClick={() => narrow(() => setPinnedOnly(!pinnedOnly))}
@@ -345,9 +319,7 @@ function PagesTable({ pages, all }: { pages: ReturnType<typeof usePages>; all: P
         <EmptyState title="맞는 페이지가 없습니다" description="검색어나 거르기를 바꿔 보세요." />
       ) : (
         <>
-          <TableFrame>
-            <Table data={rows} columns={columns} idKey="id" aria-label="페이지 목록" plugins={{ rowClick }} {...TABLE_LOOK} />
-          </TableFrame>
+          <DataTable label="페이지 목록" rows={rows} columns={columns} rowKey={(row) => row.id} onRowClick={(row) => router.push(row.href)} />
           <div className="mt-3">
             <Pager page={current} pageSize={PAGE_SIZE} total={shown.length} onPage={setPage} />
           </div>
@@ -377,7 +349,6 @@ function NotesTable({
   const [q, setQ] = useState("");
   const [kind, setKind] = useState<EpisodeKind | undefined>();
   const episodes = useEpisodes({ profile: profile || undefined, kind, q: q || undefined });
-  const rowClick = useRowClick<NoteRow>((row) => router.push(`/memories?id=${row.id}`));
   const rows: NoteRow[] = (episodes.data?.pages ?? []).flatMap((p) => p.episodes);
   const kinds: [string, number | undefined][] = byKind
     ? Object.entries(byKind).sort((a, b) => b[1] - a[1])
@@ -387,13 +358,13 @@ function NotesTable({
     {
       key: "id",
       header: <ColumnLabel icon={Hash} label="번호" />,
-      width: pixel(96),
+      width: 96,
       renderCell: (row) => <span className="font-mono text-xs text-fg-muted">#{row.id}</span>,
     },
     {
       key: "body",
       header: <ColumnLabel icon={Type} label="내용" />,
-      width: proportional(1, { minWidth: 320 }),
+      minWidth: 320,
       renderCell: (row) => (
         <Link href={`/memories?id=${row.id}`} className="block truncate text-fg hover:underline">
           {row.body}
@@ -403,25 +374,25 @@ function NotesTable({
     {
       key: "kind",
       header: <ColumnLabel icon={Layers} label="종류" />,
-      width: pixel(96),
+      width: 96,
       renderCell: (row) => <span className="text-fg-muted">{episodeKindLabel(row.kind)}</span>,
     },
     {
       key: "repo",
       header: <ColumnLabel icon={FolderGit2} label="저장소" />,
-      width: pixel(140),
+      width: 140,
       renderCell: (row) => (row.repo ? <span className="truncate text-fg-muted">{row.repo}</span> : faint),
     },
     {
       key: "agent",
       header: <ColumnLabel icon={UserRound} label="에이전트" />,
-      width: pixel(120),
+      width: 120,
       renderCell: (row) => (row.agent ? <span className="truncate text-fg-muted">{row.agent}</span> : faint),
     },
     {
       key: "created_at",
       header: <ColumnLabel icon={Clock} label="만든 때" />,
-      width: pixel(120),
+      width: 120,
       renderCell: (row) => <span className="whitespace-nowrap text-fg-muted">{formatRelative(row.created_at)}</span>,
     },
   ];
@@ -436,12 +407,11 @@ function NotesTable({
             setQ(draft.trim());
           }}
         >
-          <TextInput
+          <TextField
             type="search"
             label="메모 내용에서 찾기"
-            isLabelHidden
-            width="100%"
-            startIcon={Search}
+            hideLabel
+            icon={Search}
             value={draft}
             placeholder="메모 내용으로 찾기 (Enter)"
             onChange={setDraft}
@@ -471,19 +441,25 @@ function NotesTable({
         <EmptyState title={q || kind ? "맞는 메모가 없습니다" : "아직 메모가 없습니다"} description="대화가 끝나면 메모가 여기에 쌓입니다." />
       ) : (
         <>
-          <TableFrame>
-            <Table data={rows} columns={columns} idKey="id" aria-label="메모 목록" plugins={{ rowClick }} {...TABLE_LOOK} />
-          </TableFrame>
+          <DataTable
+            label="메모 목록"
+            rows={rows}
+            columns={columns}
+            rowKey={(row) => row.id}
+            onRowClick={(row) => router.push(`/memories?id=${row.id}`)}
+          />
           <div className="mt-3 flex items-center justify-between gap-2 text-[13px] text-fg-muted">
             <span className="tabular-nums">{formatNumber(rows.length)}개 보는 중</span>
             <span className="flex items-center gap-3">
               {episodes.hasNextPage ? (
                 <Button
+                  variant="outline"
                   size="sm"
-                  label={episodes.isFetchingNextPage ? "불러오는 중" : "더 불러오기"}
-                  isDisabled={episodes.isFetchingNextPage}
+                  disabled={episodes.isFetchingNextPage}
                   onClick={() => void episodes.fetchNextPage()}
-                />
+                >
+                  {episodes.isFetchingNextPage ? "불러오는 중" : "더 불러오기"}
+                </Button>
               ) : null}
               <Link href="/memories" className="hover:text-fg hover:underline">
                 기억 화면에서 보기 →
@@ -502,7 +478,6 @@ type BriefRow = { id: string; title: string; body: string; chars: number };
 
 function BriefTable({ brief }: { brief: ReturnType<typeof useBriefs> }) {
   const router = useRouter();
-  const rowClick = useRowClick<BriefRow>(() => router.push("/brief"));
   if (brief.isPending) return <LoadingState />;
   if (brief.isError) return <ErrorState error={brief.error} onRetry={() => void brief.refetch()} />;
 
@@ -513,7 +488,7 @@ function BriefTable({ brief }: { brief: ReturnType<typeof useBriefs> }) {
     {
       key: "title",
       header: <ColumnLabel icon={Type} label="브리프" />,
-      width: pixel(220),
+      width: 220,
       renderCell: (row) => (
         <Link href="/brief" className="font-medium text-fg hover:underline">
           {row.title}
@@ -523,23 +498,21 @@ function BriefTable({ brief }: { brief: ReturnType<typeof useBriefs> }) {
     {
       key: "body",
       header: <ColumnLabel icon={Layers} label="첫 줄" />,
-      width: proportional(1, { minWidth: 280 }),
+      minWidth: 280,
       renderCell: (row) =>
         row.body ? <span className="block truncate text-fg-muted">{row.body.split("\n")[0]}</span> : <span className="text-fg-faint">비어 있습니다</span>,
     },
     {
       key: "chars",
       header: <ColumnLabel icon={Hash} label="글자 수" />,
-      width: pixel(104),
+      width: 104,
       renderCell: (row) => <span className="text-fg-muted tabular-nums">{formatNumber(row.chars)}자</span>,
     },
   ];
 
   return (
     <>
-      <TableFrame>
-        <Table data={rows} columns={columns} idKey="id" aria-label="브리프 목록" plugins={{ rowClick }} {...TABLE_LOOK} />
-      </TableFrame>
+      <DataTable label="브리프 목록" rows={rows} columns={columns} rowKey={(row) => row.id} onRowClick={() => router.push("/brief")} />
       <p className={cn("mt-3 text-[13px] tabular-nums", overLimit ? "text-danger" : "text-fg-muted")}>
         에이전트는 공용 + 자기 칸을 받습니다. 칸마다 {formatNumber(limit)}자 ·{" "}
         <Link href="/brief" className="hover:text-fg hover:underline">

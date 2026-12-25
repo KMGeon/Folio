@@ -10,5 +10,7 @@ The web image includes these fonts, each under the SIL Open Font License 1.1 (ht
 The pixel portrait of Hermes (web/src/components/landing/agent-face.tsx) is redrawn after the app icon of
 Hermes Agent by Nous Research (https://github.com/NousResearch/hermes-agent), MIT License.
 
+The parts in web/src/components/ui come from shadcn/ui (https://github.com/shadcn-ui/ui), MIT License.
+
 bench/omnimemeval/omnimemeval.patch changes OmniMemEval (https://github.com/MemTensor/OmniMemEval),
 which is licensed under the Apache License, Version 2.0.

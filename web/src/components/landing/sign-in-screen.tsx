@@ -16,7 +16,7 @@ export function SignInScreen({ locale }: { locale: Locale }) {
   const { signIn } = landingText(locale);
   return (
     <ForestStage className="on-forest flex min-h-svh flex-col bg-forest text-paper">
-      <header className={cn(WRAP, "flex h-[76px] items-center justify-between text-[15px]")}>
+      <header className={cn(WRAP, "flex h-16 items-center justify-between text-[15px]")}>
         <Link href="/" aria-label={signIn.back} className="pixel-focus">
           <Wordmark />
         </Link>

@@ -1,6 +1,6 @@
 import { expect, test } from "vitest";
 
-import { axisTicks } from "./bar-chart";
+import { axisNames, axisTicks } from "./bar-chart";
 
 test("the axis has at most four round steps and always reaches the tallest bar", () => {
   expect(axisTicks(46)).toEqual([0, 20, 40, 60]);
@@ -12,4 +12,12 @@ test("the axis has at most four round steps and always reaches the tallest bar",
     expect(ticks[ticks.length - 1]).toBeGreaterThanOrEqual(max);
     expect(ticks.every(Number.isInteger)).toBe(true);
   }
+});
+
+test("the names under the axis are as many as fit, evenly apart, and always end at the newest bar", () => {
+  const days = Array.from({ length: 30 }, (_, i) => `${i + 1}일`);
+  expect(axisNames(days, 1000)).toEqual(["2일", "6일", "10일", "14일", "18일", "22일", "26일", "30일"]);
+  expect(axisNames(days, 300)).toEqual(["6일", "14일", "22일", "30일"]);
+  expect(axisNames(["어제", "오늘"], 1000)).toEqual(["어제", "오늘"]);
+  expect(axisNames(["오늘"], 100)).toEqual(["오늘"]);
 });

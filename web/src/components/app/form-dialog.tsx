@@ -1,10 +1,10 @@
 "use client";
 
-import { Button } from "@astryxdesign/core/Button";
-import { Dialog, DialogHeader } from "@astryxdesign/core/Dialog";
-import { Layout, LayoutContent, LayoutFooter } from "@astryxdesign/core/Layout";
 import { useRef, useState, type FormEvent, type ReactNode } from "react";
 
+import { Button } from "@/components/ui/button";
+
+import { Modal } from "./modal";
 import { errorMessage } from "./states";
 
 /**
@@ -49,32 +49,30 @@ export function FormDialog({
   }
 
   return (
-    <Dialog isOpen onOpenChange={(open) => !open && !busy && onClose()} purpose={busy ? "required" : "form"} width={460}>
-      <form onSubmit={(e) => void submit(e)}>
-        <Layout
-          header={<DialogHeader title={title} subtitle={subtitle} />}
-          content={
-            <LayoutContent>
-              <div className="flex flex-col gap-4">
-                {children}
-                {error ? (
-                  <p role="alert" className="text-sm text-danger">
-                    {error}
-                  </p>
-                ) : null}
-              </div>
-            </LayoutContent>
-          }
-          footer={
-            <LayoutFooter>
-              <div className="flex w-full flex-wrap justify-end gap-2">
-                <Button label="취소" isDisabled={busy} onClick={onClose} />
-                <Button type="submit" variant="primary" label={busy ? "저장하는 중입니다" : submitLabel} isDisabled={!ready || busy} />
-              </div>
-            </LayoutFooter>
-          }
-        />
-      </form>
-    </Dialog>
+    <Modal
+      open
+      onOpenChange={(open) => !open && onClose()}
+      title={title}
+      description={subtitle}
+      locked={busy}
+      onSubmit={(e) => void submit(e)}
+      footer={
+        <>
+          <Button type="button" variant="outline" disabled={busy} onClick={onClose}>
+            취소
+          </Button>
+          <Button type="submit" disabled={!ready || busy}>
+            {busy ? "저장하는 중입니다" : submitLabel}
+          </Button>
+        </>
+      }
+    >
+      {children}
+      {error ? (
+        <p role="alert" className="text-sm text-danger">
+          {error}
+        </p>
+      ) : null}
+    </Modal>
   );
 }

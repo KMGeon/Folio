@@ -1,9 +1,9 @@
 "use client";
 
-import { Badge } from "@astryxdesign/core/Badge";
 import { Server } from "lucide-react";
 import { useState, type KeyboardEvent, type PointerEvent } from "react";
 
+import { Badge } from "@/components/ui/badge";
 import { useWidth } from "@/components/app/use-width";
 import { formatUntil } from "@/lib/format";
 import type { JobHost, JobLane, JobMark, JobMarkStatus, JobTimeline, ScheduledJob } from "@/lib/api/types";
@@ -153,7 +153,7 @@ function Tip({ mark, jobName, across: where }: { mark: JobMark; jobName: string;
   return (
     <div
       role="status"
-      className="pointer-events-none absolute bottom-full z-20 mb-1 w-max max-w-64 rounded-lg border border-line bg-raised/95 px-3 py-2 text-xs shadow-xl backdrop-blur"
+      className="pointer-events-none absolute bottom-full z-20 mb-1 w-max max-w-64 rounded-md border border-line-strong bg-popover px-3 py-2 text-xs shadow-md"
       style={{ left: `${where * 100}%`, transform: `translateX(-${where * 100}%)` }}
     >
       <div className="flex items-center gap-1.5 font-semibold text-fg">
@@ -189,7 +189,7 @@ function StateTag({ job }: { job: ScheduledJob }) {
   }
   return (
     <span title={why} className="shrink-0">
-      <Badge label={label} variant={variant} />
+      <Badge variant={variant}>{label}</Badge>
     </span>
   );
 }
@@ -355,7 +355,7 @@ function HostBand({ host, name }: { host: JobHost | null; name: string }) {
       <span className="font-medium text-fg">{name}</span>
       {host && display === "lost" ? (
         <>
-          <Badge label={HOST_STATUS.lost.label} variant={HOST_STATUS.lost.variant} />
+          <Badge variant={HOST_STATUS.lost.variant}>{HOST_STATUS.lost.label}</Badge>
           <span className="text-fg-muted">
             마지막 연락 {formatRelative(host.last_seen_at)} · 이 컴퓨터의 작업은 연락이 돌아온 뒤에 판단합니다
           </span>
@@ -413,8 +413,8 @@ export function JobBoard({
     .filter((group) => group.host || group.jobs.length > 0);
 
   return (
-    <div className="rounded-lg border border-line bg-surface">
-      <div className="flex flex-wrap items-center justify-between gap-x-6 gap-y-2 px-4 py-3">
+    <div>
+      <div className="flex flex-wrap items-center justify-between gap-x-6 gap-y-2 px-4 pb-2.5">
         <Legend present={present} />
         <span className="text-xs text-fg-faint">한국 시간</span>
       </div>
@@ -435,7 +435,7 @@ export function JobBoard({
           )}
           {win ? (
             <span
-              className="absolute bottom-1 -translate-x-1/2 rounded-sm bg-fg px-1 text-[10px] leading-4 font-semibold text-body"
+              className="absolute bottom-1 -translate-x-1/2 rounded-sm bg-fg px-1 text-[11px] leading-4 font-semibold text-body"
               style={{ left: `${across(win.now, win) * 100}%` }}
             >
               지금

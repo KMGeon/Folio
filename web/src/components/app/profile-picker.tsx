@@ -6,6 +6,8 @@ import { useProfiles } from "@/lib/api/memory";
 import { PROFILE_PARAM, hasProfileParam, searchWithProfile } from "@/lib/profile-param";
 import { useHydrated } from "@/lib/use-hydrated";
 
+import { SelectField } from "./select-field";
+
 /**
  * Which profile the screen is about, in the top bar of the screens that have one
  * (lib/profile-param.ts). The choice lives in the address. Hidden while there is only one to pick.
@@ -28,18 +30,14 @@ function Picker({ pathname }: { pathname: string }) {
   // Pages and the search by meaning read "no choice" as the account's own profile, the others as all of them.
   const single = pathname === "/pages" || search.get("tab") === "recall";
   return (
-    <select
-      aria-label="칸"
+    <SelectField
+      label="칸"
+      hideLabel
+      size="sm"
       value={value}
-      onChange={(e) => router.replace(`${pathname}${searchWithProfile(search.toString(), e.target.value)}`, { scroll: false })}
-      className="h-7 max-w-28 min-w-0 rounded-md border border-line bg-surface px-2 text-[13px] text-fg outline-none focus-visible:ring-2 focus-visible:ring-fg sm:max-w-44"
-    >
-      <option value="">{single ? "기본 칸" : "전체 칸"}</option>
-      {names.map((name) => (
-        <option key={name} value={name}>
-          {name}
-        </option>
-      ))}
-    </select>
+      options={[{ value: "", label: single ? "기본 칸" : "전체 칸" }, ...names.map((name) => ({ value: name, label: name }))]}
+      onChange={(next) => router.replace(`${pathname}${searchWithProfile(search.toString(), next)}`, { scroll: false })}
+      className="max-w-28 sm:max-w-44"
+    />
   );
 }

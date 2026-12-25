@@ -1,9 +1,9 @@
 "use client";
 
-import { SegmentedControl, SegmentedControlItem } from "@astryxdesign/core/SegmentedControl";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 
 import { PageHeader } from "@/components/app/page-header";
+import { Segmented } from "@/components/app/segmented";
 import { EpisodesView, type EpisodeParams } from "@/components/memory/episodes-view";
 import { RecallSearch } from "@/components/memory/recall-search";
 import { episodeKindFrom, useMemoryStats } from "@/lib/api/memory";
@@ -60,10 +60,15 @@ export function MemoriesScreen() {
           </>
         }
         actions={
-          <SegmentedControl label="보기" size="sm" value={params.tab} onChange={(v) => go({ ...params, tab: v as Tab })}>
-            <SegmentedControlItem value="list" label="목록" />
-            <SegmentedControlItem value="recall" label="뜻으로 찾기" />
-          </SegmentedControl>
+          <Segmented<Tab>
+            label="보기"
+            value={params.tab}
+            onChange={(tab) => go({ ...params, tab })}
+            options={[
+              { value: "list", label: "목록" },
+              { value: "recall", label: "뜻으로 찾기" },
+            ]}
+          />
         }
       />
       {params.tab === "recall" ? (

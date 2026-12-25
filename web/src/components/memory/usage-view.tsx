@@ -1,13 +1,14 @@
 "use client";
 
-import { SegmentedControl, SegmentedControlItem } from "@astryxdesign/core/SegmentedControl";
 import { Gauge } from "lucide-react";
 import { useState } from "react";
 
 import { BarChart, Dot } from "@/components/app/bar-chart";
+import { DataTable, type TableColumn } from "@/components/app/data-table";
 import { MetricPanel } from "@/components/app/metric-panel";
 import { PageHeader } from "@/components/app/page-header";
 import { Quiet, Section } from "@/components/app/section";
+import { Segmented } from "@/components/app/segmented";
 import { EmptyState, ErrorState, LoadingState } from "@/components/app/states";
 import { useUsage, type Usage } from "@/lib/api/memory";
 import { formatNumber } from "@/lib/format";
@@ -50,11 +51,12 @@ export function UsageView() {
         title="사용량"
         description="기억을 찾고 정리하는 데 AI를 얼마나 썼는지 봅니다."
         actions={
-          <SegmentedControl label="기간" size="sm" value={String(days)} onChange={(v) => setDays(Number(v))}>
-            {SPANS.map((d) => (
-              <SegmentedControlItem key={d} value={String(d)} label={`${d}일`} />
-            ))}
-          </SegmentedControl>
+          <Segmented
+            label="기간"
+            value={String(days)}
+            onChange={(v) => setDays(Number(v))}
+            options={SPANS.map((d) => ({ value: String(d), label: `${d}일` }))}
+          />
         }
       />
       {usage.isPending ? (
@@ -162,77 +164,37 @@ function WorkList({ series, unit }: { series: ReturnType<typeof workSeries>; uni
   );
 }
 
-const TH = "py-1.5 pr-4 font-medium whitespace-nowrap last:pr-0";
-const TD = "py-2 pr-4 whitespace-nowrap last:pr-0";
-const NUM = "text-right tabular-nums";
+const num = (text: string, className?: string) => <span className={cn("tabular-nums", className)}>{text}</span>;
+
+const MODEL_COLUMNS: TableColumn<Total>[] = [
+  { key: "model", header: "모델", minWidth: 180, renderCell: (t) => t.model },
+  { key: "provider", header: "회사", width: 120, renderCell: (t) => <span className="text-fg-muted">{t.provider}</span> },
+  { key: "purpose", header: "쓰임", width: 160, renderCell: (t) => purposeLabel(t.purpose) },
+  { key: "calls", header: "호출", width: 110, align: "end", renderCell: (t) => num(formatNumber(t.calls)) },
+  { key: "input", header: "읽은 토큰", width: 130, align: "end", renderCell: (t) => num(formatNumber(t.input)) },
+  { key: "output", header: "쓴 토큰", width: 120, align: "end", renderCell: (t) => num(formatNumber(t.output)) },
+  { key: "latency", header: "평균 응답", width: 100, align: "end", renderCell: (t) => num(latencyLabel(t.latency)) },
+];
 
 function ModelTable({ totals }: { totals: Total[] }) {
-  return (
-    // `relative` keeps the sideways scroll inside the card.
-    <div className="relative overflow-x-auto">
-      <table className="w-full text-left text-sm">
-        <thead className="text-xs text-fg-muted">
-          <tr className="border-b border-line">
-            <th className={TH}>모델</th>
-            <th className={TH}>회사</th>
-            <th className={TH}>쓰임</th>
-            <th className={cn(TH, NUM)}>호출</th>
-            <th className={cn(TH, NUM)}>읽은 토큰</th>
-            <th className={cn(TH, NUM)}>쓴 토큰</th>
-            <th className={cn(TH, NUM)}>평균 응답</th>
-          </tr>
-        </thead>
-        <tbody>
-          {totals.map((t) => (
-            <tr key={t.key} className="border-b border-line last:border-b-0">
-              <td className={TD}>{t.model}</td>
-              <td className={cn(TD, "text-fg-muted")}>{t.provider}</td>
-              <td className={TD}>{purposeLabel(t.purpose)}</td>
-              <td className={cn(TD, NUM)}>{formatNumber(t.calls)}</td>
-              <td className={cn(TD, NUM)}>{formatNumber(t.input)}</td>
-              <td className={cn(TD, NUM)}>{formatNumber(t.output)}</td>
-              <td className={cn(TD, NUM)}>{latencyLabel(t.latency)}</td>
-            </tr>
-          ))}
-        </tbody>
-      </table>
-    </div>
-  );
+  return <DataTable isBare label="모델별" rows={totals} columns={MODEL_COLUMNS} rowKey={(t) => t.key} />;
 }
+
+const JOB_COLUMNS: TableColumn<ReturnType<typeof jobRows>[number]>[] = [
+  { key: "kind", header: "작업", minWidth: 160, renderCell: (row) => jobKindLabel(row.kind) },
+  ...JOB_STATES.map((s) => ({
+    key: s.key,
+    header: s.label,
+    width: 110,
+    align: "end" as const,
+    renderCell: (row: ReturnType<typeof jobRows>[number]) => {
+      const n = row.counts[s.key] ?? 0;
+      return num(formatNumber(n), n === 0 ? "text-fg-faint" : s.key === "failed" ? "text-danger" : undefined);
+    },
+  })),
+];
 
 function JobTable({ jobs }: { jobs: Usage["jobs"] }) {
   if (!jobs.length) return <Quiet>작업이 없습니다</Quiet>;
-  return (
-    <div className="relative overflow-x-auto">
-      <table className="w-full text-left text-sm">
-        <thead className="text-xs text-fg-muted">
-          <tr className="border-b border-line">
-            <th className={TH}>작업</th>
-            {JOB_STATES.map((s) => (
-              <th key={s.key} className={cn(TH, NUM)}>
-                {s.label}
-              </th>
-            ))}
-          </tr>
-        </thead>
-        <tbody>
-          {jobRows(jobs).map((row) => (
-            <tr key={row.kind} className="border-b border-line last:border-b-0">
-              <th scope="row" className={cn(TD, "font-normal")}>
-                {jobKindLabel(row.kind)}
-              </th>
-              {JOB_STATES.map((s) => {
-                const n = row.counts[s.key] ?? 0;
-                return (
-                  <td key={s.key} className={cn(TD, NUM, n === 0 ? "text-fg-faint" : s.key === "failed" && "text-danger")}>
-                    {formatNumber(n)}
-                  </td>
-                );
-              })}
-            </tr>
-          ))}
-        </tbody>
-      </table>
-    </div>
-  );
+  return <DataTable isBare label="작업 대기줄" rows={jobRows(jobs)} columns={JOB_COLUMNS} rowKey={(row) => row.kind} />;
 }

@@ -1,5 +1,3 @@
-import { Heading } from "@astryxdesign/core/Heading";
-import { Text } from "@astryxdesign/core/Text";
 import type { ReactNode } from "react";
 
 import { cn } from "@/lib/utils";
@@ -24,14 +22,8 @@ export function PageHeader({
   return (
     <header className={cn("flex flex-wrap items-center justify-between gap-x-4 gap-y-2", hasRow && "mb-3 min-h-8")}>
       <div className="flex min-w-0 flex-col gap-0.5">
-        <Heading level={1} className={showTitle ? undefined : "sr-only"}>
-          {title}
-        </Heading>
-        {description ? (
-          <Text as="p" color="secondary">
-            {description}
-          </Text>
-        ) : null}
+        <h1 className={showTitle ? "font-pixel text-2xl leading-8 font-bold" : "sr-only"}>{title}</h1>
+        {description ? <p className="text-sm text-fg-muted">{description}</p> : null}
       </div>
       {actions ? <div className="ml-auto flex items-center gap-2">{actions}</div> : null}
     </header>

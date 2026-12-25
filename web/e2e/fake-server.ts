@@ -1,0 +1,387 @@
+import { test as base, expect, type Page, type Route } from "@playwright/test";
+
+import type { AiSettings } from "@/lib/api/ai";
+import type { LoginMethods } from "@/lib/api/auth";
+import type { InboxAgent, InboxAgents, InboxMessage, InboxRelease } from "@/lib/api/inbox";
+import type { Me } from "@/lib/api/me";
+import type { Briefs, Card, Episode, MemoryStats, PageDetail, PageSummary, Standup, Trend, TrendSpan, Usage } from "@/lib/api/memory";
+import type { ApiTokenInfo, JobMark, JobRun, JobsOverview, JobTimeline } from "@/lib/api/types";
+
+/**
+ * A server that lives in the browser: it answers what the screens ask and remembers what they
+ * change, one copy per test. The shapes are the app's own types, so an answer that no longer
+ * matches the API fails the type check.
+ */
+
+/** The clock of every test: Friday 2026-12-25, 14:00 in Korea. */
+export const NOW = Date.parse("2026-12-25T05:00:00Z");
+const MINUTE = 60_000;
+const HOUR = 60 * MINUTE;
+const ago = (ms: number) => new Date(NOW - ms).toISOString();
+
+const ME: Me = {
+  account_id: "u1",
+  email: "owner@example.com",
+  handle: "owner",
+  role: "master",
+  picture_url: null,
+  site: { owner_name: "주인님", human_desk: null, timezone: "Asia/Seoul" },
+};
+
+const LONG = "아주 긴 문장도 한 줄에서 잘려야 합니다. ".repeat(12).trim();
+
+const EPISODES: Episode[] = Array.from({ length: 24 }, (_, i) => ({
+  id: 900 - i,
+  profile: i % 3 ? "personal" : "work",
+  kind: i % 4 === 1 ? "event" : "note",
+  body: i === 2 ? LONG : `기억 ${900 - i}: 배포는 태그를 달면 나간다`,
+  repo: i % 2 ? "folio" : null,
+  agent: i % 5 ? "claude-code" : "antigravity",
+  source: "session",
+  created_at: ago(i * 47 * MINUTE),
+}));
+
+const PAGE_TYPES = ["work", "playbook", "entity", "reference"];
+const PAGES: PageSummary[] = Array.from({ length: 60 }, (_, i) => ({
+  id: i + 1,
+  profile: "personal",
+  type: PAGE_TYPES[i % 4],
+  slug: `page-${i + 1}`,
+  repo: i % 2 ? "folio" : null,
+  title: i === 1 ? `아주 긴 제목 ${LONG}` : `주제 페이지 ${i + 1}`,
+  summary: "무엇을 정했고 왜 그렇게 했는지 적은 요약",
+  status: "active",
+  version: (i % 9) + 1,
+  pinned: i === 0,
+  updated_at: ago(i * 3 * HOUR),
+}));
+
+const SPAN_DAYS: Record<TrendSpan, number> = { today: 15, "7d": 7, "30d": 30, all: 8 };
+
+function trend(span: TrendSpan): Trend {
+  const n = SPAN_DAYS[span];
+  const unit = span === "today" ? "hour" : span === "all" ? "month" : "day";
+  const buckets = Array.from({ length: n }, (_, i) => {
+    if (unit === "hour") return String(i).padStart(2, "0");
+    const at = new Date(Date.UTC(2026, 11, 25));
+    if (unit === "month") return `2026-${String(12 - (n - 1 - i)).padStart(2, "0")}`;
+    at.setUTCDate(at.getUTCDate() - (n - 1 - i));
+    return at.toISOString().slice(0, 10);
+  });
+  const agents = ["claude-code", "antigravity", "hermes"].map((agent, k) => {
+    const counts = buckets.map((_, i) => (i === 1 ? 0 : ((i * 37 + k * 53) % 90) * (3 - k)));
+    return { agent, counts, total: counts.reduce((a, b) => a + b, 0) };
+  });
+  const searches = buckets.map((_, i) => (i === 0 ? 0 : (i * 313) % 1900));
+  const sum = (v: number[]) => v.reduce((a, b) => a + b, 0);
+  return {
+    span, unit, timezone: "Asia/Seoul", buckets, agents, total: sum(agents.map((a) => a.total)), searches, searches_total: sum(searches),
+  };
+}
+
+const STATS: MemoryStats = {
+  episodes: 14838,
+  pages: 858,
+  by_profile: { personal: 9000, work: 5838 },
+  by_kind: { note: 12000, event: 2838 },
+  pending_cards: 0,
+  last_dream_at: ago(6 * MINUTE),
+};
+
+const STANDUP: Standup = {
+  day: "2026-12-25",
+  yesterday: [
+    { text: "Folio 0.7.0을 운영에 올리고 문제가 없는지 확인했다.", tags: ["Folio 0.7.0", "PR #58"], episode_ids: [900] },
+    { text: "첫 화면을 픽셀 숲으로 바꿨다.", tags: ["PR #57"], episode_ids: [899] },
+  ],
+  today: [{ text: "로그인한 화면을 디자인 규칙에 맞춘다.", tags: ["web"], episode_ids: [] }],
+  blockers: [{ text: "상품 문서의 크기 값이 서로 달라 담당자 확인이 필요하다.", tags: ["문서"], episode_ids: [] }],
+  episodes_read: 46,
+  model: "claude-sonnet-5-5",
+  generated_at: ago(3 * HOUR),
+  edited_at: null,
+};
+
+function agent(name: string, over: Partial<InboxAgent> = {}): InboxAgent {
+  return {
+    name, is_me: name === "me", role: "", receives: "unknown", reply_speed: "알 수 없음", token_count: name === "me" ? 0 : 1,
+    last_used_at: ago(HOUR), unread: 0, sent: 3, received: 4, webhook: null, ...over,
+  };
+}
+
+const letter = (id: number, over: Partial<InboxMessage>): InboxMessage =>
+  ({
+    id, from_agent: "hermes", to_agent: "muse", body: `편지 ${id}`, payload: {}, created_at: ago((200 - id) * 20 * MINUTE),
+    read_at: ago(MINUTE), read_via: "pull", ...over,
+  });
+
+const run = (hours: number, over: Partial<JobRun> = {}): JobRun => ({
+  id: `r${hours}`, job: "db-backup", status: "ok", overdue: false, scheduled_for: ago(hours * HOUR), started_at: ago(hours * HOUR),
+  finished_at: ago(hours * HOUR), duration_seconds: 15, host: "oracle", attempts: 1, exit_code: 0, summary: "backup ok 86M", error: null, ...over,
+});
+const mark = (hours: number, status: JobMark["status"], over: Partial<JobMark> = {}): JobMark => ({
+  at: new Date(NOW + hours * HOUR).toISOString(), status, scheduled: true, run: null, ...over,
+});
+
+const JOBS: JobsOverview = {
+  alerts: { enabled: true, unsent: 0 },
+  checked_at: ago(0),
+  hosts: [
+    { key: "oracle", name: "서버", state: "ok", state_since: null, last_seen_at: ago(3 * MINUTE), version: 2, outdated: false, drift: false },
+  ],
+  jobs: [
+    {
+      key: "db-backup", name: "DB 백업", host: "oracle", host_name: "서버", schedule: "매일 03:15, 09:15, 15:15, 21:15", state: "ok",
+      state_since: null, detail: null, running: false, next_run_at: new Date(NOW + 1.25 * HOUR).toISOString(), last_ok_at: ago(4.75 * HOUR),
+      runs: [run(4.75), run(10.75, { status: "failed", error: "disk full", exit_code: 1 }), run(16.75)],
+    },
+    {
+      key: "daily", name: "하루 정리", host: "api", host_name: "folio 서버", schedule: "매일 04:30", state: "ok", state_since: null,
+      detail: null, running: false, next_run_at: new Date(NOW + 14.5 * HOUR).toISOString(), last_ok_at: ago(9.5 * HOUR),
+      runs: [run(9.5, { id: "d1", job: "daily", summary: null })],
+    },
+  ],
+  judged_at: ago(20_000),
+  judging: "ok",
+};
+
+const jobTimeline = (span: JobTimeline["span"]): JobTimeline => {
+  const [back, ahead] = span === "day" ? [24, 6] : [168, 24];
+  return {
+    span, from: ago(back * HOUR), until: new Date(NOW + ahead * HOUR).toISOString(), now: ago(0),
+    jobs: [
+      {
+        key: "db-backup", before: null,
+        marks: [mark(-16.75, "ok", { run: run(16.75) }), mark(-10.75, "failed", { run: run(10.75, { status: "failed", error: "disk full" }) }), mark(-4.75, "ok", { run: run(4.75) }), mark(1.25, "upcoming")],
+      },
+      { key: "daily", before: "ok", marks: [mark(-9.5, "ok", { run: run(9.5) })] },
+    ],
+  };
+};
+
+function usage(days: number): Usage {
+  const row = (back: number, purpose: string, provider: string, model: string, calls: number) => ({
+    day: new Date(NOW - back * 24 * HOUR).toISOString().slice(0, 10), provider, model, purpose, calls,
+    input_tokens: calls * 900, output_tokens: calls * 40, rate_limited: 0, avg_latency_ms: 420,
+  });
+  const back = [...Array(Math.min(days, 6)).keys()];
+  return {
+    usage: back.flatMap((b) => [
+      row(b, "recall_embed", "voyage", "voyage-4-lite", 400 + b * 210),
+      row(b, "embed", "voyage", "voyage-4-lite", 80 + b * 40),
+      row(b, "extract", "anthropic", "claude-haiku-5-5", 30 + b * 9),
+      row(b, "standup", "anthropic", "claude-haiku-5-5", 1),
+    ]),
+    jobs: [
+      { kind: "dream", status: "done", n: 194 },
+      { kind: "extract", status: "queued", n: 2 },
+      { kind: "extract", status: "failed", n: 1 },
+    ],
+  };
+}
+
+const token = (id: string, name: string, over: Partial<ApiTokenInfo> = {}): ApiTokenInfo =>
+  ({ id, name, agent: "claude-code", prefix: "folio_exam", scopes: ["memory"], created_at: ago(200 * HOUR), last_used_at: ago(HOUR), inject_briefs: true, profile: null, reads_shared: true, ...over });
+
+const card = (id: string, over: Partial<Card> = {}): Card => ({
+  id, profile: "personal", run_id: null, kind: "brief_edit", title: "공용 브리프 고치기", reason: "새 규칙이 생겼습니다",
+  payload: { scope: "shared", body: "# 규칙\n- 짧게 답한다" }, base_version: 1, status: "applied", created_at: ago(5 * HOUR), decided_at: ago(5 * HOUR), ...over,
+});
+
+export class FakeServer {
+  signedIn = true;
+  methods: LoginMethods = { google: false, password: true, setup_required: false };
+  me = structuredClone(ME);
+  tokens = [
+    token("t1", "맥북 Claude Code"),
+    token("t2", `아주 긴 이름의 토큰 ${LONG}`),
+    token("t3", "예약 작업 보고", { agent: null, scopes: ["jobs:report"] }),
+  ];
+  briefs: Briefs = {
+    limit: 6000,
+    scopes: [
+      { scope: "shared", body: "## 말하는 방식\n- 짧게 답한다\n\n## 도구\n- 기록은 저장소에 남긴다", version: 3, approved_at: ago(90 * HOUR), edited_by: "person" },
+      { scope: "claude-code", body: "이 기기의 경로와 설정", version: 1, approved_at: ago(80 * HOUR), edited_by: "claude-code" },
+    ],
+  };
+  cards: Card[] = [card("c1"), card("c2", { status: "pending", title: "페이지 합치기 제안", kind: "page_merge", payload: { source: "work/a", target: "work/b" } })];
+  letters: InboxMessage[] = [
+    letter(130, { from_agent: "claude-code", to_agent: "hermes", body: "배포가 끝났습니다. 확인 부탁합니다.", read_at: null, read_via: null }),
+    ...Array.from({ length: 14 }, (_, i) => letter(129 - i, i === 3 ? { body: LONG } : {})),
+  ];
+  accounts = [
+    { id: "u1", handle: "owner", role: "master", disabled: false },
+    { id: "u2", handle: "friend", role: "member", disabled: false },
+  ];
+  ai: AiSettings = {
+    fake: false,
+    can_save_keys: true,
+    providers: [
+      { id: "openai", label: "OpenAI", llm: true, embed: true, key: { source: "saved", hint: "1234", broken: false } },
+      { id: "anthropic", label: "Anthropic", llm: true, embed: false, key: { source: "env", hint: "", broken: false } },
+      { id: "gemini", label: "Google Gemini", llm: true, embed: true, key: null },
+      { id: "voyage", label: "Voyage AI", llm: false, embed: true, key: { source: "env", hint: "", broken: false } },
+    ],
+    llm: { provider: "anthropic", extract_model: "claude-haiku-5-5", dream_model: "claude-sonnet-5-5" },
+    embed: { provider: "voyage", model: "voyage-4-lite" },
+    switching: null,
+    index: { chunks: 1200, chars: 340000 },
+  };
+  /** Every change a screen sent, for the test to look at. */
+  sent: { method: string; path: string; body: unknown }[] = [];
+  /** Paths that answer 500. */
+  broken = new Set<string>();
+
+  private agents(): InboxAgents {
+    const unread = (name: string) => this.letters.filter((m) => m.to_agent === name && !m.read_at).length;
+    return {
+      agents: [
+        agent("me"),
+        agent("claude-code", { role: "코드를 고치고 시험한다" }),
+        agent("hermes", { unread: unread("hermes"), role: LONG }),
+        agent("muse", { unread: unread("muse") }),
+      ],
+      links: [],
+    };
+  }
+
+  answer(method: string, url: URL, body: Record<string, unknown> | undefined): unknown {
+    const path = url.pathname.replace(/^\/memory\/api\/memory/, "mem:").replace("mem:/", "mem:");
+    const q = url.searchParams;
+    const of = (key: string) => q.get(key);
+    if (path === "/api/auth/methods") return this.methods;
+    if (path === "/api/auth/logout") return void (this.signedIn = false);
+    if (!this.signedIn) return new Response(null, { status: 401 });
+    if (method !== "GET") this.sent.push({ method, path, body });
+    let m: RegExpMatchArray | null;
+    switch (`${method} ${path}`) {
+      case "GET /api/me": return this.me;
+      case "GET /api/health": return { status: "ok", version: "0.8.0" };
+      case "GET /api/inbox/agents": return this.agents();
+      case "GET /api/inbox/messages": {
+        const who = of("agent");
+        return { messages: this.letters.filter((l) => !who || l.from_agent === who || l.to_agent === who), has_more: false };
+      }
+      case "GET /api/inbox/release":
+        return { plugin_version: null, handoff_version: null, released_at: null, released_by: null, latest_plugin_version: "0.7.0" } satisfies InboxRelease;
+      case "GET /api/jobs": return JOBS;
+      case "GET /api/jobs/timeline": return jobTimeline(of("span") === "week" ? "week" : "day");
+      case "GET /api/usage": return usage(Number(of("days")));
+      case "GET /api/tokens": return this.tokens;
+      case "POST /api/tokens": {
+        const made = token(`t${this.tokens.length + 1}`, String(body?.name), { agent: (body?.agent as string) ?? null });
+        this.tokens = [made, ...this.tokens];
+        return { ...made, token: "folio_example-token-shown-once" };
+      }
+      case "GET /api/accounts": return this.accounts;
+      case "GET mem:stats": return STATS;
+      case "GET mem:profiles": return { profiles: [{ name: "personal", episodes: 9000, pages: 600 }, { name: "work", episodes: 5838, pages: 258 }] };
+      case "GET mem:trend": return trend(of("span") as TrendSpan);
+      case "GET mem:standup": return { day: of("day"), standup: STANDUP };
+      case "PUT mem:standup": return { day: of("day"), standup: { ...STANDUP, ...body, edited_at: ago(0) } };
+      case "GET mem:briefs": return this.briefs;
+      case "PUT mem:brief":
+        this.briefs.scopes = this.briefs.scopes.map((s) => (s.scope === body?.scope ? { ...s, body: String(body.body), version: s.version + 1 } : s));
+        return { status: "applied" };
+      case "GET mem:cards": return { cards: this.cards.filter((c) => c.status === of("status")) };
+      case "GET mem:pages": return { profile: of("profile") ?? "personal", pages: PAGES };
+      case "GET mem:episodes":
+        return {
+          episodes: EPISODES.filter(
+            (e) => (!of("kind") || e.kind === of("kind")) && (!of("profile") || e.profile === of("profile")) && (!of("q") || e.body.includes(of("q")!)),
+          ),
+          next_before_id: null,
+        };
+      case "POST mem:recall":
+        return {
+          profile: "personal",
+          results: [
+            { id: "page:1", source_type: "page", source_id: 1, text: "배포는 태그를 달면 나간다", page: "work/page-1", title: "주제 페이지 1", episode_kind: null, kept: null, profile: "personal", repo: "folio", agent: null, date: ago(HOUR), age_days: 0, score: 0.91 },
+          ].slice(0, Number(body?.top_k)),
+        };
+      case "GET mem:ai": return this.ai;
+      case "PUT mem:ai/llm": return (this.ai = { ...this.ai, llm: body as AiSettings["llm"] });
+    }
+    if ((m = path.match(/^mem:ai\/models\/(\w+)$/))) {
+      const id = m[1];
+      return id === "anthropic"
+        ? { llm: ["claude-haiku-5-5", "claude-sonnet-5-5", "claude-opus-5-6"], embed: [] }
+        : { llm: Array.from({ length: 40 }, (_, i) => `${id}-model-${i + 1}`), embed: [`${id}-embed-1`, `${id}-embed-2`] };
+    }
+    if ((m = path.match(/^mem:episodes\/(\d+)$/))) return { ...EPISODES.find((e) => e.id === Number(m![1])), redacted: false };
+    if ((m = path.match(/^mem:pages\/\w+\/page-(\d+)$/))) {
+      const page = PAGES[Number(m[1]) - 1];
+      return {
+        page: { ...page, current: "# 지금 내용\n\n- 배포는 태그로 한다\n- 되돌리기는 한 줄이다", merged_into: null, created_at: ago(900 * HOUR) },
+        history: [{ version: page.version, change: "배포 방법을 고쳤다", created_at: ago(HOUR) }],
+        evidence: [{ id: 900, kind: "note", body: "배포는 태그를 달면 나간다", at: ago(HOUR) }],
+      } satisfies PageDetail;
+    }
+    if ((m = path.match(/^mem:cards\/(\w+)\/(approve|reject)$/))) {
+      const status = m[2] === "approve" ? "applied" : "rejected";
+      this.cards = this.cards.map((c) => (c.id === m![1] ? { ...c, status } : c));
+      return { status };
+    }
+    if ((m = path.match(/^\/api\/inbox\/messages\/(\d+)\/read$/))) {
+      this.letters = this.letters.map((l) => (l.id === Number(m![1]) ? { ...l, read_at: ago(0), read_via: "web" as InboxMessage["read_via"] } : l));
+      return this.letters.find((l) => l.id === Number(m![1]));
+    }
+    if ((m = path.match(/^\/api\/accounts\/(\w+)\/role$/))) {
+      this.accounts = this.accounts.map((a) => (a.id === m![1] ? { ...a, role: String(body?.role) } : a));
+      return this.accounts.find((a) => a.id === m![1]);
+    }
+    if (method === "DELETE" && (m = path.match(/^\/api\/tokens\/(\w+)$/))) {
+      this.tokens = this.tokens.filter((t) => t.id !== m![1]);
+      return undefined;
+    }
+    throw new Error(`the fake server has no answer for ${method} ${url.pathname}`);
+  }
+
+  /** What the screens asked that no one answers; a test fails on it. */
+  unknown: string[] = [];
+
+  handle = async (route: Route) => {
+    const request = route.request();
+    const url = new URL(request.url());
+    if (this.broken.has(url.pathname)) return route.fulfill({ status: 500, json: { detail: "서버가 답하지 못했습니다" } });
+    try {
+      const raw = request.postData();
+      const answer = this.answer(request.method(), url, raw ? JSON.parse(raw) : undefined);
+      if (answer instanceof Response) return await route.fulfill({ status: answer.status, json: { detail: "로그인이 필요합니다" } });
+      return await (answer === undefined ? route.fulfill({ status: 204 }) : route.fulfill({ json: answer }));
+    } catch (e) {
+      this.unknown.push(String(e));
+      return route.fulfill({ status: 404, json: { detail: String(e) } });
+    }
+  };
+}
+
+/** Opens a screen and waits until nothing on it is loading. */
+export async function open(page: Page, path: string) {
+  await page.goto(path);
+  await expect(page.locator("#app-main")).toBeVisible();
+  await expect(page.getByText("불러오는 중입니다")).toHaveCount(0);
+}
+
+/** `server`: the fake server, already behind the page, with a session and a still clock. A script error fails the test. */
+export const test = base.extend<{ server: FakeServer }>({
+  server: [
+    async ({ page, context, baseURL }, use) => {
+      const server = new FakeServer();
+      const errors: string[] = [];
+      page.on("pageerror", (e) => errors.push(e.message));
+      page.on("console", (m) => {
+        // The browser logs every 4xx and 5xx itself; tests that want those ask for them.
+        if (m.type() === "error" && !m.text().startsWith("Failed to load resource")) errors.push(m.text());
+      });
+      await context.addCookies([{ name: "folio_session", value: "e2e", url: baseURL! }]);
+      await page.clock.setFixedTime(NOW);
+      await page.route(/^https?:\/\/[^/]+\/(api|memory)\//, server.handle);
+      await use(server);
+      expect(errors, "script errors on the page").toEqual([]);
+      expect(server.unknown, "requests nobody answers").toEqual([]);
+    },
+    { auto: true },
+  ],
+});
+export { expect };

@@ -1,27 +1,12 @@
-import {
-  Bot,
-  Braces,
-  CalendarClock,
-  ChartColumn,
-  FileText,
-  House,
-  KeyRound,
-  Mail,
-  MoonStar,
-  NotebookText,
-  Pin,
-  Rocket,
-  Settings,
-  type LucideIcon,
-} from "lucide-react";
-
 import { HOME_PATH } from "@/lib/auth-routes";
 import { permits, type Role } from "@/lib/rbac";
+
+import type { PixelIconName } from "./pixel-icon";
 
 /** Which number sits beside an item: all memory episodes. */
 export type CountKey = "memories";
 
-export type NavItem = { href: string; label: string; icon: LucideIcon; adminOnly?: boolean; count?: CountKey };
+export type NavItem = { href: string; label: string; icon: PixelIconName; adminOnly?: boolean; count?: CountKey };
 
 /** A run of rows in an area's panel, under a small heading when the area has more than one. */
 export type NavGroup = { title?: string; items: NavItem[] };
@@ -46,7 +31,7 @@ export type NavArea = {
   label: string;
   /** One line saying whose this area is (read out with the area's section). */
   blurb: string;
-  icon: LucideIcon;
+  icon: PixelIconName;
   tone: AreaTone;
   groups: NavGroup[];
   /** Sits at the foot of the menu, away from the other areas. */
@@ -64,27 +49,27 @@ export const NAV_AREAS: NavArea[] = [
     key: "home",
     label: "홈",
     blurb: "세 곳의 오늘",
-    icon: House,
+    icon: "home",
     tone: TONE.brand,
-    groups: [{ items: [{ href: HOME_PATH, label: "홈", icon: House }] }],
+    groups: [{ items: [{ href: HOME_PATH, label: "홈", icon: "home" }] }],
   },
   {
     key: "agent",
     label: "에이전트",
     blurb: "에이전트가 읽고 쓰는 것",
-    icon: Bot,
+    icon: "agent",
     tone: TONE.brand,
     groups: [
       {
         items: [
           // Raw notes and events, newest first, with semantic search.
-          { href: "/memories", label: "기억", icon: NotebookText, count: "memories" },
+          { href: "/memories", label: "기억", icon: "acorn", count: "memories" },
           // Topic pages the dream keeps up to date.
-          { href: "/pages", label: "페이지", icon: FileText },
+          { href: "/pages", label: "페이지", icon: "book" },
           // The briefs every session starts with: shared + one per agent.
-          { href: "/brief", label: "브리프", icon: Pin },
+          { href: "/brief", label: "브리프", icon: "pin" },
           // Approval cards: the memory server lets admins only decide them.
-          { href: "/dream", label: "드림", icon: MoonStar, adminOnly: true },
+          { href: "/dream", label: "드림", icon: "moon", adminOnly: true },
         ],
       },
     ],
@@ -93,33 +78,32 @@ export const NAV_AREAS: NavArea[] = [
     key: "inbox",
     label: "우편함",
     blurb: "에이전트끼리 주고받는 편지",
-    icon: Mail,
+    icon: "letter",
     tone: TONE.notice,
     // Letters between the account's own agents (and the owner), so every account has one.
-    groups: [{ items: [{ href: "/inbox", label: "우편함", icon: Mail }] }],
+    groups: [{ items: [{ href: "/inbox", label: "우편함", icon: "letter" }] }],
   },
   {
     key: "manage",
     label: "관리",
     blurb: "연결과 운영",
-    icon: Settings,
+    icon: "gear",
     tone: TONE.quiet,
     foot: true,
     groups: [
       {
         title: "연결",
         items: [
-          { href: "/start", label: "시작하기", icon: Rocket },
-          { href: "/tokens", label: "토큰", icon: KeyRound },
-          { href: "/api-docs", label: "API 문서", icon: Braces },
+          { href: "/start", label: "시작하기", icon: "sprout" },
+          { href: "/tokens", label: "토큰", icon: "key" },
         ],
       },
       {
         title: "운영",
         items: [
-          { href: "/usage", label: "사용량", icon: ChartColumn, adminOnly: true },
-          { href: "/jobs", label: "예약 작업", icon: CalendarClock, adminOnly: true },
-          { href: "/settings", label: "설정", icon: Settings, adminOnly: true },
+          { href: "/usage", label: "사용량", icon: "bars", adminOnly: true },
+          { href: "/jobs", label: "예약 작업", icon: "clock", adminOnly: true },
+          { href: "/settings", label: "설정", icon: "gear", adminOnly: true },
         ],
       },
     ],

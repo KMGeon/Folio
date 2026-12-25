@@ -1,9 +1,11 @@
 "use client";
 
-import { Button } from "@astryxdesign/core/Button";
 import { ArrowRight, Check, ChevronDown, ChevronUp, Inbox, Info } from "lucide-react";
 import { useId, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
 
+import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
+import { FilterChip } from "@/components/app/filter-chip";
 import { EmptyState, ErrorState, LoadingState } from "@/components/app/states";
 import type { InboxAgent, InboxMessage } from "@/lib/api/inbox";
 import { displayName, statusLabel, type InboxSummary } from "@/lib/inbox/letters";
@@ -15,40 +17,6 @@ import { AgentAvatar } from "./agent-avatar";
 
 /** How far from the bottom (px) still counts as reading the newest letters. */
 const NEAR_BOTTOM = 96;
-
-function ToggleChip({
-  label,
-  pressed,
-  expanded,
-  controls,
-  icon,
-  onClick,
-}: {
-  label: string;
-  pressed?: boolean;
-  expanded?: boolean;
-  controls?: string;
-  icon?: ReactNode;
-  onClick: () => void;
-}) {
-  const on = pressed ?? expanded ?? false;
-  return (
-    <button
-      type="button"
-      aria-pressed={pressed}
-      aria-expanded={expanded}
-      aria-controls={controls}
-      onClick={onClick}
-      className={cn(
-        "inline-flex h-7 shrink-0 cursor-pointer items-center gap-1 rounded-full border px-2.5 text-xs whitespace-nowrap outline-none transition-colors focus-visible:ring-2 focus-visible:ring-brand",
-        on ? "border-line-strong bg-raised text-fg" : "border-line text-fg-muted hover:border-line-strong hover:text-fg",
-      )}
-    >
-      {icon}
-      {label}
-    </button>
-  );
-}
 
 function Letter({
   m,
@@ -67,7 +35,7 @@ function Letter({
   const unread = !m.read_at;
   return (
     <li className={cn("flex gap-2.5", mine && "flex-row-reverse")}>
-      {mine ? null : <AgentAvatar name={m.from_agent} tone={tones.get(m.from_agent)} size="sm" />}
+      {mine ? null : <AgentAvatar name={m.from_agent} tone={tones.get(m.from_agent)} />}
       <div className={cn("flex max-w-[min(44rem,88%)] min-w-0 flex-col gap-1", mine ? "items-end" : "items-start")}>
         <div className="flex flex-wrap items-center gap-x-1.5 text-xs text-fg-muted">
           <span className="font-medium text-fg">{displayName(m.from_agent)}</span>
@@ -79,9 +47,9 @@ function Letter({
         </div>
         <div
           className={cn(
-            "max-w-full rounded-2xl border px-3.5 py-2.5 text-sm leading-relaxed text-fg",
-            mine ? "rounded-tr-md border-transparent bg-brand-muted" : "rounded-tl-md bg-raised",
-            !mine && (unread ? "border-danger/40" : "border-transparent"),
+            "max-w-full rounded-lg border px-3.5 py-2.5 text-sm leading-relaxed text-fg",
+            mine ? "rounded-tr-sm border-transparent bg-brand-muted" : "rounded-tl-sm bg-raised",
+            !mine && (unread ? "border-brand/50" : "border-transparent"),
           )}
         >
           <p className={cn("break-words whitespace-pre-wrap", long && !open && "line-clamp-8")}>
@@ -89,7 +57,7 @@ function Letter({
           </p>
         </div>
         <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs">
-          <span className={unread ? "font-medium text-danger" : "text-fg-faint"}>{statusLabel(m)}</span>
+          <span className={unread ? "font-medium text-brand" : "text-fg-faint"}>{statusLabel(m)}</span>
           {long ? (
             <button
               type="button"
@@ -211,12 +179,13 @@ export function Conversation({
         {thread.hasMore ? (
           <div className="flex justify-center">
             <Button
+              variant="outline"
               size="sm"
-              label={thread.loadingMore ? "불러오는 중입니다" : "이전 편지 더 보기"}
-              isLoading={thread.loadingMore}
-              isDisabled={thread.loadingMore}
+              disabled={thread.loadingMore}
               onClick={thread.onLoadMore}
-            />
+            >
+              {thread.loadingMore ? "불러오는 중입니다" : "이전 편지 더 보기"}
+            </Button>
           </div>
         ) : null}
         {days.map((d) => {
@@ -255,19 +224,20 @@ export function Conversation({
         </div>
         <div className="flex items-center gap-1.5">
           {agent && !agent.is_me ? (
-            <span className="inline-flex h-7 items-center rounded-full bg-raised px-2.5 text-xs whitespace-nowrap text-fg-muted">
-              {agent.webhook ? "웹훅 켜짐" : "웹훅 꺼짐"}
-            </span>
+<Badge>{agent.webhook ? "웹훅 켜짐" : "웹훅 꺼짐"}</Badge>
           ) : null}
-          <ToggleChip label="안 읽은 것만" pressed={onlyUnread} onClick={() => setOnlyUnread((v) => !v)} />
+          <FilterChip label="안 읽은 것만" active={onlyUnread} onClick={() => setOnlyUnread((v) => !v)} />
           {agent ? (
-            <ToggleChip
-              label="자세히"
-              icon={<Info aria-hidden className="size-3.5" />}
-              expanded={showDetails}
-              controls={detailsId}
+            <Button
+              variant="outline"
+              size="sm"
+              aria-expanded={showDetails}
+              aria-controls={detailsId}
               onClick={() => setShowDetails((v) => !v)}
-            />
+            >
+              <Info aria-hidden />
+              자세히
+            </Button>
           ) : null}
         </div>
       </header>

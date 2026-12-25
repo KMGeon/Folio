@@ -62,6 +62,6 @@ describe("ReleasePanel", () => {
     render(<ReleasePanel agents={AGENTS} release={none} now={LATER} busy onRelease={vi.fn()} />);
     expect(row("macbook").getByText("기준 없음")).toBeInTheDocument();
     expect(screen.getByText(/아직 원하는 판을 정하지 않았습니다/)).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: /모두 업데이트/ })).toHaveAttribute("aria-disabled", "true");
+    expect(screen.getByRole("button", { name: /모두 업데이트/ })).toBeDisabled();
   });
 });

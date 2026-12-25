@@ -15,6 +15,10 @@ const nextConfig: NextConfig = {
       },
     },
   },
+  async redirects() {
+    // The signed-in copy of the API docs is gone; old links go to the public one.
+    return [{ source: "/api-docs", destination: "/docs/api", permanent: false }];
+  },
   // Development convenience only: in production the reverse proxy sends /api/* and /memory/* to
   // the server before a request ever reaches Next.js.
   async rewrites() {

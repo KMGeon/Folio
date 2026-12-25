@@ -12,7 +12,6 @@ describe("proxy matcher", () => {
     expect(protectedPath("/pages/topic/node.js")).toBe(true);
     expect(protectedPath("/data.json")).toBe(true);
     expect(protectedPath("/llms.txt")).toBe(true);
-    expect(protectedPath("/api-docs")).toBe(true);
   });
 
   test("skips the server's /api and /memory, Next internals and real asset files", () => {

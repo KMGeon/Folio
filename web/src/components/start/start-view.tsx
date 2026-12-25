@@ -1,13 +1,13 @@
 "use client";
 
-import { Button } from "@astryxdesign/core/Button";
-import { Heading } from "@astryxdesign/core/Heading";
-import { SegmentedControl, SegmentedControlItem } from "@astryxdesign/core/SegmentedControl";
 import { Bot, Braces, Link2, Orbit, SquareTerminal } from "lucide-react";
 import { useState, type ReactNode } from "react";
 
+import Link from "next/link";
+import { Button } from "@/components/ui/button";
 import { CodeBlock } from "@/components/app/code-block";
 import { PageHeader } from "@/components/app/page-header";
+import { Segmented } from "@/components/app/segmented";
 import { LoadingState } from "@/components/app/states";
 import { useSiteOrigin } from "@/lib/site-origin";
 import { cn } from "@/lib/utils";
@@ -53,22 +53,20 @@ function Install({ origin }: { origin: string }) {
     <>
       <PageHeader title="folio 설치" description="붙일 곳을 고르고 순서대로 복사해 넣으세요." />
 
-      <div role="group" aria-label="설치 방법" className="mb-6 grid gap-3 md:grid-cols-3">
+      <div role="group" aria-label="설치 방법" className="mb-3 grid gap-3 md:grid-cols-3">
         {INSTALL_WAYS.map((w) => (
           <WayCard key={w.id} way={w} selected={w.id === way.id} onPick={() => pickWay(w)} />
         ))}
       </div>
 
-      <div className="mb-8">
-        <SegmentedControl
+      <div className="mb-6">
+        <Segmented
           label={`${way.title} 종류`}
+          size="default"
           value={option.id}
           onChange={(id) => setOption(way.options.find((o) => o.id === id) ?? way.options[0])}
-        >
-          {way.options.map((o) => (
-            <SegmentedControlItem key={o.id} value={o.id} label={o.label} icon={OPTION_ICON[o.id]} />
-          ))}
-        </SegmentedControl>
+          options={way.options.map((o) => ({ value: o.id, label: o.label, icon: OPTION_ICON[o.id] }))}
+        />
       </div>
 
       <ol aria-label={`${option.label} 설치 순서`}>
@@ -87,20 +85,20 @@ function WayCard({ way, selected, onPick }: { way: InstallWay; selected: boolean
       aria-pressed={selected}
       onClick={onPick}
       className={cn(
-        "flex cursor-pointer items-center gap-3 rounded-lg border bg-surface p-4 text-left outline-none transition-colors hover:bg-raised focus-visible:ring-2 focus-visible:ring-fg",
-        selected ? "border-fg" : "border-line",
+        "flex cursor-pointer items-center gap-3 rounded-lg border bg-surface px-4 py-3 text-left outline-none transition-colors focus-visible:ring-2 focus-visible:ring-fg",
+        selected ? "border-brand" : "border-line hover:border-line-strong",
       )}
     >
       <span
         className={cn(
           "inline-flex size-9 shrink-0 items-center justify-center rounded-md bg-raised",
-          selected ? "text-fg" : "text-fg-muted",
+          selected ? "text-brand" : "text-fg-muted",
         )}
       >
         {WAY_ICON[way.id]}
       </span>
       <span className="flex min-w-0 flex-col gap-0.5">
-        <span className="text-[15px] font-bold text-fg">{way.title}</span>
+        <span className="text-base font-semibold text-fg">{way.title}</span>
         <span className="text-[13px] text-fg-muted">{way.description}</span>
       </span>
     </button>
@@ -120,12 +118,16 @@ function Step({ step, number }: { step: InstallStep; number: number }) {
       </span>
       <div className="grid min-w-0 flex-1 gap-3 lg:grid-cols-[minmax(0,2fr)_minmax(0,3fr)] lg:gap-8">
         <div className="flex flex-col items-start gap-1">
-          <Heading level={2}>{step.title}</Heading>
+          <h2 className="text-base font-semibold">{step.title}</h2>
           <p className="text-[13px] text-fg-muted">{step.description}</p>
         </div>
         {step.link ? (
           <div>
-            <Button label={step.link.label} variant="primary" href={step.link.href} />
+            <Button asChild>
+              <Link href={step.link.href}>
+                {step.link.label}
+              </Link>
+            </Button>
           </div>
         ) : null}
         {step.code ? <CodeBlock code={step.code} language={step.language} title={step.where} /> : null}

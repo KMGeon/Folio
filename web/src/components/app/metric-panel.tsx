@@ -34,7 +34,7 @@ export function MetricPanel<K extends string>({
   children: ReactNode;
 }) {
   return (
-    <section aria-label={label} className="min-w-0 rounded-lg border border-line bg-surface p-4">
+    <section aria-label={label} className="min-w-0 rounded-lg border border-line bg-surface px-4 py-3">
       <div className="mb-4 flex flex-wrap items-start justify-between gap-x-10 gap-y-4">
         <div role="group" aria-label="그래프로 볼 숫자" className="flex flex-wrap gap-x-10 gap-y-4">
           {metrics.map((m) => {
@@ -57,12 +57,12 @@ export function MetricPanel<K extends string>({
                 </span>
                 <span
                   className={cn(
-                    "mt-1 block text-2xl leading-8 font-bold tabular-nums",
+                    "mt-1 block font-pixel text-2xl leading-8 font-bold tabular-nums",
                     on ? "text-fg" : "text-fg-faint group-hover:text-fg-muted",
                   )}
                 >
                   {m.value ?? "-"}
-                  <span className="ml-0.5 text-[13px] font-medium">{m.unit}</span>
+                  <span className="ml-1 font-sans text-[13px] font-medium">{m.unit}</span>
                 </span>
                 {/* The line is kept while the note loads, so nothing jumps. */}
                 <span className="block min-h-[18px] text-[12px] text-fg-muted">{m.note}</span>

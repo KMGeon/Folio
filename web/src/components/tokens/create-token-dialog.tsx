@@ -1,13 +1,13 @@
 "use client";
 
-import { Button } from "@astryxdesign/core/Button";
-import { CheckboxInput } from "@astryxdesign/core/CheckboxInput";
-import { Dialog, DialogHeader } from "@astryxdesign/core/Dialog";
-import { Layout, LayoutContent, LayoutFooter } from "@astryxdesign/core/Layout";
-import { TextInput } from "@astryxdesign/core/TextInput";
 import { useQueryClient } from "@tanstack/react-query";
-import { useRef, useState, type FormEvent } from "react";
+import { useId, useRef, useState, type FormEvent } from "react";
 
+import { Button } from "@/components/ui/button";
+import { Checkbox } from "@/components/ui/checkbox";
+import { Label } from "@/components/ui/label";
+import { Modal } from "@/components/app/modal";
+import { TextField } from "@/components/app/text-field";
 import { CodeBlock } from "@/components/app/code-block";
 import { CopyButton } from "@/components/app/copy-button";
 import { errorMessage } from "@/components/app/states";
@@ -41,6 +41,7 @@ export function CreateTokenDialog({
   const [name, setName] = useState("");
   const [agent, setAgent] = useState("");
   // A token for scheduled jobs only reports their runs. Only admins see the box; the server checks too.
+  const jobId = useId();
   const [jobReport, setJobReport] = useState(false);
   const isAdmin = permits(useMe()?.role, "system:manage");
   const [busy, setBusy] = useState(false);
@@ -101,119 +102,104 @@ export function CreateTokenDialog({
     selection?.addRange(range);
   };
 
+  if (raw !== null) {
+    return (
+      <Modal
+        open={open}
+        onOpenChange={handleOpenChange}
+        // Only the explicit "닫기" closes it: an outside click or Escape must not
+        // silently throw a just-created token away.
+        locked
+        isAlert
+        title="토큰을 만들었습니다"
+        description="이 창을 닫으면 다시 볼 수 없습니다. 닫기 전에 복사해 안전한 곳에 두세요."
+        footer={<Button onClick={() => handleOpenChange(false)}>닫기</Button>}
+      >
+        <div className="flex flex-col gap-2">
+          <span className="text-sm font-medium text-fg">토큰</span>
+          <div ref={rawRef} tabIndex={-1} className="outline-none">
+            <CodeBlock code={raw} hasCopyButton={false} />
+          </div>
+          <CopyButton text={raw} label="토큰 복사" onFail={selectRaw} />
+        </div>
+        <div className="rounded-md bg-raised p-3 text-xs text-fg-muted">
+          {jobReport ? (
+            <>
+              <p className="mb-1">작업이 도는 컴퓨터의 이 파일에 넣으세요 (권한 600)</p>
+              <code className="block font-mono break-all text-fg">~/.config/folio/jobs-token</code>
+            </>
+          ) : (
+            <>
+              <p className="mb-1">붙여 넣을 곳 예시</p>
+              <code className="block font-mono break-all text-fg">Authorization: Bearer &lt;토큰&gt;</code>
+              <code className="block font-mono break-all text-fg">주소: {origin ? memoryBaseUrl(origin) : ""}</code>
+            </>
+          )}
+        </div>
+      </Modal>
+    );
+  }
+
   return (
-    <Dialog
-      isOpen={open}
+    <Modal
+      open={open}
       onOpenChange={handleOpenChange}
-      // While the raw token is on screen only the explicit "닫기" closes the dialog:
-      // an outside click or Escape must not silently throw a just-created token away.
-      purpose={busy || raw !== null ? "required" : "form"}
-      width={520}
+      locked={busy}
+      title="새 토큰"
+      description="어디에 쓸 토큰인지 알아볼 수 있는 이름을 붙이세요."
+      onSubmit={(e) => void submit(e)}
+      footer={
+        <>
+          <Button variant="outline" disabled={busy} onClick={() => handleOpenChange(false)}>
+            취소
+          </Button>
+          <Button type="submit" disabled={!nameValid || busy}>
+            {busy ? "만드는 중입니다" : "만들기"}
+          </Button>
+        </>
+      }
     >
-      {raw === null ? (
-        <form onSubmit={(e) => void submit(e)}>
-          <Layout
-            header={<DialogHeader title="새 토큰" subtitle="어디에 쓸 토큰인지 알아볼 수 있는 이름을 붙이세요." />}
-            content={
-              <LayoutContent>
-                <div className="flex flex-col gap-4">
-                  <TextInput
-                    label={`이름 (필수, 1~${TOKEN_NAME_MAX}자)`}
-                    description={`${trimmed.length}/${TOKEN_NAME_MAX}자`}
-                    value={name}
-                    onChange={(value) => setName(value)}
-                    isDisabled={busy}
-                    autoComplete="off"
-                    status={
-                      trimmed.length > TOKEN_NAME_MAX
-                        ? { type: "error", message: `이름은 ${TOKEN_NAME_MAX}자까지입니다` }
-                        : undefined
-                    }
-                  />
-                  <TextInput
-                    label="에이전트 (선택)"
-                    value={agent}
-                    onChange={(value) => setAgent(value)}
-                    isDisabled={busy}
-                    autoComplete="off"
-                    placeholder="예: claude-code"
-                  />
-                  {isAdmin ? (
-                    <CheckboxInput
-                      label="예약 작업 보고 전용"
-                      description="작업이 도는 컴퓨터가 시작과 끝을 '예약 작업' 화면에 알릴 때 씁니다. 컴퓨터마다 하나씩 만드세요. 이 토큰으로는 기억을 읽거나 쓸 수 없습니다."
-                      value={jobReport}
-                      onChange={(checked) => setJobReport(checked)}
-                      isDisabled={busy}
-                    />
-                  ) : null}
-                  {error ? (
-                    <p role="alert" className="text-sm text-danger">
-                      {error}
-                    </p>
-                  ) : null}
-                </div>
-              </LayoutContent>
-            }
-            footer={
-              <LayoutFooter>
-                <div className="flex w-full flex-wrap justify-end gap-2">
-                  <Button label="취소" isDisabled={busy} onClick={() => handleOpenChange(false)} />
-                  <Button
-                    type="submit"
-                    variant="primary"
-                    label={busy ? "만드는 중입니다" : "만들기"}
-                    isDisabled={!nameValid || busy}
-                  />
-                </div>
-              </LayoutFooter>
-            }
+      <TextField
+        label={`이름 (필수, 1~${TOKEN_NAME_MAX}자)`}
+        description={`${trimmed.length}/${TOKEN_NAME_MAX}자`}
+        value={name}
+        onChange={setName}
+        disabled={busy}
+        autoComplete="off"
+        error={trimmed.length > TOKEN_NAME_MAX ? `이름은 ${TOKEN_NAME_MAX}자까지입니다` : undefined}
+      />
+      <TextField
+        label="에이전트 (선택)"
+        value={agent}
+        onChange={setAgent}
+        disabled={busy}
+        autoComplete="off"
+        placeholder="예: claude-code"
+      />
+      {isAdmin ? (
+        <div className="flex items-start gap-2">
+          <Checkbox
+            id={jobId}
+            checked={jobReport}
+            onCheckedChange={(on) => setJobReport(on === true)}
+            disabled={busy}
+            aria-describedby={`${jobId}-note`}
+            className="mt-px"
           />
-        </form>
-      ) : (
-        <Layout
-          header={
-            <DialogHeader
-              title="토큰을 만들었습니다"
-              subtitle="이 창을 닫으면 다시 볼 수 없습니다. 닫기 전에 복사해 안전한 곳에 두세요."
-            />
-          }
-          content={
-            <LayoutContent>
-              <div className="flex flex-col gap-4">
-                <div className="flex flex-col gap-2">
-                  <span className="text-sm font-medium text-fg">토큰</span>
-                  <div ref={rawRef} tabIndex={-1} className="outline-none">
-                    <CodeBlock code={raw} hasCopyButton={false} />
-                  </div>
-                  <CopyButton text={raw} label="토큰 복사" onFail={selectRaw} />
-                </div>
-                <div className="rounded-md border border-line bg-raised p-3 text-xs text-fg-muted">
-                  {jobReport ? (
-                    <>
-                      <p className="mb-1">작업이 도는 컴퓨터의 이 파일에 넣으세요 (권한 600)</p>
-                      <code className="block font-mono break-all text-fg">~/.config/folio/jobs-token</code>
-                    </>
-                  ) : (
-                    <>
-                      <p className="mb-1">붙여 넣을 곳 예시</p>
-                      <code className="block font-mono break-all text-fg">Authorization: Bearer &lt;토큰&gt;</code>
-                      <code className="block font-mono break-all text-fg">주소: {origin ? memoryBaseUrl(origin) : ""}</code>
-                    </>
-                  )}
-                </div>
-              </div>
-            </LayoutContent>
-          }
-          footer={
-            <LayoutFooter>
-              <div className="flex w-full justify-end">
-                <Button label="닫기" variant="primary" onClick={() => handleOpenChange(false)} />
-              </div>
-            </LayoutFooter>
-          }
-        />
-      )}
-    </Dialog>
+          <div className="flex flex-col gap-1">
+            <Label htmlFor={jobId}>예약 작업 보고 전용</Label>
+            <p id={`${jobId}-note`} className="text-xs text-fg-muted">
+              작업이 도는 컴퓨터가 시작과 끝을 &lsquo;예약 작업&rsquo; 화면에 알릴 때 씁니다. 컴퓨터마다 하나씩 만드세요. 이 토큰으로는
+              기억을 읽거나 쓸 수 없습니다.
+            </p>
+          </div>
+        </div>
+      ) : null}
+      {error ? (
+        <p role="alert" className="text-sm text-danger">
+          {error}
+        </p>
+      ) : null}
+    </Modal>
   );
 }

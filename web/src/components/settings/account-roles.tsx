@@ -1,12 +1,14 @@
 "use client";
 
-import { Button } from "@astryxdesign/core/Button";
-import { TextInput } from "@astryxdesign/core/TextInput";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 
+import { Button } from "@/components/ui/button";
+import { TextField } from "@/components/app/text-field";
 import { FormDialog } from "@/components/app/form-dialog";
-import { PasswordInput } from "@/components/app/password-input";
+import { NewPasswordField } from "@/components/app/new-password-field";
+import { Section } from "@/components/app/section";
+import { SelectField } from "@/components/app/select-field";
 import { ErrorState, errorMessage, LoadingState } from "@/components/app/states";
 import { PASSWORD_MIN, useLoginMethods, type Account } from "@/lib/api/auth";
 import { apiFetch } from "@/lib/api/client";
@@ -14,6 +16,10 @@ import { useMe } from "@/lib/api/me";
 import { permits } from "@/lib/rbac";
 
 const key = ["accounts"];
+const ROLES = [
+  { value: "member", label: "구성원" },
+  { value: "admin", label: "관리자" },
+];
 const send = (path: string, method: string, body: unknown) =>
   apiFetch<Account>(`/api/accounts${path}`, { method, body: JSON.stringify(body) });
 
@@ -42,14 +48,17 @@ function RoleEditor() {
   const busy = change.isPending || stop.isPending;
 
   return (
-    <section className="min-w-0 rounded-lg border border-line bg-surface p-4" aria-labelledby="account-roles-title">
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <h2 id="account-roles-title" className="text-lg font-semibold">
-          계정 권한
-        </h2>
-        {hasPasswords ? <Button label="계정 추가" onClick={() => setAdding(true)} /> : null}
-      </div>
-      <p className="mt-1 text-sm text-fg-muted">
+    <Section
+      title="계정 권한"
+      action={
+        hasPasswords ? (
+          <Button variant="outline" size="sm" onClick={() => setAdding(true)}>
+            계정 추가
+          </Button>
+        ) : null
+      }
+    >
+      <p className="text-sm text-fg-muted">
         마스터만 역할을 변경할 수 있습니다. 정지한 계정은 로그인과 토큰이 모두 막히고, 기억은 지워지지 않습니다.
       </p>
       {accounts.isPending ? (
@@ -57,7 +66,7 @@ function RoleEditor() {
       ) : accounts.isError ? (
         <ErrorState error={accounts.error} onRetry={() => void accounts.refetch()} />
       ) : (
-        <ul className="mt-4 divide-y divide-line">
+        <ul className="mt-2 divide-y divide-line">
           {accounts.data.map((account) => (
             <li key={account.id} className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2 py-3">
               <span className={account.disabled ? "text-fg-muted" : undefined}>
@@ -68,25 +77,34 @@ function RoleEditor() {
                 <span>마스터</span>
               ) : (
                 <div className="flex flex-wrap items-center gap-2">
-                  <select
-                    aria-label={`${account.handle} 역할`}
-                    className="rounded border border-line bg-surface px-3 py-2 text-fg"
+                  <SelectField
+                    label={`${account.handle} 역할`}
+                    hideLabel
+                    size="sm"
                     value={account.role}
                     disabled={busy}
-                    onChange={(event) => change.mutate({ id: account.id, role: event.target.value })}
-                  >
-                    <option value="member">구성원</option>
-                    <option value="admin">관리자</option>
-                  </select>
+                    options={ROLES}
+                    onChange={(role) => change.mutate({ id: account.id, role })}
+                    className="w-24"
+                  />
                   {hasPasswords ? (
-                    <Button label="비밀번호 재설정" size="sm" isDisabled={busy} onClick={() => setResetting(account)} />
+                    <Button
+                      variant="outline"
+                      size="sm"
+                      disabled={busy}
+                      onClick={() => setResetting(account)}
+                    >
+                      비밀번호 재설정
+                    </Button>
                   ) : null}
                   <Button
-                    label={account.disabled ? "다시 쓰기" : "정지"}
+                    variant="outline"
                     size="sm"
-                    isDisabled={busy}
+                    disabled={busy}
                     onClick={() => stop.mutate({ id: account.id, disabled: !account.disabled })}
-                  />
+                  >
+                    {account.disabled ? "다시 쓰기" : "정지"}
+                  </Button>
                 </div>
               )}
             </li>
@@ -105,7 +123,7 @@ function RoleEditor() {
       ) : null}
       {adding ? <AddAccount onDone={refresh} onClose={() => setAdding(false)} /> : null}
       {resetting ? <ResetPassword account={resetting} onDone={refresh} onClose={() => setResetting(null)} /> : null}
-    </section>
+    </Section>
   );
 }
 
@@ -126,14 +144,14 @@ function AddAccount({ onDone, onClose }: DialogProps) {
       }}
       onClose={onClose}
     >
-      <TextInput
+      <TextField
         label="아이디"
         description="영문자와 숫자 2~32자"
         value={handle}
-        onChange={(v) => setHandle(v)}
+        onChange={setHandle}
         autoComplete="off"
       />
-      <PasswordInput value={password} onChange={setPassword} label="비밀번호" />
+      <NewPasswordField value={password} onChange={setPassword} label="비밀번호" />
     </FormDialog>
   );
 }
@@ -152,7 +170,7 @@ function ResetPassword({ account, onDone, onClose }: DialogProps & { account: Ac
       }}
       onClose={onClose}
     >
-      <PasswordInput value={password} onChange={setPassword} />
+      <NewPasswordField value={password} onChange={setPassword} />
     </FormDialog>
   );
 }

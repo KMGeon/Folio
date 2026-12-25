@@ -74,7 +74,7 @@ function show(props: Partial<BoardProps> = {}) {
 }
 
 /** The loud badge a state is shown in, if it is shown in one. */
-const badge = (text: HTMLElement) => text.closest(".astryx-badge");
+const badge = (text: HTMLElement) => text.closest("[data-slot=badge]");
 
 const lane = (name: string) => screen.getByRole("button", { name }).closest("li") as HTMLElement;
 const track = (name: string) => screen.getByRole("img", { name: new RegExp(`^${name} 실행 흐름`) });
@@ -131,7 +131,7 @@ describe("JobBoard", () => {
         job("d", "멀쩡한 작업"),
       ],
     });
-    expect(badge(within(lane("mem0 백업")).getByText("놓침"))).toHaveAttribute("data-variant", "error");
+    expect(badge(within(lane("mem0 백업")).getByText("놓침"))).toHaveAttribute("data-variant", "destructive");
     expect(within(lane("mem0 백업")).getByTitle("09:15에 돌아야 했는데 소식이 없습니다.")).toBeInTheDocument();
     expect(badge(within(lane("돌고 있는 작업")).getByText("도는 중"))).toHaveAttribute("data-variant", "info");
     expect(badge(within(lane("한 번도 안 돈 작업")).getByText("기록 없음"))).toBeNull();

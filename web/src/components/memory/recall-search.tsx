@@ -1,18 +1,19 @@
 "use client";
 
-import { Badge } from "@astryxdesign/core/Badge";
-import { Button } from "@astryxdesign/core/Button";
-import { TextInput } from "@astryxdesign/core/TextInput";
 import { useMutation } from "@tanstack/react-query";
 import { Sparkles } from "lucide-react";
 import Link from "next/link";
 import { useState, type FormEvent } from "react";
 
+import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
+import { SelectField } from "@/components/app/select-field";
+import { TextField } from "@/components/app/text-field";
 import { EmptyState, errorMessage } from "@/components/app/states";
 import { recall, type RecallResponse, type RecallResult } from "@/lib/api/memory";
 import { formatRelative } from "@/lib/format";
 
-import { SELECT_CLASS, episodeKindLabel, pageHref, scorePercent, sourceLabel } from "./labels";
+import { episodeKindLabel, pageHref, scorePercent, sourceLabel } from "./labels";
 
 const TOP_K = [5, 10, 20];
 
@@ -44,31 +45,24 @@ export function RecallSearch({
     <div className="flex flex-col gap-3">
       <form role="search" aria-label="뜻으로 찾기" onSubmit={submit} className="flex flex-wrap items-end gap-2">
         <div className="min-w-60 flex-1">
-          <TextInput
+          <TextField
             label="찾을 말"
-            width="100%"
-            startIcon={Sparkles}
+            icon={Sparkles}
             value={query}
             placeholder="예: 배포는 어떻게 하지?"
             onChange={setQuery}
           />
         </div>
-        <label className="flex flex-col gap-1 text-xs text-fg-muted">
-          개수
-          <select className={SELECT_CLASS} value={topK} onChange={(e) => setTopK(Number(e.target.value))}>
-            {TOP_K.map((n) => (
-              <option key={n} value={n}>
-                {n}개
-              </option>
-            ))}
-          </select>
-        </label>
-        <Button
-          type="submit"
-          variant="primary"
-          label={search.isPending ? "찾는 중입니다" : "찾기"}
-          isDisabled={search.isPending || !query.trim()}
+        <SelectField
+          label="개수"
+          value={String(topK)}
+          options={TOP_K.map((n) => ({ value: String(n), label: `${n}개` }))}
+          onChange={(n) => setTopK(Number(n))}
+          className="w-20"
         />
+        <Button type="submit" disabled={search.isPending || !query.trim()}>
+          {search.isPending ? "찾는 중입니다" : "찾기"}
+        </Button>
       </form>
 
       {search.isError ? (
@@ -105,7 +99,7 @@ function ResultRow({ result: r, onOpenEpisode }: { result: RecallResult; onOpenE
   return (
     <li className="flex flex-col gap-1.5 px-4 py-3">
       <div className="flex flex-wrap items-center gap-2">
-        <Badge label={sourceLabel(r.source_type)} variant={r.source_type === "page" ? "info" : undefined} />
+        <Badge variant={r.source_type === "page" ? "info" : "default"}>{sourceLabel(r.source_type)}</Badge>
         <span className="text-xs tabular-nums text-fg-muted" aria-label={`점수 ${scorePercent(r.score)}`}>
           {scorePercent(r.score)}
         </span>
