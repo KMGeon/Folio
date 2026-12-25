@@ -2,7 +2,7 @@
 
 지금은 플러그인이 mem0 흉내 주소(`/v3/memories/add`, `/v3/memories/search`, `/v2/memories`, `/v1/event`)를 부르고,
 `folio-api`가 받아 mem0 서버(`/memories`, `/search`)로 넘긴다. 새로 만들면서 **mem0 흉내를 끊고 우리 규격으로 바꾼다.**
-플러그인(`plugins/`)은 우리 것이므로 고친다.
+플러그인(`integrations/`)은 우리 것이므로 고친다.
 
 ## 인증과 `profile` 결정 규칙 (API KEY 1개 기본 + 선택 잠금)
 평소에는 mem0처럼 **API KEY 1개**(또는 기기당 1개)로 요청에 `profile`(선택) · `repo`(선택) · `agent`(선택)를 보낸다.
@@ -50,6 +50,6 @@
 ## 다른 에이전트
 | 에이전트 | 지금 | 바뀐 뒤 | 확인 필요 |
 |---|---|---|---|
-| Codex | mem0 MCP 검색만 (11/18 기록) | 플러그인 `plugins/codex` (훅 + stdio MCP, `agent="codex"`) | |
+| Codex | mem0 MCP 검색만 (11/18 기록) | 플러그인 `integrations/codex` (훅 + stdio MCP, `agent="codex"`) | |
 | Hermes (프로필 6개+) | 키 1개 + `user_id=owner-*` | **API KEY 1개**(`inject_briefs=false`) + 요청에 `profile="hermes-*"`, `agent="hermes"` (격리 필요한 봇만 잠금 토큰 선택 발급) | Hermes 쪽 mem0 연결 코드 확인 안 함 |
 | Aside | MCP 연결, 23:30 복사 루틴(일시정지) | folio MCP 검색만, 복사 영구 중단 (C3=A) | |

@@ -16,7 +16,7 @@ from folio_memory.mcp_stdio import INBOX_TOOL_NAMES
 
 ROOT = Path(__file__).resolve().parents[2]
 FX = ROOT / "sdk" / "tests" / "fixtures"
-PLUGINS = ROOT.parent / "plugins"
+PLUGINS = ROOT.parent / "integrations"
 
 
 def cli(env, *args, stdin=None):

@@ -45,7 +45,7 @@ Folio/
 │   ├── sdk/           패키지 folio-memory (memory를 부르는 클라이언트 = memory의 약속)
 │   └── tests/
 ├── web/               Next.js
-├── plugins/           claude-code · codex · antigravity (lib/ = memory/sdk 복사본, sync.py로 맞춤)
+├── integrations/      claude-code · codex · antigravity · hermes (lib/ = memory/sdk 복사본, sync.py로 맞춤)
 ├── selfhost/          설치 묶음: compose · Caddy · setup.sh (릴리스마다 folio-selfhost.tar.gz 로 나간다)
 ├── scripts/           버전(release.py) · 설치 묶음 · 공개 검사
 ├── .claude/skills/pr-craft/

@@ -60,7 +60,7 @@ PAGES = {
     "security": "docs/security.md",
     "troubleshooting": "docs/troubleshooting.md",
     "changelog": "CHANGELOG.md",
-    "plugin-changelog": "plugins/CHANGELOG.md",
+    "plugin-changelog": "integrations/CHANGELOG.md",
     "benchmark": "docs/benchmark.md",
 }
 BY_SOURCE = {source: slug for slug, source in PAGES.items()} | {"docs/README.md": ""}

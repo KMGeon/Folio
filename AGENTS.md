@@ -7,7 +7,7 @@
 
 ```
 web ──HTTP──▶ server ──memory/sdk(HTTP)──▶ memory ──▶ PostgreSQL
-plugins(에이전트 쪽) ──HTTP──▶ server      (schema app = server, schema memory = memory)
+integrations(에이전트 쪽) ──HTTP──▶ server   (schema app = server, schema memory = memory)
 ```
 
 | 폴더 | 무엇 | 고치기 전에 읽을 것 |
@@ -16,7 +16,7 @@ plugins(에이전트 쪽) ──HTTP──▶ server      (schema app = server, 
 | `memory/` | 기억 엔진: 받기·추출·검색·드림 (Python, 바깥 포트 없음) | `memory/AGENTS.md` |
 | `memory/sdk/` | memory를 부르는 클라이언트. 플러그인과 server가 쓴다 | `memory/sdk/AGENTS.md` |
 | `web/` | 화면만 (Next.js, DB에 직접 붙지 않음) | `web/AGENTS.md`, 모양은 `docs/design-system.md` |
-| `plugins/` | Claude Code · Codex · Antigravity 플러그인 | `plugins/AGENTS.md` |
+| `integrations/` | 에이전트 연동 전부: Claude Code · Codex · Antigravity 플러그인, Hermes 우편함 도구 | `integrations/AGENTS.md` |
 | `selfhost/` | 설치 스크립트와 compose | `selfhost/README.md` |
 | `bench/` | LoCoMo 성능 측정 | `bench/README.md` |
 
@@ -29,7 +29,7 @@ plugins(에이전트 쪽) ──HTTP──▶ server      (schema app = server, 
 | 고친 것 | 저장소 루트에서 | 생기는 것 (손으로 고치지 않는다) |
 |---|---|---|
 | server·memory의 API 모양 | `make api-types` | `web/src/lib/api/*.gen.ts` |
-| `memory/sdk` | `make sync` | `plugins/*/lib/` |
+| `memory/sdk` | `make sync` | `integrations/*/lib/` |
 | `docs/*.md` · `selfhost/README.md` · `CHANGELOG.md` | `make site-docs` | `web/src/content/docs.gen.ts` · `web/public/docs/` (공개 화면 `/docs`) |
 
 ## 명령 (저장소 루트에서)

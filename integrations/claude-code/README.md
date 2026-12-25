@@ -23,7 +23,7 @@ Claude Code에서 folio-memory(개인 기억 서버)를 쓰게 해 주는 플러
 claude plugin marketplace add <이 저장소>
 claude plugin install folio-memory
 ```
-또는 개발 중에는 `claude --plugin-dir plugins/claude-code`.
+또는 개발 중에는 `claude --plugin-dir integrations/claude-code`.
 
 ## 키 설정 (한 번, 모든 에이전트 공통)
 
@@ -34,7 +34,7 @@ python3 bin/folio-memory login --server https://<도메인>
 `server_url = https://<도메인>`(우편함), `url = https://<도메인>/memory`(기억) 둘 다 저장한다.
 키(에이전트 이름이 있는 server 토큰)는 화면에 안 보이게 입력되고 `~/.config/folio-memory/config.json`(권한 600)에 저장된다.
 환경 변수 `FOLIO_MEMORY_URL` · `FOLIO_MEMORY_SERVER_URL` · `FOLIO_MEMORY_API_KEY`로도 줄 수 있다.
-0.2.0 때 만든 설정(우편함 주소 없음)은 `python3 bin/folio-memory set-server https://<도메인>` 한 번이면 된다. 자세한 것은 `plugins/README.md`.
+0.2.0 때 만든 설정(우편함 주소 없음)은 `python3 bin/folio-memory set-server https://<도메인>` 한 번이면 된다. 자세한 것은 `integrations/plugins.md`.
 
 ## 브리프를 CLAUDE.md처럼 (한 번)
 
@@ -48,5 +48,5 @@ python3 bin/folio-memory brief install --file ~/.claude/CLAUDE.md   # 넣을 파
 
 ## 고치는 법
 
-`lib/folio_memory`는 `memory/sdk/src/folio_memory`의 복사본이다. 원본을 고친 뒤 `python3 plugins/sync.py`를 돌린다.
+`lib/folio_memory`는 `memory/sdk/src/folio_memory`의 복사본이다. 원본을 고친 뒤 `python3 integrations/sync.py`를 돌린다.
 훅 에이전트 이름은 `--agent claude-code`.

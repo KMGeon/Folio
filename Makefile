@@ -38,14 +38,14 @@ check-api-types: api-types  ## 다시 만든 web API 타입이 커밋된 것과 
 	fi
 
 check: public check-memory check-server check-web   ## 커밋 전 전체 검사
-	python3 plugins/sync.py --check
+	python3 integrations/sync.py --check
 	python3 scripts/sync_site_docs.py --check
 	python3 scripts/release.py check
 	python3 -m unittest discover -s scripts/tests
-	python3 -m unittest plugins/tests/test_sync_versions.py
+	python3 -m unittest integrations/tests/test_sync_versions.py
 
 sync:             ## memory/sdk → 플러그인 lib 복사
-	python3 plugins/sync.py
+	python3 integrations/sync.py
 
 site-docs:        ## docs/*.md → 공개 화면 /docs (web/src/content, web/public/docs)
 	python3 scripts/sync_site_docs.py

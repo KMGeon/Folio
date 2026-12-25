@@ -40,7 +40,7 @@ from .state import log, safe_name, state_dir
 from .transport import FolioMemoryError
 
 DEFAULT_INTERVAL_SECONDS = 30
-MAX_LIFETIME_SECONDS = 6 * 60 * 60  # plugins/claude-code/hooks/hooks.json 의 inbox-watch timeout(21900)보다 짧아야 한다
+MAX_LIFETIME_SECONDS = 6 * 60 * 60  # integrations/claude-code/hooks/hooks.json 의 inbox-watch timeout(21900)보다 짧아야 한다
 RELEASE_EVERY = 600  # 원하는 판을 다시 읽는 간격(초): 버튼을 누르면 늦어도 10분 안에 업데이트가 시작된다
 MAX_BACKOFF = 10  # 연결 실패 때 간격을 최대 몇 배까지 늘리나
 DEFAULT_SKIP_DIRS = ("~/.orca/bots",)  # 사람이 보지 않는 자동 실행이 도는 곳

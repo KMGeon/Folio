@@ -56,7 +56,7 @@ python3 "$folio" status
 
 ```bash
 git clone https://github.com/KMGeon/Folio
-cd Folio/plugins/antigravity
+cd Folio/integrations/antigravity
 ./install.sh
 python3 bin/folio-memory login --server https://folio.example.com
 python3 bin/folio-memory status

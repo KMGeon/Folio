@@ -2,7 +2,7 @@
 """버전과 변경 기록을 한 번에 다룬다. 버전 줄기는 둘이다.
 
     folio    서버 묶음 (server·memory·web·db 이미지, 설치 묶음)   태그 v0.3.0          CHANGELOG.md
-    plugin   에이전트 플러그인과 SDK                             태그 plugin-v0.6.2   plugins/CHANGELOG.md
+    plugin   에이전트 플러그인과 SDK                             태그 plugin-v0.6.2   integrations/CHANGELOG.md
 
     python3 scripts/release.py bump folio 0.3.0   # 버전 파일을 모두 고치고 '다음 버전' 칸에 버전과 날짜를 붙인다
     python3 scripts/release.py check              # 두 줄기의 버전 파일이 서로 같은지 (CI·커밋 전)
@@ -48,15 +48,15 @@ LINES = {
         ("memory/src/folio_memory_server/__init__.py", r'^__version__ = "'),
         ("web/package.json", JSON),
     )),
-    "plugin": Line("plugin-v", "plugins/CHANGELOG.md", (
+    "plugin": Line("plugin-v", "integrations/CHANGELOG.md", (
         ("memory/sdk/pyproject.toml", PYPROJECT),
         ("memory/sdk/src/folio_memory/_version.py", r'^__version__ = "'),
         ("memory/uv.lock", locked("folio-memory")),
         ("server/uv.lock", locked("folio-memory")),
         ("server/src/folio_server/inbox/release.py", r'^PLUGIN_VERSION = "'),
-        ("plugins/claude-code/.claude-plugin/plugin.json", JSON),
-        ("plugins/codex/.codex-plugin/plugin.json", JSON),
-        ("plugins/antigravity/plugin.json", JSON),
+        ("integrations/claude-code/.claude-plugin/plugin.json", JSON),
+        ("integrations/codex/.codex-plugin/plugin.json", JSON),
+        ("integrations/antigravity/plugin.json", JSON),
         (".claude-plugin/marketplace.json", JSON),
     )),
 }
@@ -130,7 +130,7 @@ def main(argv: list[str]) -> int:
             case ["bump", name, version] if name in LINES:
                 bump(LINES[name], version)
                 if name == "plugin":  # 플러그인 안의 SDK 복사본도 새 버전이 되게
-                    subprocess.run([sys.executable, str(ROOT / "plugins" / "sync.py")], check=True)
+                    subprocess.run([sys.executable, str(ROOT / "integrations" / "sync.py")], check=True)
                 # 두 줄기의 변경 기록이 모두 공개 화면 /docs 에 실린다
                 subprocess.run([sys.executable, str(ROOT / "scripts" / "sync_site_docs.py")], check=True)
                 print(f"{name} {version}. 커밋해서 main에 합친 뒤: git tag {LINES[name].prefix}{version}")

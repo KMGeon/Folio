@@ -18,7 +18,7 @@ class ConvertTest(unittest.TestCase):
         self.assertEqual(convert("[가](mcp.md#우편함-도구)"), "[가](/docs/mcp#우편함-도구)")
         self.assertEqual(convert("[가](README.md)"), "[가](/docs)")
         self.assertEqual(convert("[가](../selfhost/README.md)"), "[가](/docs/selfhost)")
-        self.assertEqual(convert("[가](../plugins/README.md)"), f"[가]({sync.GITHUB}plugins/README.md)")
+        self.assertEqual(convert("[가](../integrations/plugins.md)"), f"[가]({sync.GITHUB}integrations/plugins.md)")
         for same in ("[가](https://example.com/a.md)", "[가](#여기)"):
             self.assertEqual(convert(same), same)
 

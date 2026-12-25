@@ -65,7 +65,7 @@ jobs:
             web: ['web/**']
             db: ['memory/docker/postgres/**']
             selfhost: ['selfhost/**', 'scripts/smoke.sh', '**/Dockerfile']
-            plugins: ['plugins/**', 'memory/sdk/**', '.claude-plugin/**', '.agents/plugins/**']
+            plugins: ['integrations/**', 'plugins/**', 'memory/sdk/**', '.claude-plugin/**', '.agents/plugins/**']
 
   public-check:
     runs-on: ubuntu-latest
@@ -90,7 +90,7 @@ jobs:
           python3 scripts/sync_site_docs.py --check
           python3 scripts/release.py check
           python3 -m unittest discover -s scripts/tests -v
-          python3 -m unittest plugins/tests/test_sync_versions.py
+          python3 -m unittest integrations/tests/test_sync_versions.py
           for f in selfhost/setup.sh selfhost/db/init.sh scripts/*.sh; do bash -n "$f"; done
 
   memory:
@@ -110,7 +110,7 @@ jobs:
       - run: uv run pytest -q tests/integration
       - name: 플러그인 lib 가 SDK 와 같은지
         working-directory: .
-        run: python3 plugins/sync.py --check
+        run: python3 integrations/sync.py --check
 
   server:
     needs: changes

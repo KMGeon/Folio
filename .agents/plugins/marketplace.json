@@ -8,7 +8,7 @@
       "name": "folio-memory",
       "source": {
         "source": "local",
-        "path": "./plugins/codex"
+        "path": "./integrations/codex"
       },
       "policy": {
         "installation": "AVAILABLE",
