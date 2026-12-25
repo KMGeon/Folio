@@ -42,6 +42,15 @@ python3 ~/.claude/plugins/cache/<마켓>/folio-memory/0.3.0/bin/folio-memory set
 
 `set-server`는 저장하기 전에 `GET /mcp/inbox/agents`로 우편함이 답하는지 본다. 닿지 않으면 저장하지 않는다.
 
+## 막혀서 멈추려 할 때 (Claude Code)
+
+에이전트가 "1Password가 잠겨 있습니다. 풀어 주세요"처럼 막혀서 물으며 멈추려 하면, Stop 훅 `unstick`이 그 말로 기억을 찾는다.
+관련 기억이 있으면 전에 푼 방법을 보여 주고 이어 가게 하고, 없으면 그대로 멈춘다.
+
+- 허락을 묻는 말("머지할까요?")과 고르라는 말은 붙잡지 않는다. 기억은 방법이지 허락이 아니다.
+- 사람 말 하나에 3번까지. 이미 보여 준 기억만 나오면 멈춘다.
+- 끄기 `FOLIO_MEMORY_UNSTICK=false`, 보여 줄 기억의 최소 점수 `FOLIO_MEMORY_UNSTICK_SCORE`(기본 0.6).
+
 ## folio 우편함 (옛 folio 플러그인에서 옮김)
 
 에이전트(Claude Code 세션 등)끼리 server의 우편함으로 편지를 주고받는다. 옛 `folio` 플러그인(0.3.4)의 우편함 기능을
