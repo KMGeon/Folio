@@ -10,6 +10,7 @@ import { googleStartPath, safeNextPath } from "@/lib/auth-routes";
 import { useLocale } from "@/lib/i18n/locale-context";
 import { signInText } from "@/lib/i18n/sign-in";
 
+import { GoogleMark } from "./google-mark";
 import { PasswordForm } from "./password-form";
 import { SetupForm } from "./setup-form";
 import { signInError } from "./sign-in-error";
@@ -72,6 +73,7 @@ function GoogleButton({ next, error }: { next: string; error: string | null }) {
         size="lg"
         width="100%"
         label={pending ? text.googlePending : text.google}
+        icon={<GoogleMark />}
         isDisabled={pending}
         onClick={signIn}
       />
