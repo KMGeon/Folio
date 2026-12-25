@@ -259,7 +259,14 @@ def test_codex_package_is_complete():
     (entry,) = json.loads((repo / ".agents" / "plugins" / "marketplace.json").read_text())["plugins"]
     base = repo / entry["source"]["path"]
     manifest = json.loads((base / ".codex-plugin" / "plugin.json").read_text())
-    assert manifest["name"] == entry["name"] and (base / manifest["skills"] / "remember" / "SKILL.md").is_file()
+    assert manifest["name"] == entry["name"]
+    for skill in ("remember", "search", "folio-setup"):
+        assert (base / manifest["skills"] / skill / "SKILL.md").is_file()
+    assert base / manifest["onboardingSkill"] == base / manifest["skills"] / "folio-setup" / "SKILL.md"
+    ui = manifest["interface"]
+    for field in ("composerIcon", "logo"):
+        assert (base / ui[field]).is_file()
+    assert ui["defaultPrompt"] and all(prompt.strip() for prompt in ui["defaultPrompt"])
     server = json.loads((base / manifest["mcpServers"]).read_text())["mcpServers"]["folio-memory"]
     assert (base / server["cwd"] / server["args"][0]).is_file()
     assert "FOLIO_MEMORY_API_KEY" in server["env_vars"]  # Codex는 적어 준 환경 변수만 MCP 서버에 넘긴다

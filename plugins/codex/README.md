@@ -4,6 +4,14 @@ Codex에서 folio-memory(개인 기억 서버)를 쓰게 해 주는 플러그인
 
 ## 하는 일
 
+처음 연결할 때 “Folio 기억과 우편함이 연결됐는지 확인해 줘”라고 말하면 `folio-setup`이 서버 상태와 우편함 이름을 따로 확인한다. 토큰은 본인 터미널의 로그인 명령에 입력한다.
+
+| 스킬 | 어떤 때 쓰나 |
+|---|---|
+| [folio-setup](skills/folio-setup/SKILL.md) | 설치 뒤 로그인, 연결 확인, 훅 허락 안내 |
+| [search](skills/search/SKILL.md) | 지난 결정을 찾고 근거와 이전 버전 확인 |
+| [remember](skills/remember/SKILL.md) | 새로 정하거나 바로잡은 사실을 기억에 남기기 |
+
 | 때 (훅) | 하는 일 |
 |---|---|
 | `SessionStart` | 브리프(공용 + 이 토큰의 에이전트 칸)를 대화에 넣는다. 안 읽은 편지가 있으면 화면에 한 줄 |
@@ -22,6 +30,8 @@ Codex에서 folio-memory(개인 기억 서버)를 쓰게 해 주는 플러그인
 - 쉬는 대화를 깨우는 훅(Claude Code의 `asyncRewake`)이 없다.
 
 ## 고치는 법
+
+`.codex-plugin/plugin.json`에 설치 화면 설명과 예시 질문, 처음 연결할 때 쓸 스킬을 적는다. 그림과 스킬의 경로는 이 플러그인 폴더를 기준으로 한다. `assets/icon.png`는 웹의 `web/src/app/icon.png`를 설치 묶음에 복사한 파일이다.
 
 `lib/folio_memory`는 `memory/sdk/src/folio_memory`의 복사본이다. 원본을 고친 뒤 `python3 plugins/sync.py`를 돌린다.
 훅 에이전트 이름은 `--agent codex`. 고친 것을 써 보려면 `codex plugin marketplace add <이 저장소 폴더>` 뒤 `codex plugin add folio-memory@folio-memory`.
