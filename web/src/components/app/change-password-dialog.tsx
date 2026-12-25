@@ -1,13 +1,13 @@
 "use client";
 
-import { TextInput } from "@astryxdesign/core/TextInput";
 import { useState } from "react";
 
 import { changePassword, PASSWORD_MIN } from "@/lib/api/auth";
 
 import { FormDialog } from "./form-dialog";
 import { notify } from "./notify";
-import { PasswordInput } from "./password-input";
+import { NewPasswordField } from "./new-password-field";
+import { TextField } from "./text-field";
 
 export function ChangePasswordDialog({ onClose }: { onClose: () => void }) {
   const [current, setCurrent] = useState("");
@@ -24,14 +24,14 @@ export function ChangePasswordDialog({ onClose }: { onClose: () => void }) {
       }}
       onClose={onClose}
     >
-      <TextInput
+      <TextField
         label="지금 비밀번호"
         type="password"
         value={current}
-        onChange={(v) => setCurrent(v)}
+        onChange={setCurrent}
         autoComplete="current-password"
       />
-      <PasswordInput value={next} onChange={setNext} />
+      <NewPasswordField value={next} onChange={setNext} />
     </FormDialog>
   );
 }

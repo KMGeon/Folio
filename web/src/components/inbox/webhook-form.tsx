@@ -1,14 +1,14 @@
 "use client";
 
-import { Banner } from "@astryxdesign/core/Banner";
-import { Button } from "@astryxdesign/core/Button";
-import { TextInput } from "@astryxdesign/core/TextInput";
 import { FlaskConical, Pencil, Save, Trash2 } from "lucide-react";
 import { useRef, useState, type FormEvent } from "react";
 
+import { Button } from "@/components/ui/button";
+import { TextField } from "@/components/app/text-field";
 import { CodeBlock } from "@/components/app/code-block";
 import { ConfirmDialog } from "@/components/app/confirm-dialog";
 import { CopyButton } from "@/components/app/copy-button";
+import { Notice } from "@/components/app/notice";
 import { notify } from "@/components/app/notify";
 import { errorMessage } from "@/components/app/states";
 import { deleteWebhook, saveWebhook, testWebhook, type InboxAgent, type WebhookTest } from "@/lib/api/inbox";
@@ -113,9 +113,9 @@ export function WebhookForm({ agent, onChanged }: { agent: InboxAgent; onChanged
   return (
     <div className="flex flex-col gap-3">
       {secret ? (
-        <div className="flex flex-col gap-2 rounded-md border border-caution bg-caution-muted p-3">
-          <Banner
-            status="warning"
+        <div className="flex flex-col gap-2">
+          <Notice
+            tone="warning"
             title="서명 비밀값은 지금 한 번만 보입니다"
             description="이 화면을 떠나면 다시 볼 수 없습니다. 복사해 안전한 곳에 보관하고, 에이전트의 웹훅 설정에 쓰세요. 채팅창에는 붙여 넣지 마세요."
           />
@@ -124,7 +124,9 @@ export function WebhookForm({ agent, onChanged }: { agent: InboxAgent; onChanged
           </div>
           <div className="flex flex-wrap items-center justify-between gap-2">
             <CopyButton text={secret} label="비밀값 복사" onFail={selectSecret} />
-            <Button size="sm" label="옮겨 두었습니다" onClick={() => setSecret(null)} />
+            <Button variant="outline" size="sm" onClick={() => setSecret(null)}>
+              옮겨 두었습니다
+            </Button>
           </div>
         </div>
       ) : null}
@@ -148,50 +150,61 @@ export function WebhookForm({ agent, onChanged }: { agent: InboxAgent; onChanged
 
       {showForm ? (
         <form onSubmit={(e) => void save(e)} className="flex flex-col gap-2">
-          <TextInput
+          <TextField
             label="웹훅 주소"
             description="편지가 오면 folio가 이 주소로 바로 보냅니다. 공개 주소나 Tailscale 주소를 넣으세요."
             value={url}
             placeholder="https://hermes.example/webhooks/folio-inbox"
             autoComplete="off"
-            isDisabled={busy !== null}
-            onChange={(value) => setUrl(value)}
-            status={touched && problem ? { type: "error", message: problem } : undefined}
+            disabled={busy !== null}
+            onChange={setUrl}
+            error={touched && problem ? problem : undefined}
           />
           <div className="flex flex-wrap gap-2">
-            <Button
-              type="submit"
-              size="sm"
-              variant="primary"
-              icon={<Save aria-hidden />}
-              label={busy === "save" ? "저장하는 중입니다" : hook ? "새 주소 저장" : "웹훅 켜기"}
-              isDisabled={busy !== null}
-            />
-            {hook ? <Button size="sm" label="취소" isDisabled={busy !== null} onClick={() => setEditing(false)} /> : null}
+            <Button size="sm" type="submit" disabled={busy !== null}>
+              <Save aria-hidden />
+              {busy === "save" ? "저장하는 중입니다" : hook ? "새 주소 저장" : "웹훅 켜기"}
+            </Button>
+            {hook ? (
+              <Button variant="outline" size="sm" disabled={busy !== null} onClick={() => setEditing(false)}>
+                취소
+              </Button>
+            ) : null}
           </div>
           {hook ? <p className="text-xs text-fg-muted">새 주소를 저장하면 비밀값도 새로 만들어집니다. 에이전트 설정도 함께 바꿔 주세요.</p> : null}
         </form>
       ) : (
         <div className="flex flex-wrap gap-2">
           <Button
+            variant="outline"
             size="sm"
-            icon={<FlaskConical aria-hidden />}
-            label={busy === "test" ? "보내는 중입니다" : "시험 보내기"}
-            isLoading={busy === "test"}
-            isDisabled={busy !== null}
+            disabled={busy !== null}
             onClick={() => void runTest()}
-          />
+          >
+            <FlaskConical aria-hidden />
+            {busy === "test" ? "보내는 중입니다" : "시험 보내기"}
+          </Button>
           <Button
+            variant="outline"
             size="sm"
-            icon={<Pencil aria-hidden />}
-            label="주소 바꾸기"
-            isDisabled={busy !== null}
+            disabled={busy !== null}
             onClick={() => {
               setUrl(hook?.url ?? "");
               setEditing(true);
             }}
-          />
-          <Button size="sm" variant="ghost" icon={<Trash2 aria-hidden />} label="웹훅 끄기" isDisabled={busy !== null} onClick={() => setRemoving(true)} />
+          >
+            <Pencil aria-hidden />
+            주소 바꾸기
+          </Button>
+          <Button
+            variant="ghost"
+            size="sm"
+            disabled={busy !== null}
+            onClick={() => setRemoving(true)}
+          >
+            <Trash2 aria-hidden />
+            웹훅 끄기
+          </Button>
         </div>
       )}
 

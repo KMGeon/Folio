@@ -25,13 +25,13 @@ describe("visibleAreas", () => {
     expect(panel("member", "agent")).toEqual([[null, ["기억", "페이지", "브리프"]]]);
     expect(panel("member", "inbox")).toEqual([[null, ["우편함"]]]);
     // The 운영 group is empty for a member, so 연결 is the only group and loses its heading.
-    expect(panel("member", "manage")).toEqual([[null, ["시작하기", "토큰", "API 문서"]]]);
+    expect(panel("member", "manage")).toEqual([[null, ["시작하기", "토큰"]]]);
   });
 
   test("an admin also sees the memory tools and the running screens", () => {
     expect(panel("admin", "agent")).toEqual([[null, ["기억", "페이지", "브리프", "드림"]]]);
     expect(panel("admin", "manage")).toEqual([
-      ["연결", ["시작하기", "토큰", "API 문서"]],
+      ["연결", ["시작하기", "토큰"]],
       ["운영", ["사용량", "예약 작업", "설정"]],
     ]);
   });
@@ -40,9 +40,9 @@ describe("visibleAreas", () => {
     expect(visibleAreas(undefined).flatMap(areaItems).some((i) => i.adminOnly)).toBe(false);
   });
 
-  test("every item has an icon and a unique address", () => {
+  test("every item has a picture and an address of its own", () => {
     const items = NAV_AREAS.flatMap(areaItems);
-    expect(items.every((i) => typeof i.icon === "object" || typeof i.icon === "function")).toBe(true);
+    expect(new Set(items.map((i) => i.icon)).size).toBe(items.length);
     expect(new Set(items.map((i) => i.href)).size).toBe(items.length);
   });
 

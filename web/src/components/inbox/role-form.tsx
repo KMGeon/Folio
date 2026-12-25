@@ -1,10 +1,10 @@
 "use client";
 
-import { Button } from "@astryxdesign/core/Button";
-import { TextInput } from "@astryxdesign/core/TextInput";
 import { Pencil, Save } from "lucide-react";
 import { useState, type FormEvent } from "react";
 
+import { Button } from "@/components/ui/button";
+import { TextField } from "@/components/app/text-field";
 import { notify } from "@/components/app/notify";
 import { errorMessage } from "@/components/app/states";
 import { ROLE_MAX, saveAgentRole, type InboxAgent } from "@/lib/api/inbox";
@@ -45,41 +45,45 @@ export function RoleForm({ agent, onChanged }: { agent: InboxAgent; onChanged: (
           {agent.role || "아직 적지 않았습니다. 다른 에이전트가 맡길 일을 고를 때 이 한 줄을 봅니다."}
         </p>
         <Button
-          size="sm"
           variant="ghost"
-          icon={<Pencil aria-hidden />}
-          label="하는 일 고치기"
+          size="sm"
           onClick={() => {
             setRole(agent.role);
             setEditing(true);
           }}
-        />
+        >
+          <Pencil aria-hidden />
+          하는 일 고치기
+        </Button>
       </div>
     );
   }
 
   return (
     <form className="flex flex-col gap-2" onSubmit={(e) => void save(e)}>
-      <TextInput
+      <TextField
         label="하는 일"
         description={`다른 에이전트가 주소록에서 보는 한 줄입니다. ${ROLE_MAX}자까지.`}
         value={role}
         placeholder="예: 맥미니 상주. 브라우저와 데스크톱 조작, 오래 걸리는 일"
         autoComplete="off"
-        isDisabled={busy}
-        onChange={(value) => setRole(value)}
-        status={tooLong ? { type: "error", message: `${ROLE_MAX}자까지 적을 수 있습니다` } : undefined}
+        disabled={busy}
+        onChange={setRole}
+        error={tooLong ? `${ROLE_MAX}자까지 적을 수 있습니다` : undefined}
       />
       <div className="flex flex-wrap items-center gap-2">
+        <Button size="sm" type="submit" disabled={busy || tooLong}>
+          <Save aria-hidden />
+          {busy ? "저장하는 중입니다" : "저장"}
+        </Button>
         <Button
-          type="submit"
+          variant="outline"
           size="sm"
-          variant="primary"
-          icon={<Save aria-hidden />}
-          label={busy ? "저장하는 중입니다" : "저장"}
-          isDisabled={busy || tooLong}
-        />
-        <Button size="sm" label="취소" isDisabled={busy} onClick={() => setEditing(false)} />
+          disabled={busy}
+          onClick={() => setEditing(false)}
+        >
+          취소
+        </Button>
       </div>
       {error ? (
         <p role="alert" className="text-sm text-danger">

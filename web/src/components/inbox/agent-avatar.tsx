@@ -2,6 +2,7 @@
 
 import { Crown } from "lucide-react";
 
+import { dots } from "@/components/app/pixel-icon";
 import { ME } from "@/lib/api/inbox";
 import { toneCss } from "@/lib/inbox/colors";
 import { cn } from "@/lib/utils";
@@ -20,27 +21,48 @@ export function AgentMark({ name, tone, className }: { name: string; tone: numbe
   );
 }
 
+/** An agent is a small screen with a face, as on the public pages: `F` the case in its colour, `K` ink, `D` the glass, `G` the light. */
+const SCREEN = [
+  "..KKKKKKKKKKKK..", ".KFFFFFFFFFFFFK.", "KFFKKKKKKKKKKFFK", "KFKDDDDDDDDDDKFK", "KFKDDDDDDDDDDKFK", "KFKDDDDDDDDDDKFK",
+  "KFKDDDDDDDDDDKFK", "KFKDDDDDDDDDDKFK", "KFKDDDDDDDDDDKFK", "KFFKKKKKKKKKKFFK", "KFFFFFFFFFFFFFFK", ".KFFFFFFFFFGGFK.",
+  "..KKKKKKKKKKKK..", ".....KFFFFK.....", "...KKFFFFFFKK...", "...KKKKKKKKKK...",
+];
+/** Eyes and mouth, laid over the glass from its fourth row down. Agents side by side look different. */
+const FACES = [
+  ["...G....G...", "...G....G...", "............", "....G..G....", ".....GG....."],
+  ["...G....G...", "..G.G..G.G..", "............", ".....GG.....", "............"],
+  ["..GG....GG..", "..GG....GG..", "............", "....GGGG....", "............"],
+  ["...G........", "...G...GGG..", "............", "...G...G....", "....GGG....."],
+];
+const CROWN = [
+  "................", "................", ".......KK.......", "......KGGK......", ".KK...KGGK...KK.", "KGGK.KGGGGK.KGGK",
+  "KGGGKGGGGGGKGGGK", "KGGGGGGGGGGGGGGK", "KGGGGGGGGGGGGGGK", ".KGGGGGGGGGGGGK.", ".KGGDGGGDDGGDGK.", ".KGGGGGGGGGGGGK.",
+  ".KKKKKKKKKKKKKK.", "................", "................", "................",
+];
+
 /**
- * A round face for an agent: the first letter of its name on a soft wash of its colour,
- * or a crown for the user. Decorative; the name is always written next to it.
+ * The face of an agent in its own colour, or a crown for the user. 16 dots at two pixels each.
+ * Decorative; the name is always written next to it.
  */
-export function AgentAvatar({ name, tone, size = "md" }: { name: string; tone: number | undefined; size?: "sm" | "md" }) {
-  const box = size === "sm" ? "size-7 text-xs" : "size-9 text-sm";
-  if (name === ME) {
-    return (
-      <span aria-hidden className={cn("inline-flex shrink-0 items-center justify-center rounded-full bg-caution-muted", box)}>
-        <Crown className={cn("text-caution", size === "sm" ? "size-3.5" : "size-4")} />
-      </span>
-    );
-  }
-  const color = tone === undefined ? NO_TONE : toneCss(tone);
+export function AgentAvatar({ name, tone }: { name: string; tone: number | undefined }) {
+  const isMe = name === ME;
+  const body = isMe ? CROWN : SCREEN;
+  const face = FACES[(tone ?? 0) % FACES.length];
   return (
-    <span
-      aria-hidden
-      className={cn("inline-flex shrink-0 items-center justify-center rounded-full font-semibold uppercase", box)}
-      style={{ color, background: `color-mix(in srgb, ${color} 18%, transparent)` }}
-    >
-      {[...name][0] ?? "?"}
-    </span>
+    <svg aria-hidden viewBox="0 0 16 16" shapeRendering="crispEdges" className="size-8 shrink-0">
+      <path fill="#141416" d={dots(body, "K")} />
+      {isMe ? (
+        <>
+          <path fill="#f0a860" d={dots(body, "G")} />
+          <path fill="#e0563f" d={dots(body, "D")} />
+        </>
+      ) : (
+        <>
+          <path style={{ fill: tone === undefined ? NO_TONE : toneCss(tone) }} d={dots(body, "F")} />
+          <path fill="#17322b" d={dots(body, "D")} />
+          <path fill="#a9ec5e" d={dots(body, "G") + dots(face, "G", 2, 3)} />
+        </>
+      )}
+    </svg>
   );
 }

@@ -1,4 +1,4 @@
-import type { BadgeVariant } from "@astryxdesign/core/Badge";
+import type { BadgeVariant } from "@/components/ui/badge";
 
 import type { JobHost, JobRun, JobRunStatus, ScheduledJob } from "@/lib/api/types";
 
@@ -8,10 +8,10 @@ export type JobDisplay = "ok" | "running" | "failed" | "missed" | "stuck" | "non
 export const JOB_STATUS: Record<JobDisplay, { label: string; variant: BadgeVariant; hint: string }> = {
   ok: { label: "정상", variant: "success", hint: "마지막 예정 시각에 돌았고 잘 끝났습니다" },
   running: { label: "도는 중", variant: "info", hint: "지금 돌고 있습니다" },
-  failed: { label: "실패", variant: "error", hint: "마지막 실행이 실패했습니다" },
-  missed: { label: "놓침", variant: "error", hint: "돌아야 할 시각이 지났는데 소식이 없습니다" },
+  failed: { label: "실패", variant: "destructive", hint: "마지막 실행이 실패했습니다" },
+  missed: { label: "놓침", variant: "destructive", hint: "돌아야 할 시각이 지났는데 소식이 없습니다" },
   stuck: { label: "멈춤", variant: "warning", hint: "너무 오래 끝나지 않고 있습니다" },
-  none: { label: "기록 없음", variant: "neutral", hint: "아직 한 번도 돌지 않았습니다" },
+  none: { label: "기록 없음", variant: "default", hint: "아직 한 번도 돌지 않았습니다" },
 };
 
 /** Every job the server lists is active: the job table on the server is the one source of truth. */
@@ -25,9 +25,9 @@ export type RunDisplay = JobRunStatus | "overdue";
 
 export const RUN_STATUS: Record<RunDisplay, { label: string; variant: BadgeVariant }> = {
   ok: { label: "성공", variant: "success" },
-  failed: { label: "실패", variant: "error" },
+  failed: { label: "실패", variant: "destructive" },
   running: { label: "도는 중", variant: "info" },
-  missed: { label: "놓침", variant: "error" },
+  missed: { label: "놓침", variant: "destructive" },
   overdue: { label: "멈춤", variant: "warning" },
 };
 
@@ -39,8 +39,8 @@ export type HostDisplay = "ok" | "lost" | "none";
 
 export const HOST_STATUS: Record<HostDisplay, { label: string; variant: BadgeVariant }> = {
   ok: { label: "연락됨", variant: "success" },
-  lost: { label: "연락 끊김", variant: "error" },
-  none: { label: "연결 전", variant: "neutral" },
+  lost: { label: "연락 끊김", variant: "destructive" },
+  none: { label: "연결 전", variant: "default" },
 };
 
 export function hostDisplay(host: JobHost): HostDisplay {

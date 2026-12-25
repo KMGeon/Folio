@@ -1,20 +1,21 @@
 "use client";
 
-import { Badge } from "@astryxdesign/core/Badge";
-import { Button } from "@astryxdesign/core/Button";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { ArrowLeft, History, Pin, PinOff } from "lucide-react";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { useState } from "react";
 
+import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
 import { notify } from "@/components/app/notify";
 import { PageHeader } from "@/components/app/page-header";
+import { Section } from "@/components/app/section";
 import { ErrorState, LoadingState, errorMessage } from "@/components/app/states";
 import { memoryKeys, setPagePinned, usePage, usePageHistory, type Page, type PageDetail } from "@/lib/api/memory";
 import { formatDateTime, formatRelative } from "@/lib/format";
 
-import { episodeKindLabel, profileLabel } from "./labels";
+import { episodeKindLabel, pageTypeLabel, profileLabel } from "./labels";
 
 /** PageView with `?profile=` from the address. */
 export function PageFromAddress({ type, slug }: { type: string; slug: string }) {
@@ -67,29 +68,33 @@ function Loaded({ detail }: { detail: PageDetail }) {
         description={page.summary || undefined}
         actions={
           <span className="flex flex-wrap items-center gap-1.5">
-            <Badge label={page.type} />
-            <Badge label={profileLabel(page.profile)} />
-            {page.status !== "active" ? <Badge label={page.status} variant="warning" /> : null}
+            <Badge>{pageTypeLabel(page.type)}</Badge>
+            <Badge>{profileLabel(page.profile)}</Badge>
+            {page.status !== "active" ? <Badge variant="warning">{page.status}</Badge> : null}
             <PinButton page={page} />
           </span>
         }
       />
-      <div className="grid items-start gap-4 xl:grid-cols-[minmax(0,1fr)_340px]">
-        <article aria-label="지금 내용" className="flex min-w-0 flex-col gap-3 rounded-lg border border-line bg-surface p-4">
+      <div className="grid items-start gap-3 xl:grid-cols-[minmax(0,1fr)_340px]">
+        <article aria-label="지금 내용" className="flex min-w-0 flex-col gap-2 rounded-lg border border-line bg-surface px-4 py-3">
           <p className="text-[12px] text-fg-faint">
             v{page.version} · {formatDateTime(page.updated_at)}에 바뀜{page.repo ? ` · ${page.repo}` : ""}
           </p>
           <div className="text-sm leading-relaxed whitespace-pre-wrap break-words">{page.current}</div>
         </article>
 
-        <div className="flex flex-col gap-4">
-          <section aria-label="버전" className="flex flex-col gap-2 rounded-lg border border-line bg-surface p-4">
-            <header className="flex items-center justify-between gap-2">
-              <h2 className="text-[15px] font-semibold">버전</h2>
-              {!showAll ? (
-                <Button size="sm" label="모든 버전" icon={<History aria-hidden />} onClick={() => setShowAll(true)} />
-              ) : null}
-            </header>
+        <div className="flex min-w-0 flex-col gap-3">
+          <Section
+            title="버전"
+            action={
+              showAll ? null : (
+                <Button variant="outline" size="sm" onClick={() => setShowAll(true)}>
+                  <History aria-hidden />
+                  모든 버전
+                </Button>
+              )
+            }
+          >
             {showAll ? (
               <FullHistory page={page} />
             ) : (
@@ -103,10 +108,9 @@ function Loaded({ detail }: { detail: PageDetail }) {
                 ))}
               </ol>
             )}
-          </section>
+          </Section>
 
-          <section aria-label="근거 메모" className="flex flex-col gap-2 rounded-lg border border-line bg-surface p-4">
-            <h2 className="text-[15px] font-semibold">근거 메모</h2>
+          <Section title="근거 메모">
             {evidence.length === 0 ? (
               <p className="text-[13px] text-fg-muted">연결된 메모가 없습니다</p>
             ) : (
@@ -123,7 +127,7 @@ function Loaded({ detail }: { detail: PageDetail }) {
                 ))}
               </ul>
             )}
-          </section>
+          </Section>
         </div>
       </div>
     </>
@@ -143,12 +147,14 @@ function PinButton({ page }: { page: Page }) {
   });
   return (
     <Button
+      variant="outline"
       size="sm"
-      label={page.pinned ? "고정 풀기" : "고정"}
-      icon={page.pinned ? <PinOff aria-hidden /> : <Pin aria-hidden />}
-      isDisabled={toggle.isPending}
+      disabled={toggle.isPending}
       onClick={() => toggle.mutate()}
-    />
+    >
+      {page.pinned ? <PinOff aria-hidden /> : <Pin aria-hidden />}
+      {page.pinned ? "고정 풀기" : "고정"}
+    </Button>
   );
 }
 

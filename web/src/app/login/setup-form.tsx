@@ -5,7 +5,7 @@ import { TextInput } from "@astryxdesign/core/TextInput";
 import { useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 
-import { PasswordInput } from "@/components/app/password-input";
+import { PasswordInput } from "./password-input";
 import { loginMethodsKey, PASSWORD_MIN, setUpMaster } from "@/lib/api/auth";
 import { ApiError } from "@/lib/api/client";
 

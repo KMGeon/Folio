@@ -1,16 +1,19 @@
 "use client";
 
-import { SegmentedControl, SegmentedControlItem } from "@astryxdesign/core/SegmentedControl";
-import { CircleAlert, FileText, Mail, NotebookText, Search } from "lucide-react";
+import { CircleAlert } from "lucide-react";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { useState, type ReactNode } from "react";
 
 import { BarChart } from "@/components/app/bar-chart";
-import { PageHeader } from "@/components/app/page-header";
+import { PixelIcon } from "@/components/app/pixel-icon";
+import { PixelPicture } from "@/components/app/pixel-picture";
 import { Quiet, Section } from "@/components/app/section";
+import { Segmented } from "@/components/app/segmented";
 import { StatCard } from "@/components/app/stat-card";
 import { LoadingState } from "@/components/app/states";
+import { Checkbox } from "@/components/ui/checkbox";
+import { Progress } from "@/components/ui/progress";
 import { StandupPanel } from "@/components/home/standup-panel";
 import { problemJobs } from "@/components/jobs/job-stats";
 import { useInboxAgents, useInboxRecent } from "@/lib/api/inbox";
@@ -75,21 +78,29 @@ export function HomeView() {
 
   return (
     <>
-      <PageHeader
-        title={hydrated ? today() : "홈"}
-        showTitle
-        actions={
-          hydrated ? (
-            <SegmentedControl label="기간" size="sm" value={span} onChange={(v) => setSpan(v as TrendSpan)}>
-              {SPANS.map((s) => (
-                <SegmentedControlItem key={s.value} value={s.value} label={s.label} />
-              ))}
-            </SegmentedControl>
-          ) : null
-        }
-      />
+      <Welcome profile={profile || undefined}>
+        {hydrated ? <Segmented label="기간" value={span} onChange={setSpan} options={SPANS} /> : null}
+      </Welcome>
       {hydrated ? <Dashboard span={span} profile={profile || undefined} /> : <LoadingState />}
     </>
+  );
+}
+
+/** The first row of the home screen, under the evening sky: today, what the squirrel brought in, and the span. */
+function Welcome({ profile, children }: { profile: string | undefined; children: ReactNode }) {
+  const hydrated = useHydrated();
+  const saved = useTrend("today", profile).data?.total;
+  return (
+    <header className="relative isolate mb-3 grid h-36 grid-cols-[minmax(0,1fr)_auto] content-start items-start gap-x-3 overflow-hidden rounded-lg bg-forest px-4 py-3">
+      <PixelPicture name="home" className="absolute inset-0 -z-10 size-full" />
+      <h1 className="truncate font-pixel text-2xl leading-8 font-bold text-paper max-sm:text-[18px]">{hydrated ? today() : "홈"}</h1>
+      {children}
+      {hydrated && saved != null ? (
+        <p className="col-span-2 truncate text-[13px] text-paper">
+          {saved ? `다람쥐가 오늘 기억 ${formatNumber(saved)}개를 주워 왔습니다` : "오늘은 아직 주운 기억이 없습니다"}
+        </p>
+      ) : null}
+    </header>
   );
 }
 
@@ -177,7 +188,7 @@ function Numbers({
   return (
     <section aria-label="요약" className="grid grid-cols-2 gap-3 lg:grid-cols-4">
       <StatCard
-        icon={NotebookText}
+        picture={<PixelIcon name="acorn" />}
         label="쌓인 기억"
         value={count(trend?.total)}
         unit="개"
@@ -185,14 +196,14 @@ function Numbers({
         href={memories}
       />
       <StatCard
-        icon={Search}
+        picture={<PixelIcon name="glass" />}
         label="기억 검색"
         value={count(trend?.searches_total)}
         unit="번"
         note={today && `오늘 ${formatNumber(today.searches_total)}번`}
       />
       <StatCard
-        icon={FileText}
+        picture={<PixelIcon name="book" />}
         label="정리된 페이지"
         value={count(pages)}
         unit="쪽"
@@ -207,7 +218,7 @@ function Numbers({
         }
         href={profile ? `/pages?${PROFILE_PARAM}=${encodeURIComponent(profile)}` : "/pages"}
       />
-      <StatCard icon={Mail} label="안 읽은 편지" value={count(letters?.unread)} unit="통" note="모든 에이전트" href="/inbox" />
+      <StatCard picture={<PixelIcon name="letter" />} label="안 읽은 편지" value={count(letters?.unread)} unit="통" note="모든 에이전트" href="/inbox" />
     </section>
   );
 }
@@ -225,7 +236,7 @@ type ChartProps = { trend: Trend | undefined; failed: boolean };
 
 function NoChart({ failed }: { failed: boolean }) {
   return (
-    <div className="h-40">
+    <div className="h-44">
       <Quiet>{failed ? "기억 엔진에서 읽지 못했습니다" : "불러오는 중입니다"}</Quiet>
     </div>
   );
@@ -240,7 +251,7 @@ function SavedChart({ trend: t, failed }: ChartProps) {
       action={
         canSplit ? (
           <label className="inline-flex shrink-0 cursor-pointer items-center gap-1.5 text-[12px] text-fg-muted hover:text-fg">
-            <input type="checkbox" checked={byAgent} onChange={(e) => setByAgent(e.target.checked)} className="size-3.5 accent-olive" />
+            <Checkbox checked={byAgent} onCheckedChange={(on) => setByAgent(on === true)} />
             에이전트별로 나눠 보기
           </label>
         ) : null
@@ -297,9 +308,7 @@ function ProfileShare({ profiles }: { profiles: ProfileInfo[] }) {
               <span className="truncate text-[13px] text-fg-muted group-hover:text-fg">{p.name}</span>
               <span className="font-semibold tabular-nums">{formatNumber(p.episodes)}</span>
             </span>
-            <span aria-hidden className="mt-1.5 block h-1 overflow-hidden rounded-full bg-raised">
-              <span className="block h-full rounded-full bg-olive" style={{ width: `${sum ? (100 * p.episodes) / sum : 0}%` }} />
-            </span>
+            <Progress aria-hidden className="mt-1.5" value={sum ? (100 * p.episodes) / sum : 0} />
           </Link>
         </li>
       ))}

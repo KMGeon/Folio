@@ -24,8 +24,8 @@ describe("Pager", () => {
   test("disables the ends and renders nothing for an empty list", () => {
     const { rerender, container } = render(<Pager page={1} pageSize={20} total={5} onPage={vi.fn()} />);
     // Astryx buttons stay focusable when off: aria-disabled, not the disabled attribute.
-    expect(screen.getByRole("button", { name: "이전 쪽" })).toHaveAttribute("aria-disabled", "true");
-    expect(screen.getByRole("button", { name: "다음 쪽" })).toHaveAttribute("aria-disabled", "true");
+    expect(screen.getByRole("button", { name: "이전 쪽" })).toBeDisabled();
+    expect(screen.getByRole("button", { name: "다음 쪽" })).toBeDisabled();
     rerender(<Pager page={1} pageSize={20} total={0} onPage={vi.fn()} />);
     expect(container).toBeEmptyDOMElement();
   });

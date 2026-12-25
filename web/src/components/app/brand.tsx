@@ -40,7 +40,7 @@ const NAME = "M2 0h3v1h-3zM14 0h2v1h-2zM17 0h2v1h-2zM1 1h4v1h-4zM14 1h2v1h-2zM17
 /** The mark and the name on one pixel grid, two CSS pixels to a pixel. The link around it says where it goes. */
 export function Wordmark({ className }: { className?: string }) {
   return (
-    <svg aria-hidden viewBox="0 0 51 17" shapeRendering="crispEdges" className={cn("h-[34px] w-[102px] shrink-0", className)}>
+    <svg aria-hidden data-brand="folio" viewBox="0 0 51 17" shapeRendering="crispEdges" className={cn("h-[34px] w-[102px] shrink-0", className)}>
       <Leaves />
       <path fill="currentColor" transform="translate(23 3)" d={NAME} />
     </svg>

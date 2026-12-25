@@ -1,6 +1,5 @@
 "use client";
 
-import { Button } from "@astryxdesign/core/Button";
 import { Check, Copy } from "lucide-react";
 import { useState } from "react";
 
@@ -33,16 +32,15 @@ export function CopyButton({
 
   return (
     <span className="inline-flex items-center gap-2">
-      <Button
-        label={label}
-        size="sm"
-        icon={status === "done" ? <Check aria-hidden /> : <Copy aria-hidden />}
-        onClick={() => void copy()}
-      />
+      <Button variant="outline" size="sm" onClick={() => void copy()}>
+        {status === "done" ? <Check aria-hidden /> : <Copy aria-hidden />}
+        {label}
+      </Button>
       <span role="status" aria-live="polite" className="text-xs text-fg-muted">
         {status === "done" ? "복사했습니다" : null}
         {status === "failed" ? "복사하지 못했습니다. 글자를 직접 선택해 복사하세요" : null}
       </span>
     </span>
   );
-}
+}import { Button } from "@/components/ui/button";
+

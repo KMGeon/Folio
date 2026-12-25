@@ -10,7 +10,6 @@ import { PixelLink } from "@/components/landing/parts";
 import { landingText } from "@/lib/i18n/landing";
 import type { Locale } from "@/lib/i18n/locale";
 import { SITE_MENU } from "@/lib/site/menu";
-import { cn } from "@/lib/utils";
 
 const LINK = "pixel-focus py-2 text-lg whitespace-nowrap underline-offset-4 hover:underline";
 
@@ -31,7 +30,7 @@ export function SiteHeader({
 }) {
   const text = landingText(locale).nav;
   return (
-    <header className={cn("relative flex w-full items-center gap-4 md:gap-6", onLanding ? "h-[76px]" : "h-16")}>
+    <header className="relative flex h-16 w-full items-center gap-4 md:gap-6">
       {/* Both sides take the same width, so the menu sits in the middle of the page. */}
       <div className="flex flex-1">
         <Link href="/" aria-label={text.home} className="pixel-focus">

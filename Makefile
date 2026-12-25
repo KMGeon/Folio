@@ -1,5 +1,5 @@
 # Folio 개발 명령 (폴더마다 따로 설치·시험한다)
-.PHONY: setup hooks check check-memory check-server check-web api-types check-api-types public sync site-docs test-integration
+.PHONY: setup hooks check check-memory check-server check-web e2e api-types check-api-types public sync site-docs test-integration
 
 setup:            ## 세 폴더 설치 + git 훅
 	cd memory && uv sync
@@ -21,6 +21,9 @@ check-server:
 
 check-web: check-api-types
 	cd web && pnpm lint && pnpm typecheck && pnpm test
+
+e2e:              ## web을 빌드해 진짜 브라우저로 여는 시험 (서버는 흉내)
+	cd web && pnpm build && pnpm e2e
 
 api-types:        ## server·memory OpenAPI → web/src/lib/api/*.gen.ts
 	scripts/gen_api_types.sh

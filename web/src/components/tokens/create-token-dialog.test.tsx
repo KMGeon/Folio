@@ -57,14 +57,14 @@ describe("CreateTokenDialog", () => {
     setup();
     const button = screen.getByRole("button", { name: "만들기" });
     // Astryx buttons stay focusable when off: aria-disabled, not the disabled attribute.
-    expect(button).toHaveAttribute("aria-disabled", "true");
+    expect(button).toBeDisabled();
 
     const input = screen.getByLabelText(/이름/);
     await userEvent.type(input, "가".repeat(60));
-    expect(button).not.toHaveAttribute("aria-disabled", "true");
+    expect(button).toBeEnabled();
 
     await userEvent.type(input, "가");
-    expect(button).toHaveAttribute("aria-disabled", "true");
+    expect(button).toBeDisabled();
   });
 
   test("shows the raw token once, then it is gone after close and reopen", async () => {
@@ -100,9 +100,9 @@ describe("CreateTokenDialog", () => {
     await screen.findByText(RAW);
 
     await user.keyboard("{Escape}");
-    await user.click(document.body);
+    await user.click(document.querySelector("[data-slot=dialog-overlay]")!);
     expect(screen.getByText(RAW)).toBeInTheDocument();
-    // A required Astryx dialog is announced as an alert dialog.
+    // It holds something that would be lost, so it is announced as an alert dialog.
     expect(screen.getByRole("alertdialog")).toBeInTheDocument();
 
     await user.click(screen.getByRole("button", { name: "닫기" }));

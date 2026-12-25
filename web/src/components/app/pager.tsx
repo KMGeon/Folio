@@ -1,12 +1,13 @@
 "use client";
 
-import { IconButton } from "@astryxdesign/core/IconButton";
-import { Selector } from "@astryxdesign/core/Selector";
-import { TextInput } from "@astryxdesign/core/TextInput";
 import { ChevronLeft, ChevronRight, ChevronsLeft, ChevronsRight } from "lucide-react";
 import { useState } from "react";
 
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
 import { formatNumber } from "@/lib/format";
+
+import { SelectField } from "./select-field";
 
 export const PAGE_SIZES: readonly number[] = [20, 50, 100];
 
@@ -62,32 +63,33 @@ export function Pager({
       </span>
       <div className="flex items-center gap-1.5">
         {onPageSize ? (
-          <Selector
+          <SelectField
             label="한 쪽에 보일 개수"
-            isLabelHidden
+            hideLabel
             size="sm"
             value={String(pageSize)}
             options={pageSizes.map((n) => ({ value: String(n), label: `${n}개씩` }))}
             onChange={(v) => onPageSize(Number(v))}
-            containerClassName="mr-1"
           />
         ) : null}
-        <IconButton
-          label="처음 쪽"
-          icon={<ChevronsLeft aria-hidden />}
-          size="sm"
+        <Button
           variant="ghost"
-          isDisabled={page <= 1}
+          size="icon-sm"
+          disabled={page <= 1}
           onClick={() => go(1)}
-        />
-        <IconButton
-          label="이전 쪽"
-          icon={<ChevronLeft aria-hidden />}
-          size="sm"
+          aria-label="처음 쪽"
+        >
+          <ChevronsLeft aria-hidden />
+        </Button>
+        <Button
           variant="ghost"
-          isDisabled={page <= 1}
+          size="icon-sm"
+          disabled={page <= 1}
           onClick={() => go(page - 1)}
-        />
+          aria-label="이전 쪽"
+        >
+          <ChevronLeft aria-hidden />
+        </Button>
         {withJump ? (
           <form
             className="flex items-center gap-1.5 whitespace-nowrap tabular-nums"
@@ -97,14 +99,12 @@ export function Pager({
             }}
             onBlur={submitJump}
           >
-            <TextInput
-              label="쪽 번호"
-              isLabelHidden
-              size="sm"
-              width={56}
+            <Input
+              aria-label="쪽 번호"
+              className="h-7 w-14"
               value={jumpText}
               inputMode="numeric"
-              onChange={(value) => setJump(value)}
+              onChange={(e) => setJump(e.target.value)}
             />
             <span>/ {formatNumber(pages)}</span>
           </form>
@@ -113,22 +113,24 @@ export function Pager({
             {formatNumber(page)} / {formatNumber(pages)}
           </span>
         )}
-        <IconButton
-          label="다음 쪽"
-          icon={<ChevronRight aria-hidden />}
-          size="sm"
+        <Button
           variant="ghost"
-          isDisabled={page >= pages}
+          size="icon-sm"
+          disabled={page >= pages}
           onClick={() => go(page + 1)}
-        />
-        <IconButton
-          label="끝 쪽"
-          icon={<ChevronsRight aria-hidden />}
-          size="sm"
+          aria-label="다음 쪽"
+        >
+          <ChevronRight aria-hidden />
+        </Button>
+        <Button
           variant="ghost"
-          isDisabled={page >= pages}
+          size="icon-sm"
+          disabled={page >= pages}
           onClick={() => go(pages)}
-        />
+          aria-label="끝 쪽"
+        >
+          <ChevronsRight aria-hidden />
+        </Button>
       </div>
     </nav>
   );

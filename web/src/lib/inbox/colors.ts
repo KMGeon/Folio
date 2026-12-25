@@ -4,7 +4,7 @@ import { ME } from "@/lib/api/inbox";
  * One soft colour per agent, the same in the address book and the conversation.
  * Built only from the theme's colour tokens (some mixed half and half, so there are
  * more than the four base hues). The hex after each token is a note of what it looks like.
- * Red is left out: it is the colour of the unread badge.
+ * Red is left out: it is the colour of errors.
  */
 type Token = { token: string; fallback: string };
 

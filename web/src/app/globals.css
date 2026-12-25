@@ -10,6 +10,7 @@
 @import "tailwindcss";
 @import "@astryxdesign/core/reset.css";
 @import "@astryxdesign/core/astryx.css";
+@import "tw-animate-css";
 /* The built folio theme (src/themes/folio/built/folio.css) is imported in layout.tsx. */
 
 /*
@@ -17,6 +18,13 @@
  * of every light-dark() token. A `.on-forest` block (the sign-in screen) is always dark.
  */
 @custom-variant dark (&:where([data-theme="dark"], [data-theme="dark"] *, .on-forest, .on-forest *));
+
+/* The states Radix puts on the shadcn parts (components/ui), under the names those parts use. */
+@custom-variant data-open (&:where([data-state="open"]));
+@custom-variant data-closed (&:where([data-state="closed"]));
+@custom-variant data-checked (&:where([data-state="checked"]));
+@custom-variant data-horizontal (&:where([data-orientation="horizontal"]));
+@custom-variant data-vertical (&:where([data-orientation="vertical"]));
 
 /*
  * folio names for Tailwind classes in new code. Every one points at an Astryx
@@ -67,6 +75,45 @@
   --color-chart-3: #e0559a;
   --color-chart-4: light-dark(#b87400, #c98a10);
   --color-chart-rest: light-dark(#8a8f8d, #7d8381);
+}
+
+/*
+ * The names the shadcn parts (components/ui) paint with. Each is one of the theme's colours, so a
+ * part follows dark, light and the evening of the public pages without colours of its own.
+ */
+@theme inline {
+  --color-background: var(--background);
+  --color-foreground: var(--foreground);
+  --color-card: var(--card);
+  --color-card-foreground: var(--foreground);
+  --color-popover: var(--popover);
+  --color-popover-foreground: var(--foreground);
+  --color-primary: var(--primary);
+  --color-primary-foreground: var(--primary-foreground);
+  --color-secondary: var(--muted);
+  --color-secondary-foreground: var(--foreground);
+  --color-muted: var(--muted);
+  --color-muted-foreground: var(--muted-foreground);
+  --color-accent: var(--muted);
+  --color-accent-foreground: var(--foreground);
+  --color-destructive: var(--destructive);
+  --color-border: var(--border);
+  --color-input: var(--input);
+  --color-ring: var(--ring);
+}
+:root {
+  --background: var(--color-background-body);
+  --foreground: var(--color-text-primary);
+  --card: var(--color-background-surface);
+  --popover: var(--color-background-popover);
+  --primary: var(--olive);
+  --primary-foreground: #131518;
+  --muted: var(--color-background-muted);
+  --muted-foreground: var(--color-text-secondary);
+  --destructive: var(--color-text-error);
+  --border: var(--color-border);
+  --input: var(--color-border-emphasized);
+  --ring: var(--color-text-accent);
 }
 
 @theme inline {
@@ -148,51 +195,6 @@ html[data-theme="light"] > body > [data-astryx-theme] {
   }
 }
 
-/*
- * Data tables (wrap an Astryx <Table density="spacious"> in .data-table):
- * 36px header band with 12px muted labels, 40px single-line body rows in 13px,
- * hairline row lines.
- * In the components layer, so it sits above Astryx's own styles.
- */
-@layer components {
-  /* The first and last cells keep the same 16px as the others (Astryx trims them to the container's padding). */
-  .data-table :is(th, td):first-child {
-    padding-inline-start: 16px;
-  }
-  .data-table :is(th, td):last-child {
-    padding-inline-end: 16px;
-  }
-  .data-table th {
-    background-color: var(--color-background-muted);
-    color: var(--color-text-secondary);
-    font-size: 12px;
-    font-weight: 500;
-    height: 36px;
-    padding-block: 4px;
-    white-space: nowrap;
-  }
-  .data-table th button {
-    color: inherit;
-    font-size: inherit;
-  }
-  .data-table th svg.lucide {
-    flex-shrink: 0;
-    width: 14px;
-    height: 14px;
-    color: var(--color-text-disabled);
-  }
-  /* Every body row is one 40px line; small buttons and badges fit inside the 6px padding. */
-  .data-table td {
-    font-size: 13px;
-    height: 40px;
-    padding-block: 5px;
-    border-color: var(--color-border);
-  }
-  .data-table tbody tr:last-child td {
-    border-bottom-width: 0;
-  }
-}
-
 /* The docs are read, not scanned: larger text and wider lines than the app's 13px / 18px. */
 .doc-text {
   --text-body-size: 15px;
@@ -265,7 +267,7 @@ html:has([data-site]) [data-astryx-theme] {
   /* Pixel letters carry their own spacing. */
   letter-spacing: 0;
 }
-[data-pixel] :is(.text-xs, .text-sm, .text-base, .text-lg):not(.font-pixel, .font-mono) {
+[data-pixel] :is(.text-xs, .text-sm, .text-base, .text-lg):not(.font-pixel, .font-mono, .doc-heading) {
   font-size: 15px;
   line-height: 24px;
 }
@@ -277,6 +279,11 @@ html:has([data-site]) [data-astryx-theme] {
 [data-site] * {
   border-radius: 0;
 }
+[data-site] .doc-heading {
+  font-family: var(--font-family-heading);
+  font-size: 24px;
+  line-height: 34px;
+}
 [data-site] article {
   --text-heading-2-size: 24px;
   --text-heading-2-leading: 34px;
@@ -287,12 +294,35 @@ html:has([data-site]) [data-astryx-theme] {
 }
 
 /*
+ * The signed-in screens borrow the stepped corners of the pixel art: cards three dots deep, controls
+ * two, labels one (a dot is 2px). A browser without `corner-shape` keeps the plain round corners.
+ */
+@supports (corner-shape: notch) {
+  html:has([data-app-content]) :is(.rounded-xl, .rounded-lg, .rounded-2xl, .rounded-md, .rounded, .rounded-sm, .rounded-full, .rounded-\[4px\]) {
+    corner-shape: notch;
+  }
+  html:has([data-app-content]) :is(.rounded-xl, .rounded-lg) {
+    border-radius: 6px;
+  }
+  html:has([data-app-content]) :is(.rounded-2xl, .rounded-md) {
+    border-radius: 4px;
+  }
+  html:has([data-app-content]) :is(.rounded, .rounded-sm, .rounded-full, .rounded-\[4px\]) {
+    border-radius: 2px;
+  }
+}
+
+/*
  * The signed-in screens always keep room for the (thin) page scrollbar, from 768px up,
  * so long and short pages line up.
  */
 @media (min-width: 768px) {
   html:has([data-app-content]) {
     scrollbar-gutter: stable;
+  }
+  /* An open drop-down or window stops the page from scrolling and pads it for the lost scrollbar. That room is already kept here. */
+  html:has([data-app-content]) body[data-scroll-locked] {
+    margin-right: 0 !important;
   }
 }
 

@@ -1,10 +1,13 @@
 "use client";
 
-import { Button } from "@astryxdesign/core/Button";
-import { TextInput } from "@astryxdesign/core/TextInput";
-import { useId, useState, type ReactNode } from "react";
+import { useState, type ReactNode } from "react";
 
+import { Button } from "@/components/ui/button";
+import { Progress } from "@/components/ui/progress";
+import { TextField } from "@/components/app/text-field";
 import { FormDialog } from "@/components/app/form-dialog";
+import { Section } from "@/components/app/section";
+import { SelectField } from "@/components/app/select-field";
 import { ErrorState, errorMessage, LoadingState } from "@/components/app/states";
 import {
   deleteKey,
@@ -27,11 +30,8 @@ import { formatNumber } from "@/lib/format";
 export function AiSettings() {
   const settings = useAiSettings();
   return (
-    <section className="min-w-0 rounded-lg border border-line bg-surface p-4" aria-labelledby="ai-title">
-      <h2 id="ai-title" className="text-lg font-semibold">
-        AI 모델
-      </h2>
-      <p className="mt-1 text-sm text-fg-muted">
+    <Section title="AI 모델">
+      <p className="text-sm text-fg-muted">
         정리용은 대화를 읽고 기억 페이지를 쓰고, 검색용은 비슷한 기억을 찾습니다. 대화와 기억의 글이 고른 회사로 전송됩니다.
       </p>
       {settings.isPending ? (
@@ -43,7 +43,7 @@ export function AiSettings() {
       ) : (
         <Editor ai={settings.data} />
       )}
-    </section>
+    </Section>
   );
 }
 
@@ -66,7 +66,7 @@ function Missing({ ai }: { ai: Ai }) {
   ].filter((line) => line !== null);
   if (!off.length) return null;
   return (
-    <div role="status" className="mt-4 rounded-md border border-line bg-raised p-4 text-sm">
+    <div role="status" className="mt-3 rounded-md bg-raised px-4 py-3 text-sm">
       <p className="font-semibold">아직 설정이 끝나지 않았습니다</p>
       {off.map((line) => (
         <p key={line} className="mt-1 text-fg-muted">
@@ -82,7 +82,7 @@ function Keys({ ai }: { ai: Ai }) {
   const save = useSaveAi(saveKey);
   const remove = useSaveAi(deleteKey);
   return (
-    <div className="mt-6">
+    <div className="mt-4">
       <h3 className="font-semibold">API 키</h3>
       {ai.can_save_keys ? null : (
         <p className="mt-1 text-sm text-fg-muted">
@@ -101,20 +101,24 @@ function Keys({ ai }: { ai: Ai }) {
             {ai.can_save_keys ? (
               <div className="flex gap-2">
                 <Button
-                  label={p.key ? "키 바꾸기" : "키 넣기"}
-                  aria-label={`${p.label} ${p.key ? "키 바꾸기" : "키 넣기"}`}
+                  variant="outline"
                   size="sm"
-                  isDisabled={remove.isPending}
+                  aria-label={`${p.label} ${p.key ? "키 바꾸기" : "키 넣기"}`}
+                  disabled={remove.isPending}
                   onClick={() => setEditing(p)}
-                />
+                >
+                  {p.key ? "키 바꾸기" : "키 넣기"}
+                </Button>
                 {p.key?.source === "saved" ? (
                   <Button
-                    label="지우기"
-                    aria-label={`${p.label} 키 지우기`}
+                    variant="outline"
                     size="sm"
-                    isDisabled={remove.isPending}
+                    aria-label={`${p.label} 키 지우기`}
+                    disabled={remove.isPending}
                     onClick={() => remove.mutate(p.id)}
-                  />
+                  >
+                    지우기
+                  </Button>
                 ) : null}
               </div>
             ) : null}
@@ -158,7 +162,13 @@ function KeyDialog({
       onSubmit={() => onSave(value.trim())}
       onClose={onClose}
     >
-      <TextInput label="API 키" type="password" value={value} onChange={(v) => setValue(v)} autoComplete="off" />
+      <TextField
+        label="API 키"
+        type="password"
+        value={value}
+        onChange={setValue}
+        autoComplete="off"
+      />
     </FormDialog>
   );
 }
@@ -241,7 +251,7 @@ function Switching({ switching: s }: { switching: NonNullable<Ai["switching"]> }
       <p>
         {s.model}(으)로 색인을 다시 만드는 중입니다: {formatNumber(s.done)} / {formatNumber(s.total)}
       </p>
-      <progress aria-label="색인 다시 만들기" className="mt-1 h-2 w-full accent-current" value={s.done} max={Math.max(s.total, 1)} />
+      <Progress aria-label="색인 다시 만들기" className="mt-1.5" value={Math.min(100, (100 * s.done) / Math.max(s.total, 1))} />
       {s.error ? <p className="mt-1 text-danger">잠시 멈췄습니다. 자동으로 다시 시도합니다: {s.error}</p> : null}
     </div>
   );
@@ -269,7 +279,7 @@ function Choice({
   return (
     <form
       aria-label={title}
-      className="mt-6 flex flex-col gap-3 border-t border-line pt-5"
+      className="mt-4 flex flex-col gap-3 border-t border-line pt-4"
       onSubmit={(e) => {
         e.preventDefault();
         if (ready && !busy) onSave();
@@ -280,11 +290,15 @@ function Choice({
       {children}
       <Failure error={error} />
       <div>
-        <Button type="submit" variant="primary" label={busy ? busyLabel : "저장"} isDisabled={!ready || busy} />
+        <Button type="submit" disabled={!ready || busy}>
+          {busy ? busyLabel : "저장"}
+        </Button>
       </div>
     </form>
   );
 }
+
+const SELECT = "w-full max-w-md";
 
 const hasKey = (ai: Ai, id: string) => ai.providers.some((p) => p.id === id && p.key && !p.key.broken);
 
@@ -300,16 +314,18 @@ function ProviderSelect({
   onChange: (value: ProviderId | "") => void;
 }) {
   return (
-    <Select label="회사" value={value} onChange={(v) => onChange(v as ProviderId | "")}>
-      <option value="">고르세요</option>
-      {ai.providers
+    <SelectField
+      label="회사"
+      value={value}
+      onChange={(v) => onChange(v as ProviderId | "")}
+      options={ai.providers
         .filter((p) => p[use])
-        .map((p) => (
-          <option key={p.id} value={p.id} disabled={!hasKey(ai, p.id)}>
-            {hasKey(ai, p.id) ? p.label : `${p.label} (키를 먼저 넣으세요)`}
-          </option>
-        ))}
-    </Select>
+        .map((p) => {
+          const ready = hasKey(ai, p.id);
+          return { value: p.id, label: ready ? p.label : `${p.label} (키를 먼저 넣으세요)`, disabled: !ready };
+        })}
+      className={SELECT}
+    />
   );
 }
 
@@ -327,46 +343,14 @@ function ModelSelect({
   // The model in use stays choosable even when the company no longer lists it.
   const all = value && !options?.includes(value) ? [value, ...(options ?? [])] : (options ?? []);
   return (
-    <Select label={label} value={value} onChange={onChange} disabled={!all.length}>
-      <option value="">고르세요</option>
-      {all.map((m) => (
-        <option key={m} value={m}>
-          {m}
-        </option>
-      ))}
-    </Select>
-  );
-}
-
-function Select({
-  label,
-  value,
-  disabled,
-  onChange,
-  children,
-}: {
-  label: string;
-  value: string;
-  disabled?: boolean;
-  onChange: (value: string) => void;
-  children: ReactNode;
-}) {
-  const id = useId();
-  return (
-    <div className="flex flex-col gap-1">
-      <label htmlFor={id} className="text-sm text-fg-muted">
-        {label}
-      </label>
-      <select
-        id={id}
-        className="w-full max-w-md rounded border border-line bg-surface px-3 py-2 text-fg disabled:text-fg-faint"
-        value={value}
-        disabled={disabled}
-        onChange={(e) => onChange(e.target.value)}
-      >
-        {children}
-      </select>
-    </div>
+    <SelectField
+      label={label}
+      value={value}
+      onChange={onChange}
+      disabled={!all.length}
+      options={all.map((m) => ({ value: m, label: m }))}
+      className={SELECT}
+    />
   );
 }
 
