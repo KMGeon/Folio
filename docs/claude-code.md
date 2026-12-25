@@ -21,6 +21,7 @@ python3 "$(ls -d ~/.claude/plugins/cache/folio-memory/folio-memory/*/bin/folio-m
 | 세션을 열 때 | 브리프를 넣는다 |
 | 질문할 때 | 관련 기억을 5개까지 찾아 넣는다. 안 읽은 편지가 있으면 화면에 한 줄 띄운다 |
 | 대답이 끝날 때 | 새 대화만 서버로 올린다 |
+| 막혀서 물을 때 | 전에 어떻게 풀었는지 찾아 이어 간다. 허락을 묻는 말은 그대로 둔다 |
 | 쉬고 있을 때 | 30초마다 우편함을 보고, 새 편지가 오면 세션을 깨운다 |
 
 서버가 꺼져 있어도 대화는 막히지 않습니다.
@@ -52,6 +53,8 @@ folio-memory brief install
 | `FOLIO_MEMORY_TOP_K` | `5` | 질문마다 넣을 기억의 최대 개수 |
 | `FOLIO_MEMORY_MIN_SCORE` | `0.5` | 이보다 점수가 낮은 기억은 넣지 않는다 |
 | `FOLIO_MEMORY_HOOK_TIMEOUT` | `4` | 질문마다 검색을 기다리는 시간(초) |
+| `FOLIO_MEMORY_UNSTICK` | `true` | `false`면 막혔을 때 기억을 찾지 않는다 |
+| `FOLIO_MEMORY_UNSTICK_SCORE` | `0.6` | 막혔을 때 이보다 점수가 낮은 기억은 보여 주지 않는다 |
 | `FOLIO_MEMORY_INBOX_WATCH_SECONDS` | `30` | 우편함을 보는 간격(초). `0`이면 세션을 깨우지 않는다 |
 | `FOLIO_MEMORY_INBOX_DESKTOP_NOTICE` | `true` | `false`면 macOS 알림을 띄우지 않는다 |
 
