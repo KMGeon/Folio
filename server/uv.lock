@@ -315,7 +315,7 @@ source = { directory = "../memory/sdk" }
 
 [[package]]
 name = "folio-server"
-version = "0.8.0"
+version = "0.9.0"
 source = { editable = "." }
 dependencies = [
     { name = "alembic" },
