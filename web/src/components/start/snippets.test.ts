@@ -14,7 +14,7 @@ const codesOf = (id: InstallOption["id"]) =>
 describe("install snippets", () => {
   test("offers three ways, each with its own tabs", () => {
     expect(INSTALL_WAYS.map((w) => [w.title, w.options.map((o) => o.label)])).toEqual([
-      ["에이전트 플러그인", ["Claude Code", "Antigravity"]],
+      ["에이전트 플러그인", ["Claude Code", "Codex", "Antigravity"]],
       ["SDK · API", ["Python", "명령줄", "cURL"]],
       ["MCP", ["주소로 붙이기", "명령으로 붙이기"]],
     ]);
@@ -33,6 +33,13 @@ describe("install snippets", () => {
     const codes = codesOf("claude-code");
     expect(codes[0]).toBe("claude plugin marketplace add KMGeon/Folio\nclaude plugin install folio-memory@folio-memory");
     expect(codes[1]).toMatch(/\/bin\/folio-memory \| sort -V \| tail -1\)" login --server https:\/\/folio\.example\.com$/);
+  });
+
+  test("Codex installs folio-memory, logs in from its own cache and asks to trust the hooks", () => {
+    const codes = codesOf("codex");
+    expect(codes[0]).toBe("codex plugin marketplace add KMGeon/Folio\ncodex plugin add folio-memory@folio-memory");
+    expect(codes[1]).toMatch(/~\/\.codex\/plugins\/cache\/.*login --server https:\/\/folio\.example\.com$/);
+    expect(codes[2]).toBe("/hooks");
   });
 
   test("Antigravity runs the repository's install script and logs in from the same folder", () => {
