@@ -1,0 +1,56 @@
+{
+  "description": "folio-memory 훅: 실패해도 대화를 막지 않는다 (오류는 ~/.local/state/folio-memory/hook.log). additionalContextLimit 0은 브리프와 기억이 2,500토큰에서 잘리지 않게 한다. Stop의 unstick은 막혀서 물으며 멈추려 할 때 전에 푼 방법을 기억에서 찾아 이어 가게 한다.",
+  "hooks": {
+    "SessionStart": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "python3 \"${PLUGIN_ROOT}/bin/folio-memory\" hook session-start --agent codex",
+            "timeout": 5,
+            "additionalContextLimit": 0
+          }
+        ]
+      }
+    ],
+    "UserPromptSubmit": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "python3 \"${PLUGIN_ROOT}/bin/folio-memory\" hook user-prompt --agent codex",
+            "timeout": 6,
+            "additionalContextLimit": 0
+          }
+        ]
+      }
+    ],
+    "Stop": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "python3 \"${PLUGIN_ROOT}/bin/folio-memory\" hook stop --agent codex",
+            "timeout": 10
+          },
+          {
+            "type": "command",
+            "command": "python3 \"${PLUGIN_ROOT}/bin/folio-memory\" hook unstick --agent codex",
+            "timeout": 6
+          }
+        ]
+      }
+    ],
+    "SessionEnd": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "python3 \"${PLUGIN_ROOT}/bin/folio-memory\" hook stop --agent codex",
+            "timeout": 3
+          }
+        ]
+      }
+    ]
+  }
+}

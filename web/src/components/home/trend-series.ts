@@ -4,7 +4,7 @@ import type { Trend } from "@/lib/api/memory";
 const COLORS = ["var(--color-chart-1)", "var(--color-chart-2)", "var(--color-chart-3)", "var(--color-chart-4)"];
 const REST = { name: "그 밖", color: "var(--color-chart-rest)" };
 /** The agents folio has plugins for keep the first colours on every span and profile. */
-const KNOWN = ["claude-code", "antigravity"];
+const KNOWN = ["claude-code", "antigravity", "codex"];
 
 const rank = (agent: string) => (KNOWN.includes(agent) ? KNOWN.indexOf(agent) : KNOWN.length);
 

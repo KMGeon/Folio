@@ -14,7 +14,7 @@ export type InstallStep = {
 
 /** One tab: an agent, a language or a way to connect, with its own numbered steps. */
 export type InstallOption = {
-  id: "claude-code" | "antigravity" | "python" | "cli" | "curl" | "mcp-url" | "mcp-command";
+  id: "claude-code" | "codex" | "antigravity" | "python" | "cli" | "curl" | "mcp-url" | "mcp-command";
   label: string;
   /** `origin` is the site the page was opened on; every address is built from it. */
   steps: (origin: string) => InstallStep[];
@@ -49,8 +49,8 @@ const LOGIN = "주소와 토큰 넣기";
 const LOGIN_HELP = "토큰을 물으면 붙여 넣으세요. 화면에 보이지 않게 입력되고 이 컴퓨터에만 저장됩니다.";
 
 /** The CLI ships inside the plugin and is not on a terminal's PATH. Old versions stay on disk: take the newest. */
-const PLUGIN_CLI =
-  'python3 "$(ls -d ~/.claude/plugins/cache/folio-memory/folio-memory/*/bin/folio-memory | sort -V | tail -1)"';
+const pluginCli = (home: "~/.claude" | "~/.codex") =>
+  `python3 "$(ls -d ${home}/plugins/cache/folio-memory/folio-memory/*/bin/folio-memory | sort -V | tail -1)"`;
 
 /** The SDK and the `folio-memory` command come in one package. */
 const PIP_INSTALL: InstallStep = {
@@ -89,12 +89,37 @@ export const INSTALL_WAYS: InstallWay[] = [
             description: "folio-memory 플러그인을 Claude Code에 넣습니다.",
             ...terminal("claude plugin marketplace add KMGeon/Folio\nclaude plugin install folio-memory@folio-memory"),
           },
-          { title: LOGIN, description: LOGIN_HELP, ...terminal(`${PLUGIN_CLI} login --server ${origin}`) },
+          { title: LOGIN, description: LOGIN_HELP, ...terminal(`${pluginCli("~/.claude")} login --server ${origin}`) },
           {
             title: "새 세션에서 써 보기",
             description: "실행 중인 Claude Code는 다시 시작하세요. 새 세션부터 기억을 읽고 올립니다.",
             code: "앞으로 커밋 메시지는 한국어로 써. 기억해",
             where: "Claude Code에게",
+          },
+        ],
+      },
+      {
+        id: "codex",
+        label: "Codex",
+        steps: (origin) => [
+          MAKE_TOKEN,
+          {
+            title: "플러그인 설치하기",
+            description: "folio-memory 플러그인을 Codex에 넣습니다.",
+            ...terminal("codex plugin marketplace add KMGeon/Folio\ncodex plugin add folio-memory@folio-memory"),
+          },
+          { title: LOGIN, description: LOGIN_HELP, ...terminal(`${pluginCli("~/.codex")} login --server ${origin}`) },
+          {
+            title: "훅 허락하기",
+            description: "Codex를 새로 열고 folio-memory의 훅을 허락하세요. 허락해야 기억을 저절로 읽고 올립니다.",
+            code: "/hooks",
+            where: "Codex에서",
+          },
+          {
+            title: "새 세션에서 써 보기",
+            description: "허락한 뒤 새로 연 세션부터 기억을 읽고 올립니다.",
+            code: "앞으로 커밋 메시지는 한국어로 써. 기억해",
+            where: "Codex에게",
           },
         ],
       },
@@ -201,7 +226,7 @@ export const INSTALL_WAYS: InstallWay[] = [
   {
     id: "mcp",
     title: "MCP",
-    description: "Codex처럼 MCP를 쓰는 에이전트에 도구로 붙이기",
+    description: "MCP를 쓰는 다른 에이전트에 도구로 붙이기",
     options: [
       {
         id: "mcp-url",

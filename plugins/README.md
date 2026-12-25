@@ -3,9 +3,10 @@
 | 폴더 | 에이전트 | 붙는 방식 |
 |---|---|---|
 | `claude-code/` | Claude Code | 훅(SessionStart·UserPromptSubmit·Stop·PreCompact·SessionEnd) + stdio MCP. Stop에 우편함 지켜보기(asyncRewake) |
+| `codex/` | OpenAI Codex | 훅(SessionStart·UserPromptSubmit·Stop·SessionEnd) + stdio MCP. 입력·출력 모양은 Claude Code와 같다 |
 | `antigravity/` | Google Antigravity (agy) | 훅(SessionStart·PreInvocation·Stop) + stdio MCP. 입력 camelCase, 출력 injectSteps |
 
-두 플러그인의 코드는 모두 같다: `bin/folio-memory`가 `lib/folio_memory`(SDK 복사본)를 부른다.
+세 플러그인의 코드는 모두 같다: `bin/folio-memory`가 `lib/folio_memory`(SDK 복사본)를 부른다.
 에이전트마다 다른 것은 설정 파일(훅 이름·입력 모양)뿐이고, 그 차이는 `folio_memory/hooks.py`의 `normalize`·`emit`에 모여 있다.
 
 ```
@@ -42,7 +43,7 @@ python3 ~/.claude/plugins/cache/<마켓>/folio-memory/0.3.0/bin/folio-memory set
 
 `set-server`는 저장하기 전에 `GET /mcp/inbox/agents`로 우편함이 답하는지 본다. 닿지 않으면 저장하지 않는다.
 
-## 막혀서 멈추려 할 때 (Claude Code)
+## 막혀서 멈추려 할 때 (Claude Code · Codex)
 
 에이전트가 "1Password가 잠겨 있습니다. 풀어 주세요"처럼 막혀서 물으며 멈추려 하면, Stop 훅 `unstick`이 그 말로 기억을 찾는다.
 관련 기억이 있으면 전에 푼 방법을 보여 주고 이어 가게 하고, 없으면 그대로 멈춘다.
@@ -103,11 +104,11 @@ python3 ~/.claude/plugins/cache/<마켓>/folio-memory/0.3.0/bin/folio-memory set
 
 ### 에이전트별 차이
 
-| 기능 | Claude Code | Antigravity |
-|---|---|---|
-| `inbox_*` MCP 도구 | 있음 | 있음 |
-| 질문 때 안 읽은 편지 알림 | 있음 | 있음 (`PreInvocation` 턴 첫 호출) |
-| 쉬는 대화 깨우기 | 있음 (Stop `asyncRewake`) | **없음**: agy에는 뒤에서 돌다 대화를 깨우는 훅이 없다. 다음 질문 때 알린다 |
+| 기능 | Claude Code | Codex | Antigravity |
+|---|---|---|---|
+| `inbox_*` MCP 도구 | 있음 | 있음 | 있음 |
+| 질문 때 안 읽은 편지 알림 | 있음 | 있음 | 있음 (`PreInvocation` 턴 첫 호출) |
+| 쉬는 대화 깨우기 | 있음 (Stop `asyncRewake`) | **없음**: 세션을 열 때와 질문 때 화면에 알린다 | **없음**: agy에는 뒤에서 돌다 대화를 깨우는 훅이 없다. 다음 질문 때 알린다 |
 
 ### 주소록의 내 줄
 

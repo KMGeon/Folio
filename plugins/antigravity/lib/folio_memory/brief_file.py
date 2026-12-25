@@ -73,7 +73,7 @@ def instruction_files(agent: str) -> list[Path]:
 
     Claude Code는 CLAUDE_CONFIG_DIR가 있으면 그 폴더의 CLAUDE.md만, 없으면 ~/.claude/CLAUDE.md를 읽는다."""
     if agent != "claude-code":
-        return []  # Antigravity 등은 아직 가져오기 방식을 확인하지 않았다 → 훅이 대화에 바로 넣는다
+        return []  # Codex의 AGENTS.md에는 가져오기가 없고, Antigravity는 확인하지 않았다 → 훅이 대화에 바로 넣는다
     root = os.environ.get("CLAUDE_CONFIG_DIR")
     return [Path(root) / "CLAUDE.md" if root else Path.home() / ".claude" / "CLAUDE.md"]
 

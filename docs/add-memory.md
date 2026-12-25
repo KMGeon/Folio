@@ -47,7 +47,7 @@ curl -X POST https://folio.example.com/memory/api/memory/episodes \
 
 ## 지난 대화 올리기
 
-플러그인을 붙이기 전의 대화 기록 파일도 올릴 수 있습니다. Claude Code와 Antigravity의 기록을 읽습니다.
+플러그인을 붙이기 전의 대화 기록 파일도 올릴 수 있습니다. Claude Code, Codex, Antigravity의 기록을 읽습니다.
 
 ```bash
 folio-memory upload <대화 기록 파일>

@@ -44,7 +44,7 @@ python3 "$(ls -d ~/.claude/plugins/cache/folio-memory/folio-memory/*/bin/folio-m
 ## 다음에 볼 것
 
 - [기억의 네 층](memory-layers.md): 대화가 어떻게 기억이 되는지
-- [에이전트 붙이기](integrations.md): Antigravity, MCP, 명령줄, 파이썬
+- [에이전트 붙이기](integrations.md): Codex, Antigravity, MCP, 명령줄, 파이썬
 - [MCP 연결](mcp.md) · [명령줄](cli.md): 도구와 명령 전체
 - [셀프호스트 안내](../selfhost/README.md): 업데이트, 백업, 도메인
 - [문제 해결](troubleshooting.md): 잘 안 될 때

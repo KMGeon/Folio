@@ -12,7 +12,7 @@ import { LoadingState } from "@/components/app/states";
 import { useSiteOrigin } from "@/lib/site-origin";
 import { cn } from "@/lib/utils";
 
-import { ClaudeMark, CurlMark, McpMark, PythonMark } from "./brand-marks";
+import { ClaudeMark, CurlMark, McpMark, OpenAiMark, PythonMark } from "./brand-marks";
 import { INSTALL_WAYS, type InstallOption, type InstallStep, type InstallWay } from "./snippets";
 
 const WAY_ICON: Record<InstallWay["id"], ReactNode> = {
@@ -23,6 +23,7 @@ const WAY_ICON: Record<InstallWay["id"], ReactNode> = {
 
 const OPTION_ICON: Record<InstallOption["id"], ReactNode> = {
   "claude-code": <ClaudeMark />,
+  codex: <OpenAiMark />,
   antigravity: <Orbit aria-hidden className="size-4" />,
   python: <PythonMark />,
   cli: <SquareTerminal aria-hidden className="size-4" />,

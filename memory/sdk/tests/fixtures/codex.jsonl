@@ -1,0 +1,12 @@
+{"timestamp":"2026-12-26T01:00:00.000Z","type":"session_meta","payload":{"id":"cx-1","cwd":"/work/app","originator":"codex-tui","cli_version":"0.180.0","source":"cli"}}
+{"timestamp":"2026-12-26T01:00:00.100Z","type":"response_item","payload":{"type":"message","role":"developer","content":[{"type":"input_text","text":"<folio-memory-brief>훅이 넣은 브리프</folio-memory-brief>"}]}}
+{"timestamp":"2026-12-26T01:00:00.200Z","type":"response_item","payload":{"type":"message","role":"user","content":[{"type":"input_text","text":"<environment_context><cwd>/work/app</cwd></environment_context>"}]}}
+{"timestamp":"2026-12-26T01:00:01.000Z","type":"response_item","payload":{"type":"message","role":"user","content":[{"type":"input_text","text":"배포 토큰은 ${FAKE_GITHUB_TOKEN} 이고 포트는 8891로 확정"}]}}
+{"timestamp":"2026-12-26T01:00:01.001Z","type":"event_msg","payload":{"type":"item_completed","item":{"type":"UserMessage","id":"cx-u1","client_id":null,"content":[{"type":"text","text":"배포 토큰은 ${FAKE_GITHUB_TOKEN} 이고 포트는 8891로 확정","text_elements":[]},{"type":"local_image","path":"/work/a.png"}]}}}
+{"timestamp":"2026-12-26T01:00:02.000Z","type":"event_msg","payload":{"type":"item_completed","item":{"type":"Reasoning","id":"cx-r1","summary_text":["생각"]}}}
+{"timestamp":"2026-12-26T01:00:03.000Z","type":"event_msg","payload":{"type":"item_completed","item":{"type":"AgentMessage","id":"cx-a1","phase":"final_answer","content":[{"type":"Text","text":"포트 8891로 적었습니다."}]}}}
+{"timestamp":"2026-12-26T01:00:03.001Z","type":"response_item","payload":{"type":"message","role":"assistant","phase":"final_answer","content":[{"type":"output_text","text":"포트 8891로 적었습니다."}]}}
+{"timestamp":"2026-12-26T01:00:04.000Z","type":"event_msg","payload":{"type":"user_message","message":"옛 판이 남긴 질문","images":[]}}
+{"timestamp":"2026-12-26T01:00:05.000Z","type":"event_msg","payload":{"type":"agent_message","message":"옛 판이 남긴 답"}}
+{"timestamp":"2026-12-26T01:00:06.000Z","type":"event_msg","payload":{"type":"token_count","info":null}}
+{"timestamp":"2026-12-26T01:00:07.000Z","type":"event_msg","payload":{"type":"user_message","message":"아직 쓰는 중"

@@ -16,7 +16,7 @@ plugins(에이전트 쪽) ──HTTP──▶ server      (schema app = server, 
 | `memory/` | 기억 엔진: 받기·추출·검색·드림 (Python, 바깥 포트 없음) | `memory/AGENTS.md` |
 | `memory/sdk/` | memory를 부르는 클라이언트. 플러그인과 server가 쓴다 | `memory/sdk/AGENTS.md` |
 | `web/` | 화면만 (Next.js, DB에 직접 붙지 않음) | `web/AGENTS.md`, 모양은 `docs/design-system.md` |
-| `plugins/` | Claude Code · Antigravity 플러그인 | `plugins/AGENTS.md` |
+| `plugins/` | Claude Code · Codex · Antigravity 플러그인 | `plugins/AGENTS.md` |
 | `selfhost/` | 설치 스크립트와 compose | `selfhost/README.md` |
 | `bench/` | LoCoMo 성능 측정 | `bench/README.md` |
 

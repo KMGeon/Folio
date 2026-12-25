@@ -17,7 +17,7 @@ from pathlib import Path
 
 SKIP_SUFFIX = {".png", ".jpg", ".jpeg", ".gif", ".ico", ".woff", ".woff2", ".ttf", ".lock", ".pdf", ".zst"}
 SKIP_NAMES = {"pnpm-lock.yaml", "uv.lock", "package-lock.json"}
-SKIP_DIRS = ("node_modules/", ".venv/", "plugins/claude-code/lib/", "plugins/antigravity/lib/")
+SKIP_DIRS = ("node_modules/", ".venv/", "plugins/claude-code/lib/", "plugins/codex/lib/", "plugins/antigravity/lib/")
 EMAIL = re.compile(r"[A-Za-z0-9._%+-]+@[A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)*\.[A-Za-z]{2,}")
 EMAIL_OK = re.compile(r"@([a-z0-9-]+\.)*(example\.(com|org|net)|users\.noreply\.github\.com|localhost)$|^noreply@|^git@github\.com$", re.I)
 IPV4 = re.compile(r"(?<![\d.])(\d{1,3})\.(\d{1,3})\.(\d{1,3})\.(\d{1,3})(?![\d.])")

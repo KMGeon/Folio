@@ -1,6 +1,6 @@
 """stdio MCP 다리: 표준 입출력 JSON-RPC ↔ memory `/mcp` (HTTP) + 우편함 도구.
 
-stdio로 붙는 에이전트(Claude Code·Antigravity 플러그인)를 위해 쓴다. 키는 설정 파일·환경 변수에서 읽는다.
+stdio로 붙는 에이전트(Claude Code·Codex·Antigravity 플러그인)를 위해 쓴다. 키는 설정 파일·환경 변수에서 읽는다.
 
 - 기억 도구(memory_*)는 memory 서버의 `/mcp`로 그대로 넘긴다.
 - 우편함 도구(inbox_*)는 이 프로세스가 server `/mcp/inbox*`를 불러 처리한다. 이름과 뜻은 옛 folio 플러그인과 같다
