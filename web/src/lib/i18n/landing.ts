@@ -8,7 +8,7 @@ type Memory = { title: string; body: string; ask: string; answer: string };
 export type LandingText = {
   meta: { title: string; description: string };
   nav: { label: string; all: string; open: string; close: string; paths: string; inbox: string; benchmark: string; install: string; signIn: string; home: string };
-  hero: { title: Lines; lead: string; install: string; more: string; agents: string; stored: string; hint: string };
+  hero: { title: Lines; lead: string; install: string; more: string; agents: string };
   paths: { title: Lines; lead: string; story: { grow: string; scatter: string }; again: string; otherAgents: string; topics: readonly [string, string, string, string]; topicHint: (topic: string) => string; left: string; used: string; count: (memories: number, uses: number) => string; all: string; closer: string; farther: string; previous: string; next: string; agentHint: (agent: string) => string; memories: readonly Memory[] };
   inbox: { title: Lines; lead: string; picture: string; ask: string; answer: string; approval: string };
   benchmark: { title: Lines; lead: string; tokens: (count: string) => string; note: string; method: string };
@@ -30,8 +30,6 @@ const ko: LandingText = {
     install: "내 서버에 심기",
     more: "기억의 길 따라가기",
     agents: "Codex, Claude Code, Antigravity, MCP 에이전트와 함께 씁니다",
-    stored: "보관한 기억 (예시)",
-    hint: "화면을 눌러 도토리를 떨어뜨려 보세요",
   },
   paths: {
     title: ["한 에이전트가 남기면", "모두가 꺼내 씁니다"],
@@ -117,8 +115,6 @@ const en: LandingText = {
     install: "Plant it on your server",
     more: "Follow the memory paths",
     agents: "Works with Codex, Claude Code, Antigravity and MCP agents",
-    stored: "Memories kept (example)",
-    hint: "Click anywhere to drop an acorn",
   },
   paths: {
     title: ["One agent learns it,", "the others use it"],

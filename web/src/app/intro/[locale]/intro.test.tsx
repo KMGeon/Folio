@@ -54,6 +54,15 @@ describe("the landing page", () => {
     expect(fetchSpy).not.toHaveBeenCalled();
   });
 
+  test.each([
+    ["en", "Click anywhere to drop an acorn", "Memories kept (example)"],
+    ["ko", "화면을 눌러 도토리를 떨어뜨려 보세요", "보관한 기억 (예시)"],
+  ] as const)("%s: the forest opens without a hint or counter", (locale, hint, counter) => {
+    show(locale, <LandingPage locale={locale} />);
+    expect(screen.queryByText(hint)).not.toBeInTheDocument();
+    expect(screen.queryByText(counter)).not.toBeInTheDocument();
+  });
+
   test("the English page has no Korean left but the button that switches to it", () => {
     const { container } = show("en", <LandingPage locale="en" />);
     screen.getByRole("button", { name: "한국어" }).remove();

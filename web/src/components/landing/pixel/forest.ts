@@ -27,9 +27,9 @@ export type Forest = {
 
 /**
  * Evening in front of the library tree. The hills swell under the pointer, leaves drift away
- * from it, and squirrels carry every fallen acorn through the door: `onStored` hears each one.
+ * from it, and squirrels carry every fallen acorn through the door.
  */
-export function createForest(w: number, h: number, onStored: () => void): Forest {
+export function createForest(w: number, h: number): Forest {
   const narrow = w < NARROW;
   const horizon = h * 0.86;
   const near = wave(horizon, h * 0.012, 0.012, 0.6, 1.2, 0.05, 1);
@@ -119,7 +119,6 @@ export function createForest(w: number, h: number, onStored: () => void): Forest
       acorns = acorns.filter((a) => a !== k.job);
       k.job = undefined;
       k.inside = 0.9;
-      onStored();
     } else if (pointer) k.flip = pointer.x < k.x + 10;
     return false;
   }
