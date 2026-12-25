@@ -1,6 +1,6 @@
 [project]
 name = "folio-memory-server"
-version = "0.8.0"
+version = "0.9.0"
 description = "folio 서브 메모리 서버: 3계층 기억 + 검색 + 추출·드림 작업자 (mem0 셀프호스트 대체)"
 requires-python = ">=3.12"
 dependencies = [
