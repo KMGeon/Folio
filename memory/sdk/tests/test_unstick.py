@@ -107,6 +107,12 @@ def test_lets_stop():
     assert stop(c, agent="antigravity") == {} and not c.queries
 
 
+def test_codex_gets_the_same_help():
+    c = Client([hit(1)])
+    out = stop(c, agent="codex")
+    assert out["decision"] == "block" and "1password-unlock" in out["reason"] and c.queries[0][1]["agent"] == "codex"
+
+
 def test_switches(monkeypatch):
     c = Client([hit(1)], [hit(1)])
     monkeypatch.setenv("FOLIO_MEMORY_SKIP_DIRS", "/tmp")

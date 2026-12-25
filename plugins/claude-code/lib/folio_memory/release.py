@@ -11,7 +11,8 @@
   판 번호도 명령에 끼워 넣지 않는다 (`claude plugin update`는 마켓의 최신 판으로 올린다).
 - 같은 (판, released_at) 으로는 한 번만 띄운다: 시도 파일을 O_CREAT|O_EXCL 로 만든 쪽만 (여러 세션이 동시에 시작해도).
   버튼을 다시 누르면 released_at 이 달라져 다시 시도한다.
-- 업데이트는 Claude Code 만. Antigravity 는 보고만 한다.
+- 업데이트는 Claude Code 만. Antigravity 와 Codex 는 보고만 한다.
+  Codex 는 훅이 바뀌면 사람이 다시 허락할 때까지 훅을 끄므로, 모르는 사이에 올리면 기억이 조용히 멈춘다.
 - 어떤 오류도 기록 파일에만 남긴다 (훅은 에이전트를 막지 않는다).
 """
 

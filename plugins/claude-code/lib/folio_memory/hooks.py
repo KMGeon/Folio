@@ -1,19 +1,19 @@
-"""에이전트 훅 하나로 두 에이전트를 받는다: Claude Code · Antigravity.
+"""에이전트 훅 하나로 세 에이전트를 받는다: Claude Code · Codex · Antigravity.
 
-    folio-memory hook <event> --agent claude-code|antigravity   (stdin: 에이전트가 주는 JSON)
+    folio-memory hook <event> --agent claude-code|codex|antigravity   (stdin: 에이전트가 주는 JSON)
 
 이벤트
 - session-start : 1계층 브리프(공용 + 이 에이전트 칸)를 파일로 쓴다 (brief_file.py).
                   유저 CLAUDE.md가 그 파일을 가져오면(`folio-memory brief install`) 대화에는 따로 넣지 않는다.
-                  안 가져오면(Antigravity 등) 예전처럼 대화에 넣는다.
+                  안 가져오면(Codex·Antigravity 등) 예전처럼 대화에 넣는다.
                   우편함의 원하는 판과 맞추고 내 판 보고 (release.py)
 - user-prompt   : 프롬프트로 검색해 관련 기억 주입 (짧은 말·슬래시 명령은 건너뜀, 세션 안에서 이미 넣은 기억은 다시 안 넣음)
 - stop          : 대화 기록 파일에서 새 줄만 서버로 올림 (추출은 서버 작업자가 30분 조용해진 뒤)
-- unstick       : (Claude Code, Stop) 막혀서 사람에게 물으며 멈추려 하면 전에 어떻게 풀었는지 찾아 이어 가게 한다 — unstick.py
+- unstick       : (Claude Code·Codex, Stop) 막혀서 사람에게 물으며 멈추려 하면 전에 어떻게 풀었는지 찾아 이어 가게 한다 — unstick.py
 - inbox-watch   : (Claude Code, asyncRewake) 새 편지가 오면 쉬는 대화를 깨운다 — inbox_watch.py
 
 session-start·user-prompt 때 우편함도 본다 (server_url이 있을 때만, 검색과 함께 돈다).
-- Claude Code: 안 읽은 편지가 있으면 세션 시작·질문마다 응답 JSON의 systemMessage로 사용자 화면에 한 줄 (대화에는 안 넣음).
+- Claude Code·Codex: 안 읽은 편지가 있으면 세션 시작·질문마다 응답 JSON의 systemMessage로 사용자 화면에 한 줄 (대화에는 안 넣음).
 - Antigravity: 화면 줄이 없어 안 읽은 수가 늘었을 때만 대화에 한 줄 넣는다.
 
 훅은 절대 에이전트를 막지 않는다: 어떤 오류도 기록 파일에만 남기고 종료 코드 0.
@@ -39,7 +39,8 @@ from .transcripts import PARSERS
 
 __all__ = ["AGENTS", "log", "main", "run", "state_dir"]
 
-AGENTS = ("claude-code", "antigravity")
+AGENTS = ("claude-code", "codex", "antigravity")
+UNSTICK_AGENTS = ("claude-code", "codex")  # Stop 훅이 decision: block 을 받는 에이전트
 MIN_PROMPT_CHARS = 10
 MIN_SCORE = float(os.environ.get("FOLIO_MEMORY_MIN_SCORE", "0.5"))
 TOP_K = int(os.environ.get("FOLIO_MEMORY_TOP_K", "5"))
@@ -74,7 +75,7 @@ def normalize(agent: str, payload: dict) -> dict:
 
 
 def emit(agent: str, event: str, context: str | None, unread: Unread | None = None, inp: dict | None = None) -> dict:
-    """context는 대화(모델)에, 안 읽은 편지는 Claude Code에선 사용자 화면(systemMessage)에만 보인다."""
+    """context는 대화(모델)에, 안 읽은 편지는 Claude Code·Codex에선 사용자 화면(systemMessage)에만 보인다."""
     if agent == "antigravity":  # 화면 줄이 없어, 안 읽은 수가 늘었을 때만 대화에 한 줄 붙인다
         if event == "user-prompt" and unread is not None and inp is not None:
             notice = _safe(agent, "inbox-notice", inbox_watch.prompt_notice, agent, inp, unread)
@@ -150,7 +151,11 @@ def format_hits(hits: list[Hit]) -> str | None:
 
 RESET_SOURCES = ("clear", "compact")  # 대화가 비워지는 SessionStart source
 # 우편함도 같이 보는 훅. Antigravity는 세션 시작 때 보여 줄 곳이 없어 질문 때만 본다.
-INBOX_EVENTS = {"claude-code": ("session-start", "user-prompt"), "antigravity": ("user-prompt",)}
+INBOX_EVENTS = {
+    "claude-code": ("session-start", "user-prompt"),
+    "codex": ("session-start", "user-prompt"),
+    "antigravity": ("user-prompt",),
+}
 # 세션 시작 훅 한도는 5초라 우편함은 짧게 본다 (느려도 브리프를 잃지 않게).
 INBOX_TIMEOUT = {"session-start": 2.0, "user-prompt": RECALL_TIMEOUT}
 
@@ -252,8 +257,8 @@ def run(event: str, agent: str, stdin_text: str, client: MemoryClient | None = N
     if not client.config.configured:
         log("not configured: run 'folio-memory login' or set FOLIO_MEMORY_API_KEY")
         return {}
-    if event == "unstick":  # 멈추지 말라는 답은 Claude Code Stop 훅의 것이라 다른 에이전트는 쓰지 않는다
-        if agent != "claude-code" or private(inp["cwd"]):
+    if event == "unstick":  # 멈추지 말라는 답을 모르는 에이전트는 쓰지 않는다
+        if agent not in UNSTICK_AGENTS or private(inp["cwd"]):
             return {}
         return _safe(agent, event, unstick.decide, client, agent, payload, repo_of(inp["cwd"])) or {}
     if event not in HANDLERS:

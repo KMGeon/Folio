@@ -2,6 +2,8 @@
 
 - Claude Code: ~/.claude/projects/**/<session>.jsonl (줄마다 uuid)
 - Antigravity: transcript_full.jsonl (USER_INPUT / PLANNER_RESPONSE 단계)
+- Codex: ~/.codex/sessions/**/rollout-*.jsonl. 화면에 보인 말만 남는 event_msg 줄을 읽는다.
+  모델에 보낸 response_item 줄에는 환경 안내·훅이 넣은 기억·하위 에이전트가 물려받은 대화까지 섞여 있다.
 
 끝까지 쓰인 줄(\\n으로 끝남)만 읽고, 다음에 이어 읽을 바이트 위치를 함께 돌려준다.
 uuid가 없는 형식은 "<형식>:<바이트 위치>"를 uuid로 쓴다 (같은 줄은 늘 같은 id → 서버가 중복 제거).
@@ -89,12 +91,43 @@ def parse_antigravity(path: str, offset: int = 0) -> tuple[list[Line], int]:
     return out, end
 
 
-PARSERS: dict[str, Callable[[str, int], tuple[list[Line], int]]] = {"claude-code": parse_claude, "antigravity": parse_antigravity}
+# Codex 이벤트 이름 → 말한 쪽. 0.17x부터는 item_completed 안의 item, 그 전에는 이벤트 자체가 말 한마디다.
+_CODEX_ITEMS = {"UserMessage": "user", "AgentMessage": "assistant"}
+_CODEX_EVENTS = {"user_message": "user", "agent_message": "assistant"}
+
+
+def parse_codex(path: str, offset: int = 0) -> tuple[list[Line], int]:
+    rows, end = _read(path, offset)
+    out: list[Line] = []
+    for pos, r in rows:
+        event = r.get("payload")
+        if r.get("type") != "event_msg" or not isinstance(event, dict):
+            continue
+        item = event.get("item") if event.get("type") == "item_completed" else None
+        if isinstance(item, dict):
+            role, uid = _CODEX_ITEMS.get(str(item.get("type"))), item.get("id")
+            parts = item.get("content") or []
+            text = "\n\n".join(str(b.get("text") or "") for b in parts if isinstance(b, dict) and str(b.get("type")).lower() == "text")
+        else:
+            role, uid = _CODEX_EVENTS.get(str(event.get("type"))), None
+            text = str(event.get("message") or "")
+        if role and text.strip():
+            out.append({"uuid": str(uid or f"codex:{pos}"), "role": role, "text": _clip(text), "ts": r.get("timestamp")})
+    return out, end
+
+
+PARSERS: dict[str, Callable[[str, int], tuple[list[Line], int]]] = {
+    "claude-code": parse_claude,
+    "antigravity": parse_antigravity,
+    "codex": parse_codex,
+}
 
 
 def detect(path: str) -> str:
     rows, _ = _read(path, 0)
     for _, r in rows[:50]:
+        if r.get("type") == "session_meta" and isinstance(r.get("payload"), dict):
+            return "codex"
         if r.get("type") in ("USER_INPUT", "PLANNER_RESPONSE"):
             return "antigravity"
         if r.get("uuid") and r.get("type") in ("user", "assistant", "summary", "system"):
