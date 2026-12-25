@@ -4,15 +4,17 @@
 
 ## 설치
 
-웹의 **관리 > 토큰**에서 토큰을 만듭니다. **에이전트** 칸에는 이 컴퓨터를 알아볼 이름을 적습니다. 영어 소문자, 숫자, 하이픈만 쓰세요. 이 이름이 우편함 주소와 [브리프](brief.md) 칸의 이름이 됩니다.
+Python 3.10 이상이 필요합니다. 웹의 **관리 > 토큰**에서 토큰을 만듭니다. **에이전트** 칸에는 이 컴퓨터를 알아볼 이름을 적습니다. 영어 소문자, 숫자, 하이픈만 쓰세요. 이 이름이 우편함 주소와 [브리프](brief.md) 칸의 이름이 됩니다. 예시 주소를 내 Folio 주소로 바꾸세요.
 
 ```bash
 claude plugin marketplace add KMGeon/Folio
 claude plugin install folio-memory@folio-memory
-python3 "$(ls -d ~/.claude/plugins/cache/folio-memory/folio-memory/*/bin/folio-memory | sort -V | tail -1)" login --server <내 Folio 주소>
+folio="$(ls -d ~/.claude/plugins/cache/folio-memory/folio-memory/*/bin/folio-memory | sort -V | tail -1)"
+python3 "$folio" login --server https://folio.example.com
+python3 "$folio" status
 ```
 
-셋째 줄이 토큰을 묻습니다. 입력하는 글자는 보이지 않고, 이 컴퓨터의 `~/.config/folio-memory/config.json`에만 저장됩니다. 새 세션부터 적용됩니다.
+`login`이 토큰을 묻습니다. 입력하는 글자는 보이지 않고, 이 컴퓨터의 `~/.config/folio-memory/config.json`에 저장됩니다. `status`에서 기억 서버와 우편함 이름을 확인한 뒤 새 세션을 여세요.
 
 ## 저절로 되는 일
 
@@ -21,6 +23,7 @@ python3 "$(ls -d ~/.claude/plugins/cache/folio-memory/folio-memory/*/bin/folio-m
 | 세션을 열 때 | 브리프를 넣는다 |
 | 질문할 때 | 관련 기억을 5개까지 찾아 넣는다. 안 읽은 편지가 있으면 화면에 한 줄 띄운다 |
 | 대답이 끝날 때 | 새 대화만 서버로 올린다 |
+| 막혀서 멈추려 할 때 | 이전에 푼 방법이 있으면 질문 하나에 세 번까지 이어 간다 |
 | 쉬고 있을 때 | 30초마다 우편함을 보고, 새 편지가 오면 세션을 깨운다 |
 
 서버가 꺼져 있어도 대화는 막히지 않습니다.
@@ -52,6 +55,7 @@ folio-memory brief install
 | `FOLIO_MEMORY_TOP_K` | `5` | 질문마다 넣을 기억의 최대 개수 |
 | `FOLIO_MEMORY_MIN_SCORE` | `0.5` | 이보다 점수가 낮은 기억은 넣지 않는다 |
 | `FOLIO_MEMORY_HOOK_TIMEOUT` | `4` | 질문마다 검색을 기다리는 시간(초) |
+| `FOLIO_MEMORY_UNSTICK` | `true` | `false`면 막혔을 때 예전 방법을 찾아 이어 가지 않는다 |
 | `FOLIO_MEMORY_INBOX_WATCH_SECONDS` | `30` | 우편함을 보는 간격(초). `0`이면 세션을 깨우지 않는다 |
 | `FOLIO_MEMORY_INBOX_DESKTOP_NOTICE` | `true` | `false`면 macOS 알림을 띄우지 않는다 |
 

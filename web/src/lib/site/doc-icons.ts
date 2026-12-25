@@ -62,6 +62,7 @@ const ICONS: Record<string, LucideIcon> = {
   usage: Code,
   inbox: Mail,
   "inbox-webhook": Webhook,
+  hermes: Mail,
   "cookbook-two-computers": Laptop,
   "cookbook-import-notes": Import,
   "cookbook-chatbot": MessageSquare,

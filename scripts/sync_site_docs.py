@@ -52,6 +52,7 @@ PAGES = {
     "usage": "docs/usage.md",
     "inbox": "docs/inbox.md",
     "inbox-webhook": "docs/inbox-webhook.md",
+    "hermes": "integrations/hermes/README.md",
     "selfhost": "selfhost/README.md",
     "ai-models": "docs/ai-models.md",
     "configuration": "docs/configuration.md",

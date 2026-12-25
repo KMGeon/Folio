@@ -4,16 +4,21 @@ Google Antigravity의 명령줄(`agy`)에 붙이는 플러그인입니다. 기�
 
 ## 설치
 
-`agy`와 `git`, Python 3이 필요합니다. 웹의 **관리 > 토큰**에서 에이전트 이름을 적은 토큰을 먼저 만듭니다.
+`agy`와 `git`, Python 3.10 이상이 필요합니다. 웹의 **관리 > 토큰**에서 에이전트 이름을 적은 토큰을 먼저 만듭니다. 예시 주소를 내 Folio 주소로 바꾸세요.
 
 ```bash
 git clone https://github.com/KMGeon/Folio
 cd Folio/plugins/antigravity
 ./install.sh
-python3 bin/folio-memory login --server <내 Folio 주소>
+python3 bin/folio-memory login --server https://folio.example.com
+python3 bin/folio-memory status
 ```
 
-마지막 줄이 토큰을 묻습니다. 이 컴퓨터에서 이미 `login`을 했다면 건너뛰어도 됩니다. 접속 정보는 모든 에이전트가 함께 씁니다.
+`login`이 토큰을 묻습니다. 이 컴퓨터에서 이미 같은 설정으로 로그인했다면 그 줄은 건너뜁니다. `status`로 우편함 이름까지 확인한 뒤 `agy`를 다시 여세요.
+
+## 연결 확인하기
+
+`agy plugin list`에 `folio-memory`가 있는지 봅니다. 새 대화에서 “Folio 주소록에서 내 이름을 알려 줘”라고 해 보세요. 우편함 도구는 되는데 기억이 안 뜨면 10자 이상의 질문으로 다시 시도합니다. 한 차례에 여러 번 호출해도 첫 호출에서만 자동으로 찾습니다.
 
 ## 저절로 되는 일
 
@@ -42,3 +47,7 @@ python3 bin/folio-memory login --server <내 Folio 주소>
 ## 업데이트
 
 받아 둔 저장소에서 `git pull`을 한 뒤 `./install.sh`를 다시 돌립니다.
+
+## 지우기
+
+`agy plugin uninstall folio-memory`를 실행합니다. 전용으로 만든 토큰은 웹에서 폐기합니다. 같은 설정을 쓰는 다른 에이전트가 있는지 먼저 확인하세요.
