@@ -1,6 +1,6 @@
 import { defineConfig } from "@playwright/test";
 
-const PORT = Number(process.env.E2E_PORT ?? 3210);
+const PORT = Number(process.env.E2E_PORT ?? 3917);
 
 /**
  * The built app in a real browser. The server behind it is made up in the browser itself
@@ -22,6 +22,7 @@ export default defineConfig({
   webServer: {
     command: `pnpm exec next start -p ${PORT}`,
     url: `http://localhost:${PORT}/login`,
-    reuseExistingServer: !process.env.CI,
+    // Never someone else's: another worktree may have its own copy running on this port. Then this stops and says so.
+    reuseExistingServer: false,
   },
 });
