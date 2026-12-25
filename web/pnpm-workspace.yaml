@@ -1,3 +1,7 @@
 ignoredBuiltDependencies:
   - sharp
   - unrs-resolver
+# linkedom (@astryxdesign/cli, 개발용)이 쓰는 htmlparser2 10은 취약한 domutils 3.x를 부른다.
+# 3.x에는 고친 판이 없어 domutils 4를 쓰는 판으로 바꾼다 (GHSA-42h4-gpjh-8xhf). linkedom이 올리면 지운다.
+overrides:
+  linkedom>htmlparser2: ^12.0.0
