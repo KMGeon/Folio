@@ -9,9 +9,10 @@ Claude Code에서 folio-memory(개인 기억 서버)를 쓰게 해 주는 플러
 | 세션 시작 | 1계층 브리프(공용 + 이 기기 칸, 토큰의 에이전트 이름 예: `macbook`)를 `~/.local/state/folio-memory/brief/claude-code.md`에 쓴다. 유저 CLAUDE.md가 이 파일을 가져오면 CLAUDE.md와 똑같이 들어가고(하위 에이전트까지), 아니면 대화에 바로 넣는다 |
 | 프롬프트마다 | 관련 기억을 검색해 넣는다 (점수 0.5 이상 상위 5개, 날짜·출처 표시, 세션 안에서 같은 기억은 한 번만) |
 | 대답이 끝날 때 | 대화 기록 파일에서 새 줄만 서버로 올린다. 비밀값은 올리기 전에 가린다 |
+| 막혀서 물으며 멈추려 할 때 | 전에 푼 방법을 기억에서 찾아 이어 가게 한다 (끄기 `FOLIO_MEMORY_UNSTICK=false`) |
 | 대답이 끝난 뒤 (뒤에서) | 우편함을 30초마다 보고, 새 편지가 오면 쉬고 있는 대화를 깨워 편지를 처리하고 답장한다 |
 | 프롬프트마다 (우편함) | 안 읽은 편지가 늘었으면 한 줄 알림 |
-| MCP 도구 | `memory_search` · `memory_related` · `memory_page` · `memory_remember` · `memory_history` · `inbox_send` · `inbox_read` · `inbox_reply` · `inbox_done` · `inbox_agents` |
+| MCP 도구 | `memory_search` · `memory_related` · `memory_page` · `memory_remember` · `memory_history` · `memory_brief` · `memory_brief_update` · `inbox_send` · `inbox_read` · `inbox_reply` · `inbox_done` · `inbox_agents` |
 
 기억 정리(노트 추출, 페이지 드림)는 서버 작업자가 한다. 플러그인은 올리고, 읽기만 한다.
 서버가 꺼져 있거나 키가 없어도 대화를 막지 않는다. 오류는 `~/.local/state/folio-memory/hook.log`에만 남는다.

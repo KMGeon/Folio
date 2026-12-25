@@ -452,7 +452,7 @@ export function buildLlmsTxt(origin: string): string {
     ...ERROR_CODES.map((e) => `- ${e.status}: ${e.meaning}`),
     "",
     "## Other ways to connect",
-    `- Claude Code 플러그인(folio-memory): url에 ${base}, api_key에 토큰을 넣습니다.`,
+    `- 플러그인(Claude Code, Codex, Antigravity): 대화 저장과 기억 넣기가 자동입니다. 설치: ${origin}/docs/integrations`,
     `- MCP 서버: ${base}/mcp 에 Authorization: Bearer <토큰>.`,
     `- 사람이 읽는 문서: ${origin}/docs/api`,
     "",

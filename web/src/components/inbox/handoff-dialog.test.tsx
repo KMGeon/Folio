@@ -34,7 +34,7 @@ describe("HandoffDialog", () => {
     expect(screen.getByText(/FOLIO_INBOX_SIGNAL_URL/)).toBeInTheDocument();
     // Muse would suit the pull hook; without it the dialog starts from the first style offered.
     expect(doc()).toContain("(muse · Claude Code 플러그인)");
-    expect(screen.getAllByRole("radio").map((r) => r.textContent)).toEqual(["Claude Code 플러그인", "웹훅"]);
+    expect(screen.getAllByRole("radio").map((r) => r.textContent)).toEqual(["Claude Code 플러그인", "Codex 플러그인", "웹훅"]);
   });
 
   test("picking another agent fills its name and suggested style", async () => {
