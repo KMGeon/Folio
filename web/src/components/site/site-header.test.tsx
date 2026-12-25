@@ -66,4 +66,17 @@ describe("SiteHeader", () => {
       expect(menu.getByRole("link", { name })).toBeVisible();
     }
   });
+
+  test("the theme button is there without signing in, and this browser keeps the choice", async () => {
+    const user = setup();
+    await user.click(button("밝은 화면으로"));
+    expect(localStorage.getItem("folio-theme")).toBe("light");
+    await user.click(button("어두운 화면으로"));
+    expect(localStorage.getItem("folio-theme")).toBe("dark");
+  });
+
+  test("the landing screen, always dark, has no theme button", () => {
+    render(<SiteHeader tone="night" signInHref="#sign-in" />);
+    expect(screen.queryByRole("button", { name: /화면으로$/ })).not.toBeInTheDocument();
+  });
 });

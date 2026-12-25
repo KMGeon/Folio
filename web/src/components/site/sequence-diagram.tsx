@@ -37,7 +37,7 @@ export function SequenceDiagram({ sequence }: { sequence: Sequence }) {
                 fill="currentColor"
                 strokeWidth={5}
                 paintOrder="stroke"
-                className="stroke-surface"
+                className="stroke-body"
               >
                 {m.text}
               </text>

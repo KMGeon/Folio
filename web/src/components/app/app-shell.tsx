@@ -2,7 +2,7 @@
 
 import { DropdownMenu } from "@astryxdesign/core/DropdownMenu";
 import { useQueryClient } from "@tanstack/react-query";
-import { ChevronDown, ChevronRight, KeyRound, LogOut, Moon, Search, Sun } from "lucide-react";
+import { ChevronDown, ChevronRight, KeyRound, LogOut, Search } from "lucide-react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { Fragment, useState, type FormEvent, type ReactNode } from "react";
@@ -15,7 +15,6 @@ import { logout as endSession, useMeQuery, type Me } from "@/lib/api/me";
 import { BRIEF_LIMIT, SHARED_SCOPE, useBriefs, useMemoryStats } from "@/lib/api/memory";
 import { HOME_PATH } from "@/lib/auth-routes";
 import { formatNumber, formatRelative } from "@/lib/format";
-import { setThemeMode, useThemeMode } from "@/lib/theme-mode";
 import { DEFAULT_TIMEZONE } from "@/lib/time-zone";
 import { useHydrated } from "@/lib/use-hydrated";
 import { cn } from "@/lib/utils";
@@ -35,6 +34,7 @@ import {
 } from "./nav-items";
 import { ChangePasswordDialog } from "./change-password-dialog";
 import { notify } from "./notify";
+import { ThemeButton } from "./theme-button";
 
 const ROLE_LABEL = { master: "마스터", admin: "관리자", member: "구성원" } as const;
 const LOGOUT_FAILED = "로그아웃하지 못했습니다. 다시 시도해 주세요";
@@ -511,23 +511,6 @@ function MemorySearch() {
         className="h-8 w-56 rounded-md bg-raised pr-2 pl-8 text-[13px] text-fg outline-none placeholder:text-fg-faint focus-visible:ring-2 focus-visible:ring-fg lg:w-72"
       />
     </form>
-  );
-}
-
-function ThemeButton() {
-  const next = useThemeMode() === "dark" ? "light" : "dark";
-  const label = next === "light" ? "밝은 화면으로" : "어두운 화면으로";
-  const Icon = next === "light" ? Sun : Moon;
-  return (
-    <button
-      type="button"
-      aria-label={label}
-      title={label}
-      onClick={() => setThemeMode(next)}
-      className="inline-flex size-8 shrink-0 cursor-pointer items-center justify-center rounded-md text-fg-muted outline-none transition-colors hover:bg-raised hover:text-fg focus-visible:ring-2 focus-visible:ring-fg"
-    >
-      <Icon aria-hidden className="size-4" />
-    </button>
   );
 }
 
