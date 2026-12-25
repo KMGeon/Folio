@@ -8,7 +8,7 @@ import { DOC_PAGES } from "@/content/docs.gen";
 import { API_SECTIONS } from "@/lib/api-docs";
 
 import { DOC_LINKS, locateDoc } from "./docs";
-import { SITE_MENUS } from "./menu";
+import { SITE_MENU } from "./menu";
 import { searchDocs } from "./search";
 import { buildSearchIndex } from "./search-index";
 import { parseSequence } from "./sequence";
@@ -17,7 +17,7 @@ import { USE_CASES, caseHref } from "./use-cases";
 const plugins = [createMarkdownHeadingLinks()];
 const docPaths = Object.keys(DOC_PAGES).map((slug) => `/docs/${slug}`);
 const apiPaths = ["/docs/api", ...API_SECTIONS.map((s) => `/docs/api/${s.id}`)];
-const PAGES = new Set(["/docs", ...apiPaths, "/pricing", "/status", "/use-cases", ...docPaths, ...USE_CASES.map(caseHref)]);
+const PAGES = new Set(["/", "/docs", ...apiPaths, "/pricing", "/status", "/use-cases", ...docPaths, ...USE_CASES.map(caseHref)]);
 const headingIds = (path: string) => {
   const page = Object.entries(DOC_PAGES).find(([slug]) => path === `/docs/${slug}`)?.[1];
   return page ? parseOutlineFromMarkdown(page.body, { plugins }).map((h) => h.id) : [];
@@ -26,7 +26,7 @@ const headingIds = (path: string) => {
 describe("public site links", () => {
   test("every menu entry and every use case's next step opens a page that exists", () => {
     const hrefs = [
-      ...SITE_MENUS.flatMap((m) => ("href" in m ? [m.href] : m.items.map((i) => i.href))),
+      ...SITE_MENU.map((m) => m.href),
       ...USE_CASES.map((u) => u.next.href),
     ].filter((href) => href.startsWith("/"));
     expect(hrefs.filter((href) => !PAGES.has(href))).toEqual([]);

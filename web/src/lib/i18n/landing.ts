@@ -7,7 +7,7 @@ type Memory = { title: string; body: string; ask: string; answer: string };
 
 export type LandingText = {
   meta: { title: string; description: string };
-  nav: { label: string; all: string; open: string; close: string; tour: string; paths: string; inbox: string; benchmark: string; install: string; signIn: string; home: string };
+  nav: { label: string; all: string; open: string; close: string; paths: string; inbox: string; benchmark: string; install: string; signIn: string; home: string };
   hero: { title: Lines; lead: string; install: string; more: string; agents: string; stored: string; hint: string };
   paths: { title: Lines; lead: string; story: { grow: string; scatter: string }; again: string; otherAgents: string; left: string; used: string; count: (memories: number, uses: number) => string; all: string; closer: string; farther: string; previous: string; next: string; agentHint: (agent: string) => string; memories: readonly Memory[] };
   inbox: { title: Lines; lead: string; picture: string; ask: string; answer: string };
@@ -23,7 +23,7 @@ export type LandingText = {
 
 const ko: LandingText = {
   meta: { title: "folio: AI 에이전트가 함께 쓰는 기억", description: "여러 AI 에이전트가 함께 쓰는 셀프호스트 기억 서버" },
-  nav: { label: "사이트 메뉴", all: "전체 메뉴", open: "메뉴 열기", close: "메뉴 닫기", tour: "둘러보기", paths: "기억의 길", inbox: "우편함", benchmark: "벤치마크", install: "설치", signIn: "로그인", home: "folio 첫 화면" },
+  nav: { label: "사이트 메뉴", all: "전체 메뉴", open: "메뉴 열기", close: "메뉴 닫기", paths: "기억의 길", inbox: "우편함", benchmark: "벤치마크", install: "설치", signIn: "로그인", home: "folio 첫 화면" },
   hero: {
     title: ["에이전트는 잊어도", "기억은 자랍니다"],
     lead: "대화에서 떨어진 사실을 도토리처럼 주워 나무 도서관에 꽂아 두고, 필요한 에이전트에게 다시 꺼내 줍니다.",
@@ -107,7 +107,7 @@ const ko: LandingText = {
 
 const en: LandingText = {
   meta: { title: "folio: one memory for all your AI agents", description: "Self-hosted memory shared by all your AI agents" },
-  nav: { label: "Site", all: "Full menu", open: "Open menu", close: "Close menu", tour: "Tour", paths: "Memory paths", inbox: "Inbox", benchmark: "Benchmark", install: "Install", signIn: "Sign in", home: "folio home" },
+  nav: { label: "Site", all: "Full menu", open: "Open menu", close: "Close menu", paths: "Memory paths", inbox: "Inbox", benchmark: "Benchmark", install: "Install", signIn: "Sign in", home: "folio home" },
   hero: {
     title: ["Agents forget.", "Memory grows."],
     lead: "Folio picks up the facts your AI agents drop like acorns, keeps them in a library inside a tree, and brings them back to whichever agent needs them.",
