@@ -226,7 +226,7 @@ const CROWN: readonly Blob[] = [
 ];
 
 /** The tree with a door in its trunk and lit windows. */
-function paintLibrary(
+export function paintLibrary(
   w: number,
   h: number,
   { x: cx, foot, size, door, half, windows }: { x: number; foot: number; size: number; door: number; half: number; windows: boolean },
