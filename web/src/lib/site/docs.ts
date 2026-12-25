@@ -69,6 +69,7 @@ export const DOC_TABS: DocTab[] = [
         title: "플러그인",
         items: [
           doc("claude-code", "Claude Code", "설치하면 기억을 저절로 넣고 꺼냅니다"),
+          doc("codex", "Codex", "설치하고 훅을 허락하면 저절로 됩니다"),
           doc("antigravity", "Antigravity", "Antigravity 명령줄에 붙입니다"),
         ],
       },

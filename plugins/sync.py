@@ -17,7 +17,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 SDK = ROOT / "memory" / "sdk" / "src" / "folio_memory"
-PLUGINS = ["claude-code", "antigravity"]
+PLUGINS = ["claude-code", "codex", "antigravity"]
 MARKETPLACE = ROOT / ".claude-plugin" / "marketplace.json"
 # server 가 아는 최신 플러그인 판 (우편함 버전 동기화의 [모두 업데이트]가 이 판을 원하는 판으로 정한다).
 SERVER_RELEASE = ROOT / "server" / "src" / "folio_server" / "inbox" / "release.py"

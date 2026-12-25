@@ -1,7 +1,7 @@
 # MCP 연결
 
-MCP는 에이전트가 바깥 도구를 부르는 공통 방식입니다. Codex처럼 MCP를 쓰는 에이전트라면 Folio를 도구로 붙일 수 있습니다.
-Claude Code와 Antigravity는 대화 저장까지 자동으로 하는 [플러그인](integrations.md)이 더 낫습니다.
+MCP는 에이전트가 바깥 도구를 부르는 공통 방식입니다. MCP를 쓰는 에이전트라면 Folio를 도구로 붙일 수 있습니다.
+Claude Code, Codex, Antigravity는 대화 저장까지 자동으로 하는 [플러그인](integrations.md)이 더 낫습니다.
 
 ## 붙이는 방법
 

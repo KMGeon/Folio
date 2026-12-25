@@ -42,7 +42,7 @@ Folio는 대화에서 떨어진 사실을 도토리처럼 주워 나무 도서�
   <img src="docs/assets/agents.png" width="100%" alt="Claude Code, Codex, Antigravity, MCP 에이전트가 나무 도서관 하나를 함께 쓰는 그림. 다람쥐가 도토리를 들여오고 브리프를 내간다">
 </p>
 
-Claude Code와 Antigravity는 플러그인으로, Codex 같은 다른 에이전트는 MCP로 붙입니다.
+Claude Code, Codex, Antigravity는 플러그인으로, 다른 에이전트는 MCP로 붙입니다.
 
 ## 심기
 

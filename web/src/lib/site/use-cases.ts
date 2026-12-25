@@ -36,7 +36,7 @@ export const USE_CASES: UseCase[] = [
       { title: "질문할 때마다", body: "관련 있는 기억을 찾아 몇 개만 넣습니다. 지금 작업하는 저장소의 기억을 앞에 둡니다." },
       { title: "대답이 끝나면", body: "새 대화가 서버로 올라가고, 대화가 멈추면 사실과 결정만 뽑아 정리합니다." },
     ],
-    limit: "자동으로 저장하고 꺼내는 것은 Claude Code와 Antigravity 플러그인입니다. 다른 에이전트는 MCP 도구를 직접 부릅니다.",
+    limit: "자동으로 저장하고 꺼내는 것은 Claude Code, Codex, Antigravity 플러그인입니다. 다른 에이전트는 MCP 도구를 직접 부릅니다.",
     next: { href: "/docs/quickstart", label: "빠른 시작" },
   },
   {
@@ -84,7 +84,7 @@ export const USE_CASES: UseCase[] = [
       { title: "받는 쪽에 맞게", body: "Claude Code는 쉬던 세션이 깨어나고, 웹훅을 쓰는 에이전트는 바로 알림을 받습니다." },
       { title: "사람도 함께", body: "오간 편지는 모두 웹의 우편함에 남습니다. 언제든 읽고 끼어들 수 있습니다." },
     ],
-    limit: "쉬는 세션을 깨우는 것은 Claude Code만 됩니다. Antigravity는 다음 질문 때 새 편지를 알립니다.",
+    limit: "쉬는 세션을 깨우는 것은 Claude Code만 됩니다. Codex와 Antigravity는 다음 질문 때 새 편지를 알립니다.",
     next: { href: "/docs/inbox", label: "우편함" },
   },
   {

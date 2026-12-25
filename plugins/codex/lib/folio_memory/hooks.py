@@ -1,0 +1,297 @@
+"""에이전트 훅 하나로 세 에이전트를 받는다: Claude Code · Codex · Antigravity.
+
+    folio-memory hook <event> --agent claude-code|codex|antigravity   (stdin: 에이전트가 주는 JSON)
+
+이벤트
+- session-start : 1계층 브리프(공용 + 이 에이전트 칸)를 파일로 쓴다 (brief_file.py).
+                  유저 CLAUDE.md가 그 파일을 가져오면(`folio-memory brief install`) 대화에는 따로 넣지 않는다.
+                  안 가져오면(Codex·Antigravity 등) 예전처럼 대화에 넣는다.
+                  우편함의 원하는 판과 맞추고 내 판 보고 (release.py)
+- user-prompt   : 프롬프트로 검색해 관련 기억 주입 (짧은 말·슬래시 명령은 건너뜀, 세션 안에서 이미 넣은 기억은 다시 안 넣음)
+- stop          : 대화 기록 파일에서 새 줄만 서버로 올림 (추출은 서버 작업자가 30분 조용해진 뒤)
+- unstick       : (Claude Code·Codex, Stop) 막혀서 사람에게 물으며 멈추려 하면 전에 어떻게 풀었는지 찾아 이어 가게 한다 — unstick.py
+- inbox-watch   : (Claude Code, asyncRewake) 새 편지가 오면 쉬는 대화를 깨운다 — inbox_watch.py
+
+session-start·user-prompt 때 우편함도 본다 (server_url이 있을 때만, 검색과 함께 돈다).
+- Claude Code·Codex: 안 읽은 편지가 있으면 세션 시작·질문마다 응답 JSON의 systemMessage로 사용자 화면에 한 줄 (대화에는 안 넣음).
+- Antigravity: 화면 줄이 없어 안 읽은 수가 늘었을 때만 대화에 한 줄 넣는다.
+
+훅은 절대 에이전트를 막지 않는다: 어떤 오류도 기록 파일에만 남기고 종료 코드 0.
+"""
+
+from __future__ import annotations
+
+import json
+import os
+import subprocess
+import sys
+from collections.abc import Callable
+from concurrent.futures import ThreadPoolExecutor
+from pathlib import Path
+from typing import Any
+
+from . import brief_file, inbox_watch, release, unstick
+from .client import Hit, MemoryClient
+from .inbox import InboxClient, Unread, unread_status
+from .redaction import redact
+from .state import log, safe_name, state_dir
+from .transcripts import PARSERS
+
+__all__ = ["AGENTS", "log", "main", "run", "state_dir"]
+
+AGENTS = ("claude-code", "codex", "antigravity")
+UNSTICK_AGENTS = ("claude-code", "codex")  # Stop 훅이 decision: block 을 받는 에이전트
+MIN_PROMPT_CHARS = 10
+MIN_SCORE = float(os.environ.get("FOLIO_MEMORY_MIN_SCORE", "0.5"))
+TOP_K = int(os.environ.get("FOLIO_MEMORY_TOP_K", "5"))
+RECALL_TIMEOUT = float(os.environ.get("FOLIO_MEMORY_HOOK_TIMEOUT", "4"))
+
+
+# ── 입력 모양 맞추기 ──
+def normalize(agent: str, payload: dict) -> dict:
+    """에이전트마다 다른 입력을 하나로: session_id, cwd, prompt, transcript_path, subagent, first_invocation."""
+    if agent == "antigravity":
+        ws = payload.get("workspacePaths") or []
+        conv = str(payload.get("conversationId") or "")
+        root = str(payload.get("rootConversationId") or conv)
+        return {
+            "session_id": conv,
+            "cwd": payload.get("cwd") or (ws[0] if ws else ""),
+            "prompt": payload.get("lastUserInput") or "",
+            "transcript_path": payload.get("transcriptPath") or "",
+            "subagent": bool(root and root != conv),
+            "first_invocation": not payload.get("invocationNum"),
+            "source": "",
+        }
+    return {
+        "session_id": str(payload.get("session_id") or ""),
+        "cwd": payload.get("cwd") or "",
+        "prompt": payload.get("prompt") or "",
+        "transcript_path": payload.get("transcript_path") or "",
+        "subagent": bool(payload.get("agent_id")),
+        "first_invocation": True,
+        "source": str(payload.get("source") or ""),
+    }
+
+
+def emit(agent: str, event: str, context: str | None, unread: Unread | None = None, inp: dict | None = None) -> dict:
+    """context는 대화(모델)에, 안 읽은 편지는 Claude Code·Codex에선 사용자 화면(systemMessage)에만 보인다."""
+    if agent == "antigravity":  # 화면 줄이 없어, 안 읽은 수가 늘었을 때만 대화에 한 줄 붙인다
+        if event == "user-prompt" and unread is not None and inp is not None:
+            notice = _safe(agent, "inbox-notice", inbox_watch.prompt_notice, agent, inp, unread)
+            context = "\n\n".join(x for x in (context, notice) if x) or None
+        return {"injectSteps": [{"systemMessage": {"systemMessage": context}}]} if context else {}
+    out: dict = {}
+    if context:
+        name = {"session-start": "SessionStart", "user-prompt": "UserPromptSubmit"}[event]
+        out["hookSpecificOutput"] = {"hookEventName": name, "additionalContext": context}
+    status = unread_status(unread) if unread else None
+    if status:
+        out["systemMessage"] = status
+    return out
+
+
+def repo_of(cwd: str) -> str | None:
+    if not cwd:
+        return None
+    try:
+        top = subprocess.run(["git", "-C", cwd, "rev-parse", "--show-toplevel"], capture_output=True, text=True, timeout=1)
+        if top.returncode == 0 and top.stdout.strip():
+            return Path(top.stdout.strip()).name
+    except (OSError, subprocess.SubprocessError):
+        pass
+    return Path(cwd).name or None
+
+
+# ── 세션별 상태 (읽은 위치, 이미 넣은 기억) ──
+def _state_file(agent: str, session_id: str) -> Path:
+    d = state_dir() / "sessions"
+    d.mkdir(parents=True, exist_ok=True)
+    return d / f"{agent}-{safe_name(session_id)}.json"
+
+
+def load_state(agent: str, session_id: str) -> dict:
+    try:
+        return json.loads(_state_file(agent, session_id).read_text())
+    except (OSError, ValueError):
+        return {}
+
+
+def save_state(agent: str, session_id: str, st: dict) -> None:
+    f = _state_file(agent, session_id)
+    tmp = f.with_suffix(".tmp")
+    tmp.write_text(json.dumps(st))
+    tmp.replace(f)
+
+
+# ── 동작 ──
+def format_brief(b: dict, agent: str = "") -> str | None:
+    parts = [f"## {t}\n{body}" for t, body in brief_file.sections(b, agent)]
+    if not parts:
+        return None
+    return "<folio-memory-brief>\n" + "\n\n".join(parts) + "\n</folio-memory-brief>"
+
+
+def _age(h: Hit) -> str:
+    if h.age_days is None:
+        return ""
+    return "오늘" if h.age_days == 0 else f"{h.age_days}일 전"
+
+
+def format_hits(hits: list[Hit]) -> str | None:
+    if not hits:
+        return None
+    lines = ["<folio-memory>", "관련 기억 (folio-memory 검색, 바뀌었을 수 있으니 날짜를 보고 판단):"]
+    for h in hits:
+        meta = " · ".join(x for x in (h.source, _age(h), h.repo) if x)
+        lines.append(f"- [{meta}] {h.text.strip()}")
+    lines.append("</folio-memory>")
+    return "\n".join(lines)
+
+
+RESET_SOURCES = ("clear", "compact")  # 대화가 비워지는 SessionStart source
+# 우편함도 같이 보는 훅. Antigravity는 세션 시작 때 보여 줄 곳이 없어 질문 때만 본다.
+INBOX_EVENTS = {
+    "claude-code": ("session-start", "user-prompt"),
+    "codex": ("session-start", "user-prompt"),
+    "antigravity": ("user-prompt",),
+}
+# 세션 시작 훅 한도는 5초라 우편함은 짧게 본다 (느려도 브리프를 잃지 않게).
+INBOX_TIMEOUT = {"session-start": 2.0, "user-prompt": RECALL_TIMEOUT}
+
+
+def brief_for(client: MemoryClient, agent: str) -> dict:
+    """이 세션이 받을 브리프. 칸은 토큰의 에이전트(기기, 예: macbook)로 정해진다.
+
+    토큰에 에이전트 이름이 없으면(예전 키) 플러그인 이름(claude-code 등) 칸을 받는다."""
+    data = client.brief()
+    if isinstance(data, dict) and "shared" in data and not data.get("agent"):
+        data = client.brief(agent=agent)
+    return data
+
+
+def on_session_start(client: MemoryClient, agent: str, inp: dict) -> str | None:
+    if inp["session_id"] and inp["source"] in RESET_SOURCES:
+        inbox_watch.reset_told(agent, inp["session_id"])
+    data = brief_for(client, agent)
+    try:
+        brief_file.write(agent, data)
+    except OSError as e:  # 파일을 못 써도 예전처럼 대화에는 넣는다
+        log(f"{agent} brief file: {type(e).__name__}: {e}")
+        return format_brief(data, agent)
+    if brief_file.imported(agent):  # CLAUDE.md가 파일을 가져온다 → 같은 글을 두 번 넣지 않는다
+        return None
+    return format_brief(data, agent)
+
+
+def on_user_prompt(client: MemoryClient, agent: str, inp: dict) -> str | None:
+    prompt = (inp["prompt"] or "").strip()
+    if inp["subagent"] or not inp["first_invocation"] or len(prompt) < MIN_PROMPT_CHARS or prompt.startswith("/"):
+        return None
+    if private(inp["cwd"]):  # 질문도 검색하러 나가지 않는다
+        return None
+    st = load_state(agent, inp["session_id"])
+    seen = set(st.get("injected", []))
+    hits = client.recall(
+        redact(prompt[:8000])[:4000],  # 넉넉히 자른 글을 가린 뒤 자른다: 자른 자리에 걸린 키는 모양이 깨져 못 알아본다
+        top_k=TOP_K,
+        repo=repo_of(inp["cwd"]),
+        agent=agent,
+        min_score=MIN_SCORE,
+        session_id=inp["session_id"] or None,
+        timeout=RECALL_TIMEOUT,
+    )
+    fresh = [h for h in hits if h.id not in seen]
+    if fresh and inp["session_id"]:
+        st["injected"] = sorted(seen | {h.id for h in fresh})[-500:]
+        save_state(agent, inp["session_id"], st)
+    return format_hits(fresh)
+
+
+def private(cwd: str) -> bool:
+    """기억과 이어 주지 않을 폴더 (FOLIO_MEMORY_SKIP_DIRS). 그 아래 폴더도 같다."""
+    dirs = tuple(p.strip() for p in os.environ.get("FOLIO_MEMORY_SKIP_DIRS", "").split(os.pathsep) if p.strip())
+    return inbox_watch.skipped_dir(cwd, dirs)
+
+
+def on_stop(client: MemoryClient, agent: str, inp: dict) -> str | None:
+    path, sid = inp["transcript_path"], inp["session_id"]
+    if inp["subagent"] or not path or not sid:
+        return None
+    st = load_state(agent, sid)
+    offset = st.get("offset", 0) if st.get("path") == path else 0
+    lines, end = PARSERS[agent](path, offset)
+    if private(inp["cwd"]):  # 올리지 않되 자리는 옮긴다: 나중에 다른 폴더로 옮겨도 여기서 한 말은 올라가지 않는다
+        lines = []
+    if lines:
+        r = client.upload_lines(sid, lines, repo=repo_of(inp["cwd"]), agent=agent)
+        log(f"{agent} {sid}: uploaded {r['inserted']} new / {r['duplicates']} dup")
+    st.update({"path": path, "offset": end})
+    save_state(agent, sid, st)
+    return None
+
+
+HANDLERS = {"session-start": on_session_start, "user-prompt": on_user_prompt, "stop": on_stop}
+
+
+def _safe(agent: str, event: str, fn: Callable[..., Any], *args: Any) -> Any:
+    try:
+        return fn(*args)
+    except Exception as e:  # noqa: BLE001 - 훅은 실패해도 에이전트를 막지 않는다
+        log(f"{agent} {event} failed: {type(e).__name__}: {e}")
+        return None
+
+
+def run(event: str, agent: str, stdin_text: str, client: MemoryClient | None = None, inbox: InboxClient | None = None) -> dict:
+    if agent not in AGENTS:
+        raise ValueError(f"agent must be one of {AGENTS}")
+    if event == "pre-invocation":  # Antigravity는 프롬프트 훅 이름이 다르다
+        event = "user-prompt"
+    try:
+        payload = json.loads(stdin_text or "{}")
+    except ValueError:
+        payload = {}
+    payload = payload if isinstance(payload, dict) else {}
+    inp = normalize(agent, payload)
+    client = client or MemoryClient()
+    if not client.config.configured:
+        log("not configured: run 'folio-memory login' or set FOLIO_MEMORY_API_KEY")
+        return {}
+    if event == "unstick":  # 멈추지 말라는 답을 모르는 에이전트는 쓰지 않는다
+        if agent not in UNSTICK_AGENTS or private(inp["cwd"]):
+            return {}
+        return _safe(agent, event, unstick.decide, client, agent, payload, repo_of(inp["cwd"])) or {}
+    if event not in HANDLERS:
+        log(f"{agent}: unknown hook event {event!r}")
+        return {}
+    inbox = inbox or InboxClient(client.config)
+    unread: Unread | None = None
+    # 우편함 확인과 판 맞추기(세션 시작 때)는 검색과 같이 돌린다 (훅 시간 한도 안에서 하나가 다른 하나를 기다리지 않게).
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        notice = (
+            pool.submit(_safe, agent, "inbox-notice", inbox_watch.prompt_unread, inbox, inp, INBOX_TIMEOUT[event])
+            if event in INBOX_EVENTS[agent] and inbox.configured
+            else None
+        )
+        synced = pool.submit(_safe, agent, "release", release.tick, inbox, agent) if event == "session-start" and inbox.configured else None
+        context = _safe(agent, event, HANDLERS[event], client, agent, inp)
+        unread = notice.result() if notice else None
+        if synced:
+            synced.result()
+    return {} if event == "stop" else emit(agent, event, context, unread, inp)
+
+
+def main(argv: list[str] | None = None) -> int:
+    argv = argv if argv is not None else sys.argv[1:]
+    event = argv[0] if argv else ""
+    agent = argv[argv.index("--agent") + 1] if "--agent" in argv else "claude-code"
+    if event == "inbox-watch":
+        code, message = inbox_watch.run_hook(agent, sys.stdin.read())
+        if code == 2:
+            sys.stderr.write(message + "\n")
+            sys.stderr.flush()
+        return code
+    out = run(event, agent, sys.stdin.read())
+    if out:
+        sys.stdout.write(json.dumps(out, ensure_ascii=False))
+    return 0

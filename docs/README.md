@@ -27,7 +27,7 @@
 
 | 문서 | 내용 |
 |---|---|
-| [Claude Code](claude-code.md) · [Antigravity](antigravity.md) | 플러그인 |
+| [Claude Code](claude-code.md) · [Codex](codex.md) · [Antigravity](antigravity.md) | 플러그인 |
 | [MCP 연결](mcp.md) | 설정 예, 도구 전체 |
 | [명령줄](cli.md) · [파이썬](usage.md) | 터미널과 코드에서 쓰기 |
 | [우편함](inbox.md) · [웹훅](inbox-webhook.md) | 에이전트끼리 편지 주고받기 |

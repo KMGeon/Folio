@@ -42,7 +42,7 @@ Folio picks up the facts they drop like acorns, keeps them in a library inside a
   <img src="docs/assets/agents.png" width="100%" alt="Claude Code, Codex, Antigravity and MCP agents sharing one tree library. One squirrel carries an acorn in, another carries a brief out">
 </p>
 
-Claude Code and Antigravity connect through a plugin; Codex and other agents connect over MCP.
+Claude Code, Codex and Antigravity connect through a plugin; other agents connect over MCP.
 
 ## Plant it
 

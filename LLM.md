@@ -10,7 +10,7 @@ Folio 저장소 자체를 고치는 중이라면 이 문서가 아니라 [`AGENT
 
 | 상황 | 쓸 것 |
 |---|---|
-| Claude Code · Antigravity | 플러그인 (대화 저장과 기억 넣기가 자동) |
+| Claude Code · Codex · Antigravity | 플러그인 (대화 저장과 기억 넣기가 자동) |
 | MCP를 쓰는 다른 에이전트 | `folio-memory mcp` (stdio) |
 | 파이썬 앱 | `folio_memory` SDK |
 | 셸 스크립트 | `folio-memory` CLI |

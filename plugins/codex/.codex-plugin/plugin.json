@@ -1,0 +1,24 @@
+{
+  "name": "folio-memory",
+  "version": "0.8.0",
+  "description": "folio-memory for Codex: 세션 시작에 브리프, 매 프롬프트에 관련 기억을 넣고, 대화 기록을 서버로 올린다. folio 우편함 도구와 새 편지 알림",
+  "author": {
+    "name": "KMGeon"
+  },
+  "repository": "https://github.com/KMGeon/Folio",
+  "license": "Apache-2.0",
+  "keywords": [
+    "memory",
+    "folio",
+    "mcp"
+  ],
+  "skills": "./skills/",
+  "mcpServers": "./.mcp.json",
+  "hooks": "./hooks/hooks.json",
+  "interface": {
+    "displayName": "Folio Memory",
+    "shortDescription": "여러 에이전트가 함께 쓰는 기억과 우편함",
+    "developerName": "KMGeon",
+    "category": "Productivity"
+  }
+}

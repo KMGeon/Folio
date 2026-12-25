@@ -1,4 +1,4 @@
-"""CLI · 플러그인 2종(Claude Code·Antigravity) · stdio MCP 를 실제 서버에 붙여 확인."""
+"""CLI · 플러그인 3종(Claude Code·Codex·Antigravity) · stdio MCP 를 실제 서버에 붙여 확인."""
 
 from __future__ import annotations
 
@@ -95,6 +95,7 @@ def _hook(plugin: str, agent: str, event: str, payload: dict, env) -> dict:
 
 CASES = [
     ("claude-code", "claude-code", "claude.jsonl", "UserPromptSubmit", "user-prompt"),
+    ("codex", "codex", "codex.jsonl", "UserPromptSubmit", "user-prompt"),
     ("antigravity", "antigravity", "antigravity.jsonl", None, "pre-invocation"),
 ]
 
@@ -119,7 +120,7 @@ def test_plugin_hooks(plugin, agent, fixture, event_name, prompt_event, cli_env,
     _hook(plugin, agent, "stop", base, cli_env)
     _hook(plugin, agent, "stop", base, cli_env)  # 두 번 불러도 같은 줄은 다시 안 올림
     n = int(stack.sql(f"select count(*) from memory_raw_lines where session_id='{sid}'"))
-    expected = {"claude.jsonl": 3, "antigravity.jsonl": 2}[fixture]
+    expected = {"claude.jsonl": 3, "codex.jsonl": 4, "antigravity.jsonl": 2}[fixture]
     assert n == expected
     assert stack.sql(f"select distinct agent from memory_raw_lines where session_id='{sid}'") == agent
     stored = stack.sql(f"select string_agg(text, ' ') from memory_raw_lines where session_id='{sid}'")
@@ -160,7 +161,7 @@ def test_plugin_hook_fails_open_when_server_down(tmp_path):
     assert "failed" in (tmp_path / "hook.log").read_text()
 
 
-@pytest.mark.parametrize("plugin", ["claude-code", "antigravity"])
+@pytest.mark.parametrize("plugin", ["claude-code", "codex", "antigravity"])
 def test_plugin_manifests_point_to_real_files(plugin):
     base = PLUGINS / plugin
     texts = [p.read_text() for p in base.rglob("*.json") if "lib" not in p.parts]
@@ -170,7 +171,7 @@ def test_plugin_manifests_point_to_real_files(plugin):
     assert (base / "bin" / "folio-memory").stat().st_mode & 0o111
 
 
-@pytest.mark.parametrize("plugin", ["claude-code", "antigravity"])
+@pytest.mark.parametrize("plugin", ["claude-code", "codex", "antigravity"])
 def test_mcp_bridge_from_plugin(plugin, cli_env, client):
     client.remember("[work/mcp-bridge] MCP 다리로 찾을 사실: 리랭커 후보 30개", idempotency_key="mcp:bridge")
     msgs = [
@@ -250,6 +251,25 @@ def test_claude_stop_hook_wakes_session_on_new_letter(folio, tmp_path):
         timeout=30,
     )
     assert (again.returncode, again.stderr) == (0, "")
+
+
+def test_codex_package_is_complete():
+    """Codex가 읽는 파일들이 서로 맞물리는지: 마켓 → 플러그인 폴더 → 훅·MCP·스킬."""
+    repo = PLUGINS.parent
+    (entry,) = json.loads((repo / ".agents" / "plugins" / "marketplace.json").read_text())["plugins"]
+    base = repo / entry["source"]["path"]
+    manifest = json.loads((base / ".codex-plugin" / "plugin.json").read_text())
+    assert manifest["name"] == entry["name"] and (base / manifest["skills"] / "remember" / "SKILL.md").is_file()
+    server = json.loads((base / manifest["mcpServers"]).read_text())["mcpServers"]["folio-memory"]
+    assert (base / server["cwd"] / server["args"][0]).is_file()
+    assert "FOLIO_MEMORY_API_KEY" in server["env_vars"]  # Codex는 적어 준 환경 변수만 MCP 서버에 넘긴다
+    hooks = json.loads((base / manifest["hooks"]).read_text())["hooks"]
+    handlers = {event: [h for g in groups for h in g["hooks"]] for event, groups in hooks.items()}
+    for h in (h for hs in handlers.values() for h in hs):
+        assert h["command"].startswith('python3 "${PLUGIN_ROOT}/bin/folio-memory" hook ') and h["command"].endswith("--agent codex")
+    for event in ("SessionStart", "UserPromptSubmit"):
+        assert handlers[event][0]["additionalContextLimit"] == 0  # 처음 값이면 긴 브리프가 2,500토큰에서 잘린다
+    assert handlers["SessionEnd"][0]["timeout"] <= 3  # Codex가 받는 최대
 
 
 def test_antigravity_prompt_hook_tells_unread_count(folio, tmp_path):

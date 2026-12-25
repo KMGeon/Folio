@@ -104,9 +104,21 @@ def test_parse_antigravity_ignores_partial_line():
     assert end < (FX / "antigravity.jsonl").stat().st_size  # 덜 쓴 마지막 줄은 다음에
 
 
+def test_parse_codex_reads_only_what_was_said(tmp_path):
+    f = fake_secrets.render("codex.jsonl", tmp_path)
+    lines, end = transcripts.parse_codex(str(f))
+    # 환경 안내·훅이 넣은 글(response_item)은 빠지고, 같은 말이 두 번 들어가지 않는다. 옛 판의 줄도 읽는다
+    assert [(ln["role"], ln["uuid"]) for ln in lines[:2]] == [("user", "cx-u1"), ("assistant", "cx-a1")]
+    assert lines[0]["text"].endswith("이고 포트는 8891로 확정") and MASK in lines[0]["text"] and fake_secrets.GITHUB not in lines[0]["text"]
+    assert [(ln["role"], ln["text"]) for ln in lines[2:]] == [("user", "옛 판이 남긴 질문"), ("assistant", "옛 판이 남긴 답")]
+    assert all(ln["uuid"].startswith("codex:") for ln in lines[2:]) and lines[1]["ts"] == "2026-12-26T01:00:03.000Z"
+    assert end < f.stat().st_size and transcripts.parse_codex(str(f), end) == ([], end)  # 덜 쓴 마지막 줄은 다음에
+
+
 def test_detect(claude_fx):
     assert transcripts.detect(str(claude_fx)) == "claude-code"
     assert transcripts.detect(str(FX / "antigravity.jsonl")) == "antigravity"
+    assert transcripts.detect(str(FX / "codex.jsonl")) == "codex"
 
 
 def test_offset_reset_when_file_shrinks(tmp_path, claude_fx):
@@ -157,7 +169,7 @@ def _state(tmp_path, monkeypatch):
     monkeypatch.delenv("CLAUDE_CONFIG_DIR", raising=False)
 
 
-@pytest.mark.parametrize("agent", ["claude-code"])
+@pytest.mark.parametrize("agent", ["claude-code", "codex"])
 def test_hook_claude_style(agent):
     c = FakeClient()
     out = hooks.run("session-start", agent, json.dumps({"session_id": "s1", "cwd": "/tmp"}), c)
@@ -303,6 +315,8 @@ def test_brief_install_keeps_existing_text_and_follows_config_dir(tmp_path, monk
     assert brief_file.imported("claude-code")
     with pytest.raises(ValueError):
         brief_file.install("antigravity")  # 아직 방법 없음
+    with pytest.raises(ValueError):
+        brief_file.install("codex")  # AGENTS.md에는 가져오기가 없다
 
 
 def test_brief_file_kept_when_server_fails_and_old_server_shape():

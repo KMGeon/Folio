@@ -79,10 +79,11 @@ def test_session_start_spawns_once_when_differs(folio, cfg, monkeypatch):
     assert folio.profiles[ME]["version"] == __version__ and folio.profiles[ME]["check_ok"] is True
 
 
-def test_session_start_antigravity_reports_but_never_updates(folio, cfg, monkeypatch):
+@pytest.mark.parametrize("agent", ["antigravity", "codex"])
+def test_session_start_others_report_but_never_update(agent, folio, cfg, monkeypatch):
     _want(folio, NEWER)
     spawned: list[str] = []
-    _session_start(cfg, spawned, monkeypatch, agent="antigravity")
+    _session_start(cfg, spawned, monkeypatch, agent=agent)
     assert spawned == [] and _reports(folio) == 1
     assert "손으로 업데이트" in folio.profiles[ME]["check_detail"]
 
