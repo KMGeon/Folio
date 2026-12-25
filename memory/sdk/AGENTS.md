@@ -8,4 +8,4 @@
 - 우편함(`inbox.py`·`inbox_watch.py`)은 server `inbox/router.py`의 모양을 따른다. 시험의 가짜 서버는 `tests/fake_folio.py`.
 - 판 번호는 `_version.py` 한 곳 (+ `pyproject.toml`). 플러그인 `plugin.json` 판도 같이 올린다.
 - 고친 뒤 (memory 폴더에서): `uv run ruff check sdk && uv run pyright && uv run pytest -q sdk/tests`
-  → 루트에서 `python3 plugins/sync.py` → `uv run pytest -q tests/integration` (docker).
+  → 루트에서 `python3 integrations/sync.py` → `uv run pytest -q tests/integration` (docker).

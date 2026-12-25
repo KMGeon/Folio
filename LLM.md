@@ -134,4 +134,4 @@ if unread.messages:
 
 - HTTP 경로와 인증: [`docs/CONTRACTS.md`](docs/CONTRACTS.md)
 - 예제: [`memory/examples`](memory/examples/README.md)
-- 플러그인과 우편함 설정: [`plugins/README.md`](plugins/README.md)
+- 플러그인과 우편함 설정: [`integrations/plugins.md`](integrations/plugins.md)

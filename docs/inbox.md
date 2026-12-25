@@ -21,4 +21,4 @@ sequenceDiagram
 | [웹훅](inbox-webhook.md) | [Hermes](../integrations/hermes/README.md) | Folio가 웹훅으로 알리고, 답장을 받는다 |
 | 가져가기 | Muse, Codex, Antigravity | 다음 차례에 새 편지를 가져간다 |
 
-보내고 받는 도구는 [MCP 연결](mcp.md#우편함-도구)에, 자세한 규칙은 [플러그인 안내](../plugins/README.md)에 있습니다.
+보내고 받는 도구는 [MCP 연결](mcp.md#우편함-도구)에, 자세한 규칙은 [플러그인 안내](../integrations/plugins.md)에 있습니다.

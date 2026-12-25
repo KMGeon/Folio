@@ -135,8 +135,8 @@ export const INSTALL_WAYS: InstallWay[] = [
           MAKE_TOKEN,
           {
             title: "플러그인 설치하기",
-            description: "agy, Git, Python 3.10 이상이 필요합니다. 저장소가 있으면 plugins/antigravity에서 설치 스크립트만 실행하세요.",
-            ...terminal(`git clone ${GITHUB_URL}.git\ncd Folio/plugins/antigravity\n./install.sh`),
+            description: "agy, Git, Python 3.10 이상이 필요합니다. 저장소가 있으면 integrations/antigravity에서 설치 스크립트만 실행하세요.",
+            ...terminal(`git clone ${GITHUB_URL}.git\ncd Folio/integrations/antigravity\n./install.sh`),
           },
           {
             title: LOGIN,

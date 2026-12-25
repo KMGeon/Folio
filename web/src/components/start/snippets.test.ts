@@ -56,7 +56,7 @@ describe("install snippets", () => {
 
   test("Antigravity runs the repository's install script and logs in from the same folder", () => {
     const codes = codesOf("antigravity");
-    expect(codes[0]).toContain("cd Folio/plugins/antigravity\n./install.sh");
+    expect(codes[0]).toContain("cd Folio/integrations/antigravity\n./install.sh");
     expect(codes[1]).toBe(`python3 bin/folio-memory login --server ${ORIGIN}`);
   });
 

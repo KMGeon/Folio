@@ -4,6 +4,8 @@
 
 ## [다음 버전]
 
+- 플러그인 폴더를 저장소의 `plugins/`에서 `integrations/`로 옮겼습니다. 이미 설치한 플러그인은 그대로 쓰면 됩니다. Antigravity는 `integrations/antigravity`에서 설치하고, 예전 `plugins/antigravity`에서도 됩니다.
+
 ## [0.9.0] - 2026-12-26
 
 - Codex 플러그인에 처음 연결할 때 쓰는 `folio-setup` 스킬을 넣었습니다. 설치 화면에서 필요한 준비물과 훅을 허락하면 올라가는 내용을 읽고, 예시 질문으로 기억과 우편함을 확인할 수 있습니다.

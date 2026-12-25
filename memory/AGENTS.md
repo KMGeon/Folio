@@ -71,5 +71,5 @@ uv run python scripts/bench.py       # 2만 건 넣고 0001(before)·최신(afte
 ```
 
 - 이미지가 없으면: `docker build -t folio-memory-postgres:0.8.7-bigm docker/postgres`.
-- SDK(`sdk/`)를 고쳤으면 저장소 루트에서 `python plugins/sync.py`.
+- SDK(`sdk/`)를 고쳤으면 저장소 루트에서 `python integrations/sync.py`.
 - 검색 순위(`search/service.py`)나 지시문(`providers/llm/prompts.py`)을 바꾸면 실제 데이터로 다시 재고 PR에 숫자를 적는다.

@@ -11,7 +11,7 @@ make check     # 전체 검사 (푸시할 때도 자동으로 돈다)
 
 전체를 띄워 보려면 `selfhost/setup.sh`를 돌립니다. 저장소 안에서는 소스로 빌드합니다. AI 키 없이 보려면 `MEMORY_FAKE_MODELS=1 ./setup.sh`입니다.
 
-폴더별 안내는 `memory/AGENTS.md`, `server/AGENTS.md`, `web/AGENTS.md`, `plugins/AGENTS.md`에 있습니다.
+폴더별 안내는 `memory/AGENTS.md`, `server/AGENTS.md`, `web/AGENTS.md`, `integrations/AGENTS.md`에 있습니다.
 
 ## 함께 지킬 것
 
@@ -22,7 +22,7 @@ SDK 함수, 환경 변수, MCP 도구를 바꾸면 AI용 사용 안내인 [`LLM.
 ## PR
 
 - `main`에 직접 커밋하지 않습니다. 이유 하나에 커밋 하나, 제목은 `feat: 한국어 요약` 모양입니다.
-- 쓰는 사람이 알아챌 변경이면 `CHANGELOG.md`(서버)나 `plugins/CHANGELOG.md`(플러그인)의 **[다음 버전]** 칸에 한 줄 적습니다.
+- 쓰는 사람이 알아챌 변경이면 `CHANGELOG.md`(서버)나 `integrations/CHANGELOG.md`(플러그인)의 **[다음 버전]** 칸에 한 줄 적습니다.
 - 커밋 작성자 이메일은 GitHub 가림 주소(`…@users.noreply.github.com`)여야 합니다.
 - `main`에 합쳐도 배포되지 않습니다. 릴리스할 때만 나갑니다.
 

@@ -10,8 +10,8 @@
 에이전트마다 다른 것은 설정 파일(훅 이름·입력 모양)뿐이고, 그 차이는 `folio_memory/hooks.py`의 `normalize`·`emit`에 모여 있다.
 
 ```
-python3 plugins/sync.py          # memory/sdk → 각 플러그인 lib/ 복사
-python3 plugins/sync.py --check  # 복사본이 원본과 같은지 (통합 테스트가 확인)
+python3 integrations/sync.py          # memory/sdk → 각 플러그인 lib/ 복사
+python3 integrations/sync.py --check  # 복사본이 원본과 같은지 (통합 테스트가 확인)
 ```
 
 ## 설정: 주소 두 개

@@ -1,6 +1,6 @@
 # 변경 기록
 
-Folio 서버 묶음(server·memory·web·db 이미지와 설치 묶음)의 버전별 변경입니다. 에이전트 플러그인은 [`plugins/CHANGELOG.md`](plugins/CHANGELOG.md)에 따로 적습니다.
+Folio 서버 묶음(server·memory·web·db 이미지와 설치 묶음)의 버전별 변경입니다. 에이전트 플러그인은 [`integrations/CHANGELOG.md`](integrations/CHANGELOG.md)에 따로 적습니다.
 
 버전은 [유의적 버전](https://semver.org/lang/ko/)을 따릅니다. 1.0 전에는 가운데 숫자가 오를 때 손으로 할 일이 생길 수 있고, 그때는 **업데이트할 때 할 일**에 적습니다.
 

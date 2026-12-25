@@ -8,7 +8,7 @@ Google Antigravity의 명령줄(`agy`)에 붙이는 플러그인입니다. 기�
 
 ```bash
 git clone https://github.com/KMGeon/Folio
-cd Folio/plugins/antigravity
+cd Folio/integrations/antigravity
 ./install.sh
 python3 bin/folio-memory login --server https://folio.example.com
 python3 bin/folio-memory status

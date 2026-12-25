@@ -67,7 +67,7 @@ claude plugin marketplace update folio-memory
 claude plugin update folio-memory@folio-memory
 ```
 
-바뀐 점은 [플러그인 변경 기록](../plugins/CHANGELOG.md)에 있습니다.
+바뀐 점은 [플러그인 변경 기록](../integrations/CHANGELOG.md)에 있습니다.
 
 ## 지우기
 

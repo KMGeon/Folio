@@ -33,5 +33,5 @@ Codex에서 folio-memory(개인 기억 서버)를 쓰게 해 주는 플러그인
 
 `.codex-plugin/plugin.json`에 설치 화면 설명과 예시 질문, 처음 연결할 때 쓸 스킬을 적는다. 그림과 스킬의 경로는 이 플러그인 폴더를 기준으로 한다. `assets/icon.png`는 웹의 `web/src/app/icon.png`를 설치 묶음에 복사한 파일이다.
 
-`lib/folio_memory`는 `memory/sdk/src/folio_memory`의 복사본이다. 원본을 고친 뒤 `python3 plugins/sync.py`를 돌린다.
+`lib/folio_memory`는 `memory/sdk/src/folio_memory`의 복사본이다. 원본을 고친 뒤 `python3 integrations/sync.py`를 돌린다.
 훅 에이전트 이름은 `--agent codex`. 고친 것을 써 보려면 `codex plugin marketplace add <이 저장소 폴더>` 뒤 `codex plugin add folio-memory@folio-memory`.

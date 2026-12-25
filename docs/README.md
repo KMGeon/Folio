@@ -58,7 +58,7 @@
 
 | 문서 | 내용 |
 |---|---|
-| [바뀐 점](../CHANGELOG.md) · [플러그인 바뀐 점](../plugins/CHANGELOG.md) | 버전마다 달라진 것 |
+| [바뀐 점](../CHANGELOG.md) · [플러그인 바뀐 점](../integrations/CHANGELOG.md) | 버전마다 달라진 것 |
 | [벤치마크](benchmark.md) | LoCoMo 결과와 읽는 법 |
 
 ## 고치는 사람

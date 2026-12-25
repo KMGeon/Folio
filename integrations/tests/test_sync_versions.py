@@ -1,4 +1,4 @@
-"""plugins/sync.py --check: server 가 아는 플러그인 판(PLUGIN_VERSION)이 plugin.json 과 같아야 한다."""
+"""integrations/sync.py --check: server 가 아는 플러그인 판(PLUGIN_VERSION)이 plugin.json 과 같아야 한다."""
 
 import sys
 import tempfile
