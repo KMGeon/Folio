@@ -44,9 +44,6 @@ const ICONS = {
   key: [
     "............", "............", "..KKKK......", ".KNNNNK.....", "KNmKKNNK....", "KNK..KNKKKKK", "KNK..KNNNNNK", "KNNKKNNKNKNK", ".KNNNNKKNKNK", "..KKKK.K.K.K", "............", "............",
   ],
-  code: [
-    "KKKKKKKKKKKK", "KSSSSSSSSSSK", "KKKKKKKKKKKK", "KTTTTTTTTTTK", "KTGTTTTTTTTK", "KTTGTTTTTTTK", "KTTTGTTTTTTK", "KTTGTTTTTTTK", "KTGTTGGGGTTK", "KTTTTTTTTTTK", "KKKKKKKKKKKK", "............",
-  ],
   bars: [
     "........KKKK", "........KGGK", "....KKKKKGGK", "....KNNKKGGK", "....KNNKKGGK", "KKKKKNNKKGGK", "KBBKKNNKKGGK", "KBBKKNNKKGGK", "KBBKKNNKKGGK", "KBBKKNNKKGGK", "KKKKKKKKKKKK", "............",
   ],

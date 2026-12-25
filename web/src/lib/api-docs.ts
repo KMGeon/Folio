@@ -1,5 +1,5 @@
 /**
- * The public agent API, described once. The API docs screen and /llms.txt both
+ * The public agent API, described once. The public API docs and /llms.txt both
  * read from here, so they never drift apart.
  *
  * The server mounts the memory service at `/memory` and forwards `/memory/<path>` to
@@ -454,7 +454,7 @@ export function buildLlmsTxt(origin: string): string {
     "## Other ways to connect",
     `- Claude Code 플러그인(folio-memory): url에 ${base}, api_key에 토큰을 넣습니다.`,
     `- MCP 서버: ${base}/mcp 에 Authorization: Bearer <토큰>.`,
-    `- 사람이 읽는 문서: ${origin}/api-docs`,
+    `- 사람이 읽는 문서: ${origin}/docs/api`,
     "",
   );
   return out.join("\n");

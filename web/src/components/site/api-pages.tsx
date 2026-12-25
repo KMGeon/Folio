@@ -2,10 +2,10 @@
 
 import Link from "next/link";
 
-import { ApiAuth, ApiEndpoints, ApiErrors } from "@/components/api-docs/api-docs-view";
 import { API_SECTIONS, ERROR_CODES, authRules, sectionLines } from "@/lib/api-docs";
 import { useSiteOrigin } from "@/lib/site-origin";
 
+import { ApiAuth, ApiEndpoints, ApiErrors } from "./api-reference";
 import { DocFrame } from "./doc-frame";
 
 /** Shown until the browser says which site this is, so the page is whole from the first byte. */

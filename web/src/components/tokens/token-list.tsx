@@ -16,6 +16,7 @@ import { revokeToken, tokensQueryKey, useTokens } from "@/lib/api/tokens";
 import type { ApiTokenInfo } from "@/lib/api/types";
 import { formatDateTime } from "@/lib/format";
 
+import { AgentPrompt } from "./agent-prompt";
 import { CreateTokenDialog } from "./create-token-dialog";
 import { scopeLabel } from "./token-scopes";
 
@@ -37,7 +38,7 @@ export function TokensView() {
   const router = useRouter();
   const pathname = usePathname();
   const searchParams = useSearchParams();
-  // `/tokens?new=1` (links on the start screen, the API docs and the Dream notice) opens the dialog.
+  // `/tokens?new=1` (links on the start screen, the public API docs and the Dream notice) opens the dialog.
   const wantsNew = searchParams.get("new") === "1";
   const [creating, setCreating] = useState(wantsNew);
   const [seenNew, setSeenNew] = useState(wantsNew);
@@ -174,6 +175,8 @@ export function TokensView() {
       ) : (
         <DataTable label="토큰 목록" rows={rows} columns={columns} rowKey={(row) => row.id} />
       )}
+
+      <AgentPrompt />
 
       <CreateTokenDialog open={creating} onOpenChange={handleCreateOpenChange} />
       <ConfirmDialog

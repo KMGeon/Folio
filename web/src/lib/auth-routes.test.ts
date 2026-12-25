@@ -51,7 +51,6 @@ describe("authRedirect", () => {
       expect(authRedirect(path, "", true)).toBeNull();
     }
     expect(authRedirect("/docsx", "", false)).toBe("/login?next=%2Fdocsx");
-    expect(authRedirect("/api-docs", "", false)).toBe("/login?next=%2Fapi-docs");
   });
 
   test("sends visitors with a cookie from the main page to the home screen", () => {

@@ -1,29 +1,21 @@
 "use client";
 
-import { FileText } from "lucide-react";
-
 import Link from "next/link";
 import { Badge, type BadgeVariant } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { CodeBlock } from "@/components/app/code-block";
-import { CopyButton } from "@/components/app/copy-button";
-import { PageHeader } from "@/components/app/page-header";
-import { Section } from "@/components/app/section";
-import { LoadingState } from "@/components/app/states";
 import {
-  API_SECTIONS,
   ERROR_CODES,
   authRules,
-  buildLlmsTxt,
   curlFor,
-  memoryBaseUrl,
   type ApiEndpoint,
   type ApiParam,
   type ApiSection,
   type HttpMethod,
 } from "@/lib/api-docs";
 import { API_RESPONSES } from "@/lib/api-responses";
-import { useSiteOrigin } from "@/lib/site-origin";
+
+/* The pieces of the public API docs (/docs/api, /docs/api/<section>). */
 
 const METHOD_VARIANT: Record<HttpMethod, BadgeVariant> = {
   GET: "info",
@@ -120,68 +112,6 @@ function StatusTable({ rows }: { rows: { status: number; meaning: string }[] }) 
     </div>
   );
 }
-
-/**
- * Reference for the token API (memory at /memory, inbox at /mcp/inbox). Static: the same
- * source feeds /llms.txt. Addresses use the origin the page was opened on.
- */
-export function ApiDocsView() {
-  const origin = useSiteOrigin();
-  if (!origin) return <LoadingState />;
-  return <Docs origin={origin} />;
-}
-
-function Docs({ origin }: { origin: string }) {
-  return (
-    <>
-      <PageHeader
-        title="API 문서"
-        description={`에이전트가 토큰으로 부르는 주소 모음입니다. 기본 주소는 ${memoryBaseUrl(origin)} 입니다.`}
-        actions={
-          <Button variant="outline" size="sm" asChild>
-            <Link href="/llms.txt" target="_blank">
-              <FileText aria-hidden />
-              llms.txt 열기
-            </Link>
-          </Button>
-        }
-      />
-
-      <Section title="AI 에이전트에게 알려 주기" className="mb-3">
-        <p className="mb-3 text-sm text-fg-muted">
-          {`${origin}/llms.txt 는 이 문서를 AI가 읽기 좋은 글로 바꾼 것입니다. 로그인한 사람만 열 수 있으니, 에이전트에게는 아래 버튼으로 복사해 붙여 넣어 주세요.`}
-        </p>
-        <CopyButton text={buildLlmsTxt(origin)} label="llms.txt 내용 복사" />
-      </Section>
-
-      <Reference origin={origin} />
-    </>
-  );
-}
-
-function Reference({ origin }: { origin: string }) {
-  return (
-    <>
-      <nav aria-label="목차" className="mb-6 flex flex-wrap gap-1.5">
-        {[{ id: "auth", title: "인증" }, ...API_SECTIONS, { id: "errors", title: "오류" }].map((s) => (
-          <Button key={s.id} variant="outline" size="sm" className="font-normal" asChild>
-            <a href={`#${s.id}`}>{s.title}</a>
-          </Button>
-        ))}
-      </nav>
-      <ApiAuth origin={origin} />
-      {API_SECTIONS.map((section) => (
-        <section key={section.id} id={section.id} className="mb-10 flex scroll-mt-28 flex-col gap-3">
-          <h2 className="doc-heading text-base font-semibold">{section.title}</h2>
-          <ApiEndpoints section={section} origin={origin} />
-        </section>
-      ))}
-      <ApiErrors />
-    </>
-  );
-}
-
-/* The pieces below also make up the public docs (/docs/api, /docs/api/<section>). */
 
 export function ApiAuth({ origin }: { origin: string }) {
   return (

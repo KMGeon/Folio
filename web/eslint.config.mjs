@@ -10,7 +10,7 @@ const eslintConfig = defineConfig([
   {
     files: [
       "src/app/(app)/**/*.{ts,tsx}",
-      "src/components/{app,home,inbox,jobs,memory,settings,start,tokens,api-docs,ui}/**/*.{ts,tsx}",
+      "src/components/{app,home,inbox,jobs,memory,settings,start,tokens,ui}/**/*.{ts,tsx}",
     ],
     // The highlighted code block is shared with the public docs; shadcn has none.
     ignores: ["**/*.test.tsx", "src/components/app/code-block.tsx"],

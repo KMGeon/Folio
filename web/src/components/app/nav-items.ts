@@ -96,7 +96,6 @@ export const NAV_AREAS: NavArea[] = [
         items: [
           { href: "/start", label: "시작하기", icon: "sprout" },
           { href: "/tokens", label: "토큰", icon: "key" },
-          { href: "/api-docs", label: "API 문서", icon: "code" },
         ],
       },
       {

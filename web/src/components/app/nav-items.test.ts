@@ -25,13 +25,13 @@ describe("visibleAreas", () => {
     expect(panel("member", "agent")).toEqual([[null, ["기억", "페이지", "브리프"]]]);
     expect(panel("member", "inbox")).toEqual([[null, ["우편함"]]]);
     // The 운영 group is empty for a member, so 연결 is the only group and loses its heading.
-    expect(panel("member", "manage")).toEqual([[null, ["시작하기", "토큰", "API 문서"]]]);
+    expect(panel("member", "manage")).toEqual([[null, ["시작하기", "토큰"]]]);
   });
 
   test("an admin also sees the memory tools and the running screens", () => {
     expect(panel("admin", "agent")).toEqual([[null, ["기억", "페이지", "브리프", "드림"]]]);
     expect(panel("admin", "manage")).toEqual([
-      ["연결", ["시작하기", "토큰", "API 문서"]],
+      ["연결", ["시작하기", "토큰"]],
       ["운영", ["사용량", "예약 작업", "설정"]],
     ]);
   });

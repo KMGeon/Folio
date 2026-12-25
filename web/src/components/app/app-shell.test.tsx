@@ -276,7 +276,7 @@ describe("AppShell", () => {
     renderShell();
 
     expect(rail().getByRole("link", { name: "관리" })).toHaveAttribute("aria-current", "true");
-    expect(names(panel("관리").getByRole("list", { name: "연결" }))).toEqual(["시작하기", "토큰", "API 문서"]);
+    expect(names(panel("관리").getByRole("list", { name: "연결" }))).toEqual(["시작하기", "토큰"]);
     expect(names(panel("관리").getByRole("list", { name: "운영" }))).toEqual(["사용량", "예약 작업", "설정"]);
     expect(panel("관리").getByRole("link", { name: "설정" })).toHaveAttribute("aria-current", "page");
     const where = within(screen.getByRole("group", { name: "현재 위치" }));
@@ -288,7 +288,7 @@ describe("AppShell", () => {
     state.me = { account_id: "a1", handle: "friend", role: "member", email: null, site: SITE };
     state.pathname = "/tokens";
     renderShell();
-    expect(panel("관리").getAllByRole("link").map((a) => a.textContent)).toEqual(["시작하기", "토큰", "API 문서"]);
+    expect(panel("관리").getAllByRole("link").map((a) => a.textContent)).toEqual(["시작하기", "토큰"]);
   });
 
   test("the side menu is the only menu on a wide screen, so it cannot fold away", () => {
