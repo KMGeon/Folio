@@ -133,7 +133,9 @@ describe("the memory network", () => {
     vi.useFakeTimers();
     const { press, story } = board();
     const first = story().textContent;
-    act(() => vi.advanceTimersByTime(3900));
+    act(() => vi.advanceTimersByTime(3300));
+    expect(story().textContent).toBe(first);
+    act(() => vi.advanceTimersByTime(50));
     expect(story().textContent).not.toBe(first);
     expect(story()).toHaveAttribute("aria-live", "off");
     press("Typeface");
@@ -147,7 +149,29 @@ describe("the memory network", () => {
     calm = true;
     const { story } = board();
     act(() => vi.advanceTimersByTime(20_000));
-    expect(story()).toHaveTextContent("Deploy steps");
+    expect(story()).toHaveTextContent("Talk date");
+  });
+
+  test("the four illustrated topics cover all twelve memories and stop automatic turns", () => {
+    vi.useFakeTimers();
+    const { section, press, story } = board();
+    const seen = new Set<string>();
+    for (const topic of ["Code", "Schedule", "Docs", "Design"]) {
+      const label = "Memories about " + topic;
+      const button = within(section).getByRole("button", { name: label });
+      expect(button.querySelector("svg")).not.toBeNull();
+      for (let i = 0; i < 5; i++) {
+        press(label);
+        expect(button).toHaveAttribute("aria-pressed", "true");
+        seen.add(story().textContent!);
+      }
+    }
+    expect(seen.size).toBe(12);
+    const last = story().textContent;
+    act(() => vi.advanceTimersByTime(10_000));
+    expect(story().textContent).toBe(last);
+    press("Show all");
+    expect(story()).toHaveAttribute("aria-live", "off");
   });
 
   test("both languages have words for the same memories", () => {
