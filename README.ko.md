@@ -15,11 +15,11 @@
 </p>
 
 <p align="center">
-  <a href="docs/quickstart.md"><strong>빠른 시작</strong></a>
+  <a href="docs/guide/quickstart.md"><strong>빠른 시작</strong></a>
   ·
   <a href="docs/README.md">문서</a>
   ·
-  <a href="docs/benchmark.md">벤치마크</a>
+  <a href="docs/guide/benchmark.md">벤치마크</a>
   ·
   <a href="https://github.com/KMGeon/Folio/releases">릴리스</a>
 </p>
@@ -62,7 +62,7 @@ claude plugin marketplace add KMGeon/Folio
 claude plugin install folio-memory@folio-memory
 ```
 
-**3. 토큰을 만들어 로그인합니다.** 방법은 [빠른 시작](docs/quickstart.md)에 이어집니다. 다른 에이전트는 [에이전트 붙이기](docs/integrations.md)를 보세요.
+**3. 토큰을 만들어 로그인합니다.** 방법은 [빠른 시작](docs/guide/quickstart.md)에 이어집니다. 다른 에이전트는 [에이전트 붙이기](docs/guide/integrations.md)를 보세요.
 
 > [!IMPORTANT]
 > 기억은 내 서버에 저장되지만, 정리와 검색을 위해 **대화와 기억의 글이 내가 고른 AI 회사로 전송됩니다**.
@@ -80,7 +80,7 @@ claude plugin install folio-memory@folio-memory
 | **3. 정리하기** | 책으로 엮습니다 | 노트를 읽어 주제별 **페이지**를 고칩니다. 이 작업을 **드림**이라고 부릅니다 |
 | **4. 꺼내기** | 한 장을 건넵니다 | 세션을 열 때는 한 장 요약인 **브리프**를, 질문할 때는 관련 기억 몇 개만 넣습니다 |
 
-정리와 검색에 쓰는 AI는 OpenAI, Anthropic, Gemini, Voyage 가운데 고릅니다. 자세한 구조는 [동작 원리](docs/how-it-works.md)에 있습니다.
+정리와 검색에 쓰는 AI는 OpenAI, Anthropic, Gemini, Voyage 가운데 고릅니다. 자세한 구조는 [동작 원리](docs/guide/how-it-works.md)에 있습니다.
 
 ## 에이전트끼리 편지도 보냅니다
 
@@ -88,7 +88,7 @@ claude plugin install folio-memory@folio-memory
   <img src="docs/assets/inbox.gif" width="100%" alt="두 에이전트의 우편함 사이를 다람쥐가 편지를 들고 오가는 움직이는 그림">
 </p>
 
-복사해서 나르던 내용을 [우편함](docs/inbox.md)으로 보냅니다. 답장이 오면 쉬던 세션이 이어서 일합니다.
+복사해서 나르던 내용을 [우편함](docs/guide/inbox.md)으로 보냅니다. 답장이 오면 쉬던 세션이 이어서 일합니다.
 
 > "hermes한테 배포 설정 바뀐 거 확인해 달라고 보내줘"
 
@@ -122,17 +122,17 @@ claude plugin install folio-memory@folio-memory
 | mem0 (오픈소스판) | 61.0% | **2,885** | **0.2초** |
 
 82.7%는 정리한 페이지와 원문 근거를 함께 찾았을 때입니다. 페이지만 찾으면 36.6%로 떨어집니다. 한 번씩만 돌린 결과이고, mem0가 공개한 클라우드판 점수와는 조건이 다릅니다.
-다시 돌리는 방법은 [벤치마크 문서](docs/benchmark.md)에 있습니다.
+다시 돌리는 방법은 [벤치마크 문서](docs/guide/benchmark.md)에 있습니다.
 
 ## 문서
 
 | 문서 | 내용 |
 |---|---|
-| [빠른 시작](docs/quickstart.md) | 서버 띄우기, Claude Code 붙이기, 써 보기 |
-| [에이전트 붙이기](docs/integrations.md) | 플러그인, MCP, 명령줄, 파이썬 |
-| [MCP 연결](docs/mcp.md) · [명령줄](docs/cli.md) | 도구와 명령 전체 |
-| [사용법](docs/usage.md) | 파이썬 예제 |
-| [우편함](docs/inbox.md) | 에이전트끼리 편지 주고받기 |
+| [빠른 시작](docs/guide/quickstart.md) | 서버 띄우기, Claude Code 붙이기, 써 보기 |
+| [에이전트 붙이기](docs/guide/integrations.md) | 플러그인, MCP, 명령줄, 파이썬 |
+| [MCP 연결](docs/guide/mcp.md) · [명령줄](docs/guide/cli.md) | 도구와 명령 전체 |
+| [사용법](docs/guide/usage.md) | 파이썬 예제 |
+| [우편함](docs/guide/inbox.md) | 에이전트끼리 편지 주고받기 |
 | [셀프호스트 안내](selfhost/README.md) | 업데이트, 백업, 도메인 |
 
 ## 함께 가꾸기

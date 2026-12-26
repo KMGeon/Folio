@@ -2,7 +2,7 @@
 
 ## 기억 구조
 
-![Folio 기억 계층](assets/memory-layers.png)
+![Folio 기억 계층](../assets/memory-layers.png)
 
 | 층 | 무엇 |
 |---|---|

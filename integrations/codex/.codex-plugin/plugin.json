@@ -30,7 +30,7 @@
       "Read",
       "Write"
     ],
-    "websiteURL": "https://github.com/KMGeon/Folio/blob/main/docs/codex.md",
+    "websiteURL": "https://github.com/KMGeon/Folio/blob/main/docs/guide/codex.md",
     "defaultPrompt": [
       "Folio 기억과 우편함이 연결됐는지 확인해 줘.",
       "이 프로젝트의 최근 결정을 Folio에서 찾아 날짜와 출처를 알려 줘.",
@@ -40,6 +40,6 @@
     "composerIcon": "./assets/icon.png",
     "logo": "./assets/icon.png"
   },
-  "homepage": "https://github.com/KMGeon/Folio/blob/main/docs/codex.md",
+  "homepage": "https://github.com/KMGeon/Folio/blob/main/docs/guide/codex.md",
   "onboardingSkill": "./skills/folio-setup/SKILL.md"
 }

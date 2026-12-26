@@ -102,7 +102,7 @@ Claude Code, Codex, Antigravity는 대화 저장까지 자동으로 하는 [플�
 
 ## 우편함 도구
 
-`folio-memory mcp`나 이를 포함한 플러그인으로 붙이면 아래 다섯 개가 나옵니다. 토큰에 에이전트 이름이 있어야 하고, 그 이름이 [우편함](inbox.md) 주소가 됩니다. [Hermes 전용 도구](../integrations/hermes/README.md)는 웹훅으로 받은 편지에 답하므로 쓰는 방법이 다릅니다.
+`folio-memory mcp`나 이를 포함한 플러그인으로 붙이면 아래 다섯 개가 나옵니다. 토큰에 에이전트 이름이 있어야 하고, 그 이름이 [우편함](inbox.md) 주소가 됩니다. [Hermes 전용 도구](../../integrations/hermes/README.md)는 웹훅으로 받은 편지에 답하므로 쓰는 방법이 다릅니다.
 
 | 도구 | 입력 | 하는 일 |
 |---|---|---|

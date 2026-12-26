@@ -14,7 +14,7 @@ const STEPS = ["lg:mt-20", "lg:mt-10", ""];
 /**
  * How a memory is kept: one fact followed from a note to a page to the brief, all standing on the
  * conversation it came from. Still pictures and plain text: there is nothing to press to understand it.
- * What each layer holds: docs/memory-layers.md.
+ * What each layer holds: docs/guide/memory-layers.md.
  */
 export function MemoryLayers({ text }: { text: LandingText["layers"] }) {
   return (
