@@ -50,7 +50,7 @@ Claude Code, Codex, Antigravity는 대화 저장까지 자동으로 하는 [플�
 
 | 커넥터 도구 | 입력 예 | 하는 일 |
 |---|---|---|
-| `search_memories` | `{"query":"배포 순서","limit":3}` | 기억 검색 |
+| `search_memories` | `{"query":"배포 순서","limit":3}` | 기억 검색. 페이지 결과 아래에 그 페이지에 들어간 노트가 `evidence note` 줄로 붙는다 |
 | `add_memory` | `{"text":"금요일에는 배포하지 않는다"}` | 기억 저장 |
 | `get_brief` | `{}` | 공용 칸과 내 칸 읽기 |
 | `update_brief` | `body`와 `base_version` | 방금 읽은 내 칸의 버전으로 전체 글을 교체 |

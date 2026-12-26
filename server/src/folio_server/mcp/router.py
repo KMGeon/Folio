@@ -32,7 +32,9 @@ TOOLS = [
     {
         "name": "search_memories",
         "description": "Search the user's saved memories (decisions, preferences, project knowledge). "
-        "Use before answering questions that may depend on past context.",
+        "Use before answering questions that may depend on past context. "
+        "A result that is a summary page may be followed by `evidence note` lines: the original notes "
+        "behind it, which keep the exact numbers, dates and names.",
         "inputSchema": {
             "type": "object",
             "properties": {
@@ -107,6 +109,24 @@ async def _memory(request: Request, p: Principal, method: str, path: str, body: 
     return await memory.call_json(p, method, MEMORY_API + path, json=body)
 
 
+def _evidence_lines(row: dict) -> list[str]:
+    """The notes behind a page result, one line each (memory sends them as `evidence`; older versions send none).
+
+    Not indented: a page's text is several lines, and an indented line would read as a detail of its last bullet.
+    """
+    notes = row.get("evidence")
+    lines = []
+    for note in notes if isinstance(notes, list) else []:
+        if not isinstance(note, dict) or not isinstance(note.get("text"), str):
+            continue
+        text = " ".join(note["text"].split())
+        when = note.get("date")
+        dated = f" ({when[:10]})" if isinstance(when, str) and when else ""
+        if text:
+            lines.append(f"evidence note{dated}: {text}")
+    return lines
+
+
 def _format_search(data: Any) -> str:
     rows = data.get("results") if isinstance(data, dict) else None
     if not isinstance(rows, list) or not rows:
@@ -122,6 +142,7 @@ def _format_search(data: Any) -> str:
         meta = ", ".join(x for x in (where, when) if x)
         head = f"[{title}] " if title else ""
         lines.append(f"{i}. {head}{text}" + (f" ({meta})" if meta else ""))
+        lines += _evidence_lines(row)
     return "\n".join(lines) or "No matching memories."
 
 
