@@ -330,6 +330,7 @@ class AiSettings(Base):
     id: Mapped[int] = mapped_column(SmallInteger, primary_key=True, server_default=text("1"))
     llm_provider: Mapped[str | None]
     extract_model: Mapped[str | None]
+    dream_provider: Mapped[str | None]  # 비면 llm_provider를 같이 쓴다
     dream_model: Mapped[str | None]
     embed_provider: Mapped[str | None]
     embed_model: Mapped[str | None]

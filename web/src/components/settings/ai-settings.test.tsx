@@ -31,7 +31,7 @@ const FRESH: Ai = {
 const READY: Ai = {
   ...FRESH,
   providers: FRESH.providers.map((p) => ({ ...p, key: saved })),
-  llm: { provider: "anthropic", extract_model: "small", dream_model: "big" },
+  llm: { provider: "anthropic", extract_model: "small", dream_provider: "anthropic", dream_model: "big" },
   embed: { provider: "openai", model: "embed-1" },
   index: { chunks: 1200, chars: 340000 },
 };
@@ -80,20 +80,22 @@ test("a fresh server says what does not work yet, and takes a key", async () => 
   expect(screen.queryByDisplayValue("key-value-1234")).not.toBeInTheDocument();
 });
 
-test("choosing another company clears its models, and saves both models together", async () => {
+test("notes and pages can come from different companies; changing one keeps the other", async () => {
   const user = show(READY);
   const form = within(await screen.findByRole("form", { name: "정리용" }));
   const save = form.getByRole("button", { name: "저장" });
   expect(save).toBeDisabled(); // nothing changed yet
-  await pickOption(form.getByLabelText("회사"), "OpenAI");
-  expect(form.getByLabelText(/노트 뽑기/)).toHaveTextContent("고르세요");
-  await waitFor(() => expect(form.getByLabelText(/노트 뽑기/)).toBeEnabled());
-  await pickOption(form.getByLabelText(/노트 뽑기/), "small");
-  await pickOption(form.getByLabelText(/페이지 정리/), "big");
-  const body = vi.fn(() => ({ ...READY, llm: { provider: "openai", extract_model: "small", dream_model: "big" } }));
+  await pickOption(form.getByLabelText("노트 뽑기 회사"), "OpenAI");
+  expect(form.getByLabelText(/노트 뽑기 모델/)).toHaveTextContent("고르세요");
+  expect(form.getByLabelText(/페이지 정리 모델/)).toHaveTextContent("big");
+  expect(save).toBeDisabled(); // the new company has no model yet
+  await waitFor(() => expect(form.getByLabelText(/노트 뽑기 모델/)).toBeEnabled());
+  await pickOption(form.getByLabelText(/노트 뽑기 모델/), "small");
+  const llm = { provider: "openai", extract_model: "small", dream_provider: "anthropic", dream_model: "big" } as const;
+  const body = vi.fn(() => ({ ...READY, llm }));
   answers["PUT /llm"] = body;
   await user.click(save);
-  expect(body).toHaveBeenCalledWith({ provider: "openai", extract_model: "small", dream_model: "big" });
+  expect(body).toHaveBeenCalledWith(llm);
 });
 
 test("a new search model says what it will send, then shows how far it is", async () => {

@@ -2,19 +2,23 @@
 
 from __future__ import annotations
 
-from collections.abc import Callable
+from collections.abc import Callable, Mapping
 from dataclasses import dataclass
-from typing import Literal
+from typing import TYPE_CHECKING, Literal
 
 import anthropic
 import httpx
 
 from . import gemini, openai
-from .base import Embedder
+from .base import Embedder, Reranker
 from .http import ProviderError
 from .llm.anthropic import AnthropicLLM
 from .llm.prompting import PromptLLM
-from .voyage import VoyageEmbedder
+from .llm.split import SplitLLM
+from .voyage import VoyageEmbedder, VoyageReranker
+
+if TYPE_CHECKING:
+    from folio_memory_server.ai.config import LlmChoice
 
 ProviderId = Literal["openai", "anthropic", "gemini", "voyage"]
 Models = dict[str, list[str]]  # {"llm": [...], "embed": [...]}
@@ -27,6 +31,7 @@ class Provider:
     models: Callable[[str, httpx.Client], Models]
     llm: Callable[[str, str, str], PromptLLM] | None = None  # (key, extract_model, dream_model)
     embedder: Callable[[str, str], Embedder] | None = None  # (key, model)
+    reranker: Callable[[str, str, float], Reranker] | None = None  # (key, model, timeout)
 
 
 def _anthropic_models(key: str, client: httpx.Client) -> Models:
@@ -51,8 +56,24 @@ PROVIDERS: dict[ProviderId, Provider] = {
     "openai": Provider("OpenAI", "openai_api_key", openai.models, openai.OpenAILLM, openai.OpenAIEmbedder),
     "anthropic": Provider("Anthropic", "anthropic_api_key", _anthropic_models, AnthropicLLM),
     "gemini": Provider("Google Gemini", "gemini_api_key", gemini.models, gemini.GeminiLLM, gemini.GeminiEmbedder),
-    "voyage": Provider("Voyage AI", "voyage_api_key", _voyage_models, None, VoyageEmbedder),
+    "voyage": Provider("Voyage AI", "voyage_api_key", _voyage_models, None, VoyageEmbedder, VoyageReranker),
 }
+
+
+def build_llm(keys: Mapping[ProviderId, str], choice: LlmChoice) -> PromptLLM | SplitLLM:
+    """고른 회사로 정리용 모델을 만든다. 두 일의 회사가 다르면 나눠 맡긴다. 키와 정리 기능은 부르는 쪽이 확인한다."""
+
+    def make(provider: ProviderId, extract_model: str, dream_model: str) -> PromptLLM:
+        factory = PROVIDERS[provider].llm
+        assert factory is not None
+        return factory(keys[provider], extract_model, dream_model)
+
+    if choice.provider == choice.dream_provider:
+        return make(choice.provider, choice.extract_model, choice.dream_model)
+    return SplitLLM(
+        make(choice.provider, choice.extract_model, choice.extract_model),
+        make(choice.dream_provider, choice.dream_model, choice.dream_model),
+    )
 
 
 def embed_label(provider: ProviderId, model: str) -> str:

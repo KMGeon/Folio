@@ -18,8 +18,7 @@ from folio_memory_server.db.models import AiSettings
 from folio_memory_server.providers.base import Embedder, NotConfigured, Reranker
 from folio_memory_server.providers.fake import NoopReranker
 from folio_memory_server.providers.llm.base import LLM
-from folio_memory_server.providers.registry import PROVIDERS
-from folio_memory_server.providers.voyage import VoyageReranker
+from folio_memory_server.providers.registry import PROVIDERS, build_llm
 
 if TYPE_CHECKING:
     from folio_memory_server.container import App
@@ -52,16 +51,20 @@ def build_embedder(cfg: config.AiConfig, choice: config.EmbedChoice | None) -> E
     return make(cfg.keys[choice.provider], choice.model)
 
 
+def build_reranker(s: Settings, cfg: config.AiConfig) -> Reranker:
+    """순위 다시 매기기: 할 수 있는 회사의 키가 있으면 쓴다. 없으면 검색이 처음 순위를 그대로 쓴다."""
+    for pid, p in PROVIDERS.items():
+        if p.reranker and pid in cfg.keys:
+            return p.reranker(cfg.keys[pid], s.rerank_model, s.rerank_timeout)
+    return NoopReranker()
+
+
 def build_models(s: Settings, cfg: config.AiConfig) -> tuple[Embedder, Reranker, LLM]:
-    make = PROVIDERS[cfg.llm.provider].llm if cfg.llm else None
     llm: LLM = MissingLLM()
-    if cfg.llm and make and cfg.llm.provider in cfg.keys:
-        llm = make(cfg.keys[cfg.llm.provider], cfg.llm.extract_model, cfg.llm.dream_model)
+    if cfg.llm and all(PROVIDERS[p].llm and p in cfg.keys for p in (cfg.llm.provider, cfg.llm.dream_provider)):
+        llm = build_llm(cfg.keys, cfg.llm)
         llm.language = s.language
-    # 순위 다시 매기기는 Voyage에만 있다. 키가 없으면 검색이 처음 순위를 그대로 쓴다.
-    voyage = cfg.keys.get("voyage")
-    reranker: Reranker = VoyageReranker(voyage, s.rerank_model, s.rerank_timeout) if voyage else NoopReranker()
-    return build_embedder(cfg, cfg.embed), reranker, llm
+    return build_embedder(cfg, cfg.embed), build_reranker(s, cfg), llm
 
 
 class Runtime:

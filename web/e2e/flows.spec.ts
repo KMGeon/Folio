@@ -219,20 +219,25 @@ test("사용량: the numbers switch the chart", async ({ page }) => {
   await expect(page.getByRole("table", { name: "하루 토큰" })).toBeAttached();
 });
 
-test("설정: another company empties its models, and a long list scrolls inside the screen", async ({ page, server }) => {
+test("설정: another company for notes empties only its model, and a long list scrolls inside the screen", async ({ page, server }) => {
   await open(page, "/settings");
   const form = page.getByRole("form", { name: "정리용" });
-  await form.getByRole("combobox", { name: "회사" }).click();
+  await form.getByRole("combobox", { name: "노트 뽑기 회사" }).click();
   await expect(page.getByRole("option", { name: /Google Gemini/ })).toHaveAttribute("aria-disabled", "true");
   await page.keyboard.press("Escape");
-  await pick(page, form.getByRole("combobox", { name: "회사" }), "OpenAI");
-  const extract = form.getByRole("combobox", { name: /노트 뽑기/ });
+  await pick(page, form.getByRole("combobox", { name: "노트 뽑기 회사" }), "OpenAI");
+  const extract = form.getByRole("combobox", { name: /노트 뽑기 모델/ });
   await expect(extract).toContainText("고르세요");
   await expect(form.getByRole("button", { name: "저장" })).toBeDisabled();
   await pick(page, extract, "openai-model-40");
-  await pick(page, form.getByRole("combobox", { name: /페이지 정리/ }), "openai-model-1");
+  await expect(form.getByRole("combobox", { name: /페이지 정리 모델/ })).toContainText("claude-sonnet-5-5");
   await form.getByRole("button", { name: "저장" }).click();
-  await expect.poll(() => server.sent.at(-1)?.body).toEqual({ provider: "openai", extract_model: "openai-model-40", dream_model: "openai-model-1" });
+  await expect.poll(() => server.sent.at(-1)?.body).toEqual({
+    provider: "openai",
+    extract_model: "openai-model-40",
+    dream_provider: "anthropic",
+    dream_model: "claude-sonnet-5-5",
+  });
 });
 
 test("설정: a role is changed from its drop-down", async ({ page, server }) => {

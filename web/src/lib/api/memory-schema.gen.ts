@@ -628,6 +628,8 @@ export interface components {
         LlmIn: {
             /** Dream Model */
             dream_model: string;
+            /** Dream Provider */
+            dream_provider?: ("openai" | "anthropic" | "gemini" | "voyage") | null;
             /** Extract Model */
             extract_model: string;
             /**
@@ -640,6 +642,11 @@ export interface components {
         LlmOut: {
             /** Dream Model */
             dream_model: string;
+            /**
+             * Dream Provider
+             * @enum {string}
+             */
+            dream_provider: "openai" | "anthropic" | "gemini" | "voyage";
             /** Extract Model */
             extract_model: string;
             /**

@@ -6,6 +6,8 @@ Folio 서버 묶음(server·memory·web·db 이미지와 설치 묶음)의 버�
 
 ## [다음 버전]
 
+- **관리 > 설정**에서 노트 뽑기와 페이지 정리의 AI 회사를 따로 고를 수 있습니다. 예를 들어 노트 뽑기는 OpenAI, 페이지 정리는 Anthropic에 맡깁니다. 지금 설정은 그대로 이어집니다.
+
 ## [0.12.1] - 2026-12-26
 
 - **관리 > 시작하기**와 문서의 Antigravity 설치 경로가 `integrations/antigravity`로 바뀌었습니다. 저장소의 에이전트 연동이 모두 `integrations/`에 모였습니다. 예전 `plugins/antigravity`에서도 설치됩니다.

@@ -18,8 +18,9 @@ log = logging.getLogger(__name__)
 
 @dataclass(frozen=True)
 class LlmChoice:
-    provider: ProviderId
+    provider: ProviderId  # 노트 뽑기와 하루 요약
     extract_model: str
+    dream_provider: ProviderId  # 페이지 정리
     dream_model: str
 
 
@@ -72,9 +73,9 @@ def load(s: Session, settings: Settings) -> AiConfig:
             keys.pop(pid, None)  # 환경 변수 키로 몰래 바꿔 쓰지 않는다
             info[pid] = KeyInfo("saved", k.hint, broken=True)
     if r.llm_provider:
-        llm = LlmChoice(r.llm_provider, r.extract_model or "", r.dream_model or "")  # pyright: ignore[reportArgumentType]
+        llm = LlmChoice(r.llm_provider, r.extract_model or "", r.dream_provider or r.llm_provider, r.dream_model or "")  # pyright: ignore[reportArgumentType]
     else:
-        llm = LlmChoice("anthropic", settings.extract_model, settings.dream_model) if settings.anthropic_api_key else None
+        llm = LlmChoice("anthropic", settings.extract_model, "anthropic", settings.dream_model) if settings.anthropic_api_key else None
     if r.embed_provider:
         embed = EmbedChoice(r.embed_provider, r.embed_model or "")  # pyright: ignore[reportArgumentType]
     else:

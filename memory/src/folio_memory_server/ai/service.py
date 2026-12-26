@@ -13,7 +13,7 @@ from folio_memory_server.admin import metering
 from folio_memory_server.ai import config, crypto, reindex
 from folio_memory_server.db.models import AiKey, Chunk, Job
 from folio_memory_server.providers.base import DIM
-from folio_memory_server.providers.registry import PROVIDERS, ProviderId
+from folio_memory_server.providers.registry import PROVIDERS, ProviderId, build_llm
 
 
 class Refused(ValueError):
@@ -86,22 +86,27 @@ def delete_key(app, provider: ProviderId) -> None:
         r = config.row(s, lock=True)
         cfg = config.load(s, app.settings)
         used = {c.provider for c in (cfg.llm, cfg.embed, cfg.next_embed) if c}
+        if cfg.llm:
+            used.add(cfg.llm.dream_provider)
         if provider in used and not getattr(app.settings, PROVIDERS[provider].key_setting):
             raise Refused("지금 쓰는 회사의 키입니다. 다른 회사로 바꾼 뒤 지워 주세요")
         s.execute(delete(AiKey).where(AiKey.provider == provider))
         r.version += 1
 
 
-def save_llm(app, provider: ProviderId, extract_model: str, dream_model: str, account: str) -> None:
-    make = PROVIDERS[provider].llm
-    if make is None:
-        raise Refused(f"{PROVIDERS[provider].label}에는 정리용 모델이 없습니다")
-    usages = make(_key(app, provider), extract_model, dream_model).check()
+def save_llm(app, choice: config.LlmChoice, account: str) -> None:
+    keys: dict[ProviderId, str] = {}
+    for provider in (choice.provider, choice.dream_provider):
+        if PROVIDERS[provider].llm is None:
+            raise Refused(f"{PROVIDERS[provider].label}에는 정리용 모델이 없습니다")
+        keys[provider] = _key(app, provider)
+    usages = build_llm(keys, choice).check()
     with app.db.tx() as s:
         for u in usages:
             metering.record_usage(s, u, account, None)
         r = config.row(s, lock=True)
-        r.llm_provider, r.extract_model, r.dream_model = provider, extract_model, dream_model
+        r.llm_provider, r.extract_model = choice.provider, choice.extract_model
+        r.dream_provider, r.dream_model = choice.dream_provider, choice.dream_model
         r.version += 1
         _wake(s)
 

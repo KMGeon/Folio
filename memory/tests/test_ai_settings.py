@@ -42,8 +42,8 @@ def _provider(pid, embeds=True):
         def __init__(self, key, extract_model, dream_model):
             self.extract_model, self.dream_model = extract_model, dream_model
 
-        def check(self):
-            Calls.checked.append(self.dream_model)
+        def check(self, uses=("extract", "dream")):
+            Calls.checked.append(f"{pid}:{'+'.join(uses)}")
             if self.dream_model == "nope":
                 raise ProviderError(pid, 404, "model not found")
             return [Usage(pid, self.dream_model, "check")]
@@ -153,6 +153,32 @@ def test_refusals_say_what_to_do(api, admin_h, make_key, real):
     _save(api, admin_h, "llm", provider="openai", extract_model="m1", dream_model="m1")
     assert api.delete("/api/memory/ai/keys/openai", headers=admin_h).status_code == 409
     assert api.delete("/api/memory/ai/keys/anthropic", headers=admin_h).status_code == 200
+
+
+def test_notes_and_pages_can_come_from_different_companies(api, real, admin_h):
+    for pid in ("openai", "anthropic"):
+        _save(api, admin_h, f"keys/{pid}", key=GOOD)
+    r = _save(api, admin_h, "llm", provider="openai", extract_model="small", dream_provider="anthropic", dream_model="big")
+    assert r.json()["llm"] == {"provider": "openai", "extract_model": "small", "dream_provider": "anthropic", "dream_model": "big"}
+    assert Calls.checked == ["openai:extract", "anthropic:dream"]  # 맡은 일만 확인한다
+    llm = real.current().llm
+    assert (llm.extract_model, llm.dream_model) == ("small", "big")
+    line = {"line_uuid": "u", "role": "user", "text": "[work/demo] 도커로 배포"}
+    assert llm.extract([line], None, "2026-01-01")[1].model == "small"
+    assert llm.dream("personal", [], [], "2026-01-01")[1].model == "big"
+    assert llm.standup("2026-01-01", [], [], None)[1].model == "small"
+    for pid in ("openai", "anthropic"):  # 어느 한쪽만 쓰는 키도 지울 수 없다
+        assert api.delete(f"/api/memory/ai/keys/{pid}", headers=admin_h).status_code == 409
+
+
+def test_settings_saved_before_the_split_use_one_company(api, real, admin_h):
+    _save(api, admin_h, "keys/openai", key=GOOD)
+    r = _save(api, admin_h, "llm", provider="openai", extract_model="m1", dream_model="m2")  # 회사를 하나만 보내는 예전 요청
+    assert r.json()["llm"]["dream_provider"] == "openai" and Calls.checked == ["openai:extract+dream"]
+    with real.current().db.raw_tx() as c:
+        c.execute("update memory_ai_settings set dream_provider = null, version = version + 1")  # 옮기기 전의 줄
+    assert service.view(real.current())["llm"]["dream_provider"] == "openai"
+    assert real.current().llm.dream_model == "m2"
 
 
 def test_without_a_secret_keys_cannot_be_saved(app):

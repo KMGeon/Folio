@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from abc import ABC, abstractmethod
+from collections.abc import Collection
 from typing import Any
 
 import anthropic
@@ -59,14 +60,14 @@ class PromptLLM(ABC):
         user = standup_prompt(day, yesterday, today, previous)
         return self._parse(self.extract_model, in_language(STANDUP_SYSTEM, self.language), user, StandupOutput, "standup", STANDUP_TOKENS)
 
-    def check(self) -> list[Usage]:
+    def check(self, uses: Collection[str] = ("extract", "dream")) -> list[Usage]:
         """고른 모델이 진짜로 쓸 수 있는지: 실제와 같은 답 모양·출력 한도로 빈 요청을 한 번씩."""
         user = "연결 확인이다. 처리할 기록이 없다. 배열은 모두 빈 배열로, 글은 '없음'으로 답한다."
-        asks: list[tuple[str, type[BaseModel], int]] = [
-            (self.extract_model, Extraction, EXTRACT_TOKENS),
-            (self.extract_model, StandupOutput, STANDUP_TOKENS),
-            (self.dream_model, DreamOutput, DREAM_TOKENS),
-        ]
+        asks: list[tuple[str, type[BaseModel], int]] = []
+        if "extract" in uses:
+            asks += [(self.extract_model, Extraction, EXTRACT_TOKENS), (self.extract_model, StandupOutput, STANDUP_TOKENS)]
+        if "dream" in uses:
+            asks.append((self.dream_model, DreamOutput, DREAM_TOKENS))
         return [self._parse(model, "너는 기억 정리 도구다.", user, schema, "check", limit)[1] for model, schema, limit in asks]
 
 
