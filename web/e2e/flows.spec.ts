@@ -219,8 +219,26 @@ test("사용량: the numbers switch the chart", async ({ page }) => {
   await expect(page.getByRole("table", { name: "하루 토큰" })).toBeAttached();
 });
 
+test("a new server: the install screen sends the admin to the settings, where Claude takes two keys", async ({ page, server }) => {
+  server.ai = { ...server.ai, providers: server.ai.providers.map((p) => ({ ...p, key: null })), llm: null, embed: null };
+  await open(page, "/start");
+  await page.getByRole("link", { name: "AI 설정하기" }).click();
+  const form = page.getByRole("form", { name: "AI 회사" });
+  await form.getByRole("radio", { name: "Claude" }).click();
+  await expect(form.getByRole("radio", { name: "Claude" })).toBeChecked();
+  await expect(form.getByRole("radio", { name: "OpenAI" })).not.toBeChecked();
+  await form.getByLabel("Claude API 키").fill("claude-key-1");
+  await expect(form.getByRole("button", { name: "확인하고 저장" })).toBeDisabled();
+  await form.getByLabel("Voyage API 키").fill("voyage-key-1");
+  await form.getByRole("button", { name: "확인하고 저장" }).click();
+  await expect(page.getByText("AI 설정을 저장했습니다")).toBeVisible();
+  await expect(page.getByText("아직 설정이 끝나지 않았습니다")).toHaveCount(0);
+  expect(server.sent.at(-1)?.body).toEqual({ provider: "anthropic", key: "claude-key-1", voyage_key: "voyage-key-1" });
+});
+
 test("설정: another company for notes empties only its model, and a long list scrolls inside the screen", async ({ page, server }) => {
   await open(page, "/settings");
+  await page.getByRole("button", { name: /^고급/ }).click();
   const form = page.getByRole("form", { name: "정리용" });
   await form.getByRole("combobox", { name: "노트 뽑기 회사" }).click();
   await expect(page.getByRole("option", { name: /Google Gemini/ })).toHaveAttribute("aria-disabled", "true");
