@@ -11,4 +11,4 @@ description: Codex에 Folio Memory를 처음 연결하거나, 설치 뒤 기억 
 4. 로그인 후 새 대화에서 Folio의 `memory_search`로 “연결 확인”을 검색한다. 오류 없이 빈 목록이 와도 성공이다. 우편함은 `inbox_agents`의 `you`가 원하는 이름인지 확인한다. 시험용 기억이나 편지를 만들지 않고 검색 내용이나 주소록 전체를 답변에 싣지 않는다.
 5. 도구 연결과 자동 동작의 확인 결과를 나누어 알린다. 자동 검색과 대화 업로드를 원하면 사용자가 `/hooks`에서 명령을 검토하고 허락하도록 안내한다. 업데이트 후에도 허락이 필요할 수 있다. 도구가 된다는 이유로 훅도 켜졌다고 단정하지 않는다.
 
-연결이 실패하면 [설치 안내](https://github.com/KMGeon/Folio/blob/main/docs/codex.md)를 참고한다. 401이면 토큰과 서버 주소, 우편함만 설정되지 않았으면 `server_url`과 토큰의 에이전트 이름을 확인한다.
+연결이 실패하면 [설치 안내](https://github.com/KMGeon/Folio/blob/main/docs/guide/codex.md)를 참고한다. 401이면 토큰과 서버 주소, 우편함만 설정되지 않았으면 `server_url`과 토큰의 에이전트 이름을 확인한다.
