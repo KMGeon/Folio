@@ -1,4 +1,4 @@
-"""검색: 벡터(HNSW) + 글자조각(pg_bigm) → RRF → repo 가점·kept 감점 → 리랭커."""
+"""검색: 벡터(HNSW) + 글자조각(pg_bigm) 후보(candidates.py) → RRF → repo 가점·kept 감점 → 리랭커."""
 
 from __future__ import annotations
 
@@ -6,23 +6,25 @@ import logging
 import math
 import re
 import time
+from collections.abc import Iterable, Sequence
 from datetime import UTC, datetime
 
 from pgvector.sqlalchemy import VECTOR
-from sqlalchemy import ColumnElement, Integer, RowMapping, and_, cast, desc, exists, func, or_, select, text
-from sqlalchemy.dialects.postgresql import distinct_on
+from sqlalchemy import BigInteger, ColumnElement, RowMapping, and_, any_, exists, func, literal, or_, select, text
+from sqlalchemy.dialects.postgresql import ARRAY, distinct_on
 
 from folio_memory_server.admin import metering
 from folio_memory_server.db.models import EMBED_DIM, Chunk, Episode, EpisodeMark, Page
 from folio_memory_server.providers.base import NotConfigured
 from folio_memory_server.providers.http import ProviderError
+from folio_memory_server.search import candidates
+from folio_memory_server.search.candidates import Placed, Source
 from folio_memory_server.search.gate import passes, question_of, word_hits
 
 log = logging.getLogger(__name__)
 
 RRF_K = 60
 RELATED_CANDIDATES = 60
-CANDIDATES = 40
 REPO_BOOST = 1.2
 KEPT_PENALTY = 0.8
 EVIDENCE_NOTES = 2  # 페이지 결과 하나에 근거로 붙이는 노트 수
@@ -66,6 +68,14 @@ def _visible(
     return vis
 
 
+def _one_of(column, ids: Iterable[int]) -> ColumnElement[bool]:
+    """column 이 ids 가운데 하나다. 번호들을 배열 값 하나로 넘긴다.
+
+    번호마다 값 자리를 만드는 IN 은 목록 길이마다 문장의 글이 달라진다. 후보 조각 수백 개의 번호를 넘길 때는 그만큼 보내고 읽는 데 시간이 든다.
+    """
+    return column == any_(literal(list(ids), ARRAY(BigInteger)))
+
+
 def _used_pages(s, episode_ids: list[int]) -> dict[int, set[int]]:
     """노트 → 그 노트를 담은 페이지(합쳐진 페이지는 합친 쪽으로 따라간다)."""
     if not episode_ids:
@@ -73,7 +83,7 @@ def _used_pages(s, episode_ids: list[int]) -> dict[int, set[int]]:
     M, P = EpisodeMark, Page
     chain = (
         select(M.episode_id, M.page_id)
-        .where(M.episode_id.in_(episode_ids), M.outcome == "used", M.page_id.is_not(None))
+        .where(_one_of(M.episode_id, episode_ids), M.outcome == "used", M.page_id.is_not(None))
         .cte("used_chain", recursive=True)
     )
     prev = chain.alias()
@@ -83,6 +93,56 @@ def _used_pages(s, episode_ids: list[int]) -> dict[int, set[int]]:
     for eid, pid in rows:
         out.setdefault(eid, set()).add(pid)
     return out
+
+
+def _shown_pages(s, pages: Iterable[int], page_vis: Sequence[ColumnElement[bool]]) -> set[int]:
+    """그 가운데 보이는 페이지: 보이는 범위(profile·종류) 안에 조각이 있는 것."""
+    want = sorted(set(pages))
+    if not want:
+        return set()
+    C = Chunk
+    return set(s.execute(select(C.source_id).where(*page_vis, C.source_type == "page", _one_of(C.source_id, want)).distinct()).scalars())
+
+
+def _sources(rows: Iterable[RowMapping], lift: dict[int, set[int]], shown: set[int]) -> dict[int, frozenset[Source]]:
+    """조각 → 결과가 될 원본. 페이지에 들어간 노트는 그 노트를 담은 보이는 페이지들이고, 그런 페이지가 없으면 원본이 없다."""
+    out: dict[int, frozenset[Source]] = {}
+    for r in rows:
+        if r["source_type"] == "episode" and r["source_id"] in lift:
+            out[r["id"]] = frozenset(("page", p) for p in lift[r["source_id"]] if p in shown)
+        else:
+            out[r["id"]] = frozenset({(r["source_type"], r["source_id"])})
+    return out
+
+
+def _page_chunks(s, pages: set[int], page_vis: Sequence[ColumnElement[bool]], qvec, query: str) -> dict[int, dict]:
+    """페이지 → 그 페이지에서 질문에 가장 가까운 조각. 노트가 올려 준 페이지는 이 조각의 글로 결과에 나온다."""
+    if not pages:
+        return {}
+    C = Chunk
+    closest = C.embedding.cosine_distance(qvec) if qvec is not None else func.bigm_similarity(func.lower(C.text), func.lower(query)).desc()
+    picks = s.execute(
+        select(C.id)
+        .where(*page_vis, C.source_type == "page", C.source_id.in_(pages))
+        .order_by(C.source_id, closest)
+        .ext(distinct_on(C.source_id))
+    ).scalars()
+    return {r["source_id"]: dict(r) for r in _details(s, list(picks))}
+
+
+def _fused(lists: Iterable[tuple[float, list[Placed]]]) -> tuple[dict[int, float], dict[int, float]]:
+    """조각 → (등수로 합친 값, 목록에서의 자리로 합친 값). 목록마다 가중치 / (RRF_K + 등수)를 더한다.
+
+    한 원본의 조각들은 등수가 같아 첫째 값도 같다. 그 가운데 무엇이 질문에 더 잘 맞았는지는 둘째 값이 가린다.
+    """
+    rrf: dict[int, float] = {}
+    spot: dict[int, float] = {}
+    for weight, placed in lists:
+        for p in placed:
+            chunk = p.row["id"]
+            rrf[chunk] = rrf.get(chunk, 0) + weight / (RRF_K + p.rank)
+            spot[chunk] = spot.get(chunk, 0) + weight / (RRF_K + p.spot)
+    return rrf, spot
 
 
 def _details(s, ids):
@@ -121,13 +181,14 @@ def _rerank_text(r) -> str:
     return f"{r['text']}\n\n{r['note']}" if r.get("note") else r["text"]
 
 
-def _evidence_notes(lifted: list[tuple[float, RowMapping]]) -> list[RowMapping]:
+def _evidence_notes(lifted: list[tuple[float, float, RowMapping]]) -> list[RowMapping]:
     """페이지 결과에 근거로 붙일 노트 조각: 그 페이지로 올라온 노트 가운데 질문에 가장 잘 맞은 것부터 EVIDENCE_NOTES개.
 
     페이지는 줄인 글이라 숫자·날짜 같은 세부값은 노트에만 남는다. 노트마다 가장 잘 맞은 조각 하나만 쓴다.
+    한 페이지로 올라온 조각들은 점수가 같으므로(등수가 같다), 목록에서 앞선 조각을 더 잘 맞은 것으로 친다.
     """
     out: dict[int, RowMapping] = {}
-    for _, n in sorted(lifted, key=lambda x: (-x[0], x[1]["id"])):
+    for _, _, n in sorted(lifted, key=lambda x: (-x[0], -x[1], x[2]["id"])):
         if n["source_id"] in out:
             continue
         out[n["source_id"]] = n
@@ -206,72 +267,38 @@ def search(
     except (NotConfigured, ProviderError) as e:  # 검색용 AI가 없거나 아프면 낱말로만 찾는다
         log.warning("vector search skipped: %s", e)
     t_embed = time.perf_counter()
-    C = Chunk
     # 페이지에 들어간 노트도 찾되 결과에는 그 페이지를 올린다: 페이지는 요약이라 노트의 세부 낱말을 잃을 수 있다.
     lift_used = not include_evidence
     vis = _visible(account, profiles, include_shared, include_evidence, types, used_as_page=lift_used)
     terms = _terms(query)
     with app.db.tx() as s:
+        # 조건에 걸러져 줄이 모자라면 색인을 더 훑게 한다: 이것이 꺼져 있으면 ef_search개까지만 온다 (후보는 FETCH개를 가져온다)
         s.execute(text("set local hnsw.iterative_scan = relaxed_order"))
         s.execute(text("set local hnsw.ef_search = 100"))
         s.execute(text("set local plan_cache_mode = force_custom_plan"))  # 낱말마다 LIKE 선택도가 달라 일반 계획이 맞지 않는다
-        vec_rows: list = []
-        if qvec is not None:
-            # 다른 모델의 벡터와는 거리를 잴 수 없다 (모델을 막 바꾼 뒤 옛 모델로 쓰인 조각이 잠깐 있을 수 있다)
-            same = C.embed_model == app.embedder.model
-            dist = C.embedding.cosine_distance(qvec)
-            near = select(C.id, dist.label("d")).where(*vis, same).order_by(dist).limit(CANDIDATES)
-            vec_rows = list(s.execute(near).mappings().all())
-        kw_rows: list = []
-        if terms:
-            # 낱말은 소문자로 뽑았으니(_terms) 저장된 글도 소문자로 견준다. 그래야 대문자로 적힌 이름(오류 코드, 환경 변수)이 걸린다.
-            # 색인 memory_chunks_lower_bigm 이 lower(text) 에 걸려 있다. 이 식이 색인의 식과 다르면 색인이 쓰이지 않는다
-            matches = [func.lower(C.text).like(func.likequery(t)) for t in terms]
-            hits = sum((cast(m, Integer) for m in matches[1:]), cast(matches[0], Integer))
-            kw_rows = list(
-                s.execute(
-                    select(C.id, hits.label("hits"))
-                    .where(*vis, or_(*matches))
-                    .order_by(desc("hits"), func.bigm_similarity(func.lower(C.text), func.lower(query)).desc())
-                    .limit(CANDIDATES)
-                )
-                .mappings()
-                .all()
-            )
-        rrf: dict[int, float] = {}
-        for rank, r in enumerate(vec_rows):
-            rrf[r["id"]] = rrf.get(r["id"], 0) + 1 / (RRF_K + rank + 1)
-        kw = app.settings.keyword_weight
-        for rank, r in enumerate(kw_rows):
-            rrf[r["id"]] = rrf.get(r["id"], 0) + kw / (RRF_K + rank + 1)
+        # 종류 조건이 붙으면 계획 비용이 크게 어림돼, 몇 ms면 끝날 문장을 기계어로 바꾸는 데(JIT) 수십 ms를 쓴다. 결과는 같다
+        s.execute(text("set local jit = off"))
+        vec_rows = candidates.nearest(s, vis, qvec, app.embedder.model) if qvec is not None else []
+        kw_rows = candidates.worded(s, vis, terms, query) if terms else []
+        fetched = [*vec_rows, *kw_rows]
+        # 등수를 매기기 전에 결과가 될 원본부터 정한다: 페이지에 들어간 노트는 그 노트를 담은 페이지의 자리로 센다.
+        # 페이지 쪽 보이는 범위(profile·종류)를 그대로 건다
+        page_vis = _visible(account, profiles, include_shared, False, types)
+        lift = _used_pages(s, sorted({r["source_id"] for r in fetched if r["source_type"] == "episode"})) if lift_used else {}
+        shown = _shown_pages(s, set().union(*lift.values()), page_vis)
+        sources = _sources(fetched, lift, shown)
+        vec_kept, kw_kept = candidates.place(vec_rows, sources), candidates.place(kw_rows, sources)
+        rrf, spot = _fused([(1, vec_kept), (app.settings.keyword_weight, kw_kept)])
         details = list(_details(s, rrf))
-        lift: dict[int, set[int]] = {}
-        page_chunk: dict[int, dict] = {}
-        if lift_used:
-            lift = _used_pages(s, [d["source_id"] for d in details if d["source_type"] == "episode"])
-            want = set().union(*lift.values()) if lift else set()
-            if want:
-                # 담은 페이지마다 질문에 가장 가까운 조각 하나. 페이지 쪽 보이는 범위(profile·종류)를 그대로 건다.
-                page_vis = _visible(account, profiles, include_shared, False, types)
-                closest = (
-                    C.embedding.cosine_distance(qvec)
-                    if qvec is not None
-                    else func.bigm_similarity(func.lower(C.text), func.lower(query)).desc()
-                )
-                picks = s.execute(
-                    select(C.id)
-                    .where(*page_vis, C.source_type == "page", C.source_id.in_(want))
-                    .order_by(C.source_id, closest)
-                    .ext(distinct_on(C.source_id))
-                ).scalars()
-                page_chunk = {r["source_id"]: dict(r) for r in _details(s, list(picks))}
+        raised = {p for d in details if d["source_type"] == "episode" for p in lift.get(d["source_id"], ()) if p in shown}
+        page_chunk = _page_chunks(s, raised, page_vis, qvec, query)
     t_db = time.perf_counter()
-    src = {d["id"]: (d["source_type"], d["source_id"]) for d in details}
     norm = (1 + app.settings.keyword_weight) / (RRF_K + 1)
-    best: dict[tuple[str, int], dict] = {}
-    lifted: dict[tuple[str, int], list[tuple[float, RowMapping]]] = {}  # 페이지 → 그 페이지로 올라온 노트 조각과 넘겨준 점수
-    closeness = _closeness(vec_rows)
-    nearest: dict[tuple[str, int], float] = {}  # 결과 → 그 조각들(올라온 노트 조각 포함) 가운데 질문과 가장 가까운 정도
+    best: dict[Source, dict] = {}
+    # 페이지 → 그 페이지로 올라온 노트 조각과 넘겨준 점수, 목록에서의 자리
+    lifted: dict[Source, list[tuple[float, float, RowMapping]]] = {}
+    closeness = _closeness([p.row for p in vec_kept])
+    nearest: dict[Source, float] = {}  # 결과 → 그 조각들(올라온 노트 조각 포함) 가운데 질문과 가장 가까운 정도
     for d in details:
         base = rrf[d["id"]] / norm
         to_page = d["source_type"] == "episode" and d["source_id"] in lift
@@ -288,11 +315,13 @@ def search(
                 sc *= KEPT_PENALTY
             key = (t["source_type"], t["source_id"])
             if to_page:
-                lifted.setdefault(key, []).append((sc, d))
+                lifted.setdefault(key, []).append((sc, spot[d["id"]], d))
             if d["id"] in closeness:
                 nearest[key] = max(closeness[d["id"]], nearest.get(key, -1.0))
-            if key not in best or sc > best[key]["score"]:
-                best[key] = {**t, "score": sc, "note": t.get("note") or best.get(key, {}).get("note")}
+            # 한 원본의 조각들은 점수가 같다: 그 가운데 목록에서 앞선 조각을 보이고, 그것도 같으면 번호가 작은 조각을 보인다
+            order = (sc, spot[d["id"]], -d["id"])
+            if key not in best or order > best[key]["order"]:
+                best[key] = {**t, "score": sc, "order": order, "note": t.get("note") or best.get(key, {}).get("note")}
     ranked = sorted(best.values(), key=lambda r: r["score"], reverse=True)
     fused_order = [(r["source_type"], r["source_id"]) for r in ranked]
     reranked = False
@@ -342,12 +371,12 @@ def search(
     out_trace = None
     if trace:
 
-        def dedup(rows):
-            return list(dict.fromkeys(src[r["id"]] for r in rows if r["id"] in src))
+        def dedup(placed):
+            return list(dict.fromkeys((p.row["source_type"], p.row["source_id"]) for p in placed))
 
         out_trace = {
-            "vector": dedup(vec_rows),
-            "keyword": dedup(kw_rows),
+            "vector": dedup(vec_kept),
+            "keyword": dedup(kw_kept),
             "fused": fused_order,
             "final": [(r["source_type"], r["source_id"]) for r in ranked],
         }

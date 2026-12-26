@@ -13,7 +13,7 @@
 | `shared/` | 인증 의존성(`deps.py`), 실행 묶음 보관(`state.py`) | |
 | `ingest/` | 세션 원문 줄·에피소드 쓰기(덧붙이기만), 에피소드 목록·하나 읽기, 색인 조각, mem0 가져오기 | `router.py` `episodes.py` `chunks.py` `importer.py` |
 | `extract/` | 조용해진 세션 원문 → 노트 | `service.py` |
-| `search/` | 벡터 + pg_bigm + RRF + 재정렬, 주입 기준 판정, 색인 다시 만들기 | `router.py` `service.py` `gate.py` `reindex.py` |
+| `search/` | 벡터 + pg_bigm 후보와 등수, RRF + 재정렬, 주입 기준 판정, 색인 다시 만들기 | `router.py` `service.py` `candidates.py` `gate.py` `reindex.py` |
 | `pages/` | 주제 페이지·브리프·승인 카드, 드림, profile 결정 | `router.py` `dream.py` `cards.py` `profile.py` |
 | `privacy/` | 가리기·지우기 (**purge는 `privacy/service.py`가 유일한 경로**) | `router.py` `service.py` |
 | `worker/` | 작업 큐 넣기(`queue.py`)와 작업자(`runner.py`: SKIP LOCKED, 임대·심장박동, SIGTERM) | |
@@ -74,4 +74,4 @@ uv run python scripts/flow_eval.py   # 지어낸 대화를 추출 → 드림 →
 
 - 이미지가 없으면: `docker build -t folio-memory-postgres:0.8.7-bigm docker/postgres`.
 - SDK(`sdk/`)를 고쳤으면 저장소 루트에서 `python integrations/sync.py`.
-- 검색 순위(`search/service.py`)나 지시문(`providers/llm/prompts.py`)을 바꾸면 실제 데이터로 다시 재고 PR에 숫자를 적는다.
+- 검색 순위(`search/service.py` · `search/candidates.py`)나 지시문(`providers/llm/prompts.py`)을 바꾸면 실제 데이터로 다시 재고 PR에 숫자를 적는다.
