@@ -33,7 +33,7 @@ export function SiteHeader({
   const text = landingText(locale).nav;
   const pastHero = usePassed(onLanding ? HERO_ACTION : null);
   return (
-    <header className="relative flex h-16 w-full items-center gap-4 md:gap-6">
+    <header className="relative flex h-14 w-full md:h-16 items-center gap-4 md:gap-6">
       {/* Both sides take the same width, so the menu sits in the middle of the page. */}
       <div className="flex flex-1">
         <Link href="/" aria-label={text.home} className="pixel-focus">

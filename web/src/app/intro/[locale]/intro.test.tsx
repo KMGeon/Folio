@@ -1,5 +1,5 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { act, fireEvent, render, screen, within } from "@testing-library/react";
+import { render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import type { ReactNode } from "react";
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
@@ -121,95 +121,23 @@ describe("installing", () => {
   });
 });
 
-describe("the memory network", () => {
-  const board = () => {
-    const { container } = show("en", <LandingPage locale="en" />);
-    const section = container.querySelector<HTMLElement>("#paths")!;
-    const press = (name: string | RegExp) => fireEvent.click(within(section).getByRole("button", { name }));
-    const lit = () => [...section.querySelectorAll("[data-room][data-lit=true]")].map((el) => el.textContent);
-    const story = () => section.querySelector("[aria-live]")!;
-    return { section, press, lit, story };
-  };
-
-  test("picking a memory lights the path and announces it without a conversation panel", () => {
-    const { section, press, lit, story } = board();
-    press("Payment timeout");
-    expect(section).not.toHaveTextContent("Set it to 30 seconds");
-    expect(section).not.toHaveTextContent("Payments keep dropping");
-    expect(within(section).queryByRole("button", { name: /^(Previous|Next) memory$/ })).toBeNull();
-    expect(story()).toHaveClass("sr-only");
-    expect(story()).toHaveTextContent("Codex shared Payment timeout with Claude Code.");
-    expect(lit()).toEqual(["Claude Code", "Codex"]);
-    expect(section).toHaveTextContent("2.4×");
+describe("the memory layers", () => {
+  test.each([
+    ["ko", ["0층원문", "1층노트", "2층페이지", "3층브리프"]],
+    ["en", ["Layer 0Originals", "Layer 1Notes", "Layer 2Pages", "Layer 3Brief"]],
+  ] as const)("%s: the originals, then three layers in order, with nothing to press", (locale, names) => {
+    const { container } = show(locale, <LandingPage locale={locale} />);
+    const section = within(container.querySelector<HTMLElement>("#layers")!);
+    expect(section.getAllByRole("heading", { level: 3 }).map((h) => h.textContent)).toEqual(names);
+    expect(section.getAllByRole("listitem")).toHaveLength(3);
+    expect(section.queryByRole("button")).toBeNull();
+    expect(section.getByRole("link")).toHaveAttribute("href", "/docs/memory-layers");
   });
 
-  test("an agent's room goes through the memories it left", () => {
-    const { press, story } = board();
-    const seen = [1, 2, 3].map(() => {
-      press("Memories left by Codex");
-      return story().textContent;
-    });
-    expect(new Set(seen).size).toBe(3);
-    for (const words of seen) expect(words).toMatch(/^Codex shared /);
-  });
-
-  test("zooming in selects a memory and Escape restores the full network", () => {
-    const { section, press, story } = board();
-    press("Zoom in");
-    expect(section).toHaveTextContent("1.6×");
-    fireEvent.keyDown(section, { key: "Escape" });
-    expect(section).toHaveTextContent("1×");
-    expect(story()).toHaveAttribute("aria-live", "off");
-  });
-
-  test("goes through the memories by itself, silently, until the visitor picks one", () => {
-    vi.useFakeTimers();
-    const { press, story } = board();
-    const first = story().textContent;
-    act(() => vi.advanceTimersByTime(3300));
-    expect(story().textContent).toBe(first);
-    act(() => vi.advanceTimersByTime(50));
-    expect(story().textContent).not.toBe(first);
-    expect(story()).toHaveAttribute("aria-live", "off");
-    press("Typeface");
-    act(() => vi.advanceTimersByTime(20_000));
-    expect(story()).toHaveTextContent("Typeface");
-    expect(story()).toHaveAttribute("aria-live", "polite");
-  });
-
-  test("stands still for visitors who asked for less motion", () => {
-    vi.useFakeTimers();
-    calm = true;
-    const { story } = board();
-    act(() => vi.advanceTimersByTime(20_000));
-    expect(story()).toHaveTextContent("Talk date");
-  });
-
-  test("the four illustrated topics cover all twelve memories and stop automatic turns", () => {
-    vi.useFakeTimers();
-    const { section, press, story } = board();
-    const seen = new Set<string>();
-    for (const topic of ["Code", "Schedule", "Docs", "Design"]) {
-      const label = "Memories about " + topic;
-      const button = within(section).getByRole("button", { name: label });
-      expect(button.querySelector("svg")).not.toBeNull();
-      for (let i = 0; i < 5; i++) {
-        press(label);
-        expect(button).toHaveAttribute("aria-pressed", "true");
-        seen.add(story().textContent!);
-      }
-    }
-    expect(seen.size).toBe(12);
-    const last = story().textContent;
-    act(() => vi.advanceTimersByTime(10_000));
-    expect(story().textContent).toBe(last);
-    press("Show all");
-    expect(story()).toHaveAttribute("aria-live", "off");
-  });
-
-  test("both languages have words for the same memories", () => {
-    expect(landingText("en").paths.memories).toHaveLength(12);
-    expect(landingText("ko").paths.memories).toHaveLength(12);
+  test("the first screen and the footer lead to them", () => {
+    const { container } = show("ko", <LandingPage locale="ko" />);
+    expect(container.querySelector("#hero-action a[href='#layers']")).toBeInTheDocument();
+    expect(container.querySelector("footer a[href='/#layers']")).toBeInTheDocument();
   });
 });
 

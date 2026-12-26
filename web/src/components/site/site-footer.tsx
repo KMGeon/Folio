@@ -16,7 +16,7 @@ export function SiteFooter({ locale = "ko" }: { locale?: Locale }) {
     {
       title: text.tour,
       links: [
-        ["/#paths", nav.paths],
+        ["/#layers", nav.layers],
         ["/#inbox", nav.inbox],
         ["/#benchmark", nav.benchmark],
       ],

@@ -14,8 +14,8 @@ for (const locale of ["ko-KR", "en-US"]) {
         expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(width);
         const low = await page.evaluate(() =>
           [...document.querySelectorAll<HTMLElement>("a, button")]
-            // Links inside a sentence, the name (a link to /), and the acorns (their rooms are the large targets) keep their size.
-            .filter((el) => !el.closest("p") && !el.dataset.knot)
+            // Links inside a sentence and the name (a link to /) keep their size.
+            .filter((el) => !el.closest("p"))
             .filter((el) => el.offsetHeight > 0 && el.offsetHeight < 44 && el.getAttribute("href") !== "/")
             .map((el) => `${el.textContent} ${el.offsetHeight}px`),
         );
@@ -44,7 +44,7 @@ test.describe("on a phone", () => {
     const title = page.locator("#install h2");
     await expect(title).toBeInViewport({ ratio: 1 });
     // Clear of the header, not under it.
-    await expect.poll(async () => (await title.boundingBox())!.y).toBeGreaterThanOrEqual(64);
+    await expect.poll(async () => (await title.boundingBox())!.y).toBeGreaterThanOrEqual(56);
   });
 
   test("the menu holds sign-in and the language", async ({ page }) => {
@@ -56,17 +56,20 @@ test.describe("on a phone", () => {
     await expect(page.getByRole("heading", { level: 1 })).toHaveText("Agents forget. Memory grows.");
   });
 
-  test("the whole network fits under the header, and does not jump when a memory is picked", async ({ page }) => {
-    await page.emulateMedia({ reducedMotion: "reduce" });
+  test("the memory layers go sideways: one whole, the next in sight, all pictures one shape", async ({ page }) => {
     await page.goto("/");
-    const board = page.locator("#paths [data-stage]");
-    expect((await board.boundingBox())!.height).toBeLessThanOrEqual(664 - 64 + 8);
-    const top = () => board.evaluate((el) => el.getBoundingClientRect().top + scrollY);
-    const before = await top();
-    await board.getByRole("button", { name: "Codex가 남긴 기억 보기" }).tap();
-    await expect(page.getByRole("button", { name: "전체 보기" })).toBeVisible();
-    expect(await top()).toBe(before);
-    await page.getByRole("button", { name: "전체 보기" }).tap();
-    await expect(page.getByRole("button", { name: "전체 보기" })).toHaveCount(0);
+    const cards = page.locator("#layers li");
+    await expect(cards).toHaveCount(3);
+    await cards.first().scrollIntoViewIfNeeded();
+    const [first, next] = [(await cards.nth(0).boundingBox())!, (await cards.nth(1).boundingBox())!];
+    expect([first.x, first.width, next.x - first.x - first.width]).toEqual([20, 280, 16]);
+    expect(first.height).toBeLessThanOrEqual(664 - 56);
+    expect(next.x).toBeLessThan(390 - 40);
+    for (const picture of await page.locator("#layers li canvas").all()) {
+      const { width, height } = (await picture.boundingBox())!;
+      expect(width / height).toBeCloseTo(32 / 23, 1);
+    }
+    await cards.nth(2).scrollIntoViewIfNeeded();
+    await expect(cards.nth(2)).toBeInViewport({ ratio: 0.9 });
   });
 });

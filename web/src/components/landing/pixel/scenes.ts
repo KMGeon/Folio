@@ -1,6 +1,6 @@
 import { acorn, agent, leaf, squirrel } from "./cast";
-import { RAMPS, grass, hill, pines, stars, tree, twinkle, wave } from "./nature";
-import { Raster, pick, type Line, type Scene } from "./raster";
+import { RAMPS, grass, hill, pines, stars, sun, tree, twinkle, wave } from "./nature";
+import { Raster, pick, type Frame, type Line, type Scene } from "./raster";
 
 /** Narrower than this many art pixels is a phone. */
 const NARROW = 200;
@@ -262,4 +262,50 @@ export const runnerScene: Scene = (w, h) => (ctx, t) => {
 export const keeperScene: Scene = (w, h) => (ctx, t) => {
   ctx.clearRect(0, 0, w, h);
   squirrel(ctx, 5, h - 3, { load: "acorn", eyesShut: blink(t) });
+};
+
+/** The pictures in cards are all one place: a clearing at sunset, with whoever works there in front. */
+function clearing(w: number, h: number, sunAt: number) {
+  const { back, near } = evening(w, h, () => false, Math.trunc(h * 0.86));
+  sun(back, { x: Math.trunc(w * sunAt), y: Math.trunc(h * 0.42), radius: 9, core: "#fdeeb5", glow: "#f8cf86" });
+  // The hills again, in front of the sun.
+  const mid = wave(h * 0.6, h * 0.04, 0.05, 2, 1, 0.12);
+  hill(back, mid, RAMPS.mid, h * 0.3);
+  pines(back, { line: mid, count: w / 9, seed: Math.trunc(sunAt * 50), min: 7, spread: 8, ramp: RAMPS.mid.slice(0, 4) });
+  hill(back, near, RAMPS.near, h * 0.2);
+  grass(back, near, ["#82dc28", "#4b9a1c", "#c4f27a"], 5, 0.5);
+  return { back, near, foot: footing(near) };
+}
+
+/** Holds one picture: the still part, and the figures in front of it. */
+const held = (still: HTMLCanvasElement, figures: (ctx: CanvasRenderingContext2D) => void): Frame => (ctx) => {
+  ctx.drawImage(still, 0, 0);
+  figures(ctx);
+};
+
+/** Notes: a squirrel picks up acorns one by one. */
+export const notesScene: Scene = (w, h) => {
+  const { back, foot } = clearing(w, h, 0.72);
+  return held(back.finish(), (ctx) => {
+    for (const u of [0.5, 0.64, 0.78]) acorn(ctx, w * u, foot(w * u) - 7);
+    squirrel(ctx, w * 0.14, foot(w * 0.14) + 2, { load: "acorn" });
+  });
+};
+
+/** Pages: the same acorns, now books on a pile. */
+export const pagesScene: Scene = (w, h) => {
+  const { back, near, foot } = clearing(w, h, 0.3);
+  const shelf = Math.trunc(w * 0.5);
+  pile(back, (x) => near(x) + 1, shelf, 6);
+  pile(back, (x) => near(x) + 1, shelf + 21, 3);
+  return held(back.finish(), (ctx) => squirrel(ctx, w * 0.12, foot(w * 0.12) + 2, { load: "page" }));
+};
+
+/** The brief: one sheet, handed to an agent before it starts. */
+export const briefScene: Scene = (w, h) => {
+  const { back, foot } = clearing(w, h, 0.5);
+  return held(back.finish(), (ctx) => {
+    squirrel(ctx, w * 0.16, foot(w * 0.16) + 2, { load: "brief" });
+    agent(ctx, w * 0.66, foot(w * 0.66) + 2, "happy");
+  });
 };

@@ -13,7 +13,7 @@ const RESULTS = [
 /** One bar per system in 16px blocks, with a squirrel running along ours. */
 export function BenchmarkBars({ tokens }: { tokens: LandingText["benchmark"]["tokens"] }) {
   return (
-    <ul className="mt-12 grid gap-6">
+    <ul className="mt-8 grid gap-6 max-md:bg-[#12343a] max-md:p-5 max-md:shadow-[inset_0_0_0_2px_#35624f] md:mt-12">
       {RESULTS.map(({ system, accuracy, tokens: count }) => {
         const ours = system === "Folio";
         const width = `${accuracy}%`;
