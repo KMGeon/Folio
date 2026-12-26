@@ -197,13 +197,15 @@ def search(
             vec_rows = list(s.execute(near).mappings().all())
         kw_rows: list = []
         if terms:
-            matches = [C.text.like(func.likequery(t)) for t in terms]
+            # 낱말은 소문자로 뽑았으니(_terms) 저장된 글도 소문자로 견준다. 그래야 대문자로 적힌 이름(오류 코드, 환경 변수)이 걸린다.
+            # 색인 memory_chunks_lower_bigm 이 lower(text) 에 걸려 있다. 이 식이 색인의 식과 다르면 색인이 쓰이지 않는다
+            matches = [func.lower(C.text).like(func.likequery(t)) for t in terms]
             hits = sum((cast(m, Integer) for m in matches[1:]), cast(matches[0], Integer))
             kw_rows = list(
                 s.execute(
                     select(C.id, hits.label("hits"))
                     .where(*vis, or_(*matches))
-                    .order_by(desc("hits"), func.bigm_similarity(C.text, query).desc())
+                    .order_by(desc("hits"), func.bigm_similarity(func.lower(C.text), func.lower(query)).desc())
                     .limit(CANDIDATES)
                 )
                 .mappings()
@@ -224,7 +226,11 @@ def search(
             if want:
                 # 담은 페이지마다 질문에 가장 가까운 조각 하나. 페이지 쪽 보이는 범위(profile·종류)를 그대로 건다.
                 page_vis = _visible(account, profiles, include_shared, False, types)
-                closest = C.embedding.cosine_distance(qvec) if qvec is not None else func.bigm_similarity(C.text, query).desc()
+                closest = (
+                    C.embedding.cosine_distance(qvec)
+                    if qvec is not None
+                    else func.bigm_similarity(func.lower(C.text), func.lower(query)).desc()
+                )
                 picks = s.execute(
                     select(C.id)
                     .where(*page_vis, C.source_type == "page", C.source_id.in_(want))

@@ -24,6 +24,7 @@ from sqlalchemy import (
     SmallInteger,
     Text,
     UniqueConstraint,
+    column,
     func,
     text,
 )
@@ -55,6 +56,11 @@ class Base(DeclarativeBase):
 
 def _now() -> Any:
     return mapped_column(DateTime(timezone=True), server_default=func.now())
+
+
+def _lower_bigm(name: str, col: str) -> Index:
+    """소문자로 바꾼 글에 건 pg_bigm 색인. 낱말을 `lower(글) LIKE …`로 견줘 대소문자를 가리지 않고 찾을 때 쓰인다 (0011)."""
+    return Index(name, func.lower(column(col)).label("lowered"), postgresql_using="gin", postgresql_ops={"lowered": "gin_bigm_ops"})
 
 
 class Key(Base):
@@ -104,6 +110,7 @@ class Episode(Base):
         Index("memory_episodes_session", "account", "session_id"),
         Index("memory_episodes_account_id", "account", "id"),
         Index("memory_episodes_body_bigm", "body", postgresql_using="gin", postgresql_ops={"body": "gin_bigm_ops"}),
+        _lower_bigm("memory_episodes_body_lower_bigm", "body"),
     )
     id: Mapped[int] = mapped_column(BigInteger, primary_key=True)
     account: Mapped[str]
@@ -263,6 +270,7 @@ class Chunk(Base):
         Index("memory_chunks_scope", "account", "profile", "source_type"),
         Index("memory_chunks_embedding", "embedding", postgresql_using="hnsw", postgresql_ops={"embedding": "vector_cosine_ops"}),
         Index("memory_chunks_bigm", "text", postgresql_using="gin", postgresql_ops={"text": "gin_bigm_ops"}),
+        _lower_bigm("memory_chunks_lower_bigm", "text"),
     )
     id: Mapped[int] = mapped_column(BigInteger, primary_key=True)
     account: Mapped[str]

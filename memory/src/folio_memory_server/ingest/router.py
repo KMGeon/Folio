@@ -130,7 +130,8 @@ def list_episodes(
     if kind:
         stmt = stmt.where(Episode.kind == kind)
     if q and q.strip():
-        stmt = stmt.where(Episode.body.like(func.likequery(q.strip())))  # pg_bigm GIN 색인
+        # 대소문자를 가리지 않게 양쪽을 DB의 lower()로 맞춘다 (pg_bigm GIN 색인 memory_episodes_body_lower_bigm)
+        stmt = stmt.where(func.lower(Episode.body).like(func.likequery(func.lower(q.strip()))))
     if before_id is not None:
         stmt = stmt.where(Episode.id < before_id)
     with A().db.tx() as s:

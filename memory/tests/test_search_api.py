@@ -6,6 +6,7 @@ from sqlalchemy import insert
 
 from folio_memory_server.db.models import UsageRow
 from folio_memory_server.ingest import episodes
+from folio_memory_server.providers.base import NotConfigured
 from folio_memory_server.search import reindex as reindex_mod
 from folio_memory_server.search import service as search
 from folio_memory_server.worker import runner as worker
@@ -23,6 +24,32 @@ def test_keyword_exact_token(app):
     target = ep(app, "주문 오류 코드 XQ-9931 은 재고 동기화 실패", "t")
     res = search.search(app, account="acct", profiles=["personal"], include_shared=False, query="XQ-9931", top_k=3)["results"]
     assert res[0]["source_id"] == target
+
+
+def test_keyword_search_ignores_case(app):
+    """오류 코드·환경 변수·클래스 이름은 대문자가 든 채 저장된다. 낱말 검색이 그런 말을 어떻게 적어 물어도 찾아야 한다."""
+    code = ep(app, "주문 오류 코드 XQ-9931 은 재고 동기화 실패다", "c1")
+    name = ep(app, "환경 변수 MEMORY_SERVICE_KEY 는 서버와 같아야 한다", "c2")
+    cls = ep(app, "재정렬은 VoyageReranker 클래스가 맡는다", "c3")
+    lower = ep(app, "소문자로 적은 오류 코드 zz-1234 도 있다", "c4")
+
+    def by_keyword(query):  # 뜻 검색과 섞이기 전의 낱말 후보
+        found = search.search(app, account="acct", profiles=["personal"], include_shared=False, query=query, trace=True)
+        return found["trace"]["keyword"]
+
+    asked = {
+        code: ("XQ-9931", "xq-9931", "Xq-9931"),
+        name: ("MEMORY_SERVICE_KEY", "memory_service_key"),
+        cls: ("VoyageReranker", "voyagereranker", "VOYAGERERANKER"),
+        lower: ("zz-1234", "ZZ-1234"),
+    }
+    for note, queries in asked.items():
+        for query in queries:
+            assert by_keyword(query) == [("episode", note)], query
+    # 맞은 낱말 수가 같으면 질문과 글자가 더 닮은 노트가 앞에 온다. 닮은 정도도 대소문자를 가리지 않고 잰다
+    wordy = ep(app, "배포 점검표: 디스크, 메모리, 인증서, 백업을 본 뒤 DEPLOY_HEALTH_URL 값이 맞는지 확인한다", "c5")
+    brief = ep(app, "DEPLOY_HEALTH_URL 은 상태 확인 주소다", "c6")
+    assert by_keyword("deploy_health_url") == [("episode", brief), ("episode", wordy)]
 
 
 def test_repo_boost(app):
@@ -326,6 +353,26 @@ def test_used_note_follows_merged_page_and_page_scope(app):
         app, account="acct", profiles=["personal"], include_shared=False, query="QW-1180", top_k=3, types=["playbook"]
     )["results"]
     assert all(r["source_type"] == "page" and r["source_id"] != new for r in other_type)
+
+
+def test_keyword_only_search_shows_the_page_chunk_that_holds_the_name(app, monkeypatch):
+    """검색용 AI가 답하지 않으면 페이지의 어느 조각을 보일지도 글자가 닮은 정도로 고른다. 그때도 대소문자를 가리지 않아야 한다."""
+    first = "환경 점검 기록: " + "서버 디스크와 메모리를 확인했다. " * 50
+    second = "서비스 키는 MEMORY_SERVICE_KEY 에 둔다. " + "배포 전에 값을 다시 확인한다. " * 20
+    pid = _page(app, "env", f"{first}\n{second}")  # 1,200자를 넘어 두 조각으로 나뉜다
+    eid = ep(app, "환경 변수 MEMORY_SERVICE_KEY 는 서버와 같아야 한다", "k")
+    _use(app, eid, pid)
+    reindex_mod.reindex(app, "acct")
+    real = app.embedder.embed
+
+    def no_query_vector(texts, input_type):
+        if input_type == "query":
+            raise NotConfigured("검색용 AI 없음")
+        return real(texts, input_type)
+
+    monkeypatch.setattr(app.embedder, "embed", no_query_vector)
+    top = search.search(app, account="acct", profiles=["personal"], include_shared=False, query="memory_service_key 환경")["results"][0]
+    assert top["id"] == f"page:{pid}" and second[:40] in top["text"]
 
 
 def _find(app, query, **kw):
