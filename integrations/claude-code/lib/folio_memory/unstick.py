@@ -124,6 +124,7 @@ def reason_for(hits: list[Hit]) -> str:
     ]
     for h in hits:
         lines.append(f"- [{' · '.join(x for x in (h.source, h.date or '', h.repo or '') if x)}] {_clip(h.text)}")
+        lines += h.evidence_lines()
     lines += [
         "",
         "이 가운데 지금 막힌 것을 풀 방법이나 답이 있으면 그대로 해 보고 맡은 일을 끝까지 이어 가세요. "

@@ -50,6 +50,8 @@ def _hits(hits) -> None:
     for i, h in enumerate(hits, 1):
         meta = " · ".join(x for x in (h.source, f"{h.age_days}일 전" if h.age_days is not None else "", h.repo or "") if x)
         print(f"{i}. [{h.score:.2f}] {meta}\n   {h.text.strip()[:400]}")
+        for line in h.evidence_lines("   "):
+            print(line)
 
 
 DEFAULT_PLUGIN_AGENT = "claude-code"

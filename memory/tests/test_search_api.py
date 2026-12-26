@@ -1,5 +1,5 @@
 import json
-from datetime import datetime, time, timedelta
+from datetime import UTC, datetime, time, timedelta
 from zoneinfo import ZoneInfo
 
 from sqlalchemy import insert
@@ -11,8 +11,10 @@ from folio_memory_server.search import service as search
 from folio_memory_server.worker import runner as worker
 
 
-def ep(app, body, key, profile="personal", repo=None):
-    return episodes.add_episode(app, account="acct", profile=profile, kind="event", body=body, idempotency_key=key, repo=repo)[0]
+def ep(app, body, key, profile="personal", repo=None, at=None):
+    return episodes.add_episode(
+        app, account="acct", profile=profile, kind="event", body=body, idempotency_key=key, repo=repo, occurred_at=at
+    )[0]
 
 
 def test_keyword_exact_token(app):
@@ -324,3 +326,65 @@ def test_used_note_follows_merged_page_and_page_scope(app):
         app, account="acct", profiles=["personal"], include_shared=False, query="QW-1180", top_k=3, types=["playbook"]
     )["results"]
     assert all(r["source_type"] == "page" and r["source_id"] != new for r in other_type)
+
+
+def _find(app, query, **kw):
+    return search.search(app, account="acct", profiles=["personal"], include_shared=False, query=query, top_k=3, **kw)["results"]
+
+
+def test_page_hit_carries_its_matching_note_as_evidence(client, app, admin_h):
+    """페이지 글에서 빠진 세부값(47초)은 그 페이지로 올라온 노트가 근거로 가져온다."""
+    pid = _page(app, "pay", "결제 타임아웃을 조정했다")
+    for i in range(5):
+        _page(app, f"other-{i}", f"전혀 다른 주제 {i} 점심 메뉴 기록")
+    note = "결제 타임아웃은 3월 7일 장애 때문에 30초에서 47초로 바꿨다"
+    eid = ep(app, note, "pay", at=datetime(2026, 3, 8, 9, 0, tzinfo=UTC))
+    _use(app, eid, pid)
+    reindex_mod.reindex(app, "acct")
+    top = _find(app, "결제 타임아웃 47초")[0]
+    assert top["id"] == f"page:{pid}" and "47초" not in top["text"]
+    (found,) = top["evidence"]
+    assert (found["id"], found["text"]) == (f"episode:{eid}", note)
+    assert datetime.fromisoformat(found["date"]) == datetime(2026, 3, 8, 9, 0, tzinfo=UTC)
+    # 페이지가 자기 글로 1등(두 순위 모두 맨 위 = 1.0)이어도, 그 페이지로 올라온 노트는 근거로 붙는다
+    own = _find(app, "결제 타임아웃을 조정했다")[0]
+    assert (own["id"], own["score"]) == (f"page:{pid}", 1.0) and [e["id"] for e in own["evidence"]] == [f"episode:{eid}"]
+    # MCP 도구도 같은 결과를 그대로 준다
+    call = {"name": "memory_search", "arguments": {"query": "결제 타임아웃 47초"}}
+    msg = {"jsonrpc": "2.0", "id": 1, "method": "tools/call", "params": call}
+    via_mcp = json.loads(client.post("/mcp", headers=admin_h, json=msg).json()["result"]["content"][0]["text"])
+    assert via_mcp[0]["id"] == f"page:{pid}" and via_mcp[0]["evidence"][0]["text"] == note
+
+
+def test_evidence_is_the_two_best_notes_and_one_clipped_chunk_per_note(app):
+    """맞은 노트가 셋이어도 잘 맞은 둘만 준다. 조각이 여럿인 노트는 가장 잘 맞은 조각 하나를 300자까지만 준다."""
+    pay = _page(app, "pay", "결제 타임아웃을 조정했다")
+    best = ep(app, "결제 타임아웃은 3월 7일 장애 때문에 30초에서 47초로 바꿨다", "p1")
+    second = ep(app, "결제 재시도는 3번까지 하고 간격은 2초다", "p2")
+    unrelated = ep(app, "주말 등산 코스는 북한산 둘레길", "p3")
+    for eid in (best, second, unrelated):
+        _use(app, eid, pay)
+    deploy = _page(app, "deploy", "배포 절차를 정리했다")
+    detail = "배포 실패 코드 ZK-4471 은 헬스 체크 타임아웃 90초를 넘겼을 때 난다. "
+    two_chunks = ep(app, "점심 메뉴는 김치찌개로 정했다. " * 60 + "\n" + detail * 8, "d1")  # 1,200자를 넘어 조각 둘로 나뉜다
+    _use(app, two_chunks, deploy)
+    reindex_mod.reindex(app, "acct")
+    by_id = {r["id"]: r["evidence"] for r in _find(app, "결제 타임아웃 47초")}
+    assert [e["id"] for e in by_id[f"page:{pay}"]] == [f"episode:{best}", f"episode:{second}"]
+    (only,) = {r["id"]: r["evidence"] for r in _find(app, "ZK-4471 헬스 체크")}[f"page:{deploy}"]
+    assert only["id"] == f"episode:{two_chunks}"
+    assert only["text"].startswith(detail) and len(only["text"]) == 301 and only["text"].endswith("…")
+
+
+def test_evidence_is_empty_when_the_note_itself_is_the_result(client, app, make_key):
+    pid = _page(app, "pay", "결제 타임아웃을 조정했다")
+    used = ep(app, "결제 타임아웃은 3월 7일 장애 때문에 30초에서 47초로 바꿨다", "u")
+    _use(app, used, pid)
+    free = ep(app, "결제 타임아웃 회의는 금요일 오후에 한다", "f")
+    reindex_mod.reindex(app, "acct")
+    default = {r["id"]: r["evidence"] for r in _find(app, "결제 타임아웃 47초")}
+    assert default[f"episode:{free}"] == [] and [e["id"] for e in default[f"page:{pid}"]] == [f"episode:{used}"]
+    shown = _find(app, "결제 타임아웃 47초", include_evidence=True)
+    assert f"episode:{used}" in [r["id"] for r in shown] and all(r["evidence"] == [] for r in shown)
+    near = _related(client, make_key(), id=f"page:{pid}").json()["results"]
+    assert near and all(r["evidence"] == [] for r in near)
