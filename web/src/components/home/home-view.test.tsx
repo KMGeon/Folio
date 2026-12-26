@@ -155,6 +155,10 @@ beforeEach(() => {
     by_kind: { event: 7000, note: 400, legacy: 52 },
     pending_cards: 4,
     last_dream_at: new Date(Date.now() - 2 * 3_600_000).toISOString(),
+    held_notes: 0,
+    skipped_notes_7d: 0,
+    failed_jobs: 0,
+    stale_dream_runs: 0,
   };
   mocks.profiles = [
     { name: "personal", episodes: 7000, pages: 30 },
