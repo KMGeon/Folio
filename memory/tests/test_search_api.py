@@ -859,14 +859,14 @@ def test_memories_of_one_chunk_each_rank_as_they_did_per_chunk(app):
 def test_equally_close_memories_rank_in_the_order_they_were_written(app):
     """질문과 가까운 정도가 똑같은 기억끼리는 먼저 적은 것(조각 번호가 작은 것)이 앞 등수다. DB가 줄을 돌려준 순서에 맡기지 않는다."""
     target = ep(app, "결제 타임아웃은 30초로 정했다", "t")
-    # 앞 낱말만 다른 글들이다: 가짜 검색용 모델에서는 질문과의 거리가 똑같고, 맞은 낱말 수와 글자가 닮은 정도도 똑같다.
+    # 글이 글자까지 같은 노트들이다: 벡터가 같으므로 질문과의 거리가 어느 기계에서나 똑같고, 맞은 낱말 수와 글자가 닮은 정도도 똑같다.
+    # (글이 조금 다르면 계산으로는 같은 거리도 소수점 끝자리가 기계마다 달라져, 그 끝자리가 순서를 정한다.)
     # 사이사이에 다른 글을 섞어 둔다: 줄을 세우지 않으면 DB가 이 글들을 적은 순서와 다르게 돌려준다
-    topics = ["알림", "백업", "캐시", "권한", "통계", "메일", "주문", "회원", "배송"]
     same = []
-    for i, topic in enumerate(topics):
+    for i in range(9):
         ep(app, f"점심 메뉴 기록 {i}: 김치찌개와 된장찌개", f"l{i}")
         ep(app, f"결제 화면 점검 기록 {i}", f"p{i}")  # 낱말 하나(결제)는 맞지만 덜 닮은 글
-        same.append(ep(app, f"{topic} 타임아웃은 30초로 정했다", f"s{i}"))
+        same.append(ep(app, "알림 타임아웃은 30초로 정했다", f"s{i}"))
     reindex_mod.reindex(app, "acct")
     question = "결제 타임아웃은 얼마로 정했지"
     found = search.search(app, account="acct", profiles=["personal"], include_shared=False, query=question, top_k=10)["results"]
