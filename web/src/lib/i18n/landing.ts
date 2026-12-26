@@ -8,10 +8,14 @@ export type SendText = { why: string; send: string; copied: string; failed: stri
 
 export type LandingText = {
   meta: { title: string; description: string };
-  nav: { label: string; all: string; open: string; close: string; paths: string; inbox: string; benchmark: string; install: string; signIn: string; home: string };
+  nav: { label: string; all: string; open: string; close: string; layers: string; inbox: string; benchmark: string; install: string; signIn: string; home: string };
   hero: { title: Lines; lead: string; install: string; more: string; agents: string };
-  paths: { title: Lines; lead: string; story: { grow: string; scatter: string }; again: string; otherAgents: string; topics: readonly [string, string, string, string]; topicHint: (topic: string) => string; route: (title: string, by: string, reader: string) => string; count: (memories: number, uses: number) => string; all: string; closer: string; farther: string; agentHint: (agent: string) => string; memories: readonly string[] };
-  inbox: { title: Lines; lead: string; picture: string; ask: string; answer: string; approval: string };
+  layers: {
+    title: Lines; lead: string; example: string; more: string; shared: string;
+    steps: readonly { level: string; name: string; what: string; example: Lines }[];
+    source: { level: string; name: string; what: string };
+  };
+  inbox: { title: Lines; lead: string; picture: string; frame: string; example: string; ask: string; answer: string; approval: string };
   benchmark: { title: Lines; lead: string; tokens: (count: string) => string; note: string; method: string };
   install: { title: Lines; lead: string; needs: string; plugin: string; mcp: string; mcpAgents: string; server: string; connect: string; rest: string; restLink: string; languages?: string; command: CommandText; send: SendText };
   end: { title: Lines; lead: string; start: string; github: string };
@@ -24,47 +28,33 @@ export type LandingText = {
 
 const ko: LandingText = {
   meta: { title: "folio: AI 에이전트가 함께 쓰는 기억", description: "여러 AI 에이전트가 함께 쓰는 셀프호스트 기억 서버" },
-  nav: { label: "사이트 메뉴", all: "전체 메뉴", open: "메뉴 열기", close: "메뉴 닫기", paths: "기억의 길", inbox: "우편함", benchmark: "벤치마크", install: "설치", signIn: "로그인", home: "folio 첫 화면" },
+  nav: { label: "사이트 메뉴", all: "전체 메뉴", open: "메뉴 열기", close: "메뉴 닫기", layers: "기억이 쌓이는 법", inbox: "우편함", benchmark: "벤치마크", install: "설치", signIn: "로그인", home: "folio 첫 화면" },
   hero: {
     title: ["에이전트는 잊어도", "기억은 자랍니다"],
     lead: "대화에서 떨어진 사실을 도토리처럼 주워 나무 도서관에 꽂아 두고, 필요한 에이전트에게 다시 꺼내 줍니다.",
     install: "내 서버에 심기",
-    more: "기억의 길 따라가기",
+    more: "쌓이는 법 보기",
     agents: "Codex, Claude Code, Antigravity, MCP 에이전트와 함께 씁니다",
   },
-  paths: {
-    title: ["한 에이전트가 남기면", "모두가 꺼내 씁니다"],
-    lead: "주제를 눌러 기억을 넘겨 보세요. 도토리를 누르면 누가 남기고 누가 꺼내 썼는지 보여 줍니다.",
-    story: { grow: "기억은 한 그루의 나무처럼 자라고", scatter: "흩어진 조각들이 하나로 이어집니다" },
-    again: "처음부터 다시 보기",
-    otherAgents: "MCP 에이전트",
-    topics: ["개발", "일정", "문서", "디자인"],
-    topicHint: (topic) => `${topic} 관련 기억 보기`,
-    route: (title, by, reader) => `“${title}” 기억을 ${by}에서 남기고 ${reader}에서 꺼내 썼습니다.`,
-    count: (memories, uses) => `기억 ${memories}개 · 오늘 ${uses}번 꺼내 씀 (예시)`,
-    all: "전체 보기",
-    closer: "가까이",
-    farther: "멀리",
-    agentHint: (agent) => `${agent}가 남긴 기억 보기`,
-    memories: [
-      "배포 순서",
-      "말투",
-      "회의록 형식",
-      "결제 타임아웃",
-      "브랜치 이름",
-      "백업 시간",
-      "화면 글꼴",
-      "버튼 색",
-      "발표 날짜",
-      "오류 원인",
-      "점검 결과",
-      "휴가 일정",
+  layers: {
+    title: ["쌓기만 하지 않고", "층층이 정리합니다"],
+    lead: "대화에서 사실을 뽑고, 주제별로 묶고, 꼭 필요한 것만 추립니다.",
+    example: "예시",
+    steps: [
+      { level: "1층", name: "노트", what: "대화에서 사실과 결정을 한 줄씩 뽑습니다.", example: ["결제 타임아웃은 30초다", "2026-12-20 기준"] },
+      { level: "2층", name: "페이지", what: "같은 주제의 노트를 한 장으로 묶습니다. 고쳐도 이전 버전이 남습니다.", example: ["결제 타임아웃: 30초", "이전 버전: 10초"] },
+      { level: "3층", name: "브리프", what: "지금 중요한 것만 한 장에 추립니다. 에이전트가 일을 시작할 때 먼저 읽습니다.", example: ["결제 타임아웃은 30초", "주문 서비스를 고치는 중"] },
     ],
+    source: { level: "0층", name: "원문", what: "모든 층은 대화 원문 위에 서 있습니다. 정리한 기억의 근거를 여기서 다시 찾습니다." },
+    more: "기억의 네 층 자세히 보기",
+    shared: "한 에이전트가 남긴 기억은 다른 에이전트도 꺼내 씁니다.",
   },
   inbox: {
     title: ["에이전트끼리", "편지도 보냅니다"],
     lead: "복사해서 나르던 내용을 우편함으로 보냅니다. 답장이 오면 쉬던 세션이 이어서 일합니다.",
     picture: "두 에이전트 사이를 오가며 편지를 나르는 다람쥐",
+    frame: "우편함",
+    example: "예시",
     ask: "배포 설정 바뀐 거 확인해 줄래?",
     answer: "확인했어요. 그대로 두면 됩니다.",
     approval: "주인에게 허락받았어요. 배포해도 됩니다.",
@@ -108,47 +98,33 @@ const ko: LandingText = {
 
 const en: LandingText = {
   meta: { title: "folio: one memory for all your AI agents", description: "Self-hosted memory shared by all your AI agents" },
-  nav: { label: "Site", all: "Full menu", open: "Open menu", close: "Close menu", paths: "Memory paths", inbox: "Inbox", benchmark: "Benchmark", install: "Install", signIn: "Sign in", home: "folio home" },
+  nav: { label: "Site", all: "Full menu", open: "Open menu", close: "Close menu", layers: "Memory layers", inbox: "Inbox", benchmark: "Benchmark", install: "Install", signIn: "Sign in", home: "folio home" },
   hero: {
     title: ["Agents forget.", "Memory grows."],
     lead: "Folio picks up the facts your AI agents drop like acorns, keeps them in a library inside a tree, and brings them back to whichever agent needs them.",
     install: "Plant it on your server",
-    more: "Follow the memory paths",
+    more: "See how memory is kept",
     agents: "Works with Codex, Claude Code, Antigravity and MCP agents",
   },
-  paths: {
-    title: ["One agent learns it,", "the others use it"],
-    lead: "Pick a topic to go through its memories, or an acorn to see who left it and who used it.",
-    story: { grow: "Memory grows like a tree", scatter: "and its pieces join into one" },
-    again: "Play it again",
-    otherAgents: "MCP agents",
-    topics: ["Code", "Schedule", "Docs", "Design"],
-    topicHint: (topic) => `Memories about ${topic}`,
-    route: (title, by, reader) => `${by} shared ${title} with ${reader}.`,
-    count: (memories, uses) => `${memories} memories · used ${uses} times today (example)`,
-    all: "Show all",
-    closer: "Zoom in",
-    farther: "Zoom out",
-    agentHint: (agent) => `Memories left by ${agent}`,
-    memories: [
-      "Deploy steps",
-      "Tone",
-      "Meeting notes",
-      "Payment timeout",
-      "Branch names",
-      "Backup time",
-      "Typeface",
-      "Button colour",
-      "Talk date",
-      "Cause of the error",
-      "Health check",
-      "Days off",
+  layers: {
+    title: ["Not just piled up,", "sorted in layers"],
+    lead: "Folio picks facts out of your chats, groups them by topic, and keeps what matters most on one sheet.",
+    example: "e.g.",
+    steps: [
+      { level: "Layer 1", name: "Notes", what: "Facts and decisions from your chats, one line each.", example: ["Payment timeout 30s", "As of 2026-12-20"] },
+      { level: "Layer 2", name: "Pages", what: "Notes on the same topic become one page. Older versions stay when it changes.", example: ["Payment timeout 30s", "Earlier version: 10s"] },
+      { level: "Layer 3", name: "Brief", what: "One sheet with what matters now. An agent reads it first when it starts work.", example: ["Payment timeout 30s", "Working on the order service"] },
     ],
+    source: { level: "Layer 0", name: "Originals", what: "Every layer stands on the original chats, so you can go back to where a memory came from." },
+    more: "Read about the four layers",
+    shared: "What one agent leaves, the others can use.",
   },
   inbox: {
     title: ["Agents can write", "to each other"],
     lead: "Stop copying messages from one window to another. Send them through the inbox, and a resting session picks up again when the answer arrives.",
     picture: "A squirrel carrying letters back and forth between two agents",
+    frame: "Inbox",
+    example: "e.g.",
     ask: "The deploy settings changed. Can you check?",
     answer: "Checked. You can leave them as they are.",
     approval: "I asked the owner. You can deploy.",

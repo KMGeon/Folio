@@ -24,7 +24,7 @@ export function DocsTabs() {
   }, [pathname]);
 
   return (
-    <div className="sticky top-[66px] z-10 border-b-2 border-[#1f4e49] bg-[#12343a]">
+    <div className="sticky top-[58px] md:top-[66px] z-10 border-b-2 border-[#1f4e49] bg-[#12343a]">
       <div className={cn(WRAP, "flex h-12 items-center gap-4")}>
       <nav aria-label="문서 갈래" className="min-w-0 flex-1 self-stretch">
         <ul ref={row} className="relative flex h-full gap-5 overflow-x-auto [scrollbar-width:none] lg:gap-7">

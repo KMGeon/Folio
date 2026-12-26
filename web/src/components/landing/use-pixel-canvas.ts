@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useRef, type RefObject } from "react";
+import { useEffect, type RefObject } from "react";
 
 import type { Frame, Scene } from "./pixel/raster";
 
@@ -18,32 +18,32 @@ type Options = {
   scale: number;
   phoneScale?: number;
   fps?: number;
+  /** Draw one moment and leave it. */
+  still?: boolean;
 };
 
 /**
  * Runs `scene` on a canvas: sizes it, draws only while it is on screen, and stands still for
- * visitors who asked for less motion. Returns a function that draws the current moment again,
- * for when something other than time changed the picture. `scene` must not change between renders.
+ * visitors who asked for less motion. `scene` must not change between renders.
  */
 export function usePixelCanvas(
   ref: RefObject<HTMLCanvasElement | null>,
   scene: Scene,
-  { scale, phoneScale = scale, fps = DEFAULT_FPS }: Options,
-): () => void {
-  const again = useRef<() => void>(() => {});
-
+  { scale, phoneScale = scale, fps = DEFAULT_FPS, still = false }: Options,
+): void {
   useEffect(() => {
     const canvas = ref.current;
     const ctx = canvas?.getContext("2d");
     if (!canvas || !ctx) return;
     const calm = window.matchMedia("(prefers-reduced-motion: reduce)");
+    const held = () => still || calm.matches;
     let frame: Frame | null = null;
     let made = "";
     let visible = false;
     let request = 0;
     let last = 0;
 
-    const draw = (now: number, step: number) => frame?.(ctx, calm.matches ? STILL_AT : now / 1000, calm.matches ? 0 : step);
+    const draw = (now: number, step: number) => frame?.(ctx, held() ? STILL_AT : now / 1000, held() ? 0 : step);
     const tick = (now: number) => {
       request = requestAnimationFrame(tick);
       if (now - last < 1000 / fps) return;
@@ -54,7 +54,7 @@ export function usePixelCanvas(
     const run = () => {
       cancelAnimationFrame(request);
       if (!frame) return;
-      if (calm.matches) draw(0, 0);
+      if (held()) draw(0, 0);
       else if (visible) request = requestAnimationFrame(tick);
     };
     const prepare = () => {
@@ -71,7 +71,6 @@ export function usePixelCanvas(
       draw(performance.now(), 0);
       run();
     };
-    again.current = () => draw(performance.now(), 0);
 
     const resized = new ResizeObserver(prepare);
     const seen = new IntersectionObserver(([entry]) => {
@@ -82,13 +81,10 @@ export function usePixelCanvas(
     seen.observe(canvas);
     calm.addEventListener("change", run);
     return () => {
-      again.current = () => {};
       cancelAnimationFrame(request);
       resized.disconnect();
       seen.disconnect();
       calm.removeEventListener("change", run);
     };
-  }, [ref, scene, scale, phoneScale, fps]);
-
-  return useCallback(() => again.current(), []);
+  }, [ref, scene, scale, phoneScale, fps, still]);
 }
