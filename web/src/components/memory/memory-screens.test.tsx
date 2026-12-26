@@ -192,6 +192,43 @@ describe("RecallSearch", () => {
     expect(open).toHaveBeenCalledWith(5);
   });
 
+  test("a page shows the notes behind it, where the exact detail is; a result without any shows none", async () => {
+    const page = { source_type: "page", episode_kind: null, kept: false, profile: "personal", repo: null, agent: null, date: null, age_days: null };
+    serve({
+      "GET /memory/api/memory/profiles": () => PROFILES,
+      "POST /memory/api/memory/recall": () => ({
+        profile: "personal",
+        results: [
+          {
+            ...page, id: "page:1", source_id: 1, text: "결제 타임아웃을 조정했다", page: "work/pay", title: "결제", score: 0.99,
+            evidence: [
+              // 16:30 UTC is already the next day in the server's zone (Asia/Seoul).
+              { id: "episode:7", text: "결제 타임아웃은 3월 7일 장애 때문에 30초에서 47초로 바꿨다", date: "2026-03-07T16:30:00+00:00" },
+              { id: "episode:9", text: "결제 재시도는 3번까지", date: null },
+            ],
+          },
+          { ...page, id: "page:2", source_id: 2, text: "배포 절차를 정리했다", page: "work/deploy", title: "배포", score: 0.7, evidence: [] },
+          // An older memory server sends no `evidence` at all.
+          { ...page, id: "page:3", source_id: 3, text: "검색 설정을 모았다", page: "work/search", title: "검색", score: 0.6 },
+        ],
+      }),
+    });
+    wrap(<RecallSearch />);
+    await userEvent.type(screen.getByRole("textbox", { name: "찾을 말" }), "결제 타임아웃 몇 초");
+    await userEvent.click(screen.getByRole("button", { name: "찾기" }));
+
+    const found = await screen.findByRole("region", { name: "찾은 기억" });
+    const rows = within(found).getAllByRole("listitem").filter((li) => li.parentElement?.tagName === "OL");
+    expect(rows).toHaveLength(3);
+    const notes = within(within(rows[0]).getByRole("list", { name: "근거 메모" })).getAllByRole("listitem");
+    expect(notes.map((n) => n.textContent)).toEqual([
+      "근거 메모 · 2026-03-08결제 타임아웃은 3월 7일 장애 때문에 30초에서 47초로 바꿨다",
+      "근거 메모결제 재시도는 3번까지",
+    ]);
+    expect(within(rows[1]).queryByRole("list", { name: "근거 메모" })).toBeNull();
+    expect(within(rows[2]).queryByRole("list", { name: "근거 메모" })).toBeNull();
+  });
+
   test("an empty answer and an error both say so", async () => {
     serve({ "GET /memory/api/memory/profiles": () => PROFILES, "POST /memory/api/memory/recall": () => ({ profile: "personal", results: [] }) });
     wrap(<RecallSearch />);

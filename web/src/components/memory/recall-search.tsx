@@ -10,8 +10,8 @@ import { Button } from "@/components/ui/button";
 import { SelectField } from "@/components/app/select-field";
 import { TextField } from "@/components/app/text-field";
 import { EmptyState, errorMessage } from "@/components/app/states";
-import { recall, type RecallResponse, type RecallResult } from "@/lib/api/memory";
-import { formatRelative } from "@/lib/format";
+import { recall, type RecallEvidence, type RecallResponse, type RecallResult } from "@/lib/api/memory";
+import { formatDateTime, formatRelative } from "@/lib/format";
 
 import { episodeKindLabel, pageHref, scorePercent, sourceLabel } from "./labels";
 
@@ -120,6 +120,7 @@ function ResultRow({ result: r, onOpenEpisode }: { result: RecallResult; onOpenE
         )}
       </div>
       <p className="line-clamp-4 text-sm whitespace-pre-line">{r.text}</p>
+      {r.evidence?.length ? <EvidenceNotes notes={r.evidence} /> : null}
       <p className="text-[12px] text-fg-faint">
         {[
           r.episode_kind ? episodeKindLabel(r.episode_kind) : null,
@@ -132,5 +133,20 @@ function ResultRow({ result: r, onOpenEpisode }: { result: RecallResult; onOpenE
           .join(" · ")}
       </p>
     </li>
+  );
+}
+
+/** The notes a page was found by. The page is a summary: the exact number or date is often only in these. */
+function EvidenceNotes({ notes }: { notes: RecallEvidence[] }) {
+  return (
+    <ul aria-label="근거 메모" className="flex flex-col gap-1.5 border-l border-line pl-3">
+      {notes.map((n) => (
+        <li key={n.id} className="flex flex-col gap-0.5">
+          {/* The day in the server's time zone, like every other time on screen. */}
+          <span className="text-[12px] text-fg-faint">근거 메모{n.date ? ` · ${formatDateTime(n.date).slice(0, 10)}` : ""}</span>
+          <span className="text-sm">{n.text}</span>
+        </li>
+      ))}
+    </ul>
   );
 }
