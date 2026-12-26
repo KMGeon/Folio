@@ -12,14 +12,14 @@ import flow_eval  # noqa: E402
 BASELINE = {
     "facts_kept": 44 / 44,
     "facts_on_pages": 44 / 44,
-    "answers_injected": 26 / 33,  # 빠진 7개는 모두 detail: 값이 노트에만 있고 기본 검색은 페이지 글만 준다
+    "answers_injected": 33 / 33,
     "answers_with_evidence": 33 / 33,
-    "answers_by_keyword": 23 / 33,  # 낱말 검색만으로는 대문자가 든 이름으로 묻는 질문 3개를 하나도 찾지 못한다
+    "answers_by_keyword": 30 / 33,  # 낱말 검색만으로는 대문자가 든 이름으로 묻는 질문 3개를 하나도 찾지 못한다
     "unrelated_injected": 6 / 6,  # 낮을수록 좋다. 재정렬이 없으면 무관한 질문에도 기억 5개가 주입된다
     # 갈래별로 기본 검색의 주입 글에 답이 든 질문
     "answers_injected_by_kind": {
         "plain": 4 / 4,
-        "detail": 0 / 7,
+        "detail": 7 / 7,
         "multi": 3 / 3,
         "long": 2 / 2,
         "upper": 3 / 3,
