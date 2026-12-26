@@ -46,7 +46,7 @@ Next.js 16 · React 19 · TanStack Query · Tailwind 4 · shadcn(로그인한 �
 | `src/lib/api/{me,tokens,inbox,jobs}.ts` | server 자체 경로 |
 | `src/components/ui/` | shadcn 부품. `components.json`의 설정으로 `pnpm dlx shadcn add <이름>`이 만들고, 모서리·글자 크기를 우리 값에 맞춰 고쳐 둔 것이다. 다시 받아 덮어쓰지 않는다 |
 | `src/components/app/` | 화면이 실제로 부르는 조각. `ui/`를 감싸 한 가지 모양만 남긴다: 제목 있는 카드(`section`), 숫자 카드(`stat-card`), 숫자가 스위치인 그래프(`metric-panel`), 막대 그래프(`bar-chart`, Recharts), 표(`data-table`), 선택 상자(`select-field`), 입력칸(`text-field`), 보기 방식(`segmented`), 거르기(`filter-chip`), 창(`modal`), 알림 줄(`notice`) |
-| `e2e/` | 빌드한 앱을 진짜 브라우저로 여는 시험. `fake-server.ts`가 서버를 흉내 내고, `design-rules.spec.ts`가 모든 화면에서 디자인 규칙의 숫자를 재고, `flows.spec.ts`가 눌러 본다. 새 화면은 `SCREENS`에 더한다 |
+| `e2e/` | 빌드한 앱을 진짜 브라우저로 여는 시험. `fake-server.ts`가 서버를 흉내 내고, `design-rules.spec.ts`가 모든 화면에서 디자인 규칙의 숫자를 재고, `flows.spec.ts`가 눌러 본다. `phone-landing.spec.ts`는 첫 화면의 휴대폰 규칙을 잰다. 새 화면은 `SCREENS`에 더한다 |
 | `src/lib/profile-param.ts` · `src/components/app/profile-picker.tsx` | 위쪽 줄의 칸 고르기. 고른 칸은 주소의 `?profile=`에 있고 홈·기억·페이지를 오갈 때 따라간다 |
 | `src/lib/theme-mode.ts` · `theme-script.ts` | 로그인한 화면의 어두운·밝은 화면. 공개 화면은 늘 저녁이고 색은 `globals.css`의 `html:has([data-site])`에 있다. 서버(`layout.tsx`)는 `theme-script.ts`만 부른다 (`theme-mode.ts`는 브라우저용이라 서버에서 부르면 화면이 500이 된다) |
 | `src/components/memory/` | 기억(`/memories`), 페이지(`/pages`, `/pages/[type]/[slug]`), 브리프(`/brief`), 드림 카드(`/dream`, 관리자), 사용량(`/usage`, 관리자) |
