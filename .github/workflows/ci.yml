@@ -1,4 +1,5 @@
-# 검사만 한다. 배포는 없다 (이미지와 릴리스는 release.yml).
+# 검사는 모두 여기 있다. 폴더마다 job 하나, 마지막 gate 하나가 병합해도 되는지 정한다.
+# 배포는 없다 (이미지와 릴리스는 release.yml).
 # 비밀값이 하나도 없어 남이 보낸 PR 도 안전하다. PR·push 는 바뀐 폴더만, 릴리스는 전부 시험한다.
 name: ci
 on:
@@ -28,6 +29,7 @@ concurrency:
 jobs:
   changes:
     runs-on: ubuntu-latest
+    timeout-minutes: 5
     permissions:
       contents: read
       actions: read  # 마지막으로 성공한 main 실행을 찾는다
@@ -59,16 +61,18 @@ jobs:
         with:
           base: ${{ steps.base.outputs.sha }}
           filters: |
-            server: ['server/**', 'memory/sdk/**', 'integrations/hermes/*.py']
+            # 이 파일(ci.yml)을 고치면 전부 돌린다.
+            server: ['server/**', 'memory/sdk/**', 'integrations/hermes/*.py', '.github/workflows/ci.yml']
             # 제외 패턴(!)은 따로 하나의 조건이 되어 다른 모든 파일에 참이 된다. 필요한 경로만 적는다.
-            memory: ['memory/src/**', 'memory/sdk/**', 'memory/tests/**', 'memory/scripts/**', 'memory/pyproject.toml', 'memory/uv.lock', 'memory/Dockerfile', 'memory/docker-compose.yml']
-            web: ['web/**']
+            memory: ['memory/src/**', 'memory/sdk/**', 'memory/tests/**', 'memory/scripts/**', 'memory/pyproject.toml', 'memory/uv.lock', 'memory/Dockerfile', 'memory/docker-compose.yml', '.github/workflows/ci.yml']
+            web: ['web/**', '.github/actions/setup-web/**', '.github/workflows/ci.yml']
             db: ['memory/docker/postgres/**']
             selfhost: ['selfhost/**', 'scripts/smoke.sh', '**/Dockerfile']
             plugins: ['integrations/**', 'plugins/**', 'memory/sdk/**', '.claude-plugin/**', '.agents/plugins/**']
 
   public-check:
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with: {persist-credentials: false, fetch-depth: 0}
@@ -85,19 +89,16 @@ jobs:
         run: |
           bad=$(git log --format='%ae%n%ce' "$BASE..$HEAD_SHA" | grep -v -E '(@users\.noreply\.github\.com|^noreply@github\.com)$' || true)
           if [ -n "$bad" ]; then echo "실제 이메일이 담긴 커밋이 있습니다"; exit 1; fi
-      - name: 버전 파일·변경 기록·경계·스크립트
-        run: |
-          python3 scripts/check_boundaries.py
-          python3 scripts/sync_site_docs.py --check
-          python3 scripts/release.py check
-          python3 -m unittest discover -s scripts/tests -v
-          python3 -m unittest integrations/tests/test_sync_versions.py
-          for f in selfhost/setup.sh selfhost/db/init.sh scripts/*.sh; do bash -n "$f"; done
+      - name: 복사본·버전 파일·변경 기록·경계·스크립트
+        run: make check-repo
+      - name: 워크플로 문법 (actionlint)
+        run: docker run --rm -v "$PWD:/repo" -w /repo rhysd/actionlint:1.7.12 -color
 
   memory:
     needs: changes
     if: needs.changes.outputs.memory == 'true' || needs.changes.outputs.db == 'true' || needs.changes.outputs.plugins == 'true'
     runs-on: ubuntu-latest
+    timeout-minutes: 20
     defaults: {run: {working-directory: memory}}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -109,14 +110,12 @@ jobs:
       - run: uv run pyright
       - run: uv run pytest -q
       - run: uv run pytest -q tests/integration
-      - name: 플러그인 lib 가 SDK 와 같은지
-        working-directory: .
-        run: python3 integrations/sync.py --check
 
   server:
     needs: changes
     if: needs.changes.outputs.server == 'true'
     runs-on: ubuntu-latest
+    timeout-minutes: 20
     defaults: {run: {working-directory: server}}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -132,16 +131,12 @@ jobs:
     needs: changes
     if: needs.changes.outputs.web == 'true'
     runs-on: ubuntu-latest
+    timeout-minutes: 20
     defaults: {run: {working-directory: web}}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with: {persist-credentials: false}
-      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
-        with: {package_json_file: web/package.json}
-      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
-        # web/Dockerfile 의 FROM node:<판> 과 같게 둔다
-        with: {node-version: 26, cache: pnpm, cache-dependency-path: web/pnpm-lock.yaml}
-      - run: pnpm install --frozen-lockfile
+      - uses: ./.github/actions/setup-web
       - run: pnpm lint
       - run: pnpm typecheck
       - run: pnpm test
@@ -154,16 +149,13 @@ jobs:
     needs: changes
     if: needs.changes.outputs.server == 'true' || needs.changes.outputs.memory == 'true' || needs.changes.outputs.web == 'true'
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with: {persist-credentials: false}
       - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
-      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
-        with: {package_json_file: web/package.json}
-      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
-        # web/Dockerfile 의 FROM node:<판> 과 같게 둔다
-        with: {node-version: 26, cache: pnpm, cache-dependency-path: web/pnpm-lock.yaml}
-      - run: (cd server && uv sync --frozen) && (cd memory && uv sync --frozen) && (cd web && pnpm install --frozen-lockfile)
+      - uses: ./.github/actions/setup-web
+      - run: (cd server && uv sync --frozen) && (cd memory && uv sync --frozen)
       - name: web API 타입이 server·memory OpenAPI 와 같은지
         run: make check-api-types
 
@@ -175,6 +167,7 @@ jobs:
       needs.changes.outputs.selfhost == 'true' || needs.changes.outputs.server == 'true' || needs.changes.outputs.memory == 'true' ||
       needs.changes.outputs.web == 'true' || needs.changes.outputs.db == 'true'
     runs-on: ubuntu-latest
+    timeout-minutes: 20
     env: {MEMORY_FAKE_MODELS: "1"}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -183,3 +176,17 @@ jobs:
       - run: scripts/smoke.sh selfhost
       - if: failure()
         run: cd selfhost && docker compose logs --tail 80
+
+  # 병합을 막는 검사는 이것 하나로 본다. 바뀌지 않아 건너뛴 검사는 통과로 치고, 실패·취소는 막는다.
+  # 검사를 새로 만들면 needs 에 넣는다.
+  gate:
+    needs: [changes, public-check, memory, server, web, api-types, selfhost]
+    if: always()
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - env:
+          RESULTS: ${{ toJSON(needs) }}
+        run: |
+          jq -r 'to_entries[] | "\(.key): \(.value.result)"' <<< "$RESULTS"
+          jq -e 'all(.[]; .result == "success" or .result == "skipped")' <<< "$RESULTS" > /dev/null

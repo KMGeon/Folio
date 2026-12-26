@@ -1,0 +1,60 @@
+name: 버그 신고 (Bug report)
+description: 되던 것이 안 되거나, 안내와 다르게 동작할 때
+title: "[Bug]: "
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        이슈는 누구나 볼 수 있습니다. **AI 키, 토큰, `.env` 내용, 실제 주소와 이메일, 기억 원문**은 지우고 올려 주세요. English is welcome.
+  - type: dropdown
+    id: area
+    attributes:
+      label: 어디에서 생겼나요?
+      options:
+        - 설치·업데이트 (selfhost)
+        - 화면 (web)
+        - 로그인·토큰·우편함 (server)
+        - 기억 저장·검색·정리 (memory)
+        - 에이전트 연동 (Claude Code · Codex · Antigravity · Hermes)
+        - 문서
+        - 잘 모르겠음
+    validations:
+      required: true
+  - type: dropdown
+    id: install
+    attributes:
+      label: 어떻게 쓰고 있나요?
+      options:
+        - 설치 묶음 (setup.sh)
+        - 소스에서 직접 빌드
+        - folio.ai.kr
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: 버전과 환경
+      description: 서버 버전은 **관리 > 설정** 맨 아래에 있습니다. 연동 문제면 플러그인 버전과 에이전트 이름도 적어 주세요.
+      placeholder: 서버 0.12.1, Ubuntu 24.04, Claude Code 플러그인 0.9.0
+  - type: textarea
+    id: details
+    attributes:
+      label: 무슨 일이 생겼나요?
+      description: 아래 틀을 채워 주세요. 다시 만들 수 없으면 언제, 몇 번 생겼는지 적어 주세요.
+      value: |
+        일어난 일:
+
+        기대한 일:
+
+        다시 만드는 순서:
+        1.
+        2.
+    validations:
+      required: true
+  - type: textarea
+    id: logs
+    attributes:
+      label: 기록
+      description: 직접 설치했다면 `setup.sh`가 있는 폴더에서 `docker compose logs --tail 80 server memory worker`를 돌려 붙여 주세요. 비밀값과 기억 원문은 지워 주세요.
+      render: shell

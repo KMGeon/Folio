@@ -1,0 +1,12 @@
+name: 질문과 그 밖의 것 (Other)
+description: 설치하거나 쓰다가 막혔을 때, 위 둘에 맞지 않을 때
+title: "[Other]: "
+labels: [question]
+body:
+  - type: textarea
+    id: details
+    attributes:
+      label: 내용
+      description: 하려는 일, 해 본 것, 막힌 곳을 적어 주세요. AI 키, 토큰, `.env` 내용은 적지 말아 주세요. English is welcome.
+    validations:
+      required: true

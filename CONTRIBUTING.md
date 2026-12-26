@@ -6,9 +6,30 @@ Docker, [uv](https://docs.astral.sh/uv/), Node 26, pnpm이 필요합니다.
 
 ```bash
 make setup          # memory·server·web 설치 + git 훅
-make check-changed  # 바뀐 폴더와 경계·공통 검사만 실행 (푸시 전 기본)
+make check-changed  # 바뀐 폴더와 경계·공통 검사만 실행
 make check          # 전체 검사
 ```
+
+git 훅이 때마다 필요한 것만 봅니다. 실패하면 `--no-verify`로 넘기지 말고 원인을 고칩니다.
+
+| 언제 | 무엇을 | 설정 |
+|---|---|---|
+| 커밋할 때 | 비밀값·개인 정보, 파일 문법, ruff, 복사본이 원본과 같은지 | `.pre-commit-config.yaml` |
+| 커밋 메시지 | 제목 모양 | `scripts/check_commit_msg.py` |
+| 푸시할 때 | 저장소 검사 + **바뀐 폴더**의 검사와 시험 | `Makefile`의 `check-*` |
+| PR | 바뀐 폴더의 검사 + 통합·브라우저·설치 시험 | `.github/workflows/` |
+
+### 워크플로
+
+파일은 **언제 도는지**로만 나눕니다. 검사를 더할 때 새 파일을 만들지 않습니다.
+
+| 파일 | 언제 | 하는 일 |
+|---|---|---|
+| `ci.yml` | PR, `main` | 폴더마다 job 하나. 마지막 `gate`가 결과를 하나로 모은다 |
+| `pr-title.yml` | PR을 열거나 고칠 때 | 제목 모양 |
+| `release.yml` | 태그 | 전체 시험 → 이미지 → 설치 시험 → 릴리스 |
+
+두 job이 함께 쓰는 준비는 `.github/actions/`에 둡니다. 새 검사는 `ci.yml`에 job으로 넣고 `gate`의 `needs`와 `.pre-commit-config.yaml`의 푸시 검사에 더합니다.
 
 전체를 띄워 보려면 `selfhost/setup.sh`를 돌립니다. 저장소 안에서는 소스로 빌드합니다. AI 키 없이 보려면 `MEMORY_FAKE_MODELS=1 ./setup.sh`입니다.
 
@@ -20,9 +41,14 @@ make check          # 전체 검사
 
 SDK 함수, 환경 변수, MCP 도구를 바꾸면 AI용 사용 안내인 [`LLM.md`](LLM.md)도 함께 고칩니다.
 
+## 이슈
+
+버그, 기능 제안, 질문 양식이 따로 있습니다. 비밀값과 기억 원문은 지우고 올립니다.
+
 ## PR
 
-- `main`에 직접 커밋하지 않습니다. 이유 하나에 커밋 하나, 제목은 `feat: 한국어 요약` 모양입니다.
+- 본문은 `.github/pull_request_template.md`의 칸을 채웁니다. 돌리지 않은 시험은 미검증이라고 적습니다.
+- `main`에 직접 커밋하지 않습니다. 이유 하나에 커밋 하나, 제목은 `feat(폴더): 한국어 요약` 모양입니다. PR 제목도 같습니다.
 - 쓰는 사람이 알아챌 변경이면 `CHANGELOG.md`(서버)나 `integrations/CHANGELOG.md`(플러그인)의 **[다음 버전]** 칸에 한 줄 적습니다.
 - 커밋 작성자 이메일은 GitHub 가림 주소(`…@users.noreply.github.com`)여야 합니다.
 - `main`에 합쳐도 배포되지 않습니다. 릴리스할 때만 나갑니다.

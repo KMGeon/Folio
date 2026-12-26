@@ -34,7 +34,7 @@ packages = ["src/folio_memory_server"]
 folio-memory = { path = "sdk", editable = true }
 
 [dependency-groups]
-dev = ["pytest>=8", "numpy>=2", "ruff>=0.8", "pyright>=1.1.390", "pre-commit>=4"]
+dev = ["pytest>=8", "numpy>=2", "ruff>=0.8", "pyright>=1.1.390"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests", "sdk/tests"]
