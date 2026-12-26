@@ -107,6 +107,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/memory/ai/setup": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** Put Setup */
+        put: operations["put_setup_api_memory_ai_setup_put"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/memory/brief": {
         parameters: {
             query?: never;
@@ -662,6 +679,23 @@ export interface components {
             /** Llm */
             llm: string[];
         };
+        /**
+         * PresetOut
+         * @description 이 회사를 고르면 함께 정해지는 모델.
+         */
+        PresetOut: {
+            /** Dream Model */
+            dream_model: string;
+            /** Embed Model */
+            embed_model: string;
+            /**
+             * Embed Provider
+             * @enum {string}
+             */
+            embed_provider: "openai" | "anthropic" | "gemini" | "voyage";
+            /** Extract Model */
+            extract_model: string;
+        };
         /** ProviderOut */
         ProviderOut: {
             /** Embed */
@@ -676,6 +710,7 @@ export interface components {
             label: string;
             /** Llm */
             llm: boolean;
+            preset: components["schemas"]["PresetOut"] | null;
         };
         /** RecallIn */
         RecallIn: {
@@ -747,6 +782,21 @@ export interface components {
             top_k?: number;
             /** Type */
             type?: string | null;
+        };
+        /**
+         * SetupIn
+         * @description 처음 설정: 정리를 맡길 회사 하나와, 아직 없는 키.
+         */
+        SetupIn: {
+            /** Key */
+            key?: string | null;
+            /**
+             * Provider
+             * @enum {string}
+             */
+            provider: "openai" | "anthropic" | "gemini" | "voyage";
+            /** Voyage Key */
+            voyage_key?: string | null;
         };
         /**
          * StandupIn
@@ -1057,6 +1107,43 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ModelsOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    put_setup_api_memory_ai_setup_put: {
+        parameters: {
+            query?: never;
+            header?: {
+                "x-api-key"?: string | null;
+                authorization?: string | null;
+                "x-folio-service-key"?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SetupIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AiOut"];
                 };
             };
             /** @description Validation Error */

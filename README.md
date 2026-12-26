@@ -46,7 +46,7 @@ Claude Code, Codex and Antigravity connect through a plugin; other agents connec
 
 ## Plant it
 
-You need Docker and one API key, from OpenAI or Gemini.
+You need Docker and an API key: one from OpenAI or Gemini, or two for Claude (Anthropic and Voyage).
 
 **1. Start the server.**
 

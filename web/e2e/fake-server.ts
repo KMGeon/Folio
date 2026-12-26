@@ -217,10 +217,10 @@ export class FakeServer {
     fake: false,
     can_save_keys: true,
     providers: [
-      { id: "openai", label: "OpenAI", llm: true, embed: true, key: { source: "saved", hint: "1234", broken: false } },
-      { id: "anthropic", label: "Anthropic", llm: true, embed: false, key: { source: "env", hint: "", broken: false } },
-      { id: "gemini", label: "Google Gemini", llm: true, embed: true, key: null },
-      { id: "voyage", label: "Voyage AI", llm: false, embed: true, key: { source: "env", hint: "", broken: false } },
+      { id: "openai", label: "OpenAI", llm: true, embed: true, preset: { extract_model: "openai-model-1", dream_model: "openai-model-2", embed_provider: "openai", embed_model: "openai-embed-1" }, key: { source: "saved", hint: "1234", broken: false } },
+      { id: "anthropic", label: "Anthropic", llm: true, embed: false, preset: { extract_model: "claude-haiku-5-5", dream_model: "claude-sonnet-5-5", embed_provider: "voyage", embed_model: "voyage-4-lite" }, key: { source: "env", hint: "", broken: false } },
+      { id: "gemini", label: "Google Gemini", llm: true, embed: true, preset: { extract_model: "gemini-model-1", dream_model: "gemini-model-2", embed_provider: "gemini", embed_model: "gemini-embed-1" }, key: null },
+      { id: "voyage", label: "Voyage AI", llm: false, embed: true, preset: null, key: { source: "env", hint: "", broken: false } },
     ],
     llm: { provider: "anthropic", extract_model: "claude-haiku-5-5", dream_provider: "anthropic", dream_model: "claude-sonnet-5-5" },
     embed: { provider: "voyage", model: "voyage-4-lite" },
@@ -300,6 +300,17 @@ export class FakeServer {
           ].slice(0, Number(body?.top_k)),
         };
       case "GET mem:ai": return this.ai;
+      case "PUT mem:ai/setup": {
+        const { provider, key, voyage_key } = body as { provider: AiSettings["providers"][number]["id"]; key: string | null; voyage_key: string | null };
+        const saved = { source: "saved", hint: "abcd", broken: false };
+        const { extract_model, dream_model, embed_provider, embed_model } = this.ai.providers.find((p) => p.id === provider)!.preset!;
+        return (this.ai = {
+          ...this.ai,
+          providers: this.ai.providers.map((p) => ((p.id === provider && key) || (p.id === "voyage" && voyage_key) ? { ...p, key: saved } : p)),
+          llm: { provider, extract_model, dream_provider: provider, dream_model },
+          embed: this.ai.embed ?? { provider: embed_provider, model: embed_model },
+        });
+      }
       case "PUT mem:ai/llm": return (this.ai = { ...this.ai, llm: body as AiSettings["llm"] });
     }
     if ((m = path.match(/^mem:ai\/models\/(\w+)$/))) {

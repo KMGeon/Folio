@@ -49,5 +49,7 @@ export function useSaveAi<V>(send: (value: V) => Promise<AiSettings>) {
 export const saveKey = (v: { provider: ProviderId; key: string }) =>
   apiFetch<AiSettings>(`${BASE}/keys/${v.provider}`, json("PUT", { key: v.key }));
 export const deleteKey = (provider: ProviderId) => apiFetch<AiSettings>(`${BASE}/keys/${provider}`, { method: "DELETE" });
+/** One company and the keys it still lacks: the server picks the models and saves all of it or nothing. */
+export const saveSetup = (v: Schemas["SetupIn"]) => apiFetch<AiSettings>(`${BASE}/setup`, json("PUT", v));
 export const saveLlm = (v: Schemas["LlmIn"]) => apiFetch<AiSettings>(`${BASE}/llm`, json("PUT", v));
 export const saveEmbed = (v: Schemas["EmbedIn"]) => apiFetch<AiSettings>(`${BASE}/embed`, json("PUT", v));

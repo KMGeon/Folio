@@ -25,6 +25,16 @@ Models = dict[str, list[str]]  # {"llm": [...], "embed": [...]}
 
 
 @dataclass(frozen=True)
+class Preset:
+    """정리를 맡길 회사 하나만 고르면 함께 정해지는 모델 한 벌. 검색용 모델이 없는 회사는 다른 회사와 짝을 짓는다."""
+
+    extract_model: str
+    dream_model: str
+    embed_provider: ProviderId
+    embed_model: str
+
+
+@dataclass(frozen=True)
 class Provider:
     label: str
     key_setting: str  # config.Settings의 칸 이름
@@ -32,6 +42,7 @@ class Provider:
     llm: Callable[[str, str, str], PromptLLM] | None = None  # (key, extract_model, dream_model)
     embedder: Callable[[str, str], Embedder] | None = None  # (key, model)
     reranker: Callable[[str, str, float], Reranker] | None = None  # (key, model, timeout)
+    preset: Preset | None = None  # 정리를 맡길 수 있는 회사만
 
 
 def _anthropic_models(key: str, client: httpx.Client) -> Models:
@@ -53,9 +64,29 @@ def _voyage_models(key: str, client: httpx.Client) -> Models:
 
 
 PROVIDERS: dict[ProviderId, Provider] = {
-    "openai": Provider("OpenAI", "openai_api_key", openai.models, openai.OpenAILLM, openai.OpenAIEmbedder),
-    "anthropic": Provider("Anthropic", "anthropic_api_key", _anthropic_models, AnthropicLLM),
-    "gemini": Provider("Google Gemini", "gemini_api_key", gemini.models, gemini.GeminiLLM, gemini.GeminiEmbedder),
+    "openai": Provider(
+        "OpenAI",
+        "openai_api_key",
+        openai.models,
+        openai.OpenAILLM,
+        openai.OpenAIEmbedder,
+        preset=Preset("gpt-6-luna", "gpt-6.2-sol", "openai", "text-embedding-3-small"),
+    ),
+    "anthropic": Provider(
+        "Anthropic",
+        "anthropic_api_key",
+        _anthropic_models,
+        AnthropicLLM,
+        preset=Preset("claude-haiku-5-5", "claude-sonnet-5-5", "voyage", "voyage-4-lite"),
+    ),
+    "gemini": Provider(
+        "Google Gemini",
+        "gemini_api_key",
+        gemini.models,
+        gemini.GeminiLLM,
+        gemini.GeminiEmbedder,
+        preset=Preset("gemini-3.5-flash-lite", "gemini-3.8-flash", "gemini", "gemini-embedding-2"),
+    ),
     "voyage": Provider("Voyage AI", "voyage_api_key", _voyage_models, None, VoyageEmbedder, VoyageReranker),
 }
 

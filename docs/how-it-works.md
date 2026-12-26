@@ -64,4 +64,4 @@ sequenceDiagram
 | Anthropic | ✅ | | |
 | Voyage AI | | ✅ | ✅ |
 
-OpenAI나 Gemini는 키 하나로 정리와 검색을 모두 합니다. Voyage 키를 더하면 검색 결과를 한 번 더 재정렬합니다. 고르는 법은 [AI 모델 고르기](ai-models.md)에 있습니다.
+OpenAI나 Gemini는 키 하나로 정리와 검색을 모두 합니다. Anthropic은 검색을 맡을 Voyage 키가 함께 필요합니다. OpenAI나 Gemini에도 Voyage 키를 더하면 검색 결과를 한 번 더 재정렬합니다. 고르는 법은 [AI 모델 고르기](ai-models.md)에 있습니다.

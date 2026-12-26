@@ -46,7 +46,7 @@ Claude Code、Codex、Antigravity はプラグインで、ほかのエージェ�
 
 ## 植える
 
-Docker と、AI 提供会社のキー1つ(OpenAI または Gemini)が必要です。
+Docker と AI 提供会社の API キーが必要です。OpenAI または Gemini ならキー1つ、Claude なら Anthropic と Voyage の2つです。
 
 **1. サーバーを起動します。**
 

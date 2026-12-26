@@ -46,7 +46,7 @@ Claude Code、Codex 和 Antigravity 通过插件接入，其他代理通过 MCP 
 
 ## 种下它
 
-需要 Docker 和一个 AI 服务商的密钥（OpenAI 或 Gemini）。
+需要 Docker 和 AI 服务商的 API 密钥：OpenAI 或 Gemini 只需一个，Claude 需要 Anthropic 和 Voyage 两个。
 
 **1. 启动服务器。**
 

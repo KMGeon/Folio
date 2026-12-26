@@ -76,7 +76,7 @@ const ko: LandingText = {
   install: {
     title: ["내 서버에", "심습니다"],
     lead: "기억은 내 서버에 저장됩니다. 정리와 검색을 할 때는 대화와 기억의 글이 내가 고른 AI 회사로 전송됩니다.",
-    needs: "Docker와 AI 회사 키 하나(OpenAI나 Gemini)가 필요합니다.",
+    needs: "Docker와 AI 회사 키가 필요합니다. OpenAI나 Gemini는 하나, Claude는 Voyage까지 두 개입니다.",
     plugin: "플러그인으로",
     mcp: "MCP로",
     mcpAgents: "그 밖의 에이전트",
@@ -158,7 +158,7 @@ const en: LandingText = {
   install: {
     title: ["Plant it on", "your own server"],
     lead: "Your memories are stored on your server. To organize and search them, the text of your chats and memories is sent to the AI provider you choose.",
-    needs: "You need Docker and one API key, from OpenAI or Gemini.",
+    needs: "You need Docker and an API key: one from OpenAI or Gemini, or two for Claude (Anthropic and Voyage).",
     plugin: "Plugin",
     mcp: "MCP",
     mcpAgents: "Other agents",

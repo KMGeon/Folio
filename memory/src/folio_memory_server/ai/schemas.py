@@ -9,6 +9,8 @@ from folio_memory_server.providers.registry import ProviderId
 # 주소 조각으로도 쓰이므로(Gemini) 글자를 좁게 받는다
 ModelName = Annotated[str, StringConstraints(strip_whitespace=True, pattern=r"^[A-Za-z0-9][A-Za-z0-9._:\-]{0,99}$")]
 
+ApiKey = Annotated[SecretStr, StringConstraints(min_length=8, max_length=500)]
+
 
 class _In(BaseModel):
     model_config = ConfigDict(extra="forbid", hide_input_in_errors=True)
@@ -27,7 +29,15 @@ class EmbedIn(_In):
 
 
 class KeyIn(_In):
-    key: Annotated[SecretStr, StringConstraints(min_length=8, max_length=500)]
+    key: ApiKey
+
+
+class SetupIn(_In):
+    """처음 설정: 정리를 맡길 회사 하나와, 아직 없는 키."""
+
+    provider: ProviderId
+    key: ApiKey | None = None  # 비면 이미 있는 키를 쓴다
+    voyage_key: ApiKey | None = None
 
 
 class KeyOut(BaseModel):
@@ -36,11 +46,21 @@ class KeyOut(BaseModel):
     broken: bool
 
 
+class PresetOut(BaseModel):
+    """이 회사를 고르면 함께 정해지는 모델."""
+
+    extract_model: str
+    dream_model: str
+    embed_provider: ProviderId
+    embed_model: str
+
+
 class ProviderOut(BaseModel):
     id: ProviderId
     label: str
     llm: bool
     embed: bool
+    preset: PresetOut | None
     key: KeyOut | None
 
 

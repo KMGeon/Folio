@@ -42,6 +42,7 @@
 
 - 순서: 웹에서 저장한 값(`memory_ai_settings`·`memory_ai_keys`) → 환경 변수(`ANTHROPIC_API_KEY`·`VOYAGE_API_KEY`·`OPENAI_API_KEY`·`GEMINI_API_KEY`).
 - 저장한 키는 `MEMORY_SECRET_KEY`(32자 이상)로 암호화한다. 이 값이 없으면 웹에서 키를 저장할 수 없고, 바꾸면 키를 다시 넣어야 한다.
+- 회사 하나를 고르면 정해지는 기본 모델은 `providers/registry.py`의 `Preset`에 있다. 처음 설정(`service.setup`)만 쓰고, 이미 설정한 서버는 기본값을 바꿔도 그대로다.
 - 모델이 없으면 가짜로 대신하지 않는다. 대화는 쌓이고 추출·드림은 대기열에서 기다리며, 검색은 낱말로만 한다.
 - 한 요청·한 작업은 `A()`나 작업자가 준 묶음(`App`) 하나로 끝까지 한다. 도중에 다시 받으면 벡터와 모델 이름이 어긋난다.
 - 검색용 모델을 바꾸면 `switch_index` 작업이 `embedding_next`를 채우고, 다 차면 색인과 설정을 한 트랜잭션에서 바꾼다.

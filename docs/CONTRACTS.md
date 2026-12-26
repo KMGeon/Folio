@@ -63,9 +63,10 @@
 
 | 경로 | 하는 일 |
 |---|---|
-| `GET /api/memory/ai` | 회사별 키 상태(끝 4자리만), 정리용·검색용 모델, 색인 바꾸는 진행 |
+| `GET /api/memory/ai` | 회사별 키 상태(끝 4자리만)와 기본 모델, 정리용·검색용 모델, 색인 바꾸는 진행 |
 | `GET /api/memory/ai/models/{provider}` | 저장된 키로 쓸 수 있는 모델 |
 | `PUT` · `DELETE /api/memory/ai/keys/{provider}` | 키 저장(회사에 확인 → 암호화) · 지우기 |
+| `PUT /api/memory/ai/setup` | 처음 설정 한 번에: `{provider, key?, voyage_key?}`. 회사의 기본 모델(`providers[].preset`)로 정리와 검색을 켠다. 키와 모델이 모두 맞을 때만 한꺼번에 저장한다. 이미 있는 키는 비워 둔다. 검색용 모델이 이미 있으면 바꾸지 않고, 지금 쓰는 회사를 다시 보내면 고른 정리 모델도 그대로 둔다 |
 | `PUT /api/memory/ai/llm` · `/embed` | 모델 바꾸기. 저장 전에 실제로 한 번 부른다. `/llm`의 `provider`는 노트 뽑기·하루 요약, `dream_provider`는 페이지 정리의 회사 (비우면 `provider`와 같다) |
 
 server는 이 경로를 **관리자가 로그인한 브라우저**에게만 넘긴다. 관리자 계정의 에이전트 토큰도 403.
