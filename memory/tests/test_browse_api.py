@@ -64,6 +64,23 @@ def test_episodes_filters(client, app, make_key):
     assert client.get("/api/memory/episodes?profile=Bad%20P", headers=h).status_code == 422
 
 
+def test_episodes_search_ignores_case(client, app, make_key):
+    """목록 검색(q)은 대소문자를 가리지 않는다. 이름을 어떻게 적어 찾아도 같은 메모가 나온다."""
+    _add(app, 1, body="환경 변수 MEMORY_SERVICE_KEY 설정")
+    _add(app, 2, body="재정렬은 VoyageReranker 가 맡는다")
+    _add(app, 3, body="오류 코드 zz-1234 기록")
+    h = make_key()
+
+    def bodies(q):
+        return [e["body"] for e in client.get("/api/memory/episodes", params={"q": q}, headers=h).json()["episodes"]]
+
+    for q in ("MEMORY_SERVICE_KEY", "memory_service_key", "Memory_Service"):
+        assert bodies(q) == ["환경 변수 MEMORY_SERVICE_KEY 설정 1"], q
+    for q in ("VoyageReranker", "voyagereranker", "VOYAGE"):
+        assert bodies(q) == ["재정렬은 VoyageReranker 가 맡는다 2"], q
+    assert bodies("ZZ-1234") == ["오류 코드 zz-1234 기록 3"]
+
+
 def test_episodes_profile_lock(client, app, make_key):
     _add(app, 1, profile="personal")
     w = _add(app, 2, profile="work")
