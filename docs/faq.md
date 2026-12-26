@@ -8,7 +8,7 @@ Folio는 Apache 2.0 라이선스의 오픈소스라 무료입니다. 서버를 �
 
 ### 어떤 AI 회사의 키가 필요한가요?
 
-OpenAI나 Google Gemini 키 하나면 정리와 검색을 모두 합니다. Anthropic은 정리만, Voyage AI는 검색만 됩니다. 고르는 법은 [AI 모델 고르기](ai-models.md)에 있습니다.
+OpenAI나 Google Gemini는 키 하나로 정리와 검색을 모두 합니다. Claude는 검색용 모델이 없어 Anthropic 키와 Voyage 키, 두 개가 필요합니다. Claude 구독이 아니라 API 키여야 합니다. 고르는 법은 [AI 모델 고르기](ai-models.md)에 있습니다.
 
 ### 내 컴퓨터에서만 써도 되나요?
 

@@ -38,6 +38,8 @@
 | `GEMINI_API_KEY` | Google Gemini |
 | `VOYAGE_API_KEY` | Voyage AI |
 
+OpenAI나 Gemini 키를 여기에 적었다면 **관리 > 설정**에서 그 회사를 고르고 저장까지 해야 켜집니다. 키를 다시 넣지는 않습니다.
+
 ## 손대지 않는 값
 
 | 이름 | 바꾸면 |

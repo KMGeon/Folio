@@ -4,7 +4,7 @@
 
 ## 1. 서버 띄우기
 
-Docker(compose v2)와 AI 회사 키 하나(OpenAI나 Gemini)가 필요합니다.
+Docker(compose v2)와 AI 회사 키가 필요합니다. OpenAI나 Gemini는 키 하나, Claude는 Anthropic과 Voyage 키 두 개입니다.
 
 ```bash
 curl -fsSL https://github.com/KMGeon/Folio/releases/latest/download/folio-selfhost.tar.gz | tar xz
@@ -12,7 +12,7 @@ cd folio
 ./setup.sh          # http://localhost:8080
 ```
 
-끝나면 주소와 설치 코드가 나옵니다. 그 코드로 관리자 계정을 만들고, **관리 > 설정**에서 AI 키와 모델을 고릅니다.
+끝나면 주소와 설치 코드가 나옵니다. 그 코드로 관리자 계정을 만들고, **관리 > 설정**에서 AI 회사를 고르고 키를 넣습니다. 모델은 알아서 정해집니다.
 다른 기기나 인터넷에서 쓰기, 업데이트, 백업은 [셀프호스트 안내](../selfhost/README.md)에 있습니다.
 
 > [!IMPORTANT]

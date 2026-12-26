@@ -46,7 +46,7 @@ Claude Code, Codex, Antigravity는 플러그인으로, 다른 에이전트는 MC
 
 ## 심기
 
-Docker와 AI 회사 키 하나(OpenAI나 Gemini)가 필요합니다.
+Docker와 AI 회사 키가 필요합니다. OpenAI나 Gemini는 키 하나, Claude는 Anthropic과 Voyage 키 두 개입니다.
 
 **1. 서버를 띄웁니다.**
 
