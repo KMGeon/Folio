@@ -69,6 +69,26 @@
 그대로 둔 것 (이미 맞음): `memory_chunks` HNSW `vector_cosine_ops`(질의가 `<=>`), `memory_chunks` pg_bigm GIN, `memory_episodes (account, profile, id)`,
 `memory_jobs (run_after) WHERE status='queued'`, `memory_briefs (account, kind, version)` 유일.
 
+## 0011에 넣은 것 (2026-12-27)
+
+낱말 검색이 대소문자를 가리지 않게, 소문자로 바꾼 글에 pg_bigm 색인을 더했다. 옛 색인은 배포하는 동안 옛 코드가 쓰므로 남겨 두었다.
+
+| 색인 | 쓰는 곳 |
+|---|---|
+| `memory_chunks USING gin (lower(text) gin_bigm_ops)` | `/recall`의 낱말 후보 (`lower(text) LIKE …`) |
+| `memory_episodes USING gin (lower(body) gin_bigm_ops)` | `GET /episodes?q=` |
+
+같은 2만 건 자료로 잰 값이다 (다른 시험이 함께 돌던 컴퓨터에서 잰 값이라 대조군도 ±15% 안에서 오르내렸다).
+
+| 잰 것 | 값 |
+|---|---|
+| 색인 만들기 | 조각 약 1.0초, 노트 약 0.8초. 마이그레이션이 끝날 때까지 그 표의 쓰기가 기다린다 (읽기는 그대로). 자료가 10배면 조각 색인이 약 8.8초 |
+| `POST /recall (profile=personal)` p50 | 46.1ms → 53.0ms |
+| `GET /episodes (q=단어)` p50 | 8.4ms → 11.1ms |
+| 낱말 후보 문장만 p50 | 낱말 1개 5.6 → 7.1ms, 3개 19.3 → 28.0ms, 8개 86.1 → 약 131ms |
+
+느려진 까닭은 맞은 줄마다 `lower(text)`를 낱말 수만큼 다시 계산하기 때문이다. 줄마다 한 번만 계산하게 문장 모양을 바꾸면 늘어난 시간의 절반쯤이 돌아온다 (직접 쓴 SQL로 낱말 3개 18.6 / 26.3 / 22.9ms: 옛 문장 / 지금 / 한 번만). 아직 하지 않았다.
+
 ## 검색 품질 (2026-12-21, 운영 데이터)
 
 `scripts/search_eval.py`로 잰다. 정답 페이지를 정해 둔 질문 58개(짧은 낱말 15, 한국어 문장 15, 영어 5, 섞임 3,
