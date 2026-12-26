@@ -5,6 +5,7 @@
     uv run python scripts/bench.py --database-url postgresql://...   # 이미 있는 빈 시험 DB (운영 DB 금지)
 
 임베딩은 무작위 단위 벡터, 질의 임베딩은 가짜 모델(네트워크 없음), 리랭커 없음 → DB 경로만 잰다.
+조각은 그 가짜 모델로 쓴 것으로 적는다: /recall의 뜻 후보 문장은 검색용 모델과 같은 모델로 쓰인 조각만 본다.
 결과는 표로 찍고 --json 파일로도 남긴다. 숫자는 docs/PERFORMANCE.md에 옮긴다.
 """
 
@@ -29,6 +30,7 @@ from pgvector.psycopg import register_vector
 from folio_memory_server import config, container
 from folio_memory_server.db.migrate import alembic_config, ensure_schema
 from folio_memory_server.db.pool import connect_args
+from folio_memory_server.providers.fake import FakeEmbedder
 
 IMAGE = "folio-memory-postgres:0.8.7-bigm"
 DIM = 1024
@@ -125,9 +127,9 @@ def seed(url: str, schema: str | None, n: int, seed_: int) -> dict:
         ) as cp:
             cp.set_types(["text", "text", "text", "int8", "int4", "text", "text", "vector", "text", "text"])
             for k, (eid, e) in enumerate(zip(ids, eps, strict=True)):
-                cp.write_row((e[0], e[1], "episode", eid, 0, e[3], e[5], vecs[k], "bench-random", e[6]))
+                cp.write_row((e[0], e[1], "episode", eid, 0, e[3], e[5], vecs[k], FakeEmbedder.model, e[6]))
             for k, (pid, acct, prof, current) in enumerate(pages, start=len(eps)):
-                cp.write_row((acct, prof, "page", pid, 0, current[:1200], uuid.uuid4().hex, vecs[k], "bench-random", None))
+                cp.write_row((acct, prof, "page", pid, 0, current[:1200], uuid.uuid4().hex, vecs[k], FakeEmbedder.model, None))
         # 절반은 페이지에 반영된(used) 노트, 일부는 kept
         used = [(eid, pages[eid % len(pages)][0]) for eid in ids if eid % 2 == 0]
         with c.cursor().copy("copy memory_episode_marks (episode_id, outcome, page_id, page_version) from stdin") as cp:
