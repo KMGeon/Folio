@@ -47,7 +47,7 @@ export FOLIO_MEMORY_SKIP_DIRS=/경로1:/경로2
 
 ## 백업
 
-백업과 되살리기는 [셀프호스트 안내](../selfhost/README.md#관리)에 있습니다. `.env`도 함께 보관해야 합니다.
+백업과 되살리기는 [셀프호스트 안내](../../selfhost/README.md#관리)에 있습니다. `.env`도 함께 보관해야 합니다.
 
 ## 인증 심사
 
@@ -55,4 +55,4 @@ SOC 2나 HIPAA 같은 외부 인증은 받지 않았습니다. 코드는 모두 
 
 ## 취약점 알리기
 
-공개 이슈에 쓰지 말고 GitHub의 **Security → Report a vulnerability**로 비공개 제보를 보내 주세요. 자세한 내용은 [보안 정책](../SECURITY.md)에 있습니다.
+공개 이슈에 쓰지 말고 GitHub의 **Security → Report a vulnerability**로 비공개 제보를 보내 주세요. 자세한 내용은 [보안 정책](../../SECURITY.md)에 있습니다.

@@ -1,6 +1,6 @@
 # folio-memory — Codex 플러그인
 
-Codex에서 folio-memory(개인 기억 서버)를 쓰게 해 주는 플러그인이다. 설치와 쓰는 법은 [`docs/codex.md`](../../docs/codex.md)에 있다.
+Codex에서 folio-memory(개인 기억 서버)를 쓰게 해 주는 플러그인이다. 설치와 쓰는 법은 [`docs/guide/codex.md`](../../docs/guide/codex.md)에 있다.
 
 ## 하는 일
 

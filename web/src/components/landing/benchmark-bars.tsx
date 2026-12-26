@@ -3,7 +3,7 @@ import { cn } from "@/lib/utils";
 
 import { PixelScene } from "./pixel-scene";
 
-/** LoCoMo, 2026-12-21. The numbers and how they were made: docs/benchmark.md. */
+/** LoCoMo, 2026-12-21. The numbers and how they were made: docs/guide/benchmark.md. */
 const RESULTS = [
   { system: "Hindsight", accuracy: 88.4, tokens: "45,312" },
   { system: "Folio", accuracy: 82.7, tokens: "8,726" },

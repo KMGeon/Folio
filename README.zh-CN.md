@@ -15,11 +15,11 @@
 </p>
 
 <p align="center">
-  <a href="docs/quickstart.md"><strong>快速开始</strong></a>
+  <a href="docs/guide/quickstart.md"><strong>快速开始</strong></a>
   ·
   <a href="docs/README.md">文档</a>
   ·
-  <a href="docs/benchmark.md">基准测试</a>
+  <a href="docs/guide/benchmark.md">基准测试</a>
   ·
   <a href="https://github.com/KMGeon/Folio/releases">版本发布</a>
 </p>
@@ -62,7 +62,7 @@ claude plugin marketplace add KMGeon/Folio
 claude plugin install folio-memory@folio-memory
 ```
 
-**3. 创建令牌并登录。** 后续步骤见[快速开始](docs/quickstart.md)。其他代理请看[接入代理](docs/integrations.md)。
+**3. 创建令牌并登录。** 后续步骤见[快速开始](docs/guide/quickstart.md)。其他代理请看[接入代理](docs/guide/integrations.md)。
 
 > [!IMPORTANT]
 > 记忆保存在你自己的服务器上，但为了整理和搜索，**对话和记忆的文字会发送给你选择的 AI 服务商**。
@@ -80,7 +80,7 @@ claude plugin install folio-memory@folio-memory
 | **3. 整理** | 装订成书 | 阅读笔记并修订各主题的**页面**。我们把这一步称为**梦境** |
 | **4. 取出** | 递上一页 | 会话开始时提供一页摘要，即**简报**；每次提问时只提供几条相关记忆 |
 
-用于整理和搜索的 AI 可从 OpenAI、Anthropic、Gemini 和 Voyage 中选择。详情见[层级图](docs/assets/memory-layers.zh-CN.png)和[工作原理文档](docs/how-it-works.md)。
+用于整理和搜索的 AI 可从 OpenAI、Anthropic、Gemini 和 Voyage 中选择。详情见[层级图](docs/assets/memory-layers.zh-CN.png)和[工作原理文档](docs/guide/how-it-works.md)。
 
 ## 代理之间还能写信
 
@@ -88,7 +88,7 @@ claude plugin install folio-memory@folio-memory
   <img src="docs/assets/inbox.gif" width="100%" alt="松鼠带着信件在两个代理的信箱之间来回奔跑的动画">
 </p>
 
-不用再从一个窗口复制到另一个窗口，用[信箱](docs/inbox.md)寄过去就好。收到回信后，休息中的会话会接着工作。
+不用再从一个窗口复制到另一个窗口，用[信箱](docs/guide/inbox.md)寄过去就好。收到回信后，休息中的会话会接着工作。
 
 > “给 hermes 写信，请它确认一下改过的部署设置”
 
@@ -122,7 +122,7 @@ claude plugin install folio-memory@folio-memory
 | mem0（开源版） | 61.0% | **2,885** | **0.2 秒** |
 
 82.7% 是同时搜索整理后的页面和原始笔记时的成绩。如果只搜索页面，会降到 36.6%。每个系统只运行了一次，测试条件也与 mem0 公布的云端版成绩不同。
-复现方法见[基准测试文档](docs/benchmark.md)。
+复现方法见[基准测试文档](docs/guide/benchmark.md)。
 
 ## 文档
 
@@ -130,11 +130,11 @@ claude plugin install folio-memory@folio-memory
 
 | 文档 | 内容 |
 |---|---|
-| [快速开始](docs/quickstart.md) | 启动服务器、接入 Claude Code、试用 |
-| [接入代理](docs/integrations.md) | 插件、MCP、命令行、Python |
-| [MCP](docs/mcp.md) · [CLI](docs/cli.md) | 全部工具和命令 |
-| [使用方法](docs/usage.md) | Python 示例 |
-| [信箱](docs/inbox.md) | 代理之间互相写信 |
+| [快速开始](docs/guide/quickstart.md) | 启动服务器、接入 Claude Code、试用 |
+| [接入代理](docs/guide/integrations.md) | 插件、MCP、命令行、Python |
+| [MCP](docs/guide/mcp.md) · [CLI](docs/guide/cli.md) | 全部工具和命令 |
+| [使用方法](docs/guide/usage.md) | Python 示例 |
+| [信箱](docs/guide/inbox.md) | 代理之间互相写信 |
 | [自托管指南](selfhost/README.md) | 更新、备份、域名 |
 
 ## 一起照料

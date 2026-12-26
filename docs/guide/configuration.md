@@ -25,7 +25,7 @@
 | `FOLIO_SITE_ADDRESS` · `FOLIO_HTTP_PORT` · `COMPOSE_FILE` | 주소에 맞춰 함께 바꾼다 |
 | `GOOGLE_CLIENT_ID` · `GOOGLE_CLIENT_SECRET` · `FOLIO_ALLOWED_EMAILS` | Google 로그인. 셋을 모두 채운다 |
 
-바꾸는 순서는 셀프호스트 안내의 [주소 바꾸기](../selfhost/README.md#주소-바꾸기)와 [Google로 로그인하기](../selfhost/README.md#google로-로그인하기)에 있습니다.
+바꾸는 순서는 셀프호스트 안내의 [주소 바꾸기](../../selfhost/README.md#주소-바꾸기)와 [Google로 로그인하기](../../selfhost/README.md#google로-로그인하기)에 있습니다.
 
 ## AI 키를 환경 변수로 주기
 

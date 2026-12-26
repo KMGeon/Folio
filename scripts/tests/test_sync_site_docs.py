@@ -9,16 +9,16 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import sync_site_docs as sync  # noqa: E402
 
 
-def convert(text: str, source: str = "docs/usage.md") -> str:
+def convert(text: str, source: str = "docs/guide/usage.md") -> str:
     return sync.convert(source, "# 제목\n\n" + text, set())[1].strip()
 
 
 class ConvertTest(unittest.TestCase):
     def test_links(self):
         self.assertEqual(convert("[가](mcp.md#우편함-도구)"), "[가](/docs/mcp#우편함-도구)")
-        self.assertEqual(convert("[가](README.md)"), "[가](/docs)")
-        self.assertEqual(convert("[가](../selfhost/README.md)"), "[가](/docs/selfhost)")
-        self.assertEqual(convert("[가](../integrations/plugins.md)"), f"[가]({sync.GITHUB}integrations/plugins.md)")
+        self.assertEqual(convert("[가](../README.md)"), "[가](/docs)")
+        self.assertEqual(convert("[가](../../selfhost/README.md)"), "[가](/docs/selfhost)")
+        self.assertEqual(convert("[가](../../integrations/plugins.md)"), f"[가]({sync.GITHUB}integrations/plugins.md)")
         for same in ("[가](https://example.com/a.md)", "[가](#여기)"):
             self.assertEqual(convert(same), same)
 
@@ -32,14 +32,14 @@ class ConvertTest(unittest.TestCase):
 
     def test_images(self):
         images: set[str] = set()
-        html = '# 제목\n\n<p align="center">\n  <img src="assets/memory-layers.png" alt="비교" width="100%">\n</p>\n'
-        _, body = sync.convert("docs/memory-layers.md", html, images)
+        html = '# 제목\n\n<p align="center">\n  <img src="../assets/memory-layers.png" alt="비교" width="100%">\n</p>\n'
+        _, body = sync.convert("docs/guide/memory-layers.md", html, images)
         self.assertEqual(body.strip(), "![비교](/docs/assets/memory-layers.png)")
         self.assertEqual(images, {"docs/assets/memory-layers.png"})
 
     def test_benchmark_picture_becomes_numbers(self):
         images: set[str] = set()
-        _, body = sync.convert("docs/benchmark.md", "# 제목\n\n![비교](assets/benchmark-locomo.png)\n", images)
+        _, body = sync.convert("docs/guide/benchmark.md", "# 제목\n\n![비교](../assets/benchmark-locomo.png)\n", images)
         got = json.loads(body.strip().removeprefix("```benchmark\n").removesuffix("```"))
         self.assertEqual(got["title"], "비교")
         self.assertEqual([r["system"] for r in got["rows"]][:2], ["Hindsight", "Folio 페이지 + 원문 근거"])

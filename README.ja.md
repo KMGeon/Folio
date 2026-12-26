@@ -15,11 +15,11 @@
 </p>
 
 <p align="center">
-  <a href="docs/quickstart.md"><strong>クイックスタート</strong></a>
+  <a href="docs/guide/quickstart.md"><strong>クイックスタート</strong></a>
   ·
   <a href="docs/README.md">ドキュメント</a>
   ·
-  <a href="docs/benchmark.md">ベンチマーク</a>
+  <a href="docs/guide/benchmark.md">ベンチマーク</a>
   ·
   <a href="https://github.com/KMGeon/Folio/releases">リリース</a>
 </p>
@@ -62,7 +62,7 @@ claude plugin marketplace add KMGeon/Folio
 claude plugin install folio-memory@folio-memory
 ```
 
-**3. トークンを作ってログインします。** 手順は[クイックスタート](docs/quickstart.md)に続きます。ほかのエージェントは[エージェントをつなぐ](docs/integrations.md)をご覧ください。
+**3. トークンを作ってログインします。** 手順は[クイックスタート](docs/guide/quickstart.md)に続きます。ほかのエージェントは[エージェントをつなぐ](docs/guide/integrations.md)をご覧ください。
 
 > [!IMPORTANT]
 > 記憶は自分のサーバーに保存されますが、整理と検索のために**会話と記憶の文章は、選んだ AI の提供会社へ送信されます**。
@@ -80,7 +80,7 @@ claude plugin install folio-memory@folio-memory
 | **3. 整理する** | 本に綴じる | ノートを読み、テーマ別の**ページ**を直します。この作業を**ドリーム**と呼びます |
 | **4. 取り出す** | 1枚を手渡す | セッション開始時には1枚の要約である**ブリーフ**を、質問のたびに関連する記憶を数件だけ渡します |
 
-整理と検索に使う AI は、OpenAI、Anthropic、Gemini、Voyage から選びます。詳しくは[階層の図](docs/assets/memory-layers.ja.png)と[仕組みの文書](docs/how-it-works.md)をご覧ください。
+整理と検索に使う AI は、OpenAI、Anthropic、Gemini、Voyage から選びます。詳しくは[階層の図](docs/assets/memory-layers.ja.png)と[仕組みの文書](docs/guide/how-it-works.md)をご覧ください。
 
 ## エージェント同士で手紙も送れます
 
@@ -88,7 +88,7 @@ claude plugin install folio-memory@folio-memory
   <img src="docs/assets/inbox.gif" width="100%" alt="2つのエージェントの郵便受けの間を、リスが手紙を持って行き来するアニメーション">
 </p>
 
-コピーして運んでいた内容を[受信箱](docs/inbox.md)で送ります。返事が届くと、休んでいたセッションが続きを始めます。
+コピーして運んでいた内容を[受信箱](docs/guide/inbox.md)で送ります。返事が届くと、休んでいたセッションが続きを始めます。
 
 > 「hermes に、変わったデプロイ設定を確認してと送って」
 
@@ -122,7 +122,7 @@ claude plugin install folio-memory@folio-memory
 | mem0(オープンソース版) | 61.0% | **2,885** | **0.2秒** |
 
 82.7%は、整理したページと元のノートを合わせて検索したときの点数です。ページだけを検索すると36.6%に下がります。測定はそれぞれ1回だけで、mem0 が公開しているクラウド版の点数とは条件が異なります。
-再現方法は[ベンチマークの文書](docs/benchmark.md)にあります。
+再現方法は[ベンチマークの文書](docs/guide/benchmark.md)にあります。
 
 ## ドキュメント
 
@@ -130,11 +130,11 @@ claude plugin install folio-memory@folio-memory
 
 | 文書 | 内容 |
 |---|---|
-| [クイックスタート](docs/quickstart.md) | サーバーの起動、Claude Code の接続、試し方 |
-| [エージェントをつなぐ](docs/integrations.md) | プラグイン、MCP、コマンドライン、Python |
-| [MCP](docs/mcp.md) · [CLI](docs/cli.md) | すべてのツールとコマンド |
-| [使い方](docs/usage.md) | Python の例 |
-| [受信箱](docs/inbox.md) | エージェント同士の手紙 |
+| [クイックスタート](docs/guide/quickstart.md) | サーバーの起動、Claude Code の接続、試し方 |
+| [エージェントをつなぐ](docs/guide/integrations.md) | プラグイン、MCP、コマンドライン、Python |
+| [MCP](docs/guide/mcp.md) · [CLI](docs/guide/cli.md) | すべてのツールとコマンド |
+| [使い方](docs/guide/usage.md) | Python の例 |
+| [受信箱](docs/guide/inbox.md) | エージェント同士の手紙 |
 | [セルフホスト](selfhost/README.md) | 更新、バックアップ、ドメイン |
 
 ## 一緒に育てる

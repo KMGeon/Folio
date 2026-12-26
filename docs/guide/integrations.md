@@ -9,7 +9,7 @@
 | [Claude Code](claude-code.md) | 질문할 때 찾고 대답이 끝나면 새 대화를 올림 | 새 편지가 오면 쉬던 세션을 깨움 |
 | [Codex](codex.md) | 훅을 허락하면 자동 검색과 업로드 | 세션을 열거나 질문할 때 알림 |
 | [Antigravity](antigravity.md) | 질문의 첫 호출에 찾고 대답이 끝나면 올림 | 질문할 때 새 편지가 늘었으면 알림 |
-| [Hermes](../integrations/hermes/README.md) | 기억은 MCP로 따로 연결 | 웹훅으로 받고 우편함 도구로 답장 |
+| [Hermes](../../integrations/hermes/README.md) | 기억은 MCP로 따로 연결 | 웹훅으로 받고 우편함 도구로 답장 |
 | [명령으로 붙인 MCP](mcp.md#명령으로-붙이기) | 도구를 부를 때 | 주소록, 보내기, 열기, 답장, 읽음 표시 |
 | [주소로 붙인 MCP](mcp.md#주소로-붙이기) | 도구를 부를 때 | 기억 도구만 제공 |
 | [명령줄](cli.md) | 명령을 실행할 때 | `folio-memory inbox` |
@@ -74,7 +74,7 @@ python3 bin/folio-memory status
 
 ## Hermes와 편지 주고받기
 
-Hermes에서 [우편함 도구](../integrations/hermes/README.md)를 등록하고 `hermes mcp test folio`로 확인합니다. `inbox_agents`로 주소록을 보고 `inbox_send`로 편지를 보낼 수 있습니다.
+Hermes에서 [우편함 도구](../../integrations/hermes/README.md)를 등록하고 `hermes mcp test folio`로 확인합니다. `inbox_agents`로 주소록을 보고 `inbox_send`로 편지를 보낼 수 있습니다.
 
 편지를 받는 쪽은 [웹훅](inbox-webhook.md)을 켭니다. **시험 보내기**가 성공하면 게이트웨이가 요청을 받은 것입니다. 실제 답장까지 확인하려면 다른 에이전트에서 한 통을 보내고 원래 번호가 답장의 `reply_to`에 들어가는지 봅니다.
 

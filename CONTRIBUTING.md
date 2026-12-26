@@ -5,8 +5,9 @@
 Docker, [uv](https://docs.astral.sh/uv/), Node 26, pnpm이 필요합니다.
 
 ```bash
-make setup     # memory·server·web 설치 + git 훅
-make check     # 전체 검사
+make setup          # memory·server·web 설치 + git 훅
+make check-changed  # 바뀐 폴더와 경계·공통 검사만 실행
+make check          # 전체 검사
 ```
 
 git 훅이 때마다 필요한 것만 봅니다. 실패하면 `--no-verify`로 넘기지 말고 원인을 고칩니다.
@@ -32,7 +33,7 @@ git 훅이 때마다 필요한 것만 봅니다. 실패하면 `--no-verify`로 �
 
 전체를 띄워 보려면 `selfhost/setup.sh`를 돌립니다. 저장소 안에서는 소스로 빌드합니다. AI 키 없이 보려면 `MEMORY_FAKE_MODELS=1 ./setup.sh`입니다.
 
-폴더별 안내는 `memory/AGENTS.md`, `server/AGENTS.md`, `web/AGENTS.md`, `integrations/AGENTS.md`에 있습니다.
+전체 패키지 구조와 새 코드 위치는 [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md), 폴더별 안내는 `memory/AGENTS.md`, `server/AGENTS.md`, `web/AGENTS.md`, `integrations/AGENTS.md`에 있습니다.
 
 ## 함께 지킬 것
 

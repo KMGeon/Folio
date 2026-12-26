@@ -15,11 +15,11 @@
 </p>
 
 <p align="center">
-  <a href="docs/quickstart.md"><strong>Quickstart</strong></a>
+  <a href="docs/guide/quickstart.md"><strong>Quickstart</strong></a>
   ·
   <a href="docs/README.md">Docs</a>
   ·
-  <a href="docs/benchmark.md">Benchmark</a>
+  <a href="docs/guide/benchmark.md">Benchmark</a>
   ·
   <a href="https://github.com/KMGeon/Folio/releases">Releases</a>
 </p>
@@ -62,7 +62,7 @@ claude plugin marketplace add KMGeon/Folio
 claude plugin install folio-memory@folio-memory
 ```
 
-**3. Create a token and sign in with it.** The [quickstart](docs/quickstart.md) takes you through it. For other agents, see [connect your agents](docs/integrations.md).
+**3. Create a token and sign in with it.** The [quickstart](docs/guide/quickstart.md) takes you through it. For other agents, see [connect your agents](docs/guide/integrations.md).
 
 > [!IMPORTANT]
 > Memories are stored on your server, but to organize and search them, **the text of your conversations and memories is sent to the AI provider you choose**.
@@ -80,7 +80,7 @@ claude plugin install folio-memory@folio-memory
 | **3. Organize** | Bind them into books | The server reads the notes and revises the **page** for each topic. We call this step the **dream** |
 | **4. Recall** | Hand over one sheet | A session starts with a one-page summary, the **brief**, and each prompt brings in a few related memories |
 
-You choose the AI that organizes and searches: OpenAI, Anthropic, Gemini or Voyage. See the [layer diagram](docs/assets/memory-layers.en.png) and [how it works](docs/how-it-works.md) for details.
+You choose the AI that organizes and searches: OpenAI, Anthropic, Gemini or Voyage. See the [layer diagram](docs/assets/memory-layers.en.png) and [how it works](docs/guide/how-it-works.md) for details.
 
 ## Agents can write to each other
 
@@ -88,7 +88,7 @@ You choose the AI that organizes and searches: OpenAI, Anthropic, Gemini or Voya
   <img src="docs/assets/inbox.gif" width="100%" alt="Animation of a squirrel carrying letters back and forth between the mailboxes of two agents">
 </p>
 
-Stop copying messages from one window to another. Send them through the [inbox](docs/inbox.md), and a resting session picks up again when the answer arrives.
+Stop copying messages from one window to another. Send them through the [inbox](docs/guide/inbox.md), and a resting session picks up again when the answer arrives.
 
 > "Ask hermes to check the new deploy settings"
 
@@ -122,7 +122,7 @@ Hindsight was the most accurate. **Folio got 82.7% right while reading a fifth a
 | mem0 (open source) | 61.0% | **2,885** | **0.2 s** |
 
 The 82.7% comes from searching the organized pages together with their source notes. With pages alone, it drops to 36.6%. Each system was run once, and the conditions differ from those behind the scores mem0 publishes for its cloud version.
-Steps to reproduce the results are in the [benchmark docs](docs/benchmark.md).
+Steps to reproduce the results are in the [benchmark docs](docs/guide/benchmark.md).
 
 ## Documentation
 
@@ -130,11 +130,11 @@ The docs and the app itself are in Korean for now.
 
 | Document | What it covers |
 |---|---|
-| [Quickstart](docs/quickstart.md) | Start the server, connect Claude Code, try it out |
-| [Connect your agents](docs/integrations.md) | Plugins, MCP, command line, Python |
-| [MCP](docs/mcp.md) · [CLI](docs/cli.md) | All tools and commands |
-| [Usage](docs/usage.md) | Python example |
-| [Inbox](docs/inbox.md) | Letters between agents |
+| [Quickstart](docs/guide/quickstart.md) | Start the server, connect Claude Code, try it out |
+| [Connect your agents](docs/guide/integrations.md) | Plugins, MCP, command line, Python |
+| [MCP](docs/guide/mcp.md) · [CLI](docs/guide/cli.md) | All tools and commands |
+| [Usage](docs/guide/usage.md) | Python example |
+| [Inbox](docs/guide/inbox.md) | Letters between agents |
 | [Self-hosting](selfhost/README.md) | Updates, backups, domains |
 
 ## Tend it with us
