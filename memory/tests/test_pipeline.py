@@ -1,11 +1,22 @@
 """원문 → 추출 → 드림 → 검색 전체 흐름 (가짜 모델)."""
 
+import pytest
+from sqlalchemy.exc import StatementError
+
 from folio_memory_server.extract import service as extract
 from folio_memory_server.ingest import episodes
 from folio_memory_server.pages import dream
-from folio_memory_server.providers.llm.schemas import ExtractedNote
+from folio_memory_server.providers.base import Usage
+from folio_memory_server.providers.llm.schemas import ExtractedNote, Extraction
 from folio_memory_server.search import service as search
 from folio_memory_server.worker import runner as worker
+
+# 줄 하나(u0)에서 사실 셋이 나왔을 때 남아야 하는 노트: (칸, 중복 방지 키, 본문, 근거 줄)
+THREE_NOTES = [
+    ("personal", "note:s1:u0", "포트는 8080", ["u0"]),
+    ("personal", "note:s1:u0:1", "DB는 Postgres 17", ["u0"]),
+    ("personal", "note:s1:u0:2", "배포는 도커 컴포즈", ["u0"]),
+]
 
 
 def lines(*texts, start=0):
@@ -14,6 +25,23 @@ def lines(*texts, start=0):
 
 def q(app, query, profile="personal", **kw):
     return search.search(app, account="acct", profiles=[profile], include_shared=False, query=query, **kw)["results"]
+
+
+def answer(*notes):
+    """추출 모델의 답 한 번. notes는 (본문, [근거 줄 uuid])."""
+    return Extraction(notes=[ExtractedNote(body=b, line_uuids=u) for b, u in notes]), Usage("fake", "fake-extract", "extract")
+
+
+def saved(app):
+    """저장된 노트를 쓴 순서대로: (칸, 중복 방지 키, 본문, 근거 줄)."""
+    with app.db.raw_tx() as conn:
+        rows = conn.execute("select profile, idempotency_key, body, source_line_uuids from memory_episodes order by id").fetchall()
+    return [(r["profile"], r["idempotency_key"], r["body"], r["source_line_uuids"]) for r in rows]
+
+
+def count(app, table, where="true"):
+    with app.db.raw_tx() as conn:
+        return conn.execute(f"select count(*) as n from {table} where {where}").fetchone()["n"]
 
 
 def test_full_flow(client, app, admin_h):
@@ -124,6 +152,129 @@ def test_worker_records_what_each_job_did(client, app, admin_h, monkeypatch):
     # 드림이 쓴 요약 글은 memory_runs에만 둔다. 가리기가 고치는 곳이 거기라, 작업 결과에 복사하면 가린 문구가 남는다
     assert run["summary"] and "summary" not in did["dream"]
     assert client.get("/api/memory/stats", headers=admin_h).json()["skipped_notes_7d"] == 1
+
+
+def _three_facts_in_one_line(client, app, admin_h, monkeypatch):
+    """세션 s1의 줄 하나(u0)에서 추출 모델이 사실 셋을 뽑는다."""
+    client.post(
+        "/api/sessions/s1/lines", headers=admin_h, json={"lines": lines("포트는 8080, DB는 Postgres 17, 배포는 도커 컴포즈로 정했다")}
+    )
+    said = answer(("포트는 8080", ["u0"]), ("DB는 Postgres 17", ["u0"]), ("배포는 도커 컴포즈", ["u0"]))
+    monkeypatch.setattr(app.llm, "extract", lambda *a: said)
+
+
+def test_every_fact_from_one_line_becomes_a_note(client, app, admin_h, monkeypatch):
+    """한 줄에서 사실 셋이 나오면 노트도 셋이다. 첫째의 키는 예전 그대로이고 둘째부터 순번이 붙는다."""
+    _three_facts_in_one_line(client, app, admin_h, monkeypatch)
+    r = extract.run(app, "acct", "s1")
+    assert (r["notes"], r["skipped"]) == (3, 0)
+    assert saved(app) == THREE_NOTES
+    assert count(app, "memory_chunks") == 3  # 노트마다 색인 조각이 있어야 검색에 나온다
+
+
+def test_extracting_the_same_lines_again_adds_no_note(client, app, admin_h, monkeypatch):
+    _three_facts_in_one_line(client, app, admin_h, monkeypatch)
+    extract.run(app, "acct", "s1")
+    assert extract.run(app, "acct", "s1")["notes"] == 0  # 진행 위치 기억
+    with app.db.raw_tx() as conn:  # 진행 위치를 잃어 같은 줄을 다시 뽑아도 늘지 않는다
+        conn.execute("delete from memory_session_extracts")
+    r = extract.run(app, "acct", "s1")
+    assert (r["notes"], r["skipped"]) == (0, 3)
+    assert saved(app) == THREE_NOTES
+
+
+def test_note_saved_under_the_old_key_is_not_saved_twice(client, app, admin_h, monkeypatch):
+    """예전 서버는 한 줄에서 노트 하나만 남겼다. 그 세션을 다시 뽑으면 남아 있던 노트는 그대로 두고 빠졌던 것만 더한다."""
+    _three_facts_in_one_line(client, app, admin_h, monkeypatch)
+    episodes.add_episode(
+        app,
+        account="acct",
+        profile="personal",
+        kind="note",
+        body="포트는 8080",
+        idempotency_key="note:s1:u0",
+        session_id="s1",
+        line_uuids=["u0"],
+    )
+    r = extract.run(app, "acct", "s1")
+    assert (r["notes"], r["skipped"]) == (2, 1)
+    assert saved(app) == THREE_NOTES
+
+
+def test_note_repeated_word_for_word_is_saved_once(client, app, admin_h, monkeypatch):
+    """모델이 글이 같은 노트를 되풀이하면 하나만 남긴다. 버린 것은 순번을 쓰지 않는다."""
+    client.post(
+        "/api/sessions/s1/lines",
+        headers=admin_h,
+        json={"lines": lines("포트는 8080, DB는 Postgres 17로 정했다", "다시 말하지만 포트는 8080이다")},
+    )
+    said = answer(("포트는 8080", ["u0"]), ("포트는 8080", ["u0"]), ("포트는 8080", ["u1"]), ("DB는 Postgres 17", ["u0"]))
+    monkeypatch.setattr(app.llm, "extract", lambda *a: said)
+    r = extract.run(app, "acct", "s1")
+    assert (r["notes"], r["skipped"]) == (2, 0)
+    assert saved(app) == [("personal", "note:s1:u0", "포트는 8080", ["u0"]), ("personal", "note:s1:u0:1", "DB는 Postgres 17", ["u0"])]
+
+
+def test_embedding_failure_saves_no_note_and_no_progress(client, app, admin_h, monkeypatch):
+    """묶음의 임베딩이 실패하면 노트도 진행 위치도 남지 않는다. 그래서 다시 뽑은 답이 사실을 다른 줄에 묶어도 한 벌만 남는다."""
+    client.post(
+        "/api/sessions/s1/lines",
+        headers=admin_h,
+        json={"lines": lines("배포는 도커 컴포즈로 한다고 정했다", "그래서 서버 한 대에 올린다", "DB 백업은 매일 새벽 3시에 돌린다")},
+    )
+    replies = iter(
+        [
+            answer(("배포: 도커 컴포즈, 서버 한 대", ["u0", "u1"]), ("백업: 매일 03시", ["u2"])),
+            answer(("서버 한 대에 도커 컴포즈로 배포", ["u1"]), ("백업: 매일 03시", ["u2"])),  # 다시 물으면 같은 사실을 다른 줄에 묶는다
+        ]
+    )
+    monkeypatch.setattr(app.llm, "extract", lambda *a: next(replies))
+    real = app.embedder.embed
+
+    def down(texts, input_type):  # 둘째 노트에서 검색용 AI가 잠깐 멈춘다
+        if any("백업" in t for t in texts):
+            raise RuntimeError("embedder down")
+        return real(texts, input_type)
+
+    monkeypatch.setattr(app.embedder, "embed", down)
+    with pytest.raises(RuntimeError, match="embedder down"):
+        extract.run(app, "acct", "s1")
+    assert (saved(app), count(app, "memory_chunks"), count(app, "memory_session_extracts")) == ([], 0, 0)
+    assert count(app, "memory_usage", "purpose = 'extract'") == 1  # 모델을 부른 값은 이미 나갔으므로 사용량에는 남는다
+
+    monkeypatch.setattr(app.embedder, "embed", real)
+    r = extract.run(app, "acct", "s1")
+    assert (r["notes"], r["skipped"]) == (2, 0)
+    assert saved(app) == [
+        ("personal", "note:s1:u1", "서버 한 대에 도커 컴포즈로 배포", ["u1"]),
+        ("personal", "note:s1:u2", "백업: 매일 03시", ["u2"]),
+    ]
+
+
+def test_batch_with_two_profiles_is_written_all_or_nothing(client, app, admin_h, monkeypatch):
+    """한 묶음에 칸이 섞여 있어도 기록은 한 트랜잭션이다. 뒤 칸의 노트를 못 쓰면 앞 칸의 노트와 진행 위치도 남지 않는다."""
+    client.post("/api/sessions/s1/lines", headers=admin_h, json={"lines": lines("포트는 8080으로 정했다 확실히")})
+    client.post(
+        "/api/sessions/s1/lines", headers=admin_h, json={"profile": "work", "lines": lines("회사 배포는 금요일에 하지 않는다", start=1)}
+    )
+    real = app.embedder.embed
+
+    def short(texts, input_type):  # work 칸 노트의 벡터가 짧게 와서 DB가 조각을 받지 않는다
+        vecs, usage = real(texts, input_type)
+        return [v[:3] if "금요일" in t else v for t, v in zip(texts, vecs, strict=True)], usage
+
+    monkeypatch.setattr(app.embedder, "embed", short)
+    with pytest.raises(StatementError, match="expected 1024 dimensions"):
+        extract.run(app, "acct", "s1")
+    assert (saved(app), count(app, "memory_chunks"), count(app, "memory_session_extracts")) == ([], 0, 0)
+
+    monkeypatch.setattr(app.embedder, "embed", real)
+    r = extract.run(app, "acct", "s1")
+    assert (r["notes"], r["skipped"], r["profiles"]) == (2, 0, ["personal", "work"])
+    assert saved(app) == [
+        ("personal", "note:s1:u0", "포트는 8080으로 정했다 확실히", ["u0"]),
+        ("work", "note:s1:u1", "회사 배포는 금요일에 하지 않는다", ["u1"]),
+    ]
 
 
 def test_quiet_window(client, app, admin_h, settings):
