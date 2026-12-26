@@ -8,22 +8,23 @@ import flow_eval  # noqa: E402
 
 # 지금 코드가 대역 모델로 내는 값이다 (2026-12-27에 돌려서 얻었다. 센 것 / 전체).
 # 약점을 고치는 작업은 좋아진 값을 여기에 올려 적는다. 값을 내려야 통과한다면 무엇이 나빠졌는지부터 본다.
+# 도구를 처음 만들었을 때의 값(고치기 전)은 docs/PERFORMANCE.md "흐름 평가" 절에 남아 있다.
 BASELINE = {
-    "facts_kept": 40 / 44,  # 빠진 4개: 한 줄에서 함께 나온 둘째·셋째 사실, 긴 줄 뒤쪽의 결론 2개
-    "facts_on_pages": 29 / 40,  # 빠진 11개: 뒤 세션의 드림이 본문을 보지 못한 페이지 11장을 새 줄로 덮었다
-    "answers_injected": 18 / 33,
-    "answers_with_evidence": 29 / 33,
-    "answers_by_keyword": 15 / 33,  # 낱말 검색만으로는 대문자가 든 이름으로 묻는 질문 3개를 하나도 찾지 못한다
+    "facts_kept": 44 / 44,
+    "facts_on_pages": 44 / 44,
+    "answers_injected": 26 / 33,  # 빠진 7개는 모두 detail: 값이 노트에만 있고 기본 검색은 페이지 글만 준다
+    "answers_with_evidence": 33 / 33,
+    "answers_by_keyword": 23 / 33,  # 낱말 검색만으로는 대문자가 든 이름으로 묻는 질문 3개를 하나도 찾지 못한다
     "unrelated_injected": 6 / 6,  # 낮을수록 좋다. 재정렬이 없으면 무관한 질문에도 기억 5개가 주입된다
     # 갈래별로 기본 검색의 주입 글에 답이 든 질문
     "answers_injected_by_kind": {
         "plain": 4 / 4,
         "detail": 0 / 7,
-        "multi": 1 / 3,
-        "long": 0 / 2,
+        "multi": 3 / 3,
+        "long": 2 / 2,
         "upper": 3 / 3,
         "earlier": 5 / 5,
-        "unseen": 0 / 4,
+        "unseen": 4 / 4,
         "later": 5 / 5,
     },
 }
