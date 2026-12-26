@@ -9,6 +9,12 @@ repos:
         name: 공개 저장소 검사 (IP·이메일·비밀값)
         entry: python3 scripts/check_public.py
         language: system
+      - id: boundaries-check
+        name: 패키지·층 경계 검사
+        entry: python3 scripts/check_boundaries.py
+        language: system
+        pass_filenames: false
+        files: ^(server/(src|tests)/|memory/(src|tests|sdk/src)/|integrations/hermes/|web/src/|scripts/check_boundaries\.py)
       - id: ruff-memory
         name: ruff (memory)
         entry: memory/.venv/bin/ruff check --fix
@@ -34,8 +40,8 @@ repos:
         pass_filenames: false
         files: ^(docs/|integrations/hermes/README\.md|integrations/CHANGELOG\.md|selfhost/README\.md|CHANGELOG\.md|web/src/content/|web/public/docs/)
       - id: pre-push-checks
-        name: 푸시 전 검사 (make check)
-        entry: make check
+        name: 푸시 전 바뀐 폴더 검사 (make check-changed)
+        entry: make check-changed
         language: system
         pass_filenames: false
         always_run: true
