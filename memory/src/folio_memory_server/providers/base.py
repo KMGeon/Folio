@@ -5,6 +5,8 @@ from __future__ import annotations
 from dataclasses import dataclass
 from typing import Protocol
 
+from .http import ProviderError
+
 DIM = 1024
 
 
@@ -31,6 +33,12 @@ class OutputTruncated(RuntimeError):
     def __init__(self, purpose: str, usage: Usage):
         super().__init__(f"{purpose}: output limit reached")
         self.usage = usage
+
+
+class InputTooLong(ProviderError):
+    """보낸 글이 모델의 입력 한도를 넘어 회사가 거절했다. 같은 크기로는 또 거절되므로 부르는 쪽이 입력을 줄여 다시 한다.
+
+    거절된 요청은 돈이 나가지 않아 usage가 없다. 줄일 줄 모르는 흐름에는 지금까지처럼 ProviderError로 보인다."""
 
 
 class Embedder(Protocol):

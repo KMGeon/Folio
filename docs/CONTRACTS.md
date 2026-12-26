@@ -39,7 +39,7 @@
 |---|---|
 | `GET /episodes?profile=&kind=&q=&before_id=&limit=50` | `{"episodes":[{id, profile, kind, body, repo, agent, source, created_at}], "next_before_id": int|null}` 최신순. `limit` 1~200, `source` = 세션 id(없으면 null), `created_at` = 받은 시각 |
 | `GET /episodes/{id}` | 위 항목 하나 + `redacted` 여부 + `occurred_at` |
-| `GET /stats` | `{"episodes": n, "pages": n, "by_profile": {...}, "by_kind": {...}, "pending_cards": n, "last_dream_at": ts|null}` |
+| `GET /stats` | `{"episodes": n, "pages": n, "by_profile": {...}, "by_kind": {...}, "pending_cards": n, "last_dream_at": ts|null, "held_notes": n, "skipped_notes_7d": n, "failed_jobs": n, "stale_dream_runs": n}` `held_notes` = 드림이 보류한 노트, `skipped_notes_7d` = 최근 7일 동안 추출이 버린 노트, `failed_jobs` = 실패로 끝난 작업, `stale_dream_runs` = 임대 시간(`MEMORY_JOB_LEASE_SECONDS`)보다 오래 실행 중인 드림. 잠긴 토큰에는 그 profile 것만 센다 (작업은 그 profile의 드림·지우기와, 그 profile의 줄이 있는 세션의 추출) |
 | `GET /profiles` | `{"profiles":[{name, episodes, pages}]}` |
 | `GET /standup?day=YYYY-MM-DD` | `{"day", "standup": {day, yesterday, today, blockers, episodes_read, model, generated_at, edited_at}|null}` 날짜는 서울 시간, 빼면 오늘. 항목 = `{text, tags, episode_ids}` |
 | `POST /standup/generate?day=` | 위와 같은 모양. 어제·오늘 노트(옛 기억·가린 것 제외)와 지난 스탠드업으로 AI가 새로 쓴다 (덮어씀, 사용량 `standup`) |

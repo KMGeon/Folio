@@ -302,6 +302,7 @@ class Job(Base):
     locked_at: Mapped[datetime | None]
     locked_by: Mapped[str | None]
     last_error: Mapped[str | None]
+    result: Mapped[dict[str, Any] | None]  # 성공한 작업이 한 일 (worker/runner.py). 실패한 작업과 0010 전 작업은 비어 있다
     created_at: Mapped[datetime] = _now()
     finished_at: Mapped[datetime | None]
 

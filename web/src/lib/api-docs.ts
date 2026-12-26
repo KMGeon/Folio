@@ -215,7 +215,7 @@ export const API_SECTIONS: ApiSection[] = [
         id: "stats",
         method: "GET",
         path: "/memory/api/memory/stats",
-        summary: "메모·페이지 수, 칸·종류별 수, 검토할 카드 수, 마지막 드림 시각.",
+        summary: "메모·페이지 수, 칸·종류별 수, 검토할 카드 수, 마지막 드림 시각. 보류한 메모, 최근 7일 동안 뽑다가 버린 메모, 실패한 작업, 오래 끝나지 않은 드림의 수도 알려 줍니다.",
       },
       {
         id: "profiles",
