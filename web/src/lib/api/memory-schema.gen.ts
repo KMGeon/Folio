@@ -717,6 +717,12 @@ export interface components {
             /** Agent */
             agent?: string | null;
             /**
+             * Gate
+             * @default auto
+             * @enum {string}
+             */
+            gate?: "auto" | "score";
+            /**
              * Include Evidence
              * @default false
              */
