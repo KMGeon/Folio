@@ -52,12 +52,15 @@ class Hit:
     def source(self) -> str:
         return self.page or ("기록" if not self.kept else "일회성 기록")
 
-    def evidence_lines(self, indent: str = "  ") -> list[str]:
-        """기억 한 줄 아래에 붙이는 근거 줄. 훅·막힘 풀기·명령줄이 같은 모양으로 쓴다."""
+    def evidence_lines(self, indent: str = "") -> list[str]:
+        """기억 글 아래에 붙이는 근거 노트 줄. 훅·막힘 풀기·명령줄이 같은 모양으로 쓴다.
+
+        기본은 들여 쓰지 않는다: 페이지 글은 여러 줄이라, 들여 쓰면 그 글의 마지막 글머리에 딸린 설명처럼 읽힌다.
+        """
         lines = []
         for e in self.evidence:
             when = f" ({e['date'][:10]})" if e.get("date") else ""
-            lines.append(f"{indent}근거{when}: {' '.join(e['text'].split())}")
+            lines.append(f"{indent}근거 노트{when}: {' '.join(e['text'].split())}")
         return lines
 
 

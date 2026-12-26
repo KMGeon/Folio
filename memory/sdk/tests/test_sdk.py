@@ -274,19 +274,19 @@ def _server_answers(monkeypatch, result):
 
 
 def test_evidence_is_shown_under_its_memory(monkeypatch, capsys):
-    """페이지 글에 없는 47초가 근거 줄로 대화와 명령줄에 나온다."""
+    """페이지 글에 없는 47초가 근거 노트 줄로 대화와 명령줄에 나온다. 대화에는 들여 쓰지 않는다 (명령줄은 본문처럼 들여 쓴다)."""
     hits = _server_answers(monkeypatch, {**PAGE_HIT, "evidence": EVIDENCE}).recall("결제 타임아웃")
     assert hooks.format_hits(hits).splitlines()[2:-1] == [
         "- [work/pay · 3일 전 · shop] 결제 타임아웃을 조정했다",
-        "  근거 (2026-03-08): 결제 타임아웃은 3월 7일 장애 때문에 30초에서 47초로 바꿨다",
-        "  근거: 결제 재시도는 3번까지",
+        "근거 노트 (2026-03-08): 결제 타임아웃은 3월 7일 장애 때문에 30초에서 47초로 바꿨다",
+        "근거 노트: 결제 재시도는 3번까지",
     ]
     assert cli.main(["--url", "http://x", "search", "결제 타임아웃"]) == 0
     assert capsys.readouterr().out.splitlines() == [
         "1. [0.91] work/pay · 3일 전 · shop",
         "   결제 타임아웃을 조정했다",
-        "   근거 (2026-03-08): 결제 타임아웃은 3월 7일 장애 때문에 30초에서 47초로 바꿨다",
-        "   근거: 결제 재시도는 3번까지",
+        "   근거 노트 (2026-03-08): 결제 타임아웃은 3월 7일 장애 때문에 30초에서 47초로 바꿨다",
+        "   근거 노트: 결제 재시도는 3번까지",
     ]
 
 

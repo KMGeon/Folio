@@ -103,7 +103,7 @@ def test_shows_the_evidence_notes_of_a_page():
     page = {"id": "page:3", "text": "1Password 잠금을 정리한 페이지", "score": 0.7, "source_type": "page", "page": "playbook/1password"}
     lines = stop(Client([Hit.from_json({**page, "evidence": [note]})]))["reason"].splitlines()
     at = lines.index("- [playbook/1password] 1Password 잠금을 정리한 페이지")
-    assert lines[at + 1] == "  근거 (2026-11-20): 잠기면 1password-unlock 스킬로 푼다"
+    assert lines[at + 1] == "근거 노트 (2026-11-20): 잠기면 1password-unlock 스킬로 푼다"
 
 
 def test_lets_stop():

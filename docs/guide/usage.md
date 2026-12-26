@@ -24,7 +24,11 @@ memory.remember("리뷰는 두 명이 승인해야 머지한다", repo="my-app")
 
 # 검색
 hits = memory.recall("머지 조건이 뭐야?", top_k=3, repo="my-app")
-context = "\n".join(f"- {hit.text}" for hit in hits)
+lines = []
+for hit in hits:
+    lines.append(f"- {hit.text}")
+    lines += hit.evidence_lines()  # 페이지 글에서 빠진 숫자와 날짜는 근거 노트에 있다
+context = "\n".join(lines)
 
 # 원하는 모델의 프롬프트에 넣는다
 system_prompt = f"아래 기억을 참고해 답하세요.\n{context}"

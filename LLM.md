@@ -66,7 +66,7 @@ except FolioMemoryError:
 lines = []
 for hit in hits:
     lines.append(f"- {hit.text}")
-    lines += hit.evidence_lines()  # 페이지 글에서 빠진 숫자와 날짜는 근거에 있다
+    lines += hit.evidence_lines()  # 페이지 글에서 빠진 숫자와 날짜는 근거 노트에 있다
 context = "\n".join(lines)
 ```
 
@@ -81,7 +81,7 @@ context = "\n".join(lines)
 
 `Hit`의 칸: `id` `text` `score` `source_type` `page` `title` `date` `age_days` `repo` `profile` `kept` `evidence`.
 
-`evidence`는 페이지 결과에 붙는 근거 목록이다: 그 페이지에 들어간 노트 가운데 질문에 가장 잘 맞은 것부터 2개까지, `[{"id": "episode:12", "text": "노트 글 (300자까지)", "date": "2026-12-20T09:00:00+00:00"}]`. 노트 결과, `include_evidence=True`로 찾은 결과, 옛 서버의 답에서는 빈 목록이다. `hit.evidence_lines()`는 이것을 `근거 (2026-12-20): 노트 글` 줄의 목록으로 바꿔 준다.
+`evidence`는 페이지 결과에 붙는 근거 목록이다: 그 페이지에 들어간 노트 가운데 질문에 가장 잘 맞은 것부터 2개까지, `[{"id": "episode:12", "text": "노트 글 (300자까지)", "date": "2026-12-20T09:00:00+00:00"}]`. 노트 결과, `include_evidence=True`로 찾은 결과, 옛 서버의 답에서는 빈 목록이다. `hit.evidence_lines()`는 이것을 `근거 노트 (2026-12-20): 노트 글` 줄의 목록으로 바꿔 준다.
 
 우편함은 `InboxClient`를 쓴다. 토큰에 에이전트 이름이 있어야 하고, 그 이름이 우편함 주소가 된다.
 

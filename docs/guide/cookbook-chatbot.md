@@ -45,7 +45,11 @@ def find_memories(question: str) -> str:
         hits = memory.recall(question, top_k=5, min_score=0.5, timeout=3)
     except FolioMemoryError:
         return ""  # 기억 서버가 꺼져 있어도 대답은 한다
-    return "\n".join(f"- {hit.text}" for hit in hits)
+    lines = []
+    for hit in hits:
+        lines.append(f"- {hit.text}")
+        lines += hit.evidence_lines()  # 페이지 글에서 빠진 숫자와 날짜는 근거 노트에 있다
+    return "\n".join(lines)
 
 
 def save_turn(question: str, answer: str) -> None:
@@ -79,6 +83,7 @@ print(chat("결제 타임아웃을 몇 초로 하기로 했지?"))
 |---|---|
 | `upload_lines`로 대화를 올린다 | 서버가 결정과 사실만 뽑아 준다. 무엇을 기억할지 직접 고르지 않아도 된다 |
 | `min_score=0.5` | 관련 없는 기억이 섞이면 답이 나빠진다. Claude Code 플러그인도 이 값을 쓴다 |
+| `evidence_lines()`를 붙인다 | 페이지는 줄인 글이라 "몇 초" 같은 세부값은 근거 노트에 남아 있다 |
 | `timeout=3`과 `except` | 기억은 도움이지 필수가 아니다. 느리면 기억 없이 답한다 |
 | `session_id`를 대화마다 새로 | 같은 대화의 줄을 한데 묶어 맥락을 보고 뽑는다 |
 
