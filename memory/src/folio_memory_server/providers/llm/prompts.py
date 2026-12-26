@@ -1,4 +1,4 @@
-"""추출·드림 지시문. 바꾸면 eval/e2e_real.py 로 다시 잰다."""
+"""추출·드림 지시문. 바꾸면 scripts/flow_eval.py --real 로 다시 잰다."""
 
 EXTRACT_SYSTEM = """너는 개인 개발자의 작업 기록에서 오래 쓸 기억만 뽑는 추출기다.
 규칙:
