@@ -8,7 +8,7 @@ from sqlalchemy import insert
 from folio_memory_server.db.models import UsageRow
 from folio_memory_server.ingest import episodes
 from folio_memory_server.providers.base import NotConfigured
-from folio_memory_server.search import gate
+from folio_memory_server.search import candidates, gate
 from folio_memory_server.search import reindex as reindex_mod
 from folio_memory_server.search import service as search
 from folio_memory_server.shared import state
@@ -52,7 +52,8 @@ def test_keyword_search_ignores_case(app):
     # 맞은 낱말 수가 같으면 질문과 글자가 더 닮은 노트가 앞에 온다. 닮은 정도도 대소문자를 가리지 않고 잰다
     wordy = ep(app, "배포 점검표: 디스크, 메모리, 인증서, 백업을 본 뒤 DEPLOY_HEALTH_URL 값이 맞는지 확인한다", "c5")
     brief = ep(app, "DEPLOY_HEALTH_URL 은 상태 확인 주소다", "c6")
-    assert by_keyword("deploy_health_url") == [("episode", brief), ("episode", wordy)]
+    for query in ("deploy_health_url", "DEPLOY_HEALTH_URL"):
+        assert by_keyword(query) == [("episode", brief), ("episode", wordy)], query
 
 
 def test_repo_boost(app):
@@ -771,3 +772,162 @@ def test_gate_rules():
     ]
     for row, rule, expected in cases:
         assert gate.passes(row, **{"min_score": 0.5, **rule}) is expected, (row, rule)
+
+
+# ── 한 원본(페이지·노트)은 후보 목록에서 자리를 하나만 쓴다 ──
+
+
+def _crowded_page(app, slug, ptype="work"):
+    """질문 "캐시 만료 시간"과 가까운 노트 60개가 들어간 페이지."""
+    pid = _page(app, slug, "릴리스 전에 캐시 만료 시간을 점검한 기록", ptype=ptype)
+    for i in range(60):
+        _use(app, ep(app, f"캐시 만료 시간 점검 {i}: 캐시 만료 시간을 다시 확인했다", f"{slug}{i}"), pid)
+    return pid
+
+
+def test_a_page_with_many_notes_leaves_room_for_other_memories(app):
+    """한 페이지에 들어간 노트 60개가 모두 질문과 가까워도, 질문에 맞는 다른 페이지와 노트가 결과에 함께 나온다."""
+    crowded = _crowded_page(app, "cache-checks")
+    cdn = _page(app, "cdn", "CDN 설정을 정리한 페이지")
+    _use(app, ep(app, "CDN 캐시 만료 시간은 10분으로 정했다", "cdn"), cdn)
+    loose = ep(app, "검색 캐시 만료 시간은 아직 정하지 않았다", "loose")  # 어느 페이지에도 들어가지 않은 노트
+    reindex_mod.reindex(app, "acct")
+    got = _ask(app, "캐시 만료 시간")["results"]
+    assert [r["id"] for r in got] == [f"page:{crowded}", f"episode:{loose}", f"page:{cdn}"]
+    # 노트 60개는 자리를 하나만 쓴다: 그 뒤의 둘은 뜻 목록과 낱말 목록에서 2등과 3등이다 (61등 뒤가 아니다)
+    assert [r["score"] for r in got] == [1.0, 0.9787, 0.9735]
+
+
+def test_notes_of_a_page_outside_the_asked_types_take_no_room(app):
+    """종류로 걸러져 보이지 않는 페이지에 들어간 노트는 결과가 될 수 없다. 그런 노트 60개가 질문과 가까워도 보이는 페이지를 밀어내지 않는다."""
+    _crowded_page(app, "cache-checks", ptype="work")
+    cdn = _page(app, "cdn", "CDN 캐시 만료 시간은 10분으로 정했다", ptype="playbook")
+    reindex_mod.reindex(app, "acct")
+    got = _ask(app, "캐시 만료 시간", types=["playbook"])["results"]
+    assert [(r["id"], r["score"]) for r in got] == [(f"page:{cdn}", 1.0)]  # 두 목록 모두 1등
+
+
+def test_evidence_of_a_page_with_many_notes_is_still_the_two_best(app):
+    """한 페이지로 올라온 노트들은 등수가 같다. 근거는 그 가운데 질문에 가장 잘 맞은 둘이다: 먼저 적은(번호가 작은) 노트가 아니다."""
+    pay = _page(app, "pay", "결제 설정을 정리한 페이지")
+    for i in range(30):
+        _use(app, ep(app, f"결제 점검 기록 {i}: 결제 화면을 다시 확인했다", f"n{i}"), pay)
+    best = ep(app, "결제 타임아웃은 47초로 바꿨다", "best")
+    second = ep(app, "결제 타임아웃 재시도는 3번까지 하고 간격은 2초다", "second")
+    for eid in (best, second):
+        _use(app, eid, pay)
+    reindex_mod.reindex(app, "acct")
+    (page,) = _find(app, "결제 타임아웃 47초")
+    assert page["id"] == f"page:{pay}"
+    assert [e["id"] for e in page["evidence"]] == [f"episode:{best}", f"episode:{second}"]
+
+
+def test_a_long_note_shows_the_chunk_that_matched_best(app):
+    """조각이 여럿인 노트는 조각마다 등수가 같다. 결과에 보이는 글은 그 가운데 질문에 가장 잘 맞은 조각이다 (첫 조각이 아니다)."""
+    detail = "배포 실패 코드 ZK-4471 은 헬스 체크 타임아웃 90초를 넘겼을 때 난다. "
+    eid = ep(app, "배포 회의록: " + "배포 일정과 담당자를 정했다. " * 60 + "\n" + detail * 8, "d1")  # 1,200자를 넘어 조각 둘로 나뉜다
+    (only,) = _find(app, "배포 실패 코드 ZK-4471")
+    assert only["id"] == f"episode:{eid}" and only["text"].startswith(detail)
+
+
+def test_memories_of_one_chunk_each_rank_as_they_did_per_chunk(app):
+    """조각마다 원본이 다르면 등수는 조각 순서 그대로다. 아래 순서와 점수는 등수를 조각마다 매기던 코드로 뽑은 값이다."""
+    heads = ["결제 타임아웃은 얼마로 정했지", "결제 타임아웃은 얼마로 할까", "결제 타임아웃은 30초다", "결제 화면을 고쳤다"]
+    extra = "가격 배송 쿠폰 회원 주문 환불 포인트 리뷰 배너 달력 지도".split()
+    # 노트 44개: 질문 낱말이 4 · 3 · 2 · 1개 든 글머리에 군말을 1~11개 붙였다. 뜻이 가까운 순서와 낱말이 맞은 순서가 다르고,
+    # 가까운 정도가 똑같은 것은 없다. 페이지 둘까지 조각 46개가 모두 다른 원본이라, 목록마다 40개에서 끊긴다
+    name: dict[str, int | str] = {}
+    for i in range(44):
+        name[f"episode:{ep(app, f'{heads[i % 4]} ({" ".join(extra[: i // 4 + 1])})', f'n{i}')}"] = i
+    name[f"page:{_page(app, 'pay-guide', '결제 타임아웃을 조정하는 방법')}"] = "pay-guide"
+    name[f"page:{_page(app, 'lunch', '점심 메뉴 기록')}"] = "lunch"
+    reindex_mod.reindex(app, "acct")
+    found = search.search(app, account="acct", profiles=["personal"], include_shared=False, query=heads[0], top_k=60)
+    assert [(name[r["id"]], r["score"]) for r in found["results"]] == [
+        *[(0, 1.0), (4, 0.9839), (8, 0.9683), (12, 0.9531), (16, 0.9385), (20, 0.915), (1, 0.8986), (24, 0.8929), (28, 0.88)],
+        *[(5, 0.8766), (36, 0.8553), (32, 0.8518), (9, 0.8475), (40, 0.8359), (13, 0.8133), (17, 0.8026), (21, 0.7922)],
+        *[(25, 0.7755), (2, 0.7663), (29, 0.7594), (37, 0.7594), (41, 0.7439), (33, 0.7383), (6, 0.732), (10, 0.7176)],
+        *[(14, 0.7093), (18, 0.7011), (22, 0.6932), (26, 0.6854), (38, 0.6729), (30, 0.668), (42, 0.6655), (34, 0.6607)],
+        *[("pay-guide", 0.6489), (3, 0.6421), (7, 0.6354), (11, 0.6204), (15, 0.6141)],
+        *[(39, 0.4192), (43, 0.415)],  # 뜻 목록에만 든 것
+        *[(19, 0.2054), (23, 0.2033)],  # 낱말 목록에만 든 것
+    ]
+    # 뜻 목록의 40개 안에 들지 못한 것은 뜻이 가까운 정도를 싣지 않는다 (가져온 조각에는 있었어도)
+    assert [r["similarity"] for r in found["results"][-4:]] == [0.1545, 0.1494, None, None]
+
+
+def test_equally_close_memories_rank_in_the_order_they_were_written(app):
+    """질문과 가까운 정도가 똑같은 기억끼리는 먼저 적은 것(조각 번호가 작은 것)이 앞 등수다. DB가 줄을 돌려준 순서에 맡기지 않는다."""
+    target = ep(app, "결제 타임아웃은 30초로 정했다", "t")
+    # 앞 낱말만 다른 글들이다: 가짜 검색용 모델에서는 질문과의 거리가 똑같고, 맞은 낱말 수와 글자가 닮은 정도도 똑같다.
+    # 사이사이에 다른 글을 섞어 둔다: 줄을 세우지 않으면 DB가 이 글들을 적은 순서와 다르게 돌려준다
+    topics = ["알림", "백업", "캐시", "권한", "통계", "메일", "주문", "회원", "배송"]
+    same = []
+    for i, topic in enumerate(topics):
+        ep(app, f"점심 메뉴 기록 {i}: 김치찌개와 된장찌개", f"l{i}")
+        ep(app, f"결제 화면 점검 기록 {i}", f"p{i}")  # 낱말 하나(결제)는 맞지만 덜 닮은 글
+        same.append(ep(app, f"{topic} 타임아웃은 30초로 정했다", f"s{i}"))
+    reindex_mod.reindex(app, "acct")
+    question = "결제 타임아웃은 얼마로 정했지"
+    found = search.search(app, account="acct", profiles=["personal"], include_shared=False, query=question, top_k=10)["results"]
+    assert [r["source_id"] for r in found] == [target, *same]
+    assert len({r["similarity"] for r in found[1:]}) == 1
+    assert [r["score"] for r in found] == [1.0, 0.9839, 0.9683, 0.9531, 0.9385, 0.9242, 0.9104, 0.8971, 0.8841, 0.8714]
+
+
+class _LooseOrder:
+    """거리 순서가 조금 어긋난 줄을 주는 DB. 조각이 많으면 HNSW 색인이 그렇게 준다 (hnsw.iterative_scan = relaxed_order)."""
+
+    def __init__(self, rows):
+        self.rows = rows
+
+    def execute(self, statement):
+        return self
+
+    def mappings(self):
+        return self
+
+    def all(self):
+        return self.rows
+
+
+def test_meaning_candidates_are_put_back_in_distance_order():
+    """색인이 준 순서를 그대로 믿지 않는다: 가까운 순서로 다시 세우고, 거리가 같으면 조각 번호 순, 거리를 잴 수 없는 것은 맨 뒤다."""
+    loose = [{"id": chunk, "d": d} for chunk, d in ((5, 0.2), (9, 0.1), (4, 0.3), (7, float("nan")), (2, 0.3), (1, 0.25))]
+    put_back = candidates.nearest(_LooseOrder(loose), [], [0.0] * 1024, "fake-bigram-1024")
+    assert [row["id"] for row in put_back] == [9, 5, 1, 2, 4, 7]
+
+
+def test_a_chunk_whose_distance_cannot_be_measured_comes_last_by_meaning(app):
+    """벡터의 길이가 0인 조각은 질문과의 거리가 숫자가 아니다(NaN). 뜻 목록에서 맨 뒤에 두고, 다른 조각의 등수는 그대로다."""
+    blank = ep(app, "자전거 타이어 공기압 측정기는 현관 서랍에 있다", "a")
+    close = ep(app, "자전거 타이어 공기압은 80psi 로 맞춘다", "b")
+    ep(app, "고양이 사료는 하루 두 번 준다", "c")
+    with app.db.raw_tx() as conn:
+        conn.execute("update memory_chunks set embedding = array_fill(0, array[1024])::vector where source_id = %s", (blank,))
+    first, *rest = _ask(app, "자전거 타이어 공기압은")["results"]
+    assert (first["source_id"], first["score"]) == (close, 1.0)  # 두 목록 모두 1등
+    assert {r["source_id"]: r["similarity"] for r in rest}[blank] is None
+
+
+def test_a_source_takes_one_place_however_many_of_its_chunks_match():
+    """등수 = 앞에 나온 다른 원본의 수 + 1. 원본이 없는 조각은 건너뛰고, 원본이 정한 수를 넘으려는 조각에서 멈춘다."""
+    page, note, other, both = ("page", 1), ("episode", 2), ("episode", 3), ("page", 4)
+    sources = {
+        **{chunk: frozenset({page}) for chunk in (10, 11, 12, 14)},
+        13: frozenset({note}),
+        15: frozenset({other}),
+        16: frozenset(),  # 보이지 않는 페이지에만 들어간 노트
+        17: frozenset({page, both}),  # 두 페이지에 들어간 노트
+    }
+
+    def placed(order, **limit):
+        return [(p.row["id"], p.rank) for p in candidates.place([{"id": chunk} for chunk in order], sources, **limit)]
+
+    # 한 페이지의 조각이 셋 이어져도 다음 원본은 2등이다. 2등 뒤에 다시 나온 그 페이지의 조각도 2등이다
+    assert placed([10, 11, 16, 12, 13, 14, 15]) == [(10, 1), (11, 1), (12, 1), (13, 2), (14, 2), (15, 3)]
+    assert placed([13, 17, 10, 15]) == [(13, 1), (17, 2), (10, 3), (15, 4)]  # 17번은 원본 둘을 한꺼번에 들인다
+    # 원본 둘까지: 셋째 원본을 들이려는 조각에서 멈춘다. 그 앞의 조각은 같은 원본의 것까지 모두 남는다
+    assert placed([10, 13, 11, 15, 14], limit=2) == [(10, 1), (13, 2), (11, 2)]
+    assert placed([10, 17, 13, 11], limit=2) == [(10, 1), (17, 1)]
+    assert candidates.CANDIDATES == 40
