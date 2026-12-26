@@ -82,6 +82,41 @@ async def test_search_calls_recall_as_the_token(client, token, memory):
     assert req.headers["x-folio-account"] == "owner"
 
 
+async def test_search_shows_the_evidence_notes_of_a_page(client, token, memory):
+    """A page is a summary: the notes behind it keep the exact detail (47s). They follow the page text, not indented."""
+    page = {
+        "text": "[work/pay] Payments\nPayment settings\n\n- The timeout was adjusted",
+        "title": "Payments",
+        "page": "work/pay",
+        "date": "2026-12-20T05:10:00+00:00",
+        "evidence": [
+            {
+                "id": "episode:341",
+                "text": "The timeout went from 30s to 47s\nafter the March 7 outage",
+                "date": "2026-03-08T09:00:00+00:00",
+            },
+            {"id": "episode:355", "text": "Retries stop after 3 tries", "date": None},
+        ],
+    }
+    note = {"text": "The timeout review is on Friday", "title": None, "page": None, "date": None, "evidence": []}
+    memory.post(f"{MEM}/recall").mock(return_value=httpx.Response(200, json={"results": [page, note]}))
+    text = (await _call(client, token, "search_memories", {"query": "payment timeout"}))["content"][0]["text"]
+    assert text.splitlines()[3:] == [
+        "- The timeout was adjusted (work/pay, 2026-12-20)",
+        "evidence note (2026-03-08): The timeout went from 30s to 47s after the March 7 outage",
+        "evidence note: Retries stop after 3 tries",
+        "2. The timeout review is on Friday",
+    ]
+    # An older memory sends no `evidence`: its answer reads as it did.
+    old = [
+        {"text": "Uses uv for Python", "title": "Tooling", "repo": "folio", "date": "2026-12-01T00:00:00+00:00"},
+        {"text": "Prefers Korean answers"},
+    ]
+    memory.post(f"{MEM}/recall").mock(return_value=httpx.Response(200, json={"results": old}))
+    text = (await _call(client, token, "search_memories", {"query": "tooling"}))["content"][0]["text"]
+    assert text == "1. [Tooling] Uses uv for Python (folio, 2026-12-01)\n2. Prefers Korean answers"
+
+
 async def test_search_empty_and_failure(client, token, memory):
     memory.post(f"{MEM}/recall").mock(return_value=httpx.Response(200, json={"results": []}))
     assert (await _call(client, token, "search_memories", {"query": "x"}))["content"][0]["text"] == "No matching memories."

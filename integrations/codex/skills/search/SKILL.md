@@ -4,6 +4,7 @@ description: 예전 결정·설정·방법을 물을 때 folio-memory를 깊게 
 ---
 
 1. MCP 도구 `memory_search`를 `query`, `top_k`(기본 10), 알면 `repo`로 부른다.
+   숫자·날짜·이름 같은 세부값은 페이지 결과의 `evidence`(그 페이지에 들어간 노트)에 있다. 페이지 글(`text`)은 줄인 글이라 빠져 있을 수 있다.
 2. 결과에 페이지(`page`)가 있으면 `memory_page`로 전체 본문을 읽는다.
 3. 찾은 기억 주변을 더 보려면 `memory_related`에 그 결과의 `id`(예: `page:3`)를 넣는다. 같은 주제의 다른 페이지·노트가 나온다.
 4. "예전엔?" 질문이면 `memory_history`로 이전 버전을 본다.

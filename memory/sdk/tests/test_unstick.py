@@ -97,6 +97,15 @@ def test_blocks_with_memory():
     assert c.queries[0][1]["min_score"] == 0.6 and c.queries[0][1]["session_id"] == "s1"
 
 
+def test_shows_the_evidence_notes_of_a_page():
+    """푸는 방법이 페이지 글에는 없고 그 페이지에 들어간 노트에만 있을 때."""
+    note = {"id": "episode:1", "text": "잠기면 1password-unlock\n스킬로 푼다", "date": "2026-11-20T01:00:00+00:00"}
+    page = {"id": "page:3", "text": "1Password 잠금을 정리한 페이지", "score": 0.7, "source_type": "page", "page": "playbook/1password"}
+    lines = stop(Client([Hit.from_json({**page, "evidence": [note]})]))["reason"].splitlines()
+    at = lines.index("- [playbook/1password] 1Password 잠금을 정리한 페이지")
+    assert lines[at + 1] == "근거 노트 (2026-11-20): 잠기면 1password-unlock 스킬로 푼다"
+
+
 def test_lets_stop():
     assert stop(Client([])) == {}  # 관련 기억이 없으면 그대로 묻는다
     assert stop(Client(OSError("down"))) == {}  # 서버가 죽어도 에이전트를 막지 않는다

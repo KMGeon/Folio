@@ -134,6 +134,10 @@ def event_out(event: Mem0Event) -> dict:
 
 def _result(row: dict, p: Principal) -> dict:
     meta = {k: row.get(k) for k in ("source_type", "title", "page", "repo", "profile", "episode_kind") if row.get(k) is not None}
+    evidence = row.get("evidence")
+    if isinstance(evidence, list) and evidence:
+        # The notes behind a page result. `memory` stays the page text: mem0 clients store and show it as it is.
+        meta["evidence"] = evidence
     return {
         "id": row.get("id"),
         "memory": row.get("text") or "",

@@ -81,6 +81,15 @@ export interface ProfileInfo {
 
 export type RecallBody = MemorySchemas["RecallIn"];
 
+/** A note a page was built from, sent with the page it brought up. */
+export interface RecallEvidence {
+  /** `episode:345`. */
+  id: string;
+  /** The note's text, at most 300 characters and then `…`. */
+  text: string;
+  date: string | null;
+}
+
 export interface RecallResult {
   /** `page:12` or `episode:345`. */
   id: string;
@@ -98,6 +107,12 @@ export interface RecallResult {
   date: string | null;
   age_days: number | null;
   score: number;
+  /**
+   * For a page: the notes in it that matched the question, best first, two at most. A page is a
+   * summary, so exact numbers and dates may only be here. Empty for a note; an older memory
+   * server sends none.
+   */
+  evidence?: RecallEvidence[];
 }
 
 export interface RecallResponse {

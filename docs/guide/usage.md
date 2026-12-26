@@ -24,7 +24,11 @@ memory.remember("리뷰는 두 명이 승인해야 머지한다", repo="my-app")
 
 # 검색
 hits = memory.recall("머지 조건이 뭐야?", top_k=3, repo="my-app")
-context = "\n".join(f"- {hit.text}" for hit in hits)
+lines = []
+for hit in hits:
+    lines.append(f"- {hit.text}")
+    lines += hit.evidence_lines()  # 페이지 글에서 빠진 숫자와 날짜는 근거 노트에 있다
+context = "\n".join(lines)
 
 # 원하는 모델의 프롬프트에 넣는다
 system_prompt = f"아래 기억을 참고해 답하세요.\n{context}"
@@ -80,6 +84,7 @@ system_prompt = f"아래 기억을 참고해 답하세요.\n{context}"
 | `page` · `title` | 페이지라면 `종류/이름`과 제목. 노트면 `None` |
 | `source` | 페이지 이름, `기록`, `일회성 기록` 가운데 하나 |
 | `date` · `age_days` | 마지막으로 고친 때와 지난 날수 |
+| `evidence` | 페이지라면 그 페이지에 들어간 노트 가운데 질문에 맞은 것 (2개까지). 노트마다 `id`, `text`, `date`. 페이지 글에서 빠진 숫자나 날짜가 여기에 있다. 노트이거나 `include_evidence=True`로 찾았으면 빈 목록 |
 | `repo` · `profile` | 저장소와 칸 |
 | `id` | `page:3`이나 `episode:12` |
 

@@ -122,6 +122,8 @@ export const API_SECTIONS: ApiSection[] = [
         method: "POST",
         path: "/memory/api/memory/recall",
         summary: "뜻으로 찾습니다. 벡터 + 키워드 검색을 섞고 다시 순위를 매겨 페이지와 메모를 돌려줍니다.",
+        description:
+          "페이지 결과의 evidence에는 그 페이지에 들어간 메모 가운데 질문에 맞은 것이 2개까지 들어 있습니다. 페이지 글에서 빠진 숫자와 날짜는 여기서 읽습니다.",
         body: [
           { name: "query", type: "string", required: true, description: "찾을 말. 4,000자까지." },
           { name: "top_k", type: "number", description: "결과 수(기본 5, 1~20)." },

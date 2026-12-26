@@ -53,11 +53,14 @@ curl -X POST https://folio.example.com/memory/api/memory/recall \
   "date": "2026-12-20T09:00:00+09:00",
   "age_days": 4,
   "repo": "shop",
-  "profile": "personal"
+  "profile": "personal",
+  "evidence": [
+    { "id": "episode:12", "text": "금요일 배포는 12월 11일 장애 뒤로 하지 않기로 했다", "date": "2026-12-11T10:00:00+09:00" }
+  ]
 }
 ```
 
-페이지에 들어가지 않은 노트는 `page`가 `null`이고 `id`가 `episode:`로 시작합니다.
+`evidence`는 이 페이지에 들어간 노트 가운데 질문에 맞은 것입니다. 페이지 글에서 빠진 날짜나 숫자가 여기에 있습니다. 페이지에 들어가지 않은 노트는 `page`가 `null`이고 `id`가 `episode:`로 시작합니다.
 
 ## 페이지를 통째로 읽기
 

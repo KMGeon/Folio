@@ -5,7 +5,7 @@ from pathlib import Path
 import fake_secrets
 import pytest
 
-from folio_memory import hooks, mcp_stdio, transcripts
+from folio_memory import cli, hooks, mcp_stdio, transcripts
 from folio_memory.client import Hit, MemoryClient
 from folio_memory.config import Config, load_config, save_config
 from folio_memory.redaction import MASK, redact
@@ -246,6 +246,54 @@ def test_hook_unconfigured_is_silent():
     c = FakeClient()
     c.config = Config("http://x", None)
     assert hooks.run("session-start", "claude-code", "{}", c) == {}
+
+
+# ── 근거 (페이지로 올라온 노트) ──
+PAGE_HIT = {
+    "id": "page:1",
+    "text": "결제 타임아웃을 조정했다",
+    "score": 0.91,
+    "source_type": "page",
+    "page": "work/pay",
+    "title": "결제",
+    "date": "2026-12-20T00:00:00+00:00",
+    "age_days": 3,
+    "repo": "shop",
+    "profile": "personal",
+    "kept": False,
+}
+EVIDENCE = [
+    {"id": "episode:7", "text": "결제 타임아웃은 3월 7일 장애 때문에\n30초에서 47초로 바꿨다", "date": "2026-03-08T09:00:00+00:00"},
+    {"id": "episode:9", "text": "결제 재시도는 3번까지", "date": None},
+]
+
+
+def _server_answers(monkeypatch, result):
+    monkeypatch.setattr(MemoryClient, "request", lambda self, *a, **k: {"results": [result]})
+    return MemoryClient(config=Config(url="http://x", api_key="k", profile=None, timeout=1))
+
+
+def test_evidence_is_shown_under_its_memory(monkeypatch, capsys):
+    """페이지 글에 없는 47초가 근거 노트 줄로 대화와 명령줄에 나온다. 대화에는 들여 쓰지 않는다 (명령줄은 본문처럼 들여 쓴다)."""
+    hits = _server_answers(monkeypatch, {**PAGE_HIT, "evidence": EVIDENCE}).recall("결제 타임아웃")
+    assert hooks.format_hits(hits).splitlines()[2:-1] == [
+        "- [work/pay · 3일 전 · shop] 결제 타임아웃을 조정했다",
+        "근거 노트 (2026-03-08): 결제 타임아웃은 3월 7일 장애 때문에 30초에서 47초로 바꿨다",
+        "근거 노트: 결제 재시도는 3번까지",
+    ]
+    assert cli.main(["--url", "http://x", "search", "결제 타임아웃"]) == 0
+    assert capsys.readouterr().out.splitlines() == [
+        "1. [0.91] work/pay · 3일 전 · shop",
+        "   결제 타임아웃을 조정했다",
+        "   근거 노트 (2026-03-08): 결제 타임아웃은 3월 7일 장애 때문에 30초에서 47초로 바꿨다",
+        "   근거 노트: 결제 재시도는 3번까지",
+    ]
+
+
+def test_old_server_answer_without_evidence_reads_the_same(monkeypatch):
+    hits = _server_answers(monkeypatch, PAGE_HIT).recall("결제 타임아웃")
+    assert hits[0].evidence == []
+    assert hooks.format_hits(hits).splitlines()[2:-1] == ["- [work/pay · 3일 전 · shop] 결제 타임아웃을 조정했다"]
 
 
 # ── 브리프 파일 (유저 CLAUDE.md가 가져오기) ──

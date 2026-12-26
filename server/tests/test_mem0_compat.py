@@ -228,6 +228,18 @@ async def test_search_calls_recall_and_answers_in_mem0_shape(client, app, token,
     assert calls(sql) == {("search", "hermes"): 1}
 
 
+async def test_search_carries_the_evidence_notes_of_a_page_in_metadata(client, token, memory):
+    """A page is a summary: the notes behind it keep the exact detail. `memory` stays the page text."""
+    notes = [{"id": "episode:7", "text": "Moved to Busan on 2026-11-03.", "date": "2026-11-03T09:00:00+00:00"}]
+    page = RECALL["results"][0]
+    answer = {"results": [{**page, "evidence": notes}, {**page, "id": "page:13", "evidence": []}]}
+    memory.post(f"{MEM}/recall").mock(return_value=httpx.Response(200, json=answer))
+    r = await client.post("/mcp/v3/memories/search/", json={"query": "when did the user move?"}, headers=mem0(token))
+    first, second = r.json()["results"]
+    assert first["memory"] == "Lives in Busan since 2026-11." and first["metadata"]["evidence"] == notes
+    assert "evidence" not in second["metadata"]  # nothing to carry: the same as an older memory, which sends no such field
+
+
 async def test_search_defaults_and_failures(client, token, memory):
     route = memory.post(f"{MEM}/recall").mock(return_value=httpx.Response(200, json={"results": []}))
     r = await client.post(

@@ -36,7 +36,14 @@ export const API_RESPONSES: Record<string, string> = {
       "agent": null,
       "date": "2026-12-24T13:55:00+00:00",
       "age_days": 0,
-      "score": 0.91
+      "score": 0.91,
+      "evidence": [
+        {
+          "id": "episode:2",
+          "text": "배포는 금요일에 하지 않는다. 12월 11일 금요일 배포 뒤 주말 내내 장애가 났다",
+          "date": "2026-12-24T13:50:00+00:00"
+        }
+      ]
     }
   ],
   "reranked": true,
@@ -64,7 +71,8 @@ export const API_RESPONSES: Record<string, string> = {
       "agent": null,
       "date": "2026-12-24T13:55:00+00:00",
       "age_days": 0,
-      "score": 0.62
+      "score": 0.62,
+      "evidence": []
     }
   ],
   "source": "page:1",
