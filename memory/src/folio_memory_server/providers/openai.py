@@ -6,7 +6,7 @@ import time
 
 import httpx
 
-from .base import DIM, OutputTruncated, Usage
+from .base import DIM, InputTooLong, OutputTruncated, Usage
 from .http import ProviderError, call
 from .llm.prompting import PromptLLM, strict_schema
 
@@ -16,6 +16,15 @@ BASE = "https://api.openai.com/v1"
 
 def _auth(key: str) -> dict[str, str]:
     return {"Authorization": f"Bearer {key}"}
+
+
+def _refused(e: ProviderError) -> ProviderError:
+    """거절 가운데 "입력이 너무 길다"를 가려낸다. 문맥 창을 넘으면 400에 오류 코드 context_length_exceeded가 온다.
+
+    413은 요청이 너무 크다는 HTTP 공통 답이다. 그 밖의 400(없는 모델, 틀린 요청)은 그대로 둔다.
+    """
+    too_long = e.status == 413 or (e.status == 400 and e.code == "context_length_exceeded")
+    return InputTooLong(LABEL, e.status, e.message, e.code) if too_long else e
 
 
 class OpenAILLM(PromptLLM):
@@ -39,6 +48,7 @@ class OpenAILLM(PromptLLM):
                 "max_output_tokens": max_tokens,
                 "store": False,  # 기억 원문을 OpenAI에 남기지 않는다
             },
+            refused=_refused,
         )
         u = body.get("usage") or {}
         usage = Usage(

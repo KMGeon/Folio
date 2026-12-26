@@ -7,7 +7,7 @@ import time
 
 import httpx
 
-from .base import DIM, OutputTruncated, Usage
+from .base import DIM, InputTooLong, OutputTruncated, Usage
 from .http import ProviderError, call
 from .llm.prompting import PromptLLM, strict_schema
 
@@ -17,6 +17,14 @@ BASE = "https://generativelanguage.googleapis.com/v1beta"
 
 def _auth(key: str) -> dict[str, str]:
     return {"x-goog-api-key": key}
+
+
+def _refused(e: ProviderError) -> ProviderError:
+    """거절 가운데 "입력이 너무 길다"를 가려낸다. 요청이 너무 크다는 HTTP 공통 답(413)만 알아본다.
+
+    문서에는 입력 초과를 가리는 오류 코드나 글이 없다. 400은 까닭을 알 수 없어 그대로 둔다.
+    """
+    return InputTooLong(LABEL, e.status, e.message, e.code) if e.status == 413 else e
 
 
 class GeminiLLM(PromptLLM):
@@ -42,6 +50,7 @@ class GeminiLLM(PromptLLM):
                     "maxOutputTokens": max_tokens,
                 },
             },
+            refused=_refused,
         )
         u = body.get("usageMetadata") or {}
         usage = Usage(

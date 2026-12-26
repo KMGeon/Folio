@@ -73,3 +73,11 @@ def test_lease_must_be_positive(env):
     env(MEMORY_JOB_LEASE_SECONDS="0")
     with pytest.raises(ValidationError, match="job_lease_seconds"):
         config.load()
+
+
+def test_extract_input_budget_has_a_floor(env):
+    env(MEMORY_EXTRACT_INPUT_CHARS="20000")
+    assert config.load().extract_input_chars == 20000
+    env(MEMORY_EXTRACT_INPUT_CHARS="1999")  # 너무 작으면 줄마다 따로 불러 호출 수만 는다
+    with pytest.raises(ValidationError, match="extract_input_chars"):
+        config.load()
