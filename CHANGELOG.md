@@ -6,6 +6,10 @@ Folio 서버 묶음(server·memory·web·db 이미지와 설치 묶음)의 버�
 
 ## [다음 버전]
 
+## [0.12.1] - 2026-12-26
+
+- **관리 > 시작하기**와 문서의 Antigravity 설치 경로가 `integrations/antigravity`로 바뀌었습니다. 저장소의 에이전트 연동이 모두 `integrations/`에 모였습니다. 예전 `plugins/antigravity`에서도 설치됩니다.
+
 ## [0.12.0] - 2026-12-26
 
 - 첫 화면에서 도토리 안내와 보관한 기억 수를 뺐습니다. 숲을 누르면 그대로 도토리가 떨어집니다.
