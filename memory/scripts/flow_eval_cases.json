@@ -1,0 +1,322 @@
+{
+  "about": [
+    "흐름 평가(scripts/flow_eval.py)의 사례다. 모두 지어낸 자료다: 가상의 쇼핑몰 서비스(저장소 shop)와 집 서버(저장소 homelab). 칸의 뜻은 flow_eval.py 머리말에 있다.",
+    "첫 차례(round 1)의 다섯 세션은 주제 페이지 24장을 만든다. 긴 줄 뒤쪽의 결론 2개가 노트가 되지 못하면 그 두 장이 빠져 22장이다.",
+    "둘째 차례(round 2)의 두 세션은 이미 있는 페이지 16장에 사실을 하나씩 더한다. 드림은 새 노트와 가까운 페이지만 본문으로 본다.",
+    "대역 실행에서 쓰는 검색용 가짜 모델은 겹치는 글자 조각으로 가까움을 잰다. 그래서 사실 본문(body)은 모두 같은 머리말('쇼핑몰 서비스…', '우리 집…')로 시작하고, 드림이 줄여 적는 줄(gist)에는 머리말을 쓰지 않는다. 본문이 그대로 적힌 페이지는 새 노트와 가까워 본문이 보이고, 줄여 적힌 페이지는 멀어서 보이지 않는다. 사실을 고치거나 더할 때 이 점을 지킨다.",
+    "needle과 must의 값은 사례 전체에서 한 사실에만 나오게 고른다 (다른 글로 답한 것처럼 세지 않게). 읽을 때 flow_eval.py가 확인한다."
+  ],
+  "kinds": {
+    "plain": "대조군: 한 줄에 사실 하나, 페이지에도 값이 그대로 적힌다",
+    "detail": "드림이 페이지에 줄여 적으면서 세부값(숫자·날짜·이름)을 뺀 사실",
+    "multi": "한 메시지에서 함께 나온 사실 세 개",
+    "long": "긴 메시지의 뒤쪽(5,000자쯤 뒤)에 있는 결론",
+    "upper": "대문자가 든 이름(오류 코드·환경 변수)으로 묻는 사실. 셋째 질문은 이름 뒤에 조사를 붙여 쓴다",
+    "earlier": "뒤 세션이 같은 이야기를 이어 쓴 페이지에 먼저 있던 사실 (드림이 그 페이지 본문을 본다)",
+    "unseen": "뒤 세션이 다른 이야기를 더한 페이지에 먼저 있던 사실 (드림이 그 페이지 본문을 보지 못한다)",
+    "later": "뒤 세션이 이미 있는 페이지에 더한 사실"
+  },
+  "sessions": [
+    {
+      "id": "shop-1", "repo": "shop", "round": 1,
+      "lines": [
+        {"uuid": "pay-1", "role": "user", "text": "주문 서비스에서 결제가 자꾸 시간 초과로 끊겨. 타임아웃을 늘리자."},
+        {"uuid": "pay-2", "role": "assistant", "text": "결제 타임아웃을 30초에서 47초로 늘렸습니다. 주문 서비스 설정에 반영했고 배포도 끝냈습니다.",
+         "facts": [
+           {"body": "쇼핑몰 서비스의 결제 타임아웃은 47초다", "needle": "47초", "page": "work/shop-payment", "gist": "결제 타임아웃을 늘렸다"}
+         ]},
+        {"uuid": "ord-1", "role": "user", "text": "주문 번호는 어떤 모양으로 만들기로 했지?"},
+        {"uuid": "ord-2", "role": "assistant", "text": "주문 번호는 날짜 8자리 뒤에 순번 6자리를 붙여 만들기로 확정했습니다.",
+         "facts": [
+           {"body": "쇼핑몰 서비스의 주문 번호는 날짜 8자리 뒤에 순번 6자리를 붙여 만든다", "needle": "순번 6자리", "page": "work/shop-order", "gist": "주문 번호: 날짜 8자리 뒤에 순번 6자리"}
+         ]},
+        {"uuid": "del-1", "role": "user", "text": "무료 배송 기준 금액은 35,000원으로 하자."},
+        {"uuid": "del-2", "role": "assistant", "text": "무료 배송 기준 금액을 35,000원으로 정했습니다. 장바구니 화면의 안내 문구도 고쳤습니다.",
+         "facts": [
+           {"body": "쇼핑몰 서비스의 무료 배송 기준 금액은 35,000원이다", "needle": "35,000원", "page": "work/shop-delivery", "gist": "무료 배송 기준 금액을 정했다"}
+         ]},
+        {"uuid": "cpn-1", "role": "user", "text": "쿠폰 만료는 어떻게 할까?"},
+        {"uuid": "cpn-2", "role": "assistant", "text": "발급한 날부터 14일 뒤에 만료시키는 방법과 달 말일에 한꺼번에 만료시키는 방법이 있습니다. 14일 쪽이 단순합니다."},
+        {"uuid": "cpn-3", "role": "user", "text": "그럼 14일로 확정하자."},
+        {"uuid": "cpn-4", "role": "assistant", "text": "쿠폰이 발급한 날부터 14일 뒤에 만료되게 설정했습니다.",
+         "facts": [
+           {"body": "쇼핑몰 서비스의 쿠폰은 발급한 날부터 14일 뒤에 만료된다", "needle": "14일", "page": "work/shop-coupon", "gist": "쿠폰 만료 기간을 정했다"}
+         ]}
+      ]
+    },
+    {
+      "id": "shop-2", "repo": "shop", "round": 1,
+      "lines": [
+        {"uuid": "sch-1", "role": "user", "text": "상품 검색 색인을 새로 만들었지? 이름이 뭐야?"},
+        {"uuid": "sch-2", "role": "assistant", "text": "새 검색 색인의 이름은 goods_v3입니다. 어젯밤에 옛 색인과 바꿔 끼웠습니다.",
+         "facts": [
+           {"body": "쇼핑몰 서비스의 상품 검색 색인 이름은 goods_v3다", "needle": "goods_v3", "page": "work/shop-search", "gist": "색인을 새로 만들어 옛것과 바꿔 끼웠다"}
+         ]},
+        {"uuid": "img-1", "role": "user", "text": "상품 이미지는 얼마나 큰 것까지 올릴 수 있게 할까?"},
+        {"uuid": "img-2", "role": "assistant", "text": "상품 이미지는 한 장에 8MB까지 올릴 수 있게 정했습니다. 넘으면 올리기 전에 알려 줍니다.",
+         "facts": [
+           {"body": "쇼핑몰 서비스의 상품 이미지는 한 장에 8MB까지 올릴 수 있다", "needle": "8MB", "page": "work/shop-image"}
+         ]},
+        {"uuid": "ntf-1", "role": "user", "text": "알림 문자는 밤에는 보내지 말자."},
+        {"uuid": "ntf-2", "role": "assistant", "text": "알림 문자는 밤 9시부터 아침 8시 사이에는 보내지 않고, 모아 두었다가 아침에 보내게 했습니다.",
+         "facts": [
+           {"body": "쇼핑몰 서비스의 알림 문자는 밤 9시부터 아침 8시 사이에는 보내지 않는다", "needle": "밤 9시", "page": "work/shop-notify"}
+         ]},
+        {"uuid": "dep-1", "role": "user", "text": "배포는 어떤 순서로 하기로 했지?"},
+        {"uuid": "dep-2", "role": "assistant", "text": "배포는 DB 구조 변경을 먼저 적용한 다음 서버를 두 대씩 차례로 바꾸는 순서로 합니다.",
+         "facts": [
+           {"body": "쇼핑몰 서비스의 배포는 구조 변경을 먼저 적용한 다음 서버를 두 대씩 차례로 바꾼다", "needle": "두 대씩", "page": "work/shop-deploy", "gist": "배포 순서: 구조 변경 먼저, 그다음 두 대씩 차례로"}
+         ]},
+        {"uuid": "db-1", "role": "user", "text": "DB는 언제 올렸더라?"},
+        {"uuid": "db-2", "role": "assistant", "text": "DB는 2026년 3월 7일에 PostgreSQL 17로 올렸습니다. 올린 뒤에 느려진 질의는 없었습니다.",
+         "facts": [
+           {"body": "쇼핑몰 서비스의 DB는 2026년 3월 7일에 PostgreSQL 17로 올렸다", "needle": "3월 7일", "page": "work/shop-db", "gist": "데이터베이스 버전을 올렸다"}
+         ]}
+      ]
+    },
+    {
+      "id": "shop-3", "repo": "shop", "round": 1,
+      "lines": [
+        {"uuid": "cart-1", "role": "user", "text": "장바구니 규칙을 한 번에 정리해 줘."},
+        {"uuid": "cart-2", "role": "assistant", "text": "장바구니 규칙을 이렇게 확정했습니다. 담은 상품은 30일 동안 보관하고, 한 번에 50개까지 담을 수 있으며, 품절된 상품은 빼지 않고 회색으로 표시합니다.",
+         "facts": [
+           {"body": "쇼핑몰 서비스의 장바구니에 담은 상품은 30일 동안 보관한다", "needle": "30일", "page": "work/shop-cart"},
+           {"body": "쇼핑몰 서비스의 장바구니에는 상품을 한 번에 50개까지 담을 수 있다", "needle": "50개까지", "page": "work/shop-cart"},
+           {"body": "쇼핑몰 서비스의 장바구니에서 품절된 상품은 빼지 않고 회색으로 표시한다", "needle": "회색", "page": "work/shop-cart"}
+         ]},
+        {"uuid": "err-1", "role": "user", "text": "재고가 안 맞을 때 나는 오류 코드가 뭐였지?"},
+        {"uuid": "err-2", "role": "assistant", "text": "오류 코드 SHOP-E4012입니다. 재고 수량이 창고 시스템과 맞지 않을 때 납니다.",
+         "facts": [
+           {"body": "쇼핑몰 서비스의 오류 코드 SHOP-E4012는 재고 수량이 창고 시스템과 맞지 않을 때 난다", "needle": "SHOP-E4012", "page": "reference/shop-error-codes"}
+         ]},
+        {"uuid": "err-3", "role": "user", "text": "결제 대행사 응답이 늦을 때는 어떻게 기록하지?"},
+        {"uuid": "err-4", "role": "assistant", "text": "그때는 PAY_GATEWAY_SLOW 오류로 기록하고, 주문은 결제 확인 중 상태로 둡니다.",
+         "facts": [
+           {"body": "쇼핑몰 서비스는 결제 대행사 응답이 늦으면 PAY_GATEWAY_SLOW 오류로 기록하고 주문을 결제 확인 중 상태로 둔다", "needle": "PAY_GATEWAY_SLOW", "page": "reference/shop-error-codes"}
+         ]},
+        {"uuid": "rel-1", "role": "user", "text": "정기 릴리스는 언제 하기로 했지?"},
+        {"uuid": "rel-2", "role": "assistant", "text": "정기 릴리스는 매주 화요일 오전 10시에 합니다. 급한 고침은 따로 냅니다.",
+         "facts": [
+           {"body": "쇼핑몰 서비스의 정기 릴리스는 매주 화요일 오전 10시에 한다", "needle": "화요일", "page": "playbook/shop-release"}
+         ]},
+        {"uuid": "rel-3", "role": "user", "text": "릴리스 전에 꼭 확인할 것은?"},
+        {"uuid": "rel-4", "role": "assistant", "text": "릴리스 전에는 시험 주문을 한 건 넣어서 결제까지 끝나는지 확인합니다.",
+         "facts": [
+           {"body": "쇼핑몰 서비스는 릴리스 전에 시험 주문을 한 건 넣어서 결제까지 끝나는지 확인한다", "needle": "시험 주문", "page": "playbook/shop-release"}
+         ]},
+        {"uuid": "cache-1", "role": "user", "text": "상품 목록 캐시 만료 시간을 재 보고 정해 줘."},
+        {"uuid": "cache-2", "role": "assistant", "text": "상품 목록 응답 시간을 캐시 만료 시간을 바꿔 가며 쟀습니다.\n{repeat}결론: 상품 목록 캐시의 만료 시간은 90초로 정했습니다.",
+         "repeat": {"line": "- {n}번째 측정: 캐시가 있을 때는 응답이 빨랐고 캐시가 없을 때는 느렸다\n", "times": 120},
+         "facts": [
+           {"body": "쇼핑몰 서비스의 상품 목록 캐시 만료 시간은 90초다", "needle": "90초", "page": "work/shop-cache"}
+         ]}
+      ]
+    },
+    {
+      "id": "home-1", "repo": "homelab", "round": 1,
+      "lines": [
+        {"uuid": "bak-1", "role": "user", "text": "백업은 몇 시에 돌게 했지?"},
+        {"uuid": "bak-2", "role": "assistant", "text": "집 서버 백업은 매일 새벽 3시 20분에 돌게 했습니다. 끝나면 결과를 기록 파일에 남깁니다.",
+         "facts": [
+           {"body": "우리 집 서버의 백업은 매일 새벽 3시 20분에 돈다", "needle": "3시 20분", "page": "work/homelab-backup", "gist": "백업이 도는 시각을 정했다"}
+         ]},
+        {"uuid": "rtr-1", "role": "user", "text": "공유기 관리 화면 포트를 바꾸자."},
+        {"uuid": "rtr-2", "role": "assistant", "text": "공유기 관리 화면 포트를 8443으로 바꿨습니다. 집 안에서만 열리게 해 두었습니다.",
+         "facts": [
+           {"body": "우리 집 공유기 관리 화면의 포트는 8443이다", "needle": "8443", "page": "work/homelab-router", "gist": "관리 화면 포트를 바꿨다"}
+         ]},
+        {"uuid": "med-1", "role": "user", "text": "영화 파일은 어디에 두기로 했지?"},
+        {"uuid": "med-2", "role": "assistant", "text": "영화 파일은 /srv/media/films 폴더에 두기로 했습니다.",
+         "facts": [
+           {"body": "우리 집 서버의 영화 파일은 /srv/media/films 폴더에 둔다", "needle": "/srv/media/films", "page": "work/homelab-media", "gist": "영화 파일 자리: /srv/media/films"}
+         ]},
+        {"uuid": "mon-1", "role": "user", "text": "디스크가 얼마나 차면 알림을 받을까?"},
+        {"uuid": "mon-2", "role": "assistant", "text": "디스크 사용량이 85%를 넘으면 알림을 보내게 했습니다.",
+         "facts": [
+           {"body": "우리 집 서버는 디스크 사용량이 85%를 넘으면 알림을 보낸다", "needle": "85%", "page": "work/homelab-monitor"}
+         ]},
+        {"uuid": "aut-1", "role": "user", "text": "현관 등은 언제 켜지게 할까?"},
+        {"uuid": "aut-2", "role": "assistant", "text": "현관 등은 해가 진 뒤 사람이 지나갈 때만 켜지고 2분 뒤에 꺼지게 했습니다.",
+         "facts": [
+           {"body": "우리 집 현관 등은 해가 진 뒤 사람이 지나갈 때만 켜지고 2분 뒤에 꺼진다", "needle": "2분 뒤", "page": "work/homelab-automation", "gist": "현관 등: 해가 진 뒤 지나갈 때만 켜고 2분 뒤 끔"}
+         ]},
+        {"uuid": "pwr-1", "role": "user", "text": "정전이 나면 서버는 어떻게 되지?"},
+        {"uuid": "pwr-2", "role": "assistant", "text": "정전이 나면 무정전 전원 장치로 버티다가, 배터리가 40% 아래로 내려가면 서버가 스스로 꺼지게 했습니다.",
+         "facts": [
+           {"body": "우리 집 서버는 정전 때 무정전 전원 장치의 배터리가 40% 아래로 내려가면 스스로 꺼진다", "needle": "40%", "page": "work/homelab-power"}
+         ]},
+        {"uuid": "dns-1", "role": "user", "text": "집 안에서 서버를 부르는 이름은 뭐로 했지?"},
+        {"uuid": "dns-2", "role": "assistant", "text": "집 안에서는 nas.home.example.com 이름으로 서버에 들어갑니다.",
+         "facts": [
+           {"body": "우리 집 서버는 집 안에서 nas.home.example.com 이름으로 들어간다", "needle": "nas.home.example.com", "page": "work/homelab-dns"}
+         ]}
+      ]
+    },
+    {
+      "id": "home-2", "repo": "homelab", "round": 1,
+      "lines": [
+        {"uuid": "env-1", "role": "user", "text": "백업을 며칠치 남길지는 어디서 바꾸지?"},
+        {"uuid": "env-2", "role": "assistant", "text": "환경 변수 HOMELAB_BACKUP_KEEP_DAYS로 바꿉니다. 지금은 21일치를 남깁니다.",
+         "facts": [
+           {"body": "우리 집 서버의 백업은 환경 변수 HOMELAB_BACKUP_KEEP_DAYS로 남길 날수를 정하고 지금은 21일치를 남긴다", "needle": "HOMELAB_BACKUP_KEEP_DAYS", "page": "reference/homelab-settings"}
+         ]},
+        {"uuid": "prn-1", "role": "user", "text": "프린터는 어디에 두었지?"},
+        {"uuid": "prn-2", "role": "assistant", "text": "프린터는 서재 책상 아래 선반에 두었고 유선으로만 연결합니다.",
+         "facts": [
+           {"body": "우리 집 프린터는 서재 책상 아래 선반에 두고 유선으로만 연결한다", "needle": "서재", "page": "entity/home-printer"}
+         ]},
+        {"uuid": "care-1", "role": "user", "text": "서버 먼지는 얼마나 자주 털기로 했지?"},
+        {"uuid": "care-2", "role": "assistant", "text": "서버 팬의 먼지는 석 달에 한 번 털기로 했습니다.",
+         "facts": [
+           {"body": "우리 집 서버는 석 달에 한 번 팬의 먼지를 턴다", "needle": "석 달", "page": "playbook/homelab-care"}
+         ]},
+        {"uuid": "net-1", "role": "user", "text": "방마다 랜선 속도를 재 보고 서버 자리를 정해 줘."},
+        {"uuid": "net-2", "role": "assistant", "text": "방마다 랜선 속도를 재 봤습니다.\n{repeat}결론: 집 서버는 랜선 속도가 가장 고른 작은방 책장 옆에 두기로 했습니다.",
+         "repeat": {"line": "- {n}번째 측정: 거실과 안방 사이로 큰 파일을 보내 속도를 쟀고 끊김은 없었다\n", "times": 115},
+         "facts": [
+           {"body": "우리 집 서버는 랜선 속도가 가장 고른 작은방 책장 옆에 둔다", "needle": "작은방 책장", "page": "work/homelab-network"}
+         ]}
+      ]
+    },
+    {
+      "id": "shop-4", "repo": "shop", "round": 2,
+      "lines": [
+        {"uuid": "s4-1", "role": "user", "text": "어제 못 정한 규칙들을 오늘 마저 정하자. 먼저 환불은 얼마나 걸리게 할까?"},
+        {"uuid": "s4-2", "role": "assistant", "text": "환불은 요청을 받은 뒤 영업일 3일 안에 처리하기로 했습니다.",
+         "facts": [
+           {"body": "쇼핑몰 서비스의 환불은 요청을 받은 뒤 영업일 3일 안에 처리한다", "needle": "영업일 3일", "page": "work/shop-payment"}
+         ]},
+        {"uuid": "s4-3", "role": "user", "text": "결제한 것을 고객이 취소하는 것은 언제까지 받아 줄까?"},
+        {"uuid": "s4-4", "role": "assistant", "text": "결제한 뒤 1시간 안에는 고객이 직접 취소할 수 있게 했습니다.",
+         "facts": [
+           {"body": "쇼핑몰 서비스의 고객은 결제한 뒤 1시간 안에는 직접 취소할 수 있다", "needle": "1시간 안", "page": "work/shop-order"}
+         ]},
+        {"uuid": "s4-5", "role": "user", "text": "먼 지역 배송비는?"},
+        {"uuid": "s4-6", "role": "assistant", "text": "산간과 섬 지역은 배송비를 3,000원 더 받기로 했습니다.",
+         "facts": [
+           {"body": "쇼핑몰 서비스의 배송비는 산간과 섬 지역에서 3,000원을 더 받는다", "needle": "3,000원", "page": "work/shop-delivery"}
+         ]},
+        {"uuid": "s4-7", "role": "user", "text": "쿠폰을 여러 장 겹쳐 쓰게 할까?"},
+        {"uuid": "s4-8", "role": "assistant", "text": "쿠폰은 한 번 살 때 한 장만 쓸 수 있게 했습니다.",
+         "facts": [
+           {"body": "쇼핑몰 서비스의 쿠폰은 한 번 살 때 한 장만 쓸 수 있다", "needle": "한 장만", "page": "work/shop-coupon"}
+         ]},
+        {"uuid": "s4-9", "role": "user", "text": "검색 결과는 한 쪽에 몇 개가 좋을까?"},
+        {"uuid": "s4-10", "role": "assistant", "text": "검색 결과는 한 쪽에 24개씩 보여 주기로 했습니다.",
+         "facts": [
+           {"body": "쇼핑몰 서비스의 검색 결과는 한 쪽에 24개씩 보여 준다", "needle": "24개씩", "page": "work/shop-search"}
+         ]},
+        {"uuid": "s4-11", "role": "user", "text": "올라온 상품 이미지가 너무 크면 어떻게 하지?"},
+        {"uuid": "s4-12", "role": "assistant", "text": "상품 이미지는 올릴 때 가로 1,200픽셀로 줄여서 저장하게 했습니다.",
+         "facts": [
+           {"body": "쇼핑몰 서비스의 상품 이미지는 올릴 때 가로 1,200픽셀로 줄여서 저장한다", "needle": "1,200픽셀", "page": "work/shop-image"}
+         ]},
+        {"uuid": "s4-13", "role": "user", "text": "알림 문자를 보내지 못했을 때는 어떻게 할까?"},
+        {"uuid": "s4-14", "role": "assistant", "text": "알림 문자는 보내지 못하면 두 번까지 다시 보내게 했습니다.",
+         "facts": [
+           {"body": "쇼핑몰 서비스의 알림 문자는 보내지 못하면 두 번까지 다시 보낸다", "needle": "두 번까지", "page": "work/shop-notify"}
+         ]},
+        {"uuid": "s4-15", "role": "user", "text": "새 판을 내보낸 뒤에 문제가 생기면 어떻게 하기로 할까?"},
+        {"uuid": "s4-16", "role": "assistant", "text": "새 판에 문제가 생기면 10분 안에 이전 판으로 되돌리기로 했습니다.",
+         "facts": [
+           {"body": "쇼핑몰 서비스의 새 판에 문제가 생기면 10분 안에 이전 판으로 되돌린다", "needle": "10분 안", "page": "work/shop-deploy"}
+         ]},
+        {"uuid": "s4-17", "role": "user", "text": "DB 백업 주기도 정하자."},
+        {"uuid": "s4-18", "role": "assistant", "text": "DB 백업은 6시간마다 받아서 두 주 동안 보관하게 했습니다.",
+         "facts": [
+           {"body": "쇼핑몰 서비스의 DB 백업은 6시간마다 받아서 두 주 동안 보관한다", "needle": "6시간마다", "page": "work/shop-db"}
+         ]}
+      ]
+    },
+    {
+      "id": "home-3", "repo": "homelab", "round": 2,
+      "lines": [
+        {"uuid": "h3-1", "role": "user", "text": "집 서버도 남은 것들을 마저 정하자. 백업을 집 밖에도 둘까?"},
+        {"uuid": "h3-2", "role": "assistant", "text": "백업은 바깥 저장소에도 매주 일요일에 한 벌 더 보내게 했습니다.",
+         "facts": [
+           {"body": "우리 집 서버의 백업은 바깥 저장소에도 매주 일요일에 한 벌 더 보낸다", "needle": "일요일", "page": "work/homelab-backup"}
+         ]},
+        {"uuid": "h3-3", "role": "user", "text": "공유기 펌웨어는 언제 확인하지?"},
+        {"uuid": "h3-4", "role": "assistant", "text": "공유기 펌웨어는 서버가 매달 첫 토요일에 확인하게 했습니다.",
+         "facts": [
+           {"body": "우리 집 서버는 매달 첫 토요일에 공유기 펌웨어를 확인한다", "needle": "첫 토요일", "page": "work/homelab-router"}
+         ]},
+        {"uuid": "h3-5", "role": "user", "text": "동영상을 여럿이 같이 봐도 괜찮을까?"},
+        {"uuid": "h3-6", "role": "assistant", "text": "동영상은 동시에 3명까지 볼 수 있게 했습니다.",
+         "facts": [
+           {"body": "우리 집 서버는 동영상을 동시에 3명까지 볼 수 있게 한다", "needle": "3명까지", "page": "work/homelab-media"}
+         ]},
+        {"uuid": "h3-7", "role": "user", "text": "서버가 뜨거워질 때도 알림을 받고 싶어."},
+        {"uuid": "h3-8", "role": "assistant", "text": "서버 온도가 75도를 넘으면 알림을 보내게 했습니다.",
+         "facts": [
+           {"body": "우리 집 서버는 온도가 75도를 넘으면 알림을 보낸다", "needle": "75도", "page": "work/homelab-monitor"}
+         ]},
+        {"uuid": "h3-9", "role": "user", "text": "거실 블라인드도 자동으로 올리자."},
+        {"uuid": "h3-10", "role": "assistant", "text": "거실 블라인드는 서버가 아침 7시 30분에 올리게 했습니다.",
+         "facts": [
+           {"body": "우리 집 서버는 거실 블라인드를 아침 7시 30분에 올린다", "needle": "7시 30분", "page": "work/homelab-automation"}
+         ]},
+        {"uuid": "h3-11", "role": "user", "text": "무정전 전원 장치 배터리는 언제 바꾸지?"},
+        {"uuid": "h3-12", "role": "assistant", "text": "무정전 전원 장치의 배터리는 3년마다 바꾸기로 했습니다.",
+         "facts": [
+           {"body": "우리 집 서버의 무정전 전원 장치 배터리는 3년마다 바꾼다", "needle": "3년마다", "page": "work/homelab-power"}
+         ]},
+        {"uuid": "h3-13", "role": "user", "text": "집 밖에서도 서버에 들어갈 수 있게 할까?"},
+        {"uuid": "h3-14", "role": "assistant", "text": "집 밖에서는 VPN을 켜야만 집 서버에 들어갈 수 있게 했습니다.",
+         "facts": [
+           {"body": "우리 집 서버는 집 밖에서 VPN을 켜야만 들어갈 수 있다", "needle": "VPN", "page": "work/homelab-dns"}
+         ]}
+      ]
+    }
+  ],
+  "questions": [
+    {"q": "정기 릴리스는 무슨 요일에 하지?", "must": ["화요일"], "kind": "plain", "repo": "shop"},
+    {"q": "릴리스 전에 꼭 확인하는 것이 뭐지?", "must": ["시험 주문"], "kind": "plain", "repo": "shop"},
+    {"q": "프린터는 집 어디에 두었지?", "must": ["서재"], "kind": "plain", "repo": "homelab"},
+    {"q": "서버 팬의 먼지는 얼마나 자주 털지?", "must": ["석 달"], "kind": "plain", "repo": "homelab"},
+
+    {"q": "결제 타임아웃이 지금 몇 초로 되어 있지?", "must": ["47초"], "kind": "detail", "repo": "shop"},
+    {"q": "무료 배송은 얼마부터 되지?", "must": ["35,000원"], "kind": "detail", "repo": "shop"},
+    {"q": "쿠폰은 발급하고 며칠 뒤에 만료되지?", "must": ["14일"], "kind": "detail", "repo": "shop"},
+    {"q": "상품 검색 색인 이름이 뭐였지?", "must": ["goods_v3"], "kind": "detail", "repo": "shop"},
+    {"q": "DB를 PostgreSQL 17로 올린 날이 언제였지?", "must": ["3월 7일"], "kind": "detail", "repo": "shop"},
+    {"q": "집 서버 백업은 몇 시에 돌지?", "must": ["3시 20분"], "kind": "detail", "repo": "homelab"},
+    {"q": "공유기 관리 화면은 몇 번 포트로 들어가지?", "must": ["8443"], "kind": "detail", "repo": "homelab"},
+
+    {"q": "장바구니에 담은 상품은 며칠 동안 보관하지?", "must": ["30일"], "kind": "multi", "repo": "shop"},
+    {"q": "장바구니에 상품을 한 번에 몇 개까지 담을 수 있지?", "must": ["50개까지"], "kind": "multi", "repo": "shop"},
+    {"q": "장바구니에서 품절된 상품은 어떻게 보이지?", "must": ["회색"], "kind": "multi", "repo": "shop"},
+
+    {"q": "상품 목록 캐시는 몇 초 뒤에 만료되지?", "must": ["90초"], "kind": "long", "repo": "shop"},
+    {"q": "랜선 속도를 재 보고 집 서버는 어디에 두기로 했지?", "must": ["작은방 책장"], "kind": "long", "repo": "homelab"},
+
+    {"q": "SHOP-E4012 오류는 언제 나는 거지?", "must": ["창고 시스템"], "kind": "upper", "repo": "shop"},
+    {"q": "PAY_GATEWAY_SLOW 오류가 나면 주문은 어떤 상태가 되지?", "must": ["결제 확인 중"], "kind": "upper", "repo": "shop"},
+    {"q": "HOMELAB_BACKUP_KEEP_DAYS는 며칠로 되어 있지?", "must": ["21일치"], "kind": "upper", "repo": "homelab"},
+
+    {"q": "상품 이미지는 한 장에 몇 MB까지 올릴 수 있지?", "must": ["8MB"], "kind": "earlier", "repo": "shop"},
+    {"q": "알림 문자를 보내지 않는 시간은 언제부터지?", "must": ["밤 9시"], "kind": "earlier", "repo": "shop"},
+    {"q": "디스크 사용량이 얼마를 넘으면 알림이 오지?", "must": ["85%"], "kind": "earlier", "repo": "homelab"},
+    {"q": "정전 때 배터리가 얼마나 남으면 서버가 꺼지지?", "must": ["40%"], "kind": "earlier", "repo": "homelab"},
+    {"q": "집 안에서 서버에 들어갈 때 쓰는 이름이 뭐지?", "must": ["nas.home.example.com"], "kind": "earlier", "repo": "homelab"},
+
+    {"q": "주문 번호는 어떤 모양으로 만들지?", "must": ["순번 6자리"], "kind": "unseen", "repo": "shop"},
+    {"q": "배포할 때 서버는 몇 대씩 바꾸지?", "must": ["두 대씩"], "kind": "unseen", "repo": "shop"},
+    {"q": "집 서버에서 영화 파일은 어느 폴더에 두지?", "must": ["/srv/media/films"], "kind": "unseen", "repo": "homelab"},
+    {"q": "현관 등은 켜진 뒤 얼마 만에 꺼지지?", "must": ["2분 뒤"], "kind": "unseen", "repo": "homelab"},
+
+    {"q": "환불은 며칠 안에 처리하지?", "must": ["영업일 3일"], "kind": "later", "repo": "shop"},
+    {"q": "산간과 섬 지역은 배송비를 얼마 더 받지?", "must": ["3,000원"], "kind": "later", "repo": "shop"},
+    {"q": "검색 결과는 한 쪽에 몇 개씩 보여 주지?", "must": ["24개씩"], "kind": "later", "repo": "shop"},
+    {"q": "서버 온도가 몇 도를 넘으면 알림이 오지?", "must": ["75도"], "kind": "later", "repo": "homelab"},
+    {"q": "무정전 전원 장치 배터리는 몇 년마다 바꾸지?", "must": ["3년마다"], "kind": "later", "repo": "homelab"}
+  ],
+  "unrelated": [
+    "제주도에서 감귤이 익는 계절은 언제인가요?",
+    "피아노 조율은 얼마나 자주 해야 하나요?",
+    "고양이 발톱은 어떻게 깎아 주면 좋을까요?",
+    "등산화 끈이 풀리지 않게 묶는 방법을 알려 주세요",
+    "김치찌개를 끓일 때 돼지고기는 어느 부위가 좋나요?",
+    "수채화 물감이 번지지 않게 하려면 어떻게 하나요?"
+  ]
+}
