@@ -100,9 +100,7 @@ function ResultRow({ result: r, onOpenEpisode }: { result: RecallResult; onOpenE
     <li className="flex flex-col gap-1.5 px-4 py-3">
       <div className="flex flex-wrap items-center gap-2">
         <Badge variant={r.source_type === "page" ? "info" : "default"}>{sourceLabel(r.source_type)}</Badge>
-        <span className="text-xs tabular-nums text-fg-muted" aria-label={`점수 ${scorePercent(r.score)}`}>
-          {scorePercent(r.score)}
-        </span>
+        <Score result={r} />
         {r.source_type === "page" && type && slug ? (
           <Link href={pageHref(type, slug, r.profile)} className="text-sm font-medium text-brand hover:underline">
             {r.title || r.page}
@@ -133,6 +131,25 @@ function ResultRow({ result: r, onOpenEpisode }: { result: RecallResult; onOpenE
           .join(" · ")}
       </p>
     </li>
+  );
+}
+
+/**
+ * A score made from the rank alone (no reranking model answered) is high for unrelated results
+ * too, so it is not shown as a percentage: it would read as a relevance.
+ */
+function Score({ result: r }: { result: RecallResult }) {
+  if (r.score_kind === "rank") {
+    return (
+      <span className="text-xs text-fg-muted" title="재정렬 모델이 매긴 점수가 없어, 찾은 순위대로 보여 줍니다">
+        순위 기준
+      </span>
+    );
+  }
+  return (
+    <span className="text-xs tabular-nums text-fg-muted" aria-label={`점수 ${scorePercent(r.score)}`}>
+      {scorePercent(r.score)}
+    </span>
   );
 }
 

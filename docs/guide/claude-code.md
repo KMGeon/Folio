@@ -53,10 +53,10 @@ folio-memory brief install
 |---|---|---|
 | `FOLIO_MEMORY_SKIP_DIRS` | 없음 | 올리지도 찾지도 않을 폴더. `:`로 잇는다 |
 | `FOLIO_MEMORY_TOP_K` | `5` | 질문마다 넣을 기억의 최대 개수 |
-| `FOLIO_MEMORY_MIN_SCORE` | `0.5` | 이보다 점수가 낮은 기억은 넣지 않는다 |
+| `FOLIO_MEMORY_MIN_SCORE` | `0.5` | 재정렬 점수가 이보다 낮은 기억은 넣지 않는다. 재정렬 모델이 없거나 답하지 못한 검색은 숫자 대신 [낱말이 맞는지](search.md#점수와-저절로-넣는-기준)를 본다. `0`이면 거르지 않는다 |
 | `FOLIO_MEMORY_HOOK_TIMEOUT` | `4` | 질문마다 검색을 기다리는 시간(초) |
 | `FOLIO_MEMORY_UNSTICK` | `true` | `false`면 막혔을 때 기억을 찾지 않는다 |
-| `FOLIO_MEMORY_UNSTICK_SCORE` | `0.6` | 막혔을 때 이보다 점수가 낮은 기억은 보여 주지 않는다 |
+| `FOLIO_MEMORY_UNSTICK_SCORE` | `0.6` | 막혔을 때 찾은 기억에 쓰는 같은 기준 |
 | `FOLIO_MEMORY_INBOX_WATCH_SECONDS` | `30` | 우편함을 보는 간격(초). `0`이면 세션을 깨우지 않는다 |
 | `FOLIO_MEMORY_INBOX_DESKTOP_NOTICE` | `true` | `false`면 macOS 알림을 띄우지 않는다 |
 

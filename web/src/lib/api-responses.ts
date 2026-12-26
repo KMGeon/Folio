@@ -37,6 +37,10 @@ export const API_RESPONSES: Record<string, string> = {
       "date": "2026-12-24T13:55:00+00:00",
       "age_days": 0,
       "score": 0.91,
+      "score_kind": "rerank",
+      "similarity": 0.58,
+      "keyword_hits": 2,
+      "keyword_terms": 3,
       "evidence": [
         {
           "id": "episode:2",
@@ -72,6 +76,10 @@ export const API_RESPONSES: Record<string, string> = {
       "date": "2026-12-24T13:55:00+00:00",
       "age_days": 0,
       "score": 0.62,
+      "score_kind": "similarity",
+      "similarity": 0.62,
+      "keyword_hits": 0,
+      "keyword_terms": 0,
       "evidence": []
     }
   ],

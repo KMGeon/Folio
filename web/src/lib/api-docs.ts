@@ -123,11 +123,19 @@ export const API_SECTIONS: ApiSection[] = [
         path: "/memory/api/memory/recall",
         summary: "뜻으로 찾습니다. 벡터 + 키워드 검색을 섞고 다시 순위를 매겨 페이지와 메모를 돌려줍니다.",
         description:
-          "페이지 결과의 evidence에는 그 페이지에 들어간 메모 가운데 질문에 맞은 것이 2개까지 들어 있습니다. 페이지 글에서 빠진 숫자와 날짜는 여기서 읽습니다.",
+          "페이지 결과의 evidence에는 그 페이지에 들어간 메모 가운데 질문에 맞은 것이 2개까지 들어 있습니다. 페이지 글에서 빠진 숫자와 날짜는 여기서 읽습니다. " +
+          "score_kind는 score가 무엇으로 만든 값인지 알려 줍니다. rerank는 재정렬 모델이 매긴 관련도이고, rank는 순위로만 만든 값이라 관련이 없어도 높습니다. " +
+          "similarity(뜻이 가까운 정도, 뜻으로 찾지 못했으면 null)와 keyword_hits · keyword_terms(글에 맞은 질문 낱말 수와 질문의 낱말 수)는 min_score 판정에 쓰는 근거입니다.",
         body: [
           { name: "query", type: "string", required: true, description: "찾을 말. 4,000자까지." },
           { name: "top_k", type: "number", description: "결과 수(기본 5, 1~20)." },
-          { name: "min_score", type: "number", description: "이 점수(0~1)보다 낮은 결과는 뺍니다." },
+          {
+            name: "min_score",
+            type: "number",
+            description:
+              "0보다 크면 기준을 넘은 결과만 줍니다. 재정렬 모델이 답한 검색은 이 숫자로만 거르고, 답하지 못한 검색(점수가 모두 rank)은 숫자 대신 근거(뜻이 가까운 정도, 맞은 낱말)로 판정합니다.",
+          },
+          { name: "gate", type: "string", description: "auto(기본) 또는 score. score면 재정렬 모델이 답하지 못한 검색도 min_score와 숫자로 견줍니다(예전 방식)." },
           { name: "type", type: "string", description: "페이지 종류로 좁힙니다." },
           { name: "include_evidence", type: "boolean", description: "페이지의 근거 메모도 함께 받습니다." },
           ...SCOPE_PARAMS,
@@ -142,6 +150,7 @@ export const API_SECTIONS: ApiSection[] = [
         method: "POST",
         path: "/memory/api/memory/related",
         summary: "기억 하나와 뜻이 가까운 다른 기억을 찾습니다. id 또는 type과 slug로 기준을 정합니다.",
+        description: "결과의 score는 기준 기억과 뜻이 가까운 정도입니다 (score_kind는 similarity).",
         body: [
           { name: "id", type: "string", description: "검색 결과의 id (예: page:3, episode:12)." },
           { name: "type", type: "string", description: "기준 페이지의 종류. slug와 함께 씁니다." },

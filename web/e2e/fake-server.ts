@@ -301,7 +301,7 @@ export class FakeServer {
           profile: "personal",
           results: [
             {
-              id: "page:1", source_type: "page", source_id: 1, text: "배포는 태그를 달면 나간다", page: "work/page-1", title: "주제 페이지 1", episode_kind: null, kept: null, profile: "personal", repo: "folio", agent: null, date: ago(HOUR), age_days: 0, score: 0.91,
+              id: "page:1", source_type: "page", source_id: 1, text: "배포는 태그를 달면 나간다", page: "work/page-1", title: "주제 페이지 1", episode_kind: null, kept: null, profile: "personal", repo: "folio", agent: null, date: ago(HOUR), age_days: 0, score: 0.91, score_kind: "rerank", similarity: 0.62, keyword_hits: 1, keyword_terms: 2,
               evidence: [{ id: "episode:899", text: "배포 태그는 v로 시작하고, 달면 5분 안에 나간다", date: ago(3 * HOUR) }],
             },
           ].slice(0, Number(body?.top_k)),

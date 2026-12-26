@@ -296,6 +296,14 @@ def test_old_server_answer_without_evidence_reads_the_same(monkeypatch):
     assert hooks.format_hits(hits).splitlines()[2:-1] == ["- [work/pay · 3일 전 · shop] 결제 타임아웃을 조정했다"]
 
 
+def test_hit_says_what_its_score_is_made_of(monkeypatch):
+    """점수가 재정렬 모델의 관련도인지 순위로 만든 값인지는 서버가 알려 준다. 옛 서버의 답에는 없다."""
+    (new,) = _server_answers(monkeypatch, {**PAGE_HIT, "score_kind": "rank", "similarity": 0.41}).recall("결제 타임아웃")
+    assert (new.score, new.score_kind) == (0.91, "rank")
+    (old,) = _server_answers(monkeypatch, PAGE_HIT).recall("결제 타임아웃")
+    assert (old.score, old.score_kind) == (0.91, None)
+
+
 # ── 브리프 파일 (유저 CLAUDE.md가 가져오기) ──
 def test_session_start_writes_brief_file_and_injects_until_imported(tmp_path):
     from folio_memory import brief_file

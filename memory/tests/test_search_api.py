@@ -1,3 +1,4 @@
+import dataclasses
 import json
 from datetime import UTC, datetime, time, timedelta
 from zoneinfo import ZoneInfo
@@ -6,8 +7,11 @@ from sqlalchemy import insert
 
 from folio_memory_server.db.models import UsageRow
 from folio_memory_server.ingest import episodes
+from folio_memory_server.providers.base import NotConfigured
+from folio_memory_server.search import gate
 from folio_memory_server.search import reindex as reindex_mod
 from folio_memory_server.search import service as search
+from folio_memory_server.shared import state
 from folio_memory_server.worker import runner as worker
 
 
@@ -388,3 +392,336 @@ def test_evidence_is_empty_when_the_note_itself_is_the_result(client, app, make_
     assert f"episode:{used}" in [r["id"] for r in shown] and all(r["evidence"] == [] for r in shown)
     near = _related(client, make_key(), id=f"page:{pid}").json()["results"]
     assert near and all(r["evidence"] == [] for r in near)
+
+
+# ── 점수가 무엇으로 만든 값인지, 그리고 주입 기준(min_score) ──
+
+HOME = [
+    "현관 비밀번호는 분기마다 바꾼다",
+    "자전거 타이어 공기압은 80psi 로 맞춘다",
+    "고양이 사료는 하루 두 번 준다",
+    "기타 줄은 석 달마다 간다",
+    "화분 물은 일주일에 한 번 준다",
+    "세탁기 필터는 매달 청소한다",
+]
+OFF_TOPIC = "쿠버네티스 파드 재시작 정책과 리소스 제한"
+
+
+def _recall(client, key, **body):
+    r = client.post("/api/memory/recall", headers=key, json=body)
+    assert r.status_code == 200, r.text
+    return r.json()
+
+
+def _ask(app, query, **kw):
+    return search.search(app, account="acct", profiles=["personal"], include_shared=False, query=query, top_k=5, **kw)
+
+
+def test_results_say_what_their_score_is_made_of(client, app, make_key):
+    """기준(min_score)이 없으면 아무것도 거르지 않는다. 점수와 순서는 그대로이고, 그 점수가 무엇인지와 판정의 근거가 함께 온다."""
+    ids = [ep(app, t, f"h{i}") for i, t in enumerate(HOME)]
+    got = _recall(client, make_key(), query="자전거 타이어 공기압은 얼마지", top_k=5)["results"]
+    assert [r["score"] for r in got] == [1.0, 0.6559, 0.6455, 0.6354, 0.6256]  # 순위로 만든 값: 무관한 기억도 0.5를 넘는다
+    assert got[0]["id"] == f"episode:{ids[1]}" and {r["score_kind"] for r in got} == {"rank"}
+    assert [(r["keyword_hits"], r["keyword_terms"]) for r in got] == [(3, 4), (0, 4), (0, 4), (0, 4), (0, 4)]
+    near = [r["similarity"] for r in got]
+    assert near == sorted(near, reverse=True) and near[0] > 0.5 > near[1]  # 뜻이 가까운 정도는 맞는 기억만 높다
+
+
+def test_min_score_without_a_reranker_passes_only_memories_whose_words_match(client, app, make_key):
+    """재정렬 모델이 없으면 점수는 순위 값이라 기준과 견줄 수 없다. 질문의 낱말이 글에 들어 있는 기억만 통과한다."""
+    ids = [ep(app, t, f"h{i}") for i, t in enumerate(HOME)]
+    k = make_key()
+
+    def passed(query, **body):
+        return [r["id"] for r in _recall(client, k, query=query, top_k=5, **body)["results"]]
+
+    for bar in (0.5, 0.6):  # 질문마다 찾는 훅, 막혔을 때 찾는 훅
+        assert passed(OFF_TOPIC, min_score=bar) == []
+    assert passed("자전거 타이어 공기압은 얼마지", min_score=0.5) == [f"episode:{ids[1]}"]
+    assert passed("타이어 공기압이 몇이지", min_score=0.5) == [f"episode:{ids[1]}"]  # 조사가 달라도 같은 낱말이다
+    assert passed("고양이 장난감을 추천해 줘", min_score=0.5) == []  # 낱말 하나만 겹친 것은 넣지 않는다
+    # gate="score"는 옛 규칙이다: 순위 값을 숫자로 견줘 무관한 기억 5개가 다 통과한다
+    old = _recall(client, k, query=OFF_TOPIC, top_k=5, min_score=0.5, gate="score")["results"]
+    assert [r["score"] for r in old] == [0.6667, 0.6559, 0.6455, 0.6354, 0.6256]
+    assert client.post("/api/memory/recall", headers=k, json={"query": OFF_TOPIC, "gate": "nope"}).status_code == 422
+
+
+def test_a_long_question_is_judged_by_the_words_after_its_opening(client, app, make_key):
+    """질문 앞에 군말이 붙어도 뒤에 나오는 낱말로 판정한다. 후보 검색은 앞 낱말 8개만 쓰지만, 판정은 64개까지 본다."""
+    ids = [ep(app, t, f"h{i}") for i, t in enumerate(HOME)]
+    k = make_key()
+    opening = "음 그러니까 내가 지금 궁금한 것은 예전에 우리가 정해 둔 이야기인데"  # 두 글자 이상인 낱말이 9개다
+    got = _recall(client, k, query=f"{opening} 자전거 타이어 공기압은 얼마지", top_k=5, min_score=0.5)["results"]
+    assert [(r["id"], r["keyword_hits"], r["keyword_terms"]) for r in got] == [(f"episode:{ids[1]}", 3, 13)]
+    assert _recall(client, k, query=f"{opening} {OFF_TOPIC}", top_k=5, min_score=0.5)["results"] == []
+    # 64개 밖의 낱말은 세지 않는다
+    endless = " ".join(f"군말{i}" for i in range(70))
+    far = _recall(client, k, query=f"{endless} 자전거 타이어 공기압은 얼마지", top_k=5)["results"]
+    assert {(r["keyword_hits"], r["keyword_terms"]) for r in far} == {(0, 64)}
+    assert _recall(client, k, query=f"{endless} 자전거 타이어 공기압은 얼마지", top_k=5, min_score=0.5)["results"] == []
+
+
+class _MeaningOf:
+    """질문의 뜻을 다른 글의 뜻으로 읽는 검색용 모델: 뜻 검색이 무관한 기억을 앞세우는 상황을 만든다."""
+
+    def __init__(self, real, text):
+        self.real, self.text, self.model = real, text, real.model
+
+    def embed(self, texts, input_type):
+        return self.real.embed([self.text] if input_type == "query" else texts, input_type)
+
+
+class _NoQueryVectors:
+    """검색용 모델이 없는 서버: 질문을 벡터로 바꾸지 못한다."""
+
+    model = "fake-bigram-1024"
+
+    def embed(self, texts, input_type):
+        raise NotConfigured("검색용 모델 없음")
+
+
+def test_exact_code_passes_below_the_unrelated_memories_it_was_ranked_under(client, app, make_key, monkeypatch):
+    """오류 코드로 물으면 뜻 검색은 엉뚱한 기억을 앞세운다(0.67부터). 낱말로만 걸린 정답(0.33)이 통과하고 엉뚱한 것은 빠진다."""
+    for i in range(45):
+        ep(app, f"점심 메뉴 기록 {i}: 김치찌개와 된장찌개", f"l{i}")
+    target = ep(app, "주문 오류 코드 zz-1234 는 재고 동기화 실패다", "t")
+    lunch = dataclasses.replace(app, embedder=_MeaningOf(app.embedder, "점심 메뉴 기록 김치찌개와 된장찌개"))
+    monkeypatch.setitem(state.STATE, "app", lunch)
+    hook = {"query": "zz-1234 가 뭐였지", "top_k": 5, "min_score": 0.5}
+    old = _recall(client, make_key(), **hook, gate="score")["results"]
+    assert len(old) == 5 and all("점심" in r["text"] for r in old)  # 옛 규칙: 무관한 기억 5개, 정답은 없다
+    (only,) = _recall(client, make_key(name="k2"), **hook)["results"]
+    assert (only["source_id"], only["score"], only["score_kind"], only["similarity"]) == (target, 0.3333, "rank", None)
+    assert (only["keyword_hits"], only["keyword_terms"]) == (1, 2)
+
+
+def test_keyword_only_server_passes_memories_whose_words_match(app):
+    """검색용 모델이 없으면 낱말로만 찾고 점수는 0.33을 넘지 못한다. 그래도 식별자나 낱말 둘이 맞은 기억은 통과한다."""
+    code = ep(app, "주문 오류 코드 zz-1234 는 재고 동기화 실패다", "a")
+    two = ep(app, "결제 오류 코드 목록은 위키에 정리했다", "b")
+    ep(app, "배송 오류 화면은 목록으로 보여 준다", "c")
+    words_only = dataclasses.replace(app, embedder=_NoQueryVectors())
+    got = _ask(words_only, "zz-1234 오류 코드", min_score=0.5)["results"]
+    assert [(r["source_id"], r["score"], r["keyword_hits"]) for r in got] == [(code, 0.3333, 3), (two, 0.328, 2)]
+    assert {r["similarity"] for r in got} == {None}  # 뜻으로는 찾지 못했다
+    assert _ask(words_only, "zz-1234 오류 코드", min_score=0.5, gate="score")["results"] == []  # 옛 규칙으로는 하나도 못 넣었다
+
+
+def test_a_name_in_the_question_passes_the_memory_that_holds_it(app):
+    """오류 코드·설정 이름 같은 식별자는 낱말 하나만 맞아도 통과한다. 여럿이면 하나만 글에 있어도 되고, 생김새는 질문에 적힌 대소문자로 본다."""
+    code = ep(app, "주문 오류 코드 zz-1234 는 재고 동기화 실패다", "a")
+    named = ep(app, "재정렬은 VoyageReranker 가 맡는다", "b")
+    ep(app, "고양이 사료는 하루 두 번 준다", "c")
+
+    def passed(query):
+        return [(r["source_id"], r["keyword_hits"], r["keyword_terms"]) for r in _ask(app, query, min_score=0.5)["results"]]
+
+    assert passed("zz-1234 랑 xq-9931 가운데 뭐였지") == [(code, 1, 4)]
+    assert passed("VoyageReranker 는 어디서 만들지") == [(named, 1, 3)]
+    assert passed("voyagereranker 는 어디서 만들지") == []  # 소문자로만 적으면 평범한 낱말 하나다
+
+
+def test_page_is_judged_with_the_notes_that_lifted_it(app):
+    """페이지 글에는 없고 그 페이지에 들어간 노트에만 있는 낱말과 뜻도, 그 페이지를 판정하는 근거다."""
+    pid = _page(app, "pay", "결제 설정을 정리한 페이지")
+    eid = ep(app, "카드사 응답이 늦어 타임아웃을 47초로 늘렸다", "n")
+    _use(app, eid, pid)
+    reindex_mod.reindex(app, "acct")
+    question = "카드사 타임아웃이 몇 초지"
+    (page,) = _ask(app, question, min_score=0.5)["results"]
+    assert (page["id"], page["keyword_hits"], page["keyword_terms"]) == (f"page:{pid}", 2, 3)  # 카드사, 타임아웃
+    apart = {r["id"]: r for r in _ask(app, question, include_evidence=True)["results"]}  # 노트를 페이지로 올리지 않고 따로 본다
+    assert apart[f"page:{pid}"]["keyword_hits"] == 0
+    assert page["similarity"] == apart[f"episode:{eid}"]["similarity"] > apart[f"page:{pid}"]["similarity"]
+
+
+def test_words_are_looked_for_in_the_whole_evidence_chunk(app):
+    """근거로 보여 주는 글은 300자까지지만, 낱말은 그 조각의 글 전체에서 찾는다."""
+    pid = _page(app, "deploy", "배포 절차를 정리했다")
+    eid = ep(app, "점심 메뉴는 김치찌개로 정했다. " * 20 + "배포 실패 코드 zk-4471 은 헬스 체크 시간 초과다", "d")
+    _use(app, eid, pid)
+    reindex_mod.reindex(app, "acct")
+    (page,) = _ask(app, "zk-4471 이 뭐였지", min_score=0.5)["results"]
+    (shown,) = page["evidence"]
+    assert page["id"] == f"page:{pid}" and len(shown["text"]) == 301 and "zk-4471" not in shown["text"]
+    assert (page["keyword_hits"], page["keyword_terms"]) == (1, 2)
+
+
+def test_min_similarity_lets_close_memories_through_without_a_word_match(app):
+    """설정한 서버만: 낱말이 안 맞아도(붙여 써서 통째로 안 걸린다) 뜻이 가까우면 통과하고, 먼 기억은 걸러진다."""
+    pay = [ep(app, t, f"p{i}") for i, t in enumerate(["결제 타임아웃은 30초로 정했다", "결제 타임아웃 재시도는 세 번까지 한다"])]
+    for i, t in enumerate(HOME):
+        ep(app, t, f"h{i}")
+    question = "결제타임아웃을 몇초로"
+    plain = search.search(app, account="acct", profiles=["personal"], include_shared=False, query=question, top_k=8)["results"]
+    near = {r["source_id"]: r["similarity"] for r in plain}
+    assert {r["keyword_hits"] for r in plain} == {0} and len(near) == 8
+    assert min(near[p] for p in pay) > 0.2 > max(v for k, v in near.items() if k not in pay)
+    assert _ask(app, question, min_score=0.5)["results"] == []  # 기준을 설정하지 않은 서버는 낱말이 맞은 것만
+    tuned = dataclasses.replace(app, settings=app.settings.model_copy(update={"min_similarity": 0.2}))
+    assert [r["source_id"] for r in _ask(tuned, question, min_score=0.5)["results"]] == pay
+
+
+class _NoLength:
+    """질문을 길이가 0인 벡터로 바꾸는 검색용 모델."""
+
+    def __init__(self, real):
+        self.real, self.model = real, real.model
+
+    def embed(self, texts, input_type):
+        vectors, usage = self.real.embed(texts, input_type)
+        return ([[0.0] * len(v) for v in vectors], usage) if input_type == "query" else (vectors, usage)
+
+
+def test_similarity_is_empty_when_the_distance_cannot_be_measured(client, app, make_key, monkeypatch):
+    """길이가 0인 벡터와는 거리가 숫자로 나오지 않는다(NaN). 응답에 실을 수 없는 값이라 비워 둔다."""
+    ep(app, "자전거 타이어 공기압은 80psi 로 맞춘다", "a")
+    monkeypatch.setitem(state.STATE, "app", dataclasses.replace(app, embedder=_NoLength(app.embedder)))
+    (only,) = _recall(client, make_key(), query="자전거 타이어 공기압")["results"]
+    assert (only["similarity"], only["keyword_hits"]) == (None, 3)
+
+
+class _Rated:
+    """글에 든 말로 관련도를 정해 주는 가짜 재정렬 모델. 정해 주지 않은 글은 0.1."""
+
+    def __init__(self, **rated: float):
+        self.rated = rated
+
+    def rerank(self, query, docs, top_k):
+        return [(i, next((v for word, v in self.rated.items() if word in d), 0.1)) for i, d in enumerate(docs)], None
+
+
+class _Late:
+    """시간 한도를 넘긴 재정렬 모델: 순서를 주지 못한다."""
+
+    def rerank(self, query, docs, top_k):
+        return None, None
+
+
+def test_reranked_scores_are_gated_by_the_number_and_rank_scores_by_words(app):
+    ids = [ep(app, t, f"h{i}") for i, t in enumerate(HOME)]
+    question = "자전거 타이어 공기압은 얼마지"
+    # 재정렬 모델의 점수는 관련도다: 낱말이 안 맞아도 0.5 이상이면 통과하고, 낱말이 다 맞아도 낮으면 빠진다
+    rated = _ask(dataclasses.replace(app, reranker=_Rated(고양이=0.9, 자전거=0.2)), question, min_score=0.5)
+    assert rated["reranked"] is True
+    assert [(r["source_id"], r["score"], r["score_kind"], r["keyword_hits"]) for r in rated["results"]] == [(ids[2], 0.9, "rerank", 0)]
+    # 시간 안에 답하지 못하면 점수는 순위 값이다: 낱말이 맞은 기억만 통과한다
+    late = _ask(dataclasses.replace(app, reranker=_Late()), question, min_score=0.5)
+    assert late["reranked"] is False
+    assert [(r["source_id"], r["score"], r["score_kind"]) for r in late["results"]] == [(ids[1], 1.0, "rank")]
+
+
+def test_results_past_the_reranked_head_keep_rank_scores(app):
+    """재정렬 모델에는 위쪽 몇 개만 넘긴다. 넘기지 않은 뒤쪽의 점수는 순위 값인데, 재정렬된 것의 가장 낮은 점수 아래로 눌린다."""
+    ep(app, "자전거 타이어 공기압 측정기는 현관 서랍에 있다", "a")
+    ep(app, "자전거 타이어 공기압은 80psi 로 맞춘다", "b")
+    ep(app, "고양이 사료는 하루 두 번 준다", "c")
+    head_of_one = app.settings.model_copy(update={"rerank_candidates": 1})
+    one = dataclasses.replace(app, reranker=_Rated(자전거=0.2), settings=head_of_one)
+    plain = _ask(one, "자전거 타이어 공기압")["results"]
+    assert [(r["score_kind"], r["score"], r["keyword_hits"]) for r in plain] == [("rerank", 0.2, 3), ("rank", 0.2, 3), ("rank", 0.2, 0)]
+    # 재정렬 모델이 답한 요청은 뒤쪽까지 숫자로만 거른다: 낱말이 다 맞은 둘째도, 재정렬된 것이 기준에 못 미치면 빠진다
+    assert _ask(one, "자전거 타이어 공기압", min_score=0.5)["results"] == []
+
+
+def test_a_reranked_request_is_gated_by_the_number_alone(app):
+    """재정렬 모델이 답했으면 낱말 규칙을 쓰지 않는다. 낱말이 맞아도 관련도가 낮은 것과 재정렬에 넘기지 않은 뒤쪽 것은 들어오지 않는다."""
+    close = ep(app, "자전거 타이어 공기압은 80psi 로 맞춘다", "a", repo="bike")
+    ep(app, "자전거 타이어 공기압 측정기는 현관 서랍에 있다", "b", repo="bike")  # 낱말은 다 맞지만 관련도 0.2
+    ep(app, "자전거 타이어 공기압 펌프는 베란다에 둔다", "c")  # 낱말은 다 맞지만 셋째라 재정렬에 넘기지 않는다
+    head_of_two = app.settings.model_copy(update={"rerank_candidates": 2})
+    rated = dataclasses.replace(app, reranker=_Rated(맞춘다=0.9, 측정기=0.2), settings=head_of_two)
+    seen = _ask(rated, "자전거 타이어 공기압", repo="bike")["results"]
+    assert [(r["score_kind"], r["keyword_hits"]) for r in seen] == [("rerank", 3), ("rerank", 3), ("rank", 3)]
+    auto = _ask(rated, "자전거 타이어 공기압", repo="bike", min_score=0.5)
+    assert auto["reranked"] is True
+    assert [(r["source_id"], r["score_kind"], r["keyword_hits"], r["keyword_terms"]) for r in auto["results"]] == [(close, "rerank", 3, 3)]
+    assert auto["results"] == _ask(rated, "자전거 타이어 공기압", repo="bike", min_score=0.5, gate="score")["results"]
+
+
+def test_related_scores_are_similarities(client, app, make_key):
+    a = ep(app, "오라클 서버 배포는 deploy.sh 스크립트로 한다", "d1")
+    b = ep(app, "오라클 서버 배포 스크립트 deploy.sh 는 CI 뒤에 돈다", "d2")
+    (top, *_) = _related(client, make_key(), id=f"episode:{a}", top_k=3).json()["results"]
+    assert (top["id"], top["score_kind"], top["similarity"]) == (f"episode:{b}", "similarity", top["score"])
+    assert (top["keyword_hits"], top["keyword_terms"]) == (0, 0)  # 질문이 없으니 견줄 낱말도 없다
+
+
+def test_words_match_across_korean_endings():
+    """낱말 견주기: 글에 그대로 없으면 끝 한두 글자(조사·어미)를 뗀 것으로 본다. 2자는 남아야 하고, 같은 모양으로 맞은 낱말은 한 번만 센다."""
+    text = "결제 타임아웃은 30초로 정했다. 새 화면 설계는 다음 주에 한다"
+    cases = [
+        (["타임아웃은"], 1),  # 그대로 들어 있다
+        (["타임아웃이"], 1),  # "타임아웃"으로 맞는다
+        (["타임아웃이라는"], 0),  # 세 글자를 떼어야 맞는 것은 보지 않는다
+        (["화면을", "화면과"], 1),  # 둘 다 "화면"으로 맞았다
+        (["화면을", "설계가"], 2),
+        (["주문"], 0),  # "주"만 남는 것으로는 견주지 않는다 (글에 "주에"가 있어도)
+        (["결제", "타임아웃이", "초지"], 2),  # "결제 타임아웃이 몇 초지?"
+    ]
+    assert [gate.word_hits(terms, text) for terms, _ in cases] == [n for _, n in cases]
+    # 떼는 것은 한글뿐이다. 영어 낱말은 두 글자만 남겨도 아무 글에나 맞는다 (the → th)
+    english = "when did this thread about a timeout start"
+    cases = [
+        (["the"], 0),  # "th"는 this, thread 에 있지만 그것으로 견주지 않는다
+        (["what"], 0),  # "wh"
+        (["timeouts"], 0),
+        (["timeout이"], 1),  # 영어 낱말에 붙은 한글 조사는 뗀다
+        (["thread는", "thread가"], 1),
+        (["start"], 1),
+    ]
+    assert [gate.word_hits(terms, english) for terms, _ in cases] == [n for _, n in cases]
+
+
+def test_gate_reads_the_first_64_words_of_the_question():
+    """판정에 쓰는 낱말: 질문에 적힌 순서로, 소문자, 두 글자 이상, 겹치지 않게 64개까지. 식별자 몸통도 그 안에서만 뽑는다."""
+    written = ["서버", "가", "서버", "XQ-9931은", *(f"낱말{i}" for i in range(70)), "zz-1234"]
+    asked = gate.question_of(written)
+    assert asked.words[:4] == ("서버", "xq-9931은", "낱말0", "낱말1") and len(asked.words) == 64 == gate.QUESTION_WORDS
+    assert asked.cores == ("xq-9931",)  # 64개 밖의 zz-1234 는 보지 않는다
+
+
+def test_identifier_cores_are_the_ascii_names_in_a_word():
+    """식별자 몸통: 오류 코드·설정 이름·파일 경로처럼 생긴 ASCII 부분. 뒤에 붙은 조사는 떼고, 숫자뿐인 것과 평범한 낱말은 아니다."""
+    named = {
+        "zz-1234": ["zz-1234"],
+        "XQ-9931": ["xq-9931"],
+        "MEMORY_SERVICE_KEY": ["memory_service_key"],
+        "HOMELAB_BACKUP_KEEP_DAYS는": ["homelab_backup_keep_days"],
+        "VoyageReranker": ["voyagereranker"],
+        "docker-compose": ["docker-compose"],
+        "search/service.py": ["search/service.py"],
+    }
+    plain = ["docker", "API", "8080", "2026", "2026-12-27", "서버", "47초", "v2"]
+    assert {word: gate.identifier_cores(word) for word in named} == named
+    assert [word for word in plain if gate.identifier_cores(word)] == []
+
+
+def _row(kind="rank", score=0.66, similarity=None, hits=0, terms=3):
+    return {"score": score, "score_kind": kind, "similarity": similarity, "keyword_hits": hits, "keyword_terms": terms}
+
+
+def test_gate_rules():
+    cases = [
+        (_row(), {"min_score": 0.0}, True),  # 기준이 없으면 다 통과한다
+        (_row(score=0.66), {}, False),  # 순위 값은 높아도 근거가 없으면 빠진다
+        (_row(score=0.33, hits=2, terms=6), {}, True),  # 낱말 둘, 질문 낱말의 3분의 1
+        (_row(score=0.33, hits=2, terms=7), {}, False),  # 3분의 1이 안 된다
+        (_row(score=0.33, hits=3, terms=8), {}, True),
+        (_row(score=0.33, hits=3, terms=40), {}, True),  # 긴 질문은 군말이 많다: 낱말이 8개를 넘어도 셋이 맞으면 된다
+        (_row(score=0.33, hits=2, terms=40), {}, False),
+        (_row(score=0.33, hits=1, terms=1), {}, False),  # 낱말 하나는 우연히도 겹친다
+        (_row(score=0.33, hits=0, terms=8), {"identifier_hit": True}, True),  # 질문의 오류 코드가 글에 있다
+        (_row(similarity=0.41), {"min_similarity": 0.4}, True),
+        (_row(similarity=0.39), {"min_similarity": 0.4}, False),
+        (_row(similarity=0.99), {}, False),  # 기준을 설정하지 않은 서버
+        (_row(similarity=None), {"min_similarity": 0.0}, False),  # 뜻 검색 후보가 아니었다
+        (_row(kind="rerank", score=0.5), {}, True),
+        (_row(kind="rerank", score=0.49, hits=3), {"identifier_hit": True}, False),  # 관련도는 숫자로만 견준다
+        (_row(kind="rerank", score=0.49, similarity=0.99), {"min_similarity": 0.1}, False),
+        (_row(score=0.66), {"gate": "score"}, True),  # 옛 규칙: 순위 값도 숫자로
+        (_row(score=0.33, hits=3), {"gate": "score"}, False),
+    ]
+    for row, rule, expected in cases:
+        assert gate.passes(row, **{"min_score": 0.5, **rule}) is expected, (row, rule)

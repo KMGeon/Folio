@@ -44,6 +44,9 @@ class Settings(BaseSettings):
     rerank_candidates: int = 30
     rerank_timeout: float = 1.2
     keyword_weight: float = 0.5
+    # 재정렬 모델이 답하지 못한 검색에서, 뜻이 이만큼 가까운(1 - 코사인 거리) 기억은 낱말이 안 맞아도 주입 기준(min_score)을 통과시킨다.
+    # 알맞은 값이 검색용 모델마다 달라 기본은 꺼 둔다: 그때는 질문의 낱말이 맞은 기억만 통과한다 (search/gate.py)
+    min_similarity: float | None = Field(None, ge=0, le=1)
     # repo 이름이 이 glob 중 하나와 맞으면 profile "work" (JSON 목록, 예: ["acme-*"]). 비면 전부 personal.
     work_repo_patterns: tuple[str, ...] = ()
 
@@ -81,11 +84,19 @@ class Settings(BaseSettings):
         return v
 
     @field_validator(
-        "admin_key", "service_key", "voyage_api_key", "anthropic_api_key", "openai_api_key", "gemini_api_key", "secret_key", mode="before"
+        "admin_key",
+        "service_key",
+        "voyage_api_key",
+        "anthropic_api_key",
+        "openai_api_key",
+        "gemini_api_key",
+        "secret_key",
+        "min_similarity",
+        mode="before",
     )
     @classmethod
     def _blank_is_none(cls, v):
-        return v or None  # compose의 `${X:-}`는 빈 문자열로 온다 = 설정 안 함
+        return None if v == "" else v  # compose의 `${X:-}`는 빈 문자열로 온다 = 설정 안 함. 0은 값이다
 
     @field_validator("db_schema", mode="before")
     @classmethod

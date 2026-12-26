@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import logging
+import math
 import re
 import time
 from datetime import UTC, datetime
@@ -15,6 +16,7 @@ from folio_memory_server.admin import metering
 from folio_memory_server.db.models import EMBED_DIM, Chunk, Episode, EpisodeMark, Page
 from folio_memory_server.providers.base import NotConfigured
 from folio_memory_server.providers.http import ProviderError
+from folio_memory_server.search.gate import passes, question_of, word_hits
 
 log = logging.getLogger(__name__)
 
@@ -25,11 +27,12 @@ REPO_BOOST = 1.2
 KEPT_PENALTY = 0.8
 EVIDENCE_NOTES = 2  # 페이지 결과 하나에 근거로 붙이는 노트 수
 EVIDENCE_CHARS = 300  # 근거 노트 하나의 글자 수
+WORD = r"[\w.\-/]+"  # 질문에서 낱말 하나로 치는 것
 
 
 def _terms(query: str) -> list[str]:
     seen, out = set(), []
-    for w in re.findall(r"[\w.\-/]+", query.lower()):
+    for w in re.findall(WORD, query.lower()):
         if len(w) >= 2 and w not in seen:
             seen.add(w)
             out.append(w)
@@ -118,27 +121,40 @@ def _rerank_text(r) -> str:
     return f"{r['text']}\n\n{r['note']}" if r.get("note") else r["text"]
 
 
-def _evidence(lifted: list[tuple[float, RowMapping]]) -> list[dict]:
-    """페이지 결과에 붙이는 근거: 그 페이지로 올라온 노트 가운데 질문에 가장 잘 맞은 것부터 EVIDENCE_NOTES개.
+def _evidence_notes(lifted: list[tuple[float, RowMapping]]) -> list[RowMapping]:
+    """페이지 결과에 근거로 붙일 노트 조각: 그 페이지로 올라온 노트 가운데 질문에 가장 잘 맞은 것부터 EVIDENCE_NOTES개.
 
     페이지는 줄인 글이라 숫자·날짜 같은 세부값은 노트에만 남는다. 노트마다 가장 잘 맞은 조각 하나만 쓴다.
     """
-    out: dict[int, dict] = {}
+    out: dict[int, RowMapping] = {}
     for _, n in sorted(lifted, key=lambda x: (-x[0], x[1]["id"])):
         if n["source_id"] in out:
             continue
-        body, when = n["text"], n["episode_at"]
-        out[n["source_id"]] = {
-            "id": f"episode:{n['source_id']}",
-            "text": body if len(body) <= EVIDENCE_CHARS else body[:EVIDENCE_CHARS] + "…",
-            "date": when.isoformat() if when else None,
-        }
+        out[n["source_id"]] = n
         if len(out) == EVIDENCE_NOTES:
             break
     return list(out.values())
 
 
-def _shape(r, now: datetime, evidence: list[dict] | None = None) -> dict:
+def _evidence(n: RowMapping) -> dict:
+    body, when = n["text"], n["episode_at"]
+    return {
+        "id": f"episode:{n['source_id']}",
+        "text": body if len(body) <= EVIDENCE_CHARS else body[:EVIDENCE_CHARS] + "…",
+        "date": when.isoformat() if when else None,
+    }
+
+
+def _closeness(vec_rows: list) -> dict[int, float]:
+    """조각 → 질문과 뜻이 가까운 정도(1 - 코사인 거리). 길이가 0인 벡터는 거리가 숫자가 아니어서(NaN) 뺀다: 응답에 실을 수 없다."""
+    return {r["id"]: 1 - float(r["d"]) for r in vec_rows if not math.isnan(r["d"])}
+
+
+def _shape(r, now: datetime, evidence: list[dict] | None = None, *, score_kind: str, similarity: float | None) -> dict:
+    """응답에 싣는 결과 하나. score_kind부터 keyword_terms까지는 score가 무엇으로 만든 값인지와 주입 판정의 근거다.
+
+    맞은 낱말 수(keyword_hits · keyword_terms)는 검색이 센 뒤에 채운다: 질문과 견줄 낱말이 없는 관련 기억에서는 0이다.
+    """
     when = r["updated_at"] if r["source_type"] == "page" else r["episode_at"]
     return {
         "id": f"{r['source_type']}:{r['source_id']}",
@@ -155,6 +171,10 @@ def _shape(r, now: datetime, evidence: list[dict] | None = None) -> dict:
         "date": when.isoformat() if when else None,
         "age_days": (now - when).days if when else None,
         "score": round(min(r["score"], 1.0), 4),
+        "score_kind": score_kind,
+        "similarity": None if similarity is None else round(similarity, 4),
+        "keyword_hits": 0,
+        "keyword_terms": 0,
         "evidence": evidence or [],
     }
 
@@ -171,8 +191,14 @@ def search(
     types: list[str] | None = None,
     include_evidence: bool = False,
     rerank: bool = True,
+    min_score: float = 0.0,
+    gate: str = "auto",
     trace: bool = False,
 ) -> dict:
+    """min_score가 0보다 크면 통과한 결과만 앞에서 top_k개 준다 (gate.passes).
+
+    재정렬 모델이 답한 요청은 점수를 숫자로 견주고, 답하지 못한 요청은 순위 값이라 근거(뜻의 가까움·맞은 낱말)로 판정한다.
+    """
     t0 = time.perf_counter()
     qvec = None
     try:
@@ -193,7 +219,8 @@ def search(
         if qvec is not None:
             # 다른 모델의 벡터와는 거리를 잴 수 없다 (모델을 막 바꾼 뒤 옛 모델로 쓰인 조각이 잠깐 있을 수 있다)
             same = C.embed_model == app.embedder.model
-            near = select(C.id).where(*vis, same).order_by(C.embedding.cosine_distance(qvec)).limit(CANDIDATES)
+            dist = C.embedding.cosine_distance(qvec)
+            near = select(C.id, dist.label("d")).where(*vis, same).order_by(dist).limit(CANDIDATES)
             vec_rows = list(s.execute(near).mappings().all())
         kw_rows: list = []
         if terms:
@@ -237,6 +264,8 @@ def search(
     norm = (1 + app.settings.keyword_weight) / (RRF_K + 1)
     best: dict[tuple[str, int], dict] = {}
     lifted: dict[tuple[str, int], list[tuple[float, RowMapping]]] = {}  # 페이지 → 그 페이지로 올라온 노트 조각과 넘겨준 점수
+    closeness = _closeness(vec_rows)
+    nearest: dict[tuple[str, int], float] = {}  # 결과 → 그 조각들(올라온 노트 조각 포함) 가운데 질문과 가장 가까운 정도
     for d in details:
         base = rrf[d["id"]] / norm
         to_page = d["source_type"] == "episode" and d["source_id"] in lift
@@ -254,6 +283,8 @@ def search(
             key = (t["source_type"], t["source_id"])
             if to_page:
                 lifted.setdefault(key, []).append((sc, d))
+            if d["id"] in closeness:
+                nearest[key] = max(closeness[d["id"]], nearest.get(key, -1.0))
             if key not in best or sc > best[key]["score"]:
                 best[key] = {**t, "score": sc, "note": t.get("note") or best.get(key, {}).get("note")}
     ranked = sorted(best.values(), key=lambda r: r["score"], reverse=True)
@@ -275,14 +306,32 @@ def search(
                     * (REPO_BOOST if repo and h["repo"] and h["repo"].lower() == repo.lower() else 1)
                     * (KEPT_PENALTY if h["kept"] else 1)
                 )
-                new_head.append({**h, "score": adj})
+                new_head.append({**h, "score": adj, "score_kind": "rerank"})
             new_head.sort(key=lambda r: r["score"], reverse=True)
             ranked = new_head + [{**t, "score": min(t["score"], new_head[-1]["score"]) if new_head else t["score"]} for t in tail]
             reranked = True
     now = datetime.now(UTC)
-    results = []
-    for r in ranked[:top_k]:
-        results.append(_shape(r, now, _evidence(lifted.get((r["source_type"], r["source_id"]), []))))
+    asked = question_of(re.findall(WORD, query))
+    # 재정렬 모델이 답한 요청은 뒤쪽 결과까지 숫자로만 거른다. 재정렬에 넘기지 않은 뒤쪽은 재정렬된 것의 가장 낮은 점수 아래로 눌려 있다:
+    # 낱말이 맞았다고 뒤쪽을 넣으면, 재정렬 모델이 떨어뜨린 것보다 뒤에 있던 것이 들어간다.
+    by_number = reranked or gate == "score"
+    results: list[dict] = []
+    for r in ranked:
+        if len(results) >= top_k:
+            break
+        key = (r["source_type"], r["source_id"])
+        notes = _evidence_notes(lifted.get(key, []))
+        # 재정렬 모델이 점수를 준 것만 "rerank"다
+        row = _shape(r, now, [_evidence(n) for n in notes], score_kind=r.get("score_kind", "rank"), similarity=nearest.get(key))
+        # 숫자로 거르는 요청은 숫자부터 본다: 낱말은 응답에 실을 결과에서만 센다 (질문 낱말이 많으면 세는 데 시간이 든다)
+        if by_number and not passes(row, min_score=min_score, gate="score"):
+            continue
+        # 낱말은 에이전트가 받는 글에서 찾는다: 결과의 조각 글과 근거 노트 조각의 글 (근거는 300자로 줄이기 전의 글)
+        body = "\n".join([r["text"], *(n["text"] for n in notes)]).lower()
+        row["keyword_hits"], row["keyword_terms"] = word_hits(asked.words, body), len(asked.words)
+        named = any(core in body for core in asked.cores)
+        if by_number or passes(row, min_score=min_score, gate=gate, min_similarity=app.settings.min_similarity, identifier_hit=named):
+            results.append(row)
     t_end = time.perf_counter()
     out_trace = None
     if trace:
@@ -345,4 +394,4 @@ def related(
             best[key] = {**d, "score": sc}
     ranked = sorted(best.values(), key=lambda r: r["score"], reverse=True)
     now = datetime.now(UTC)
-    return {"results": [_shape(r, now) for r in ranked[:top_k]]}
+    return {"results": [_shape(r, now, score_kind="similarity", similarity=r["score"]) for r in ranked[:top_k]]}
