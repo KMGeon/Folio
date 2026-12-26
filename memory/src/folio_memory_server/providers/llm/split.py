@@ -1,0 +1,24 @@
+"""노트 뽑기와 페이지 정리를 서로 다른 회사에 맡긴다. 하루 요약은 노트 뽑기 쪽이 한다."""
+
+from __future__ import annotations
+
+from ..base import Usage
+from .prompting import PromptLLM
+
+
+class SplitLLM:
+    def __init__(self, extractor: PromptLLM, dreamer: PromptLLM):
+        self._extractor, self._dreamer = extractor, dreamer
+        self.extract_model, self.dream_model = extractor.extract_model, dreamer.dream_model
+        self.extract, self.standup, self.dream = extractor.extract, extractor.standup, dreamer.dream
+
+    @property
+    def language(self) -> str:
+        return self._extractor.language
+
+    @language.setter
+    def language(self, value: str) -> None:
+        self._extractor.language = self._dreamer.language = value
+
+    def check(self) -> list[Usage]:
+        return self._extractor.check(("extract",)) + self._dreamer.check(("dream",))

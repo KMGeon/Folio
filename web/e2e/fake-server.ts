@@ -222,7 +222,7 @@ export class FakeServer {
       { id: "gemini", label: "Google Gemini", llm: true, embed: true, key: null },
       { id: "voyage", label: "Voyage AI", llm: false, embed: true, key: { source: "env", hint: "", broken: false } },
     ],
-    llm: { provider: "anthropic", extract_model: "claude-haiku-5-5", dream_model: "claude-sonnet-5-5" },
+    llm: { provider: "anthropic", extract_model: "claude-haiku-5-5", dream_provider: "anthropic", dream_model: "claude-sonnet-5-5" },
     embed: { provider: "voyage", model: "voyage-4-lite" },
     switching: null,
     index: { chunks: 1200, chars: 340000 },

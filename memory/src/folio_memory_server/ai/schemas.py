@@ -17,6 +17,7 @@ class _In(BaseModel):
 class LlmIn(_In):
     provider: ProviderId
     extract_model: ModelName
+    dream_provider: ProviderId | None = None  # 비면 provider와 같다
     dream_model: ModelName
 
 
@@ -46,6 +47,7 @@ class ProviderOut(BaseModel):
 class LlmOut(BaseModel):
     provider: ProviderId
     extract_model: str
+    dream_provider: ProviderId
     dream_model: str
 
 

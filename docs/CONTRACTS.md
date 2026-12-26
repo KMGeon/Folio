@@ -66,7 +66,7 @@
 | `GET /api/memory/ai` | 회사별 키 상태(끝 4자리만), 정리용·검색용 모델, 색인 바꾸는 진행 |
 | `GET /api/memory/ai/models/{provider}` | 저장된 키로 쓸 수 있는 모델 |
 | `PUT` · `DELETE /api/memory/ai/keys/{provider}` | 키 저장(회사에 확인 → 암호화) · 지우기 |
-| `PUT /api/memory/ai/llm` · `/embed` | 모델 바꾸기. 저장 전에 실제로 한 번 부른다 |
+| `PUT /api/memory/ai/llm` · `/embed` | 모델 바꾸기. 저장 전에 실제로 한 번 부른다. `/llm`의 `provider`는 노트 뽑기·하루 요약, `dream_provider`는 페이지 정리의 회사 (비우면 `provider`와 같다) |
 
 server는 이 경로를 **관리자가 로그인한 브라우저**에게만 넘긴다. 관리자 계정의 에이전트 토큰도 403.
 

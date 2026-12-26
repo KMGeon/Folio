@@ -173,35 +173,63 @@ function KeyDialog({
   );
 }
 
+type Chosen = { provider: ProviderId | ""; model: string };
+
 function LlmForm({ ai }: { ai: Ai }) {
-  const [provider, setProvider] = useState<ProviderId | "">(ai.llm?.provider ?? "");
-  const [extract, setExtract] = useState(ai.llm?.extract_model ?? "");
-  const [dream, setDream] = useState(ai.llm?.dream_model ?? "");
-  const models = useAiModels(provider, hasKey(ai, provider));
+  const [extract, setExtract] = useState<Chosen>({ provider: ai.llm?.provider ?? "", model: ai.llm?.extract_model ?? "" });
+  const [dream, setDream] = useState<Chosen>({ provider: ai.llm?.dream_provider ?? "", model: ai.llm?.dream_model ?? "" });
+  const extractModels = useAiModels(extract.provider, hasKey(ai, extract.provider));
+  const dreamModels = useAiModels(dream.provider, hasKey(ai, dream.provider));
   const save = useSaveAi(saveLlm);
-  const same = provider === ai.llm?.provider && extract === ai.llm?.extract_model && dream === ai.llm?.dream_model;
+  const same =
+    extract.provider === ai.llm?.provider &&
+    extract.model === ai.llm?.extract_model &&
+    dream.provider === ai.llm?.dream_provider &&
+    dream.model === ai.llm?.dream_model;
   return (
     <Choice
       title="정리용"
-      note="바꿔도 지금까지의 기억은 그대로입니다."
+      note="두 일을 서로 다른 회사에 맡길 수 있습니다. 바꿔도 지금까지의 기억은 그대로입니다."
       busy={save.isPending}
       busyLabel="모델을 불러 확인하는 중입니다"
-      ready={provider !== "" && extract !== "" && dream !== "" && !same}
-      error={save.error ?? models.error}
-      onSave={() => provider && save.mutate({ provider, extract_model: extract, dream_model: dream })}
+      ready={extract.model !== "" && dream.model !== "" && !same}
+      error={save.error ?? extractModels.error ?? dreamModels.error}
+      onSave={() => {
+        if (!extract.provider || !dream.provider) return;
+        save.mutate({
+          provider: extract.provider,
+          extract_model: extract.model,
+          dream_provider: dream.provider,
+          dream_model: dream.model,
+        });
+      }}
     >
       <ProviderSelect
+        label="노트 뽑기 회사"
         ai={ai}
         use="llm"
-        value={provider}
-        onChange={(next) => {
-          setProvider(next);
-          setExtract("");
-          setDream("");
-        }}
+        value={extract.provider}
+        onChange={(provider) => setExtract({ provider, model: "" })}
       />
-      <ModelSelect label="노트 뽑기 모델 (자주 부름, 작은 모델 추천)" value={extract} options={models.data?.llm} onChange={setExtract} />
-      <ModelSelect label="페이지 정리 모델 (큰 모델 추천)" value={dream} options={models.data?.llm} onChange={setDream} />
+      <ModelSelect
+        label="노트 뽑기 모델 (자주 부름, 작은 모델 추천)"
+        value={extract.model}
+        options={extractModels.data?.llm}
+        onChange={(model) => setExtract({ ...extract, model })}
+      />
+      <ProviderSelect
+        label="페이지 정리 회사"
+        ai={ai}
+        use="llm"
+        value={dream.provider}
+        onChange={(provider) => setDream({ provider, model: "" })}
+      />
+      <ModelSelect
+        label="페이지 정리 모델 (큰 모델 추천)"
+        value={dream.model}
+        options={dreamModels.data?.llm}
+        onChange={(model) => setDream({ ...dream, model })}
+      />
     </Choice>
   );
 }
@@ -225,6 +253,7 @@ function EmbedForm({ ai }: { ai: Ai }) {
       onSave={() => provider && save.mutate({ provider, model })}
     >
       <ProviderSelect
+        label="회사"
         ai={ai}
         use="embed"
         value={provider}
@@ -303,11 +332,13 @@ const SELECT = "w-full max-w-md";
 const hasKey = (ai: Ai, id: string) => ai.providers.some((p) => p.id === id && p.key && !p.key.broken);
 
 function ProviderSelect({
+  label,
   ai,
   use,
   value,
   onChange,
 }: {
+  label: string;
   ai: Ai;
   use: "llm" | "embed";
   value: ProviderId | "";
@@ -315,7 +346,7 @@ function ProviderSelect({
 }) {
   return (
     <SelectField
-      label="회사"
+      label={label}
       value={value}
       onChange={(v) => onChange(v as ProviderId | "")}
       options={ai.providers
