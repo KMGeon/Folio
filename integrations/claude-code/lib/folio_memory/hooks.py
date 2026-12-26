@@ -145,6 +145,7 @@ def format_hits(hits: list[Hit]) -> str | None:
     for h in hits:
         meta = " · ".join(x for x in (h.source, _age(h), h.repo) if x)
         lines.append(f"- [{meta}] {h.text.strip()}")
+        lines += h.evidence_lines()
     lines.append("</folio-memory>")
     return "\n".join(lines)
 

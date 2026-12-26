@@ -8,7 +8,7 @@ import time
 from datetime import UTC, datetime
 
 from pgvector.sqlalchemy import VECTOR
-from sqlalchemy import ColumnElement, Integer, and_, cast, desc, exists, func, or_, select, text
+from sqlalchemy import ColumnElement, Integer, RowMapping, and_, cast, desc, exists, func, or_, select, text
 from sqlalchemy.dialects.postgresql import distinct_on
 
 from folio_memory_server.admin import metering
@@ -23,6 +23,8 @@ RELATED_CANDIDATES = 60
 CANDIDATES = 40
 REPO_BOOST = 1.2
 KEPT_PENALTY = 0.8
+EVIDENCE_NOTES = 2  # 페이지 결과 하나에 근거로 붙이는 노트 수
+EVIDENCE_CHARS = 300  # 근거 노트 하나의 글자 수
 
 
 def _terms(query: str) -> list[str]:
@@ -112,11 +114,31 @@ def _details(s, ids):
 
 
 def _rerank_text(r) -> str:
-    """리랭커에 줄 글: 페이지 조각에, 그 페이지를 찾게 한 노트(숨긴 근거)를 덧붙인다."""
-    return f"{r['text']}\n\n{r['evidence']}" if r.get("evidence") else r["text"]
+    """리랭커에 줄 글: 페이지 조각에, 그 페이지를 찾게 한 노트 글을 덧붙인다."""
+    return f"{r['text']}\n\n{r['note']}" if r.get("note") else r["text"]
 
 
-def _shape(r, now: datetime) -> dict:
+def _evidence(lifted: list[tuple[float, RowMapping]]) -> list[dict]:
+    """페이지 결과에 붙이는 근거: 그 페이지로 올라온 노트 가운데 질문에 가장 잘 맞은 것부터 EVIDENCE_NOTES개.
+
+    페이지는 줄인 글이라 숫자·날짜 같은 세부값은 노트에만 남는다. 노트마다 가장 잘 맞은 조각 하나만 쓴다.
+    """
+    out: dict[int, dict] = {}
+    for _, n in sorted(lifted, key=lambda x: (-x[0], x[1]["id"])):
+        if n["source_id"] in out:
+            continue
+        body, when = n["text"], n["episode_at"]
+        out[n["source_id"]] = {
+            "id": f"episode:{n['source_id']}",
+            "text": body if len(body) <= EVIDENCE_CHARS else body[:EVIDENCE_CHARS] + "…",
+            "date": when.isoformat() if when else None,
+        }
+        if len(out) == EVIDENCE_NOTES:
+            break
+    return list(out.values())
+
+
+def _shape(r, now: datetime, evidence: list[dict] | None = None) -> dict:
     when = r["updated_at"] if r["source_type"] == "page" else r["episode_at"]
     return {
         "id": f"{r['source_type']}:{r['source_id']}",
@@ -133,6 +155,7 @@ def _shape(r, now: datetime) -> dict:
         "date": when.isoformat() if when else None,
         "age_days": (now - when).days if when else None,
         "score": round(min(r["score"], 1.0), 4),
+        "evidence": evidence or [],
     }
 
 
@@ -213,11 +236,13 @@ def search(
     src = {d["id"]: (d["source_type"], d["source_id"]) for d in details}
     norm = (1 + app.settings.keyword_weight) / (RRF_K + 1)
     best: dict[tuple[str, int], dict] = {}
+    lifted: dict[tuple[str, int], list[tuple[float, RowMapping]]] = {}  # 페이지 → 그 페이지로 올라온 노트 조각과 넘겨준 점수
     for d in details:
         base = rrf[d["id"]] / norm
-        if d["source_type"] == "episode" and d["source_id"] in lift:
-            # 페이지에 들어간 노트는 숨기고, 그 페이지가 노트의 점수를 받는다. 리랭커는 노트 글을 근거로 같이 본다.
-            targets = [({**page_chunk[p], "evidence": d["text"]}) for p in lift[d["source_id"]] if p in page_chunk]
+        to_page = d["source_type"] == "episode" and d["source_id"] in lift
+        if to_page:
+            # 페이지에 들어간 노트는 결과에서 빼고, 그 페이지가 노트의 점수를 받는다. 노트 글은 리랭커가 같이 보고, 결과에는 근거로 붙는다.
+            targets = [({**page_chunk[p], "note": d["text"]}) for p in lift[d["source_id"]] if p in page_chunk]
         else:
             targets = [d]
         for t in targets:
@@ -227,8 +252,10 @@ def search(
             if t["kept"]:
                 sc *= KEPT_PENALTY
             key = (t["source_type"], t["source_id"])
+            if to_page:
+                lifted.setdefault(key, []).append((sc, d))
             if key not in best or sc > best[key]["score"]:
-                best[key] = {**t, "score": sc, "evidence": t.get("evidence") or best.get(key, {}).get("evidence")}
+                best[key] = {**t, "score": sc, "note": t.get("note") or best.get(key, {}).get("note")}
     ranked = sorted(best.values(), key=lambda r: r["score"], reverse=True)
     fused_order = [(r["source_type"], r["source_id"]) for r in ranked]
     reranked = False
@@ -255,7 +282,7 @@ def search(
     now = datetime.now(UTC)
     results = []
     for r in ranked[:top_k]:
-        results.append(_shape(r, now))
+        results.append(_shape(r, now, _evidence(lifted.get((r["source_type"], r["source_id"]), []))))
     t_end = time.perf_counter()
     out_trace = None
     if trace:

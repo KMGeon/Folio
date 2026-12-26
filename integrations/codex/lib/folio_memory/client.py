@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import hashlib
 import urllib.parse
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from typing import Any
 
 from .config import Config, load_config
@@ -27,6 +27,9 @@ class Hit:
     repo: str | None
     profile: str | None
     kept: bool
+    # 페이지에 들어간 노트 가운데 질문에 맞은 것 [{"id", "text", "date"}]: 페이지 글에서 빠진 숫자·날짜가 여기에 있다.
+    # 옛 서버는 주지 않는다. 목록은 해시가 안 되므로 해시에서 뺀다 (Hit를 집합이나 딕셔너리 키로 쓰던 코드가 그대로 돈다).
+    evidence: list[dict] = field(default_factory=list, hash=False)
 
     @classmethod
     def from_json(cls, d: dict) -> Hit:
@@ -42,11 +45,20 @@ class Hit:
             d.get("repo"),
             d.get("profile"),
             bool(d.get("kept")),
+            d.get("evidence") or [],
         )
 
     @property
     def source(self) -> str:
         return self.page or ("기록" if not self.kept else "일회성 기록")
+
+    def evidence_lines(self, indent: str = "  ") -> list[str]:
+        """기억 한 줄 아래에 붙이는 근거 줄. 훅·막힘 풀기·명령줄이 같은 모양으로 쓴다."""
+        lines = []
+        for e in self.evidence:
+            when = f" ({e['date'][:10]})" if e.get("date") else ""
+            lines.append(f"{indent}근거{when}: {' '.join(e['text'].split())}")
+        return lines
 
 
 class MemoryClient:
