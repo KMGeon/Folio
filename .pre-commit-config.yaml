@@ -1,8 +1,44 @@
-# 설치: make hooks
-# 커밋 때: 공개 저장소 검사 · ruff · 플러그인 동기화 / 푸시 때: 바뀐 폴더 검사
-default_install_hook_types: [pre-commit, pre-push]
+# 설치: make hooks. 넘기지 말고(--no-verify) 원인을 고친다.
+#   커밋할 때    몇 초 안에 끝나는 것만: 비밀값·개인 정보, 파일 모양, 복사본
+#   커밋 메시지  제목 모양
+#   푸시할 때    바뀐 폴더의 검사와 시험 (ci.yml 의 job 과 같은 갈래)
+minimum_pre_commit_version: "4.0.0"
+default_install_hook_types: [pre-commit, commit-msg, pre-push]
 default_stages: [pre-commit]
 repos:
+  # --- 커밋할 때 ---
+  - repo: https://github.com/pre-commit/pre-commit-hooks
+    rev: v6.0.0
+    hooks:
+      - id: no-commit-to-branch
+        name: main 에 직접 커밋하지 않기
+        args: [--branch, main]
+        stages: [pre-commit]
+      - id: check-merge-conflict
+        name: 남은 충돌 표시
+        stages: [pre-commit]
+      - id: check-added-large-files
+        name: 큰 파일 (1MB 넘음)
+        args: [--maxkb=1024]
+        stages: [pre-commit]
+      - id: check-yaml
+        name: YAML 문법
+        stages: [pre-commit]
+      - id: check-toml
+        name: TOML 문법
+        stages: [pre-commit]
+  - repo: https://github.com/gitleaks/gitleaks
+    rev: v8.30.1  # ci.yml 과 같게 둔다
+    hooks:
+      - id: gitleaks
+        name: 비밀값 (gitleaks)
+        stages: [pre-commit]
+  - repo: https://github.com/rhysd/actionlint
+    rev: v1.7.12  # ci.yml 과 같게 둔다
+    hooks:
+      - id: actionlint
+        name: 워크플로 문법 (actionlint)
+        stages: [pre-commit]
   - repo: local
     hooks:
       - id: public-check
@@ -11,13 +47,13 @@ repos:
         language: system
       - id: ruff-memory
         name: ruff (memory)
-        entry: memory/.venv/bin/ruff check --fix
+        entry: uv run --frozen --project memory ruff check --fix --force-exclude
         language: system
         types: [python]
         files: ^memory/
       - id: ruff-server
         name: ruff (server)
-        entry: server/.venv/bin/ruff check --fix
+        entry: uv run --frozen --project server ruff check --fix --force-exclude
         language: system
         types: [python]
         files: ^server/
@@ -33,10 +69,47 @@ repos:
         language: system
         pass_filenames: false
         files: ^(docs/|integrations/hermes/README\.md|integrations/CHANGELOG\.md|selfhost/README\.md|CHANGELOG\.md|web/src/content/|web/public/docs/)
-      - id: pre-push-checks
-        name: 푸시 전 검사 (make check)
-        entry: make check
+
+      # --- 커밋 메시지 ---
+      - id: commit-title
+        name: 커밋 제목 모양
+        entry: python3 scripts/check_commit_msg.py
+        language: system
+        stages: [commit-msg]
+
+      # --- 푸시할 때: files 는 ci.yml 의 paths-filter 와 같은 뜻으로 둔다 ---
+      - id: push-repo
+        name: 저장소 검사 (make check-repo)
+        entry: make public check-repo
         language: system
         pass_filenames: false
         always_run: true
+        stages: [pre-push]
+      - id: push-memory
+        name: memory 검사 (make check-memory)
+        entry: make check-memory
+        language: system
+        pass_filenames: false
+        files: ^(memory/(src|sdk|tests|scripts|docker/postgres)/|memory/(pyproject\.toml|uv\.lock)$|integrations/|plugins/)
+        stages: [pre-push]
+      - id: push-server
+        name: server 검사 (make check-server)
+        entry: make check-server
+        language: system
+        pass_filenames: false
+        files: ^(server/|memory/sdk/|integrations/hermes/[^/]+\.py$)
+        stages: [pre-push]
+      - id: push-web
+        name: web 검사 (make check-web)
+        entry: make check-web
+        language: system
+        pass_filenames: false
+        files: ^web/
+        stages: [pre-push]
+      - id: push-api-types
+        name: web API 타입 (make check-api-types)
+        entry: make check-api-types
+        language: system
+        pass_filenames: false
+        files: ^(server/|memory/(src|sdk)/|memory/(pyproject\.toml|uv\.lock)$|web/)
         stages: [pre-push]

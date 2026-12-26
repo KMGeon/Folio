@@ -17,6 +17,7 @@ concurrency:
 jobs:
   verify:
     runs-on: ubuntu-latest
+    timeout-minutes: 5
     outputs:
       version: ${{ steps.v.outputs.version }}
     steps:
@@ -44,6 +45,7 @@ jobs:
       all: true
 
   image:
+    name: image (${{ matrix.image.name }}, ${{ matrix.arch }})
     needs: [verify, test]
     if: startsWith(github.ref_name, 'v')
     permissions:
@@ -58,6 +60,7 @@ jobs:
           - {name: web, context: web, dockerfile: web/Dockerfile}
           - {name: db, context: memory/docker/postgres, dockerfile: memory/docker/postgres/Dockerfile}
     runs-on: ${{ matrix.arch == 'arm64' && 'ubuntu-24.04-arm' || 'ubuntu-24.04' }}
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with: {persist-credentials: false}
@@ -84,6 +87,7 @@ jobs:
   manifest:
     needs: [verify, image]
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     permissions:
       packages: write
     steps:
@@ -105,6 +109,7 @@ jobs:
       matrix:
         runner: [ubuntu-24.04, ubuntu-24.04-arm]
     runs-on: ${{ matrix.runner }}
+    timeout-minutes: 20
     env:
       MEMORY_FAKE_MODELS: "1"
       VERSION: ${{ needs.verify.outputs.version }}
@@ -122,6 +127,7 @@ jobs:
     needs: [verify, test, install]
     if: ${{ !cancelled() && needs.test.result == 'success' && (needs.install.result == 'success' || startsWith(github.ref_name, 'plugin-v')) }}
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     permissions:
       contents: write
       packages: write

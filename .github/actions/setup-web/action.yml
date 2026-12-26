@@ -1,0 +1,14 @@
+# web 을 검사할 준비: pnpm · Node · 의존성. 부르기 전에 checkout 이 끝나 있어야 한다.
+name: setup-web
+description: pnpm 과 Node 를 깔고 web 의존성을 설치한다
+runs:
+  using: composite
+  steps:
+    - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+      with: {package_json_file: web/package.json}
+    - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+      # web/Dockerfile 의 FROM node:<판> 과 같게 둔다
+      with: {node-version: 26, cache: pnpm, cache-dependency-path: web/pnpm-lock.yaml}
+    - run: pnpm install --frozen-lockfile
+      shell: bash
+      working-directory: web
