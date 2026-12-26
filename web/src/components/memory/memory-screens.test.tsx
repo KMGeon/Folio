@@ -6,7 +6,7 @@ import userEvent from "@testing-library/user-event";
 import type { ReactNode } from "react";
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 
-import type { Card, Episode, PageDetail } from "@/lib/api/memory";
+import type { Card, Episode, MemoryStats, PageDetail } from "@/lib/api/memory";
 
 const mocks = vi.hoisted(() => ({
   role: "admin" as "admin" | "member",
@@ -74,6 +74,23 @@ function episode(id: number, over: Partial<Episode> = {}): Episode {
     agent: "claude-code",
     source: null,
     created_at: "2026-12-20T01:00:00Z",
+    ...over,
+  };
+}
+
+/** What `GET /stats` answers for an empty, healthy store; `over` sets what a test is about. */
+function stats(over: Partial<MemoryStats> = {}): MemoryStats {
+  return {
+    episodes: 0,
+    pages: 0,
+    by_profile: {},
+    by_kind: {},
+    pending_cards: 0,
+    last_dream_at: null,
+    held_notes: 0,
+    skipped_notes_7d: 0,
+    failed_jobs: 0,
+    stale_dream_runs: 0,
     ...over,
   };
 }
@@ -242,7 +259,7 @@ describe("pages", () => {
           { scope: "macbook", body: "", version: 0, approved_at: null, edited_by: null },
         ],
       }),
-      "GET /memory/api/memory/stats": () => ({ episodes: 1234, pages: 0, by_profile: { personal: 1000, work: 234 }, by_kind: { note: 1000, legacy: 234 }, pending_cards: 0, last_dream_at: null }),
+      "GET /memory/api/memory/stats": () => stats({ episodes: 1234, by_profile: { personal: 1000, work: 234 }, by_kind: { note: 1000, legacy: 234 } }),
       "GET /memory/api/memory/episodes": () => ({ episodes: [episode(7, { body: "배포는 Actions로 바꿈" })], next_before_id: null }),
     });
     wrap(<PagesView />);
@@ -374,7 +391,7 @@ describe("CardsView", () => {
 
   test("pending cards can be approved or rejected", async () => {
     serve({
-      "GET /memory/api/memory/stats": () => ({ episodes: 1, pages: 1, by_profile: {}, by_kind: {}, pending_cards: 2, last_dream_at: null }),
+      "GET /memory/api/memory/stats": () => stats({ episodes: 1, pages: 1, pending_cards: 2 }),
       "GET /memory/api/memory/cards": (url) =>
         url.searchParams.get("status") === "pending"
           ? { cards: [card({}), card({ id: "c2", kind: "page_merge", title: "합치기", payload: { source: "topic/a", target: "topic/b" } })] }
@@ -401,7 +418,7 @@ describe("CardsView", () => {
 
   test("other statuses are read only", async () => {
     serve({
-      "GET /memory/api/memory/stats": () => ({ episodes: 0, pages: 0, by_profile: {}, by_kind: {}, pending_cards: 0, last_dream_at: null }),
+      "GET /memory/api/memory/stats": () => stats(),
       "GET /memory/api/memory/cards": (url) =>
         url.searchParams.get("status") === "applied" ? { cards: [card({ status: "applied" })] } : { cards: [] },
     });
@@ -420,7 +437,7 @@ describe("CardsView", () => {
 
   test("a stale card says the page moved on", async () => {
     serve({
-      "GET /memory/api/memory/stats": () => ({ episodes: 0, pages: 0, by_profile: {}, by_kind: {}, pending_cards: 1, last_dream_at: null }),
+      "GET /memory/api/memory/stats": () => stats({ pending_cards: 1 }),
       "GET /memory/api/memory/cards": () => ({ cards: [card({})] }),
       "POST /memory/api/memory/cards/c1/approve": () => ({ status: "stale" }),
     });
