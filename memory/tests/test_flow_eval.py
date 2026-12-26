@@ -12,13 +12,15 @@ import flow_eval  # noqa: E402
 BASELINE = {
     "facts_kept": 44 / 44,
     "facts_on_pages": 44 / 44,
-    "answers_injected": 33 / 33,
-    "answers_with_evidence": 33 / 33,
+    # 재정렬이 없는 서버는 질문의 낱말이 맞은 기억만 주입한다 (search/gate.py). 그 전에는 33/33이었지만 무관한 질문 6개에도 5개씩 주입됐다.
+    # 뜻 있는 낱말이 하나뿐인 질문 하나("프린터는 집 어디에 두었지?")가 그 기준을 넘지 못한다. "근거까지"도 같은 기준을 거친다.
+    "answers_injected": 32 / 33,
+    "answers_with_evidence": 32 / 33,
     "answers_by_keyword": 32 / 33,  # 못 찾는 하나는 이름 뒤에 조사를 붙여 물은 질문이다 (조사까지 한 낱말이 된다)
-    "unrelated_injected": 6 / 6,  # 낮을수록 좋다. 재정렬이 없으면 무관한 질문에도 기억 5개가 주입된다
+    "unrelated_injected": 0 / 6,  # 낮을수록 좋다
     # 갈래별로 기본 검색의 주입 글에 답이 든 질문
     "answers_injected_by_kind": {
-        "plain": 4 / 4,
+        "plain": 3 / 4,
         "detail": 7 / 7,
         "multi": 3 / 3,
         "long": 2 / 2,

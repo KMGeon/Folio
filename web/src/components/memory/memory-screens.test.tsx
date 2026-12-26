@@ -246,6 +246,32 @@ describe("RecallSearch", () => {
     expect(within(rows[2]).queryByRole("list", { name: "근거 메모" })).toBeNull();
   });
 
+  test("a score made from the rank alone is not shown as a percentage", async () => {
+    const note = { source_type: "episode", page: null, title: null, episode_kind: "note", kept: false, profile: "personal", repo: null, agent: null, date: null, age_days: null };
+    serve({
+      "GET /memory/api/memory/profiles": () => PROFILES,
+      "POST /memory/api/memory/recall": () => ({
+        profile: "personal",
+        reranked: false,
+        results: [
+          // No reranking model answered: 0.6667 is only "first by rank", whatever the note says.
+          { ...note, id: "episode:1", source_id: 1, text: "고양이 사료는 하루 두 번 준다", score: 0.6667, score_kind: "rank", similarity: 0.02, keyword_hits: 0, keyword_terms: 3 },
+          { ...note, id: "episode:2", source_id: 2, text: "배포는 금요일에 하지 않는다", score: 0.91, score_kind: "rerank", similarity: 0.71, keyword_hits: 1, keyword_terms: 3 },
+        ],
+      }),
+    });
+    wrap(<RecallSearch />);
+    await userEvent.type(screen.getByRole("textbox", { name: "찾을 말" }), "배포는 언제 하지");
+    await userEvent.click(screen.getByRole("button", { name: "찾기" }));
+
+    const found = await screen.findByRole("region", { name: "찾은 기억" });
+    const [byRank, byRelevance] = within(found).getAllByRole("listitem");
+    expect(within(byRank).getByText("순위 기준")).toBeInTheDocument();
+    expect(within(byRank).queryByText("67%")).toBeNull();
+    expect(within(byRelevance).getByLabelText("점수 91%")).toHaveTextContent("91%");
+    expect(within(byRelevance).queryByText("순위 기준")).toBeNull();
+  });
+
   test("an empty answer and an error both say so", async () => {
     serve({ "GET /memory/api/memory/profiles": () => PROFILES, "POST /memory/api/memory/recall": () => ({ profile: "personal", results: [] }) });
     wrap(<RecallSearch />);

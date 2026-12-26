@@ -108,6 +108,17 @@ export interface RecallResult {
   age_days: number | null;
   score: number;
   /**
+   * What `score` is. `rerank`: the reranking model's relevance. `rank`: made from the rank alone,
+   * high for unrelated results too, so not a relevance. `similarity`: closeness in meaning
+   * (`/related`). An older memory server sends none.
+   */
+  score_kind?: "rerank" | "rank" | "similarity" | string;
+  /** Closeness in meaning to the question, 1 − cosine distance. Null when not found by meaning. */
+  similarity?: number | null;
+  /** How many of the question's words are in the text (and its evidence notes), of `keyword_terms`. */
+  keyword_hits?: number;
+  keyword_terms?: number;
+  /**
    * For a page: the notes in it that matched the question, best first, two at most. A page is a
    * summary, so exact numbers and dates may only be here. Empty for a note; an older memory
    * server sends none.

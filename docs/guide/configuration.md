@@ -14,8 +14,9 @@
 | `FOLIO_OWNER_NAME` | `사용자님` | 에이전트가 나를 부르는 이름. `님`으로 끝나게 적는다 |
 | `FOLIO_HUMAN_DESK` | 없음 | 사람의 허락이 필요한 편지를 대신 받을 에이전트 |
 | `MEMORY_WORK_REPO_PATTERNS` | `[]` | `work` [칸](profiles.md)에 넣을 저장소 이름 규칙 |
+| `MEMORY_MIN_SIMILARITY` | 없음 | 재정렬 모델이 없는 서버에서, 뜻이 이만큼 가까운 기억은 낱말이 안 맞아도 [저절로 넣는다](search.md#점수와-저절로-넣는-기준). 0에서 1 사이의 숫자이고, 알맞은 값은 검색용 모델마다 다르다 |
 
-`FOLIO_HUMAN_DESK`와 `MEMORY_WORK_REPO_PATTERNS`는 `.env`에 줄이 없습니다. 쓰려면 새로 적습니다.
+`FOLIO_HUMAN_DESK`, `MEMORY_WORK_REPO_PATTERNS`, `MEMORY_MIN_SIMILARITY`는 `.env`에 줄이 없습니다. 쓰려면 새로 적습니다.
 
 ## 주소와 로그인
 

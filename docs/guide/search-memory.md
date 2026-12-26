@@ -50,6 +50,7 @@ curl -X POST https://folio.example.com/memory/api/memory/recall \
   "title": "shop 배포 방법",
   "text": "배포는 금요일에 하지 않는다 …",
   "score": 0.91,
+  "score_kind": "rerank",
   "date": "2026-12-20T09:00:00+09:00",
   "age_days": 4,
   "repo": "shop",
@@ -61,6 +62,8 @@ curl -X POST https://folio.example.com/memory/api/memory/recall \
 ```
 
 `evidence`는 이 페이지에 들어간 노트 가운데 질문에 맞은 것입니다. 페이지 글에서 빠진 날짜나 숫자가 여기에 있습니다. 페이지에 들어가지 않은 노트는 `page`가 `null`이고 `id`가 `episode:`로 시작합니다.
+
+`score_kind`는 `score`가 무엇인지 알려 줍니다. `rerank`는 재정렬 모델이 매긴 관련도이고, `rank`는 찾은 순위로만 만든 값이라 관련도로 읽으면 안 됩니다 ([점수와 저절로 넣는 기준](search.md#점수와-저절로-넣는-기준)).
 
 ## 페이지를 통째로 읽기
 

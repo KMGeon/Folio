@@ -30,6 +30,9 @@ class Hit:
     # 페이지에 들어간 노트 가운데 질문에 맞은 것 [{"id", "text", "date"}]: 페이지 글에서 빠진 숫자·날짜가 여기에 있다.
     # 옛 서버는 주지 않는다. 목록은 해시가 안 되므로 해시에서 뺀다 (Hit를 집합이나 딕셔너리 키로 쓰던 코드가 그대로 돈다).
     evidence: list[dict] = field(default_factory=list, hash=False)
+    # score가 무엇으로 만든 값인지: "rerank"(재정렬 모델의 관련도), "rank"(순위로 만든 값. 관련도가 아니다), "similarity"(뜻이 가까운 정도).
+    # 옛 서버는 주지 않는다 (None).
+    score_kind: str | None = None
 
     @classmethod
     def from_json(cls, d: dict) -> Hit:
@@ -46,6 +49,7 @@ class Hit:
             d.get("profile"),
             bool(d.get("kept")),
             d.get("evidence") or [],
+            d.get("score_kind"),
         )
 
     @property

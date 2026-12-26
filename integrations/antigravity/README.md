@@ -7,7 +7,7 @@ Antigravity에서 folio-memory(개인 기억 서버)를 쓰게 해 주는 플러
 | 때 | 하는 일 |
 |---|---|
 | 세션 시작 | 1계층 USER·MEMORY를 대화에 넣는다 |
-| 프롬프트마다 | 관련 기억을 검색해 넣는다 (점수 0.5 이상 상위 5개, 날짜·출처 표시, 세션 안에서 같은 기억은 한 번만) |
+| 프롬프트마다 | 관련 기억을 검색해 넣는다 (5개까지. 재정렬 점수가 0.5 이상인 것, 재정렬 모델이 없는 서버에서는 질문의 낱말이 글에 들어 있는 것만. 날짜·출처 표시, 세션 안에서 같은 기억은 한 번만) |
 | 대답이 끝날 때 | 대화 기록 파일에서 새 줄만 서버로 올린다. 비밀값은 올리기 전에 가린다 |
 | 프롬프트마다 (우편함) | 안 읽은 편지가 늘었으면 한 줄 알림 |
 | MCP 도구 | `memory_search` · `memory_related` · `memory_page` · `memory_remember` · `memory_history` · `memory_brief` · `memory_brief_update` · `inbox_send` · `inbox_read` · `inbox_reply` · `inbox_done` · `inbox_agents` |

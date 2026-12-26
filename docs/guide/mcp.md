@@ -82,7 +82,7 @@ Claude Code, Codex, Antigravity는 대화 저장까지 자동으로 하는 [플�
 | `profile` | 찾을 [칸](profiles.md) |
 | `include_evidence` | `true`면 페이지에 들어간 근거 노트까지 |
 
-결과마다 `id`(예: `page:3`), `page`, `text`, `score`, `age_days`가 옵니다. 페이지 결과에는 질문에 맞은 노트가 `evidence`로 함께 옵니다.
+결과마다 `id`(예: `page:3`), `page`, `text`, `score`, `age_days`가 옵니다. 페이지 결과에는 질문에 맞은 노트가 `evidence`로 함께 옵니다. `score_kind`가 `rank`이면 그 점수는 관련도가 아니라 [찾은 순위로 만든 값](search.md#점수와-저절로-넣는-기준)입니다.
 
 ### memory_related
 

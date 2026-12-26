@@ -29,8 +29,9 @@ def _search(p: Principal, r: RecallIn):
         types=[r.type] if r.type else None,
         include_evidence=r.include_evidence,
         rerank=r.rerank,
+        min_score=r.min_score,
+        gate=r.gate,
     )
-    out["results"] = [x for x in out["results"] if x["score"] >= r.min_score]
     out["profile"] = prof
     return out
 

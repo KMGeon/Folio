@@ -79,7 +79,9 @@ context = "\n".join(lines)
 | `brief(agent)` | 브리프 읽기 |
 | `health()` | 서버 상태 |
 
-`Hit`의 칸: `id` `text` `score` `source_type` `page` `title` `date` `age_days` `repo` `profile` `kept` `evidence`.
+`Hit`의 칸: `id` `text` `score` `source_type` `page` `title` `date` `age_days` `repo` `profile` `kept` `evidence` `score_kind`.
+
+`score_kind`는 `score`가 무엇으로 만든 값인지다: `"rerank"`는 재정렬 모델이 매긴 관련도, `"rank"`는 찾은 순위로만 만든 값(관련이 없어도 0.5를 넘는다), 옛 서버의 답이면 `None`. `min_score`를 주면 서버가 걸러 준다: 재정렬 모델이 답한 검색은 그 숫자로만 거르고, 답하지 못한 검색(점수가 모두 `"rank"`)은 숫자 대신 질문의 낱말이 글에 들어 있는지로 판정한다. 그래서 `"rank"` 결과를 `score`로 직접 거르지 않는다.
 
 `evidence`는 페이지 결과에 붙는 근거 목록이다: 그 페이지에 들어간 노트 가운데 질문에 가장 잘 맞은 것부터 2개까지, `[{"id": "episode:12", "text": "노트 글 (300자까지)", "date": "2026-12-20T09:00:00+00:00"}]`. 노트 결과, `include_evidence=True`로 찾은 결과, 옛 서버의 답에서는 빈 목록이다. `hit.evidence_lines()`는 이것을 `근거 노트 (2026-12-20): 노트 글` 줄의 목록으로 바꿔 준다.
 

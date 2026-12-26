@@ -81,3 +81,17 @@ def test_extract_input_budget_has_a_floor(env):
     env(MEMORY_EXTRACT_INPUT_CHARS="1999")  # 너무 작으면 줄마다 따로 불러 호출 수만 는다
     with pytest.raises(ValidationError, match="extract_input_chars"):
         config.load()
+
+
+def test_min_similarity_is_off_unless_set(env):
+    env()
+    assert config.load().min_similarity is None
+    env(MEMORY_MIN_SIMILARITY="")  # compose는 적지 않은 값을 빈 문자열로 넘긴다
+    assert config.load().min_similarity is None
+    env(MEMORY_MIN_SIMILARITY="0.35")
+    assert config.load().min_similarity == 0.35
+    env(MEMORY_MIN_SIMILARITY="1.5")  # 1 - 코사인 거리는 1을 넘지 않는다
+    with pytest.raises(ValidationError, match="min_similarity"):
+        config.load()
+    # 0은 "설정 안 함"이 아니라 값이다 (뜻 검색 후보이기만 하면 통과)
+    assert config.Settings(database_url=BASE["MEMORY_DATABASE_URL"], default_account="owner", min_similarity=0).min_similarity == 0.0
