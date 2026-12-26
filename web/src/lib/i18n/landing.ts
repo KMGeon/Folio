@@ -3,6 +3,9 @@ import type { Locale } from "./locale";
 /** A headline is written line by line: pixel type breaks where the writer says. */
 type Lines = readonly string[];
 
+export type CommandText = { terminal: string; copy: string; copied: string; failed: string };
+export type SendText = { why: string; send: string; copied: string; failed: string };
+
 export type LandingText = {
   meta: { title: string; description: string };
   nav: { label: string; all: string; open: string; close: string; paths: string; inbox: string; benchmark: string; install: string; signIn: string; home: string };
@@ -10,7 +13,7 @@ export type LandingText = {
   paths: { title: Lines; lead: string; story: { grow: string; scatter: string }; again: string; otherAgents: string; topics: readonly [string, string, string, string]; topicHint: (topic: string) => string; route: (title: string, by: string, reader: string) => string; count: (memories: number, uses: number) => string; all: string; closer: string; farther: string; agentHint: (agent: string) => string; memories: readonly string[] };
   inbox: { title: Lines; lead: string; picture: string; ask: string; answer: string; approval: string };
   benchmark: { title: Lines; lead: string; tokens: (count: string) => string; note: string; method: string };
-  install: { title: Lines; lead: string; needs: string; plugin: string; mcp: string; mcpAgents: string; server: string; connect: string; rest: string; restLink: string; languages?: string };
+  install: { title: Lines; lead: string; needs: string; plugin: string; mcp: string; mcpAgents: string; server: string; connect: string; rest: string; restLink: string; languages?: string; command: CommandText; send: SendText };
   end: { title: Lines; lead: string; start: string; github: string };
   footer: {
     label: string; lead: string; start: string; tour: string; docs: string; project: string;
@@ -31,7 +34,7 @@ const ko: LandingText = {
   },
   paths: {
     title: ["한 에이전트가 남기면", "모두가 꺼내 씁니다"],
-    lead: "에이전트들이 지금도 기억을 주고받습니다. 주제를 눌러 기억을 넘겨 보세요. 도토리를 누르면 가까이 다가가 누가 남기고 누가 꺼내 썼는지 보여 줍니다.",
+    lead: "주제를 눌러 기억을 넘겨 보세요. 도토리를 누르면 누가 남기고 누가 꺼내 썼는지 보여 줍니다.",
     story: { grow: "기억은 한 그루의 나무처럼 자라고", scatter: "흩어진 조각들이 하나로 이어집니다" },
     again: "처음부터 다시 보기",
     otherAgents: "MCP 에이전트",
@@ -84,6 +87,8 @@ const ko: LandingText = {
     connect: "Claude Code를 붙입니다",
     rest: "그다음 토큰을 만들어 로그인하면 끝입니다.",
     restLink: "빠른 시작에서 이어 보기",
+    command: { terminal: "터미널", copy: "복사", copied: "복사함", failed: "복사하지 못했습니다" },
+    send: { why: "설치는 컴퓨터의 터미널에서 합니다.", send: "컴퓨터로 링크 보내기", copied: "링크를 복사했습니다. 컴퓨터에서 여세요.", failed: "링크를 보내지 못했습니다. 빠른 시작을 컴퓨터에서 여세요." },
   },
   end: { title: ["오늘 심으면", "다음 대화부터 기억합니다"], lead: "오픈소스이고, 혼자서도 바로 띄울 수 있습니다.", start: "빠른 시작 열기", github: "GitHub에서 보기" },
   footer: {
@@ -113,7 +118,7 @@ const en: LandingText = {
   },
   paths: {
     title: ["One agent learns it,", "the others use it"],
-    lead: "Agents pass memories to each other all day. Pick a topic to cycle through its memories. Click an acorn to zoom in and see who left it and who used it.",
+    lead: "Pick a topic to go through its memories, or an acorn to see who left it and who used it.",
     story: { grow: "Memory grows like a tree", scatter: "and its pieces join into one" },
     again: "Play it again",
     otherAgents: "MCP agents",
@@ -166,6 +171,8 @@ const en: LandingText = {
     connect: "Connect Claude Code",
     rest: "Then create a token and sign in with it.",
     restLink: "Continue in the quickstart",
+    command: { terminal: "Terminal", copy: "Copy", copied: "Copied", failed: "Could not copy" },
+    send: { why: "You install it from a terminal on your computer.", send: "Send to my computer", copied: "Link copied. Open it on your computer.", failed: "Could not send the link. Open the quickstart on your computer." },
     languages: "The app and its docs are in Korean for now.",
   },
   end: { title: ["Plant it today,", "recall it tomorrow"], lead: "It is open source, and one person can run it.", start: "Open the quickstart", github: "View on GitHub" },

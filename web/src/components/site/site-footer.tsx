@@ -44,25 +44,27 @@ export function SiteFooter({ locale = "ko" }: { locale?: Locale }) {
   ];
   return (
     <FooterStage>
-      <div className={cn(WRAP, "pt-14 pb-[252px] text-[15px] leading-6 md:pt-20 md:pb-[560px]")}>
+      <div className={cn(WRAP, "pt-12 pb-[230px] text-[15px] leading-6 md:pt-20 md:pb-[560px]")}>
         <div className="grid gap-x-8 gap-y-12 lg:grid-cols-[5fr_7fr]">
           <div>
             <Link href="/" aria-label={nav.home} className="pixel-focus inline-block">
               <Wordmark />
             </Link>
-            <p className="mt-4 mb-6 max-w-[24em] text-[15px] leading-6 text-[#c9d8c4]">{text.lead}</p>
-            <PixelLink href="/docs/quickstart">{text.start}</PixelLink>
+            <p className="mt-4 max-w-[24em] text-[15px] leading-6 text-[#c9d8c4] md:mb-6">{text.lead}</p>
+            {/* A phone has the install button in the header all the way down. */}
+            <PixelLink href="/docs/quickstart" className="max-md:hidden">{text.start}</PixelLink>
           </div>
-          <nav aria-label={text.label} className="grid grid-cols-2 gap-x-8 gap-y-10 sm:grid-cols-3">
-            {groups.map(({ title, links }) => (
-              <div key={title}>
+          <nav aria-label={text.label} className="grid grid-cols-2 gap-x-8 gap-y-8 sm:grid-cols-3 sm:gap-y-10">
+            {groups.map(({ title, links }, i) => (
+              // On a phone the longest group stands beside the two short ones.
+              <div key={title} className={cn(i === 1 && "max-sm:row-span-2")}>
                 <h2 className="font-pixel text-[18px] leading-6 font-bold text-[#c4f27a]">{title}</h2>
                 <ul className="mt-3">
                   {links.map(([href, label]) => (
                     <li key={href}>
                       <Link
                         href={href}
-                        className="pixel-focus inline-block py-1 text-[#e6ead2] hover:text-paper hover:underline hover:underline-offset-4"
+                        className="pixel-focus inline-block py-1 text-[#e6ead2] max-md:py-2.5 hover:text-paper hover:underline hover:underline-offset-4"
                       >
                         {label}
                       </Link>

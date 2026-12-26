@@ -9,13 +9,15 @@ import { LanguageButton } from "@/components/landing/language-button";
 import { PixelLink } from "@/components/landing/parts";
 import { landingText } from "@/lib/i18n/landing";
 import type { Locale } from "@/lib/i18n/locale";
-import { SITE_MENU } from "@/lib/site/menu";
+import { HERO_ACTION, SITE_MENU } from "@/lib/site/menu";
+import { cn } from "@/lib/utils";
 
 const LINK = "pixel-focus py-2 text-lg whitespace-nowrap underline-offset-4 hover:underline";
+const PHONE_ITEM = "pixel-focus block px-3 py-2.5 text-lg font-semibold hover:bg-[#dcf3b8]";
 
 /**
- * The menu above every public page: three links, behind one button on a phone.
- * The landing page adds the language button: the other pages are only in Korean.
+ * The menu above every public page. A phone shows the name, the install button and one menu that
+ * holds the rest. The landing page adds the language button: the other pages are only in Korean.
  */
 export function SiteHeader({
   locale = "ko",
@@ -29,6 +31,7 @@ export function SiteHeader({
   onLanding?: boolean;
 }) {
   const text = landingText(locale).nav;
+  const pastHero = usePassed(onLanding ? HERO_ACTION : null);
   return (
     <header className="relative flex h-16 w-full items-center gap-4 md:gap-6">
       {/* Both sides take the same width, so the menu sits in the middle of the page. */}
@@ -49,22 +52,35 @@ export function SiteHeader({
         </ul>
       </nav>
 
-      <div className="flex flex-1 items-center justify-end gap-4 md:gap-6">
-        {onLanding ? <LanguageButton locale={locale} className="text-lg" /> : null}
-        <a href={signInHref} className={LINK}>
+      <div className="flex flex-1 items-center justify-end gap-2 md:gap-6">
+        {onLanding ? <LanguageButton locale={locale} className="text-lg max-md:hidden" /> : null}
+        <a href={signInHref} className={cn(LINK, "max-md:hidden")}>
           {text.signIn}
         </a>
-        <PixelLink href={installHref} small className="max-md:hidden">
+        <PixelLink href={installHref} small className={cn(!pastHero && "max-md:hidden")}>
           {text.install}
         </PixelLink>
-        <PhoneMenu text={text} />
+        <PhoneMenu text={text} signInHref={signInHref} language={onLanding ? locale : null} />
       </div>
     </header>
   );
 }
 
+/** Whether the element with this id has scrolled off the top. Without an id there is nothing to wait for. */
+function usePassed(id: string | null): boolean {
+  const [passed, setPassed] = useState(id === null);
+  useEffect(() => {
+    const target = id && document.getElementById(id);
+    if (!target || typeof IntersectionObserver === "undefined") return;
+    const seen = new IntersectionObserver(([entry]) => setPassed(!entry.isIntersecting && entry.boundingClientRect.top < 0));
+    seen.observe(target);
+    return () => seen.disconnect();
+  }, [id]);
+  return passed;
+}
+
 /** Escape, a press elsewhere, tabbing out or picking a link closes it. */
-function PhoneMenu({ text }: { text: { all: string; open: string; close: string } }) {
+function PhoneMenu({ text, signInHref, language }: { text: { all: string; open: string; close: string; signIn: string }; signInHref: string; language: Locale | null }) {
   const id = useId();
   const [open, setOpen] = useState(false);
   const root = useRef<HTMLDivElement>(null);
@@ -106,7 +122,7 @@ function PhoneMenu({ text }: { text: { all: string; open: string; close: string 
         aria-controls={id}
         aria-label={open ? text.close : text.open}
         onClick={() => setOpen(!open)}
-        className="pixel-focus -mr-2.5 flex size-10 cursor-pointer items-center justify-center"
+        className="pixel-focus -mr-2.5 flex size-11 cursor-pointer items-center justify-center"
       >
         <Icon aria-hidden className="size-6" />
       </button>
@@ -121,11 +137,17 @@ function PhoneMenu({ text }: { text: { all: string; open: string; close: string 
             key={href}
             href={href}
             onClick={close}
-            className="pixel-focus block px-3 py-2.5 text-lg font-semibold hover:bg-[#dcf3b8]"
+            className={PHONE_ITEM}
           >
             {label}
           </Link>
         ))}
+        <div className="mt-2 flex items-center justify-between border-t-2 border-[#17302a33] pt-2">
+          <a href={signInHref} className={cn(PHONE_ITEM, "flex-1")}>
+            {text.signIn}
+          </a>
+          {language ? <LanguageButton locale={language} className={cn(PHONE_ITEM, "inline-flex")} /> : null}
+        </div>
       </nav>
     </div>
   );

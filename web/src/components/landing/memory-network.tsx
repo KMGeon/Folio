@@ -101,7 +101,7 @@ export function MemoryNetwork({ locale }: { locale: Locale }) {
   return (
     <section
       id="paths"
-      className="relative isolate pt-[72px] pb-[250px] md:pt-[110px] md:pb-[290px]"
+      className="relative isolate pt-14 pb-[190px] max-md:scroll-mt-6 md:pt-[110px] md:pb-[290px]"
       onKeyDown={(event) => {
         if (event.key === "Escape") lookAtAll();
       }}
@@ -110,25 +110,32 @@ export function MemoryNetwork({ locale }: { locale: Locale }) {
       <div className={WRAP}>
         <Heading lines={text.title} />
         <p className="mt-4 max-w-[52em]">{text.lead}</p>
-        <div className="mt-9 flex min-h-11 flex-wrap items-center justify-between gap-x-6 gap-y-2">
+        <div className="relative mt-5 flex min-h-11 flex-wrap items-center justify-between gap-x-6 gap-y-2 md:mt-9">
           <p className="flex items-center gap-2.5 tabular-nums">
             <span aria-hidden className="size-2.5 bg-olive shadow-[0_0_0_2px_#0b1f24] motion-safe:animate-pulse" />
             {text.count(MEMORIES.length, uses)}
           </p>
           <div className="flex items-center gap-1">
             {picked !== null ? (
-              <button type="button" onClick={lookAtAll} className="pixel-focus mr-3 flex cursor-pointer items-center gap-2 py-2 hover:underline hover:underline-offset-4">
+              <button
+                type="button"
+                onClick={lookAtAll}
+                // On a phone it lies over the picture, which would otherwise jump down to make room for it.
+                className="pixel-focus flex min-h-11 cursor-pointer items-center gap-2 py-2 hover:underline hover:underline-offset-4 max-md:absolute max-md:top-full max-md:right-1 max-md:z-30 max-md:mt-5 max-md:bg-forest max-md:px-4 max-md:shadow-[inset_0_0_0_2px_#35624f] md:mr-3">
                 <Undo2 aria-hidden className="size-4" />
                 {text.all}
               </button>
             ) : null}
-            <Tool label={text.farther} disabled={zoom === 0} onPress={() => (zoom === 1 ? lookAtAll() : look(shown, zoom - 1))}>
-              <Minus aria-hidden className="size-4" />
-            </Tool>
-            <span className="w-14 text-center tabular-nums">{ZOOMS[zoom]}×</span>
-            <Tool label={text.closer} disabled={zoom === ZOOMS.length - 1} onPress={() => look(shown, zoom + 1)}>
-              <Plus aria-hidden className="size-4" />
-            </Tool>
+            {/* A phone comes closer by tapping a room or an acorn: the steps would only take a row from the picture. */}
+            <div className="flex items-center gap-1 max-md:hidden">
+              <Tool label={text.farther} disabled={zoom === 0} onPress={() => (zoom === 1 ? lookAtAll() : look(shown, zoom - 1))}>
+                <Minus aria-hidden className="size-4" />
+              </Tool>
+              <span className="w-14 text-center tabular-nums">{ZOOMS[zoom]}×</span>
+              <Tool label={text.closer} disabled={zoom === ZOOMS.length - 1} onPress={() => look(shown, zoom + 1)}>
+                <Plus aria-hidden className="size-4" />
+              </Tool>
+            </div>
           </div>
         </div>
 
@@ -153,7 +160,7 @@ export function MemoryNetwork({ locale }: { locale: Locale }) {
                   // Each press goes on to the next memory this agent left.
                   onClick={() => cycle(ORDER.filter((i) => MEMORIES[i].by === id))}
                   style={home(spots, spots.map(({ r }) => r * 1.3))}
-                  className="pixel-focus absolute top-[var(--ny)] left-[var(--nx)] flex size-[var(--ns)] -translate-1/2 cursor-pointer flex-col items-center justify-center gap-2 text-center leading-6 lg:top-[var(--wy)] lg:left-[var(--wx)] lg:size-[var(--ws)]"
+                  className="pixel-focus absolute top-[var(--ny)] left-[var(--nx)] flex size-[var(--ns)] -translate-1/2 cursor-pointer flex-col items-center justify-center gap-1 text-center leading-6 lg:gap-2 lg:top-[var(--wy)] lg:left-[var(--wx)] lg:size-[var(--ws)]"
                 >
                   <Mark className={cn("size-10 shrink-0 lg:size-12", (id === "codex" || id === "claude") && "lg:size-16")} />
                   <span className="text-[13px] leading-tight font-bold whitespace-nowrap lg:text-[18px] xl:text-[20px]">{name(id)}</span>
@@ -171,7 +178,7 @@ export function MemoryNetwork({ locale }: { locale: Locale }) {
                   aria-label={text.topicHint(text.topics[i])}
                   onClick={() => cycle(memories, 0)}
                   style={home(spots, spots.map(({ r }) => r * 1.28))}
-                  className="pixel-focus absolute top-[var(--ny)] left-[var(--nx)] flex size-[var(--ns)] -translate-1/2 cursor-pointer flex-col items-center justify-center gap-2 text-[16px] font-bold text-[#d5ead1] hover:text-paper aria-pressed:text-[#c4f27a] lg:top-[var(--wy)] lg:left-[var(--wx)] lg:size-[var(--ws)] lg:text-[20px]"
+                  className="pixel-focus absolute top-[var(--ny)] left-[var(--nx)] flex size-[var(--ns)] -translate-1/2 cursor-pointer flex-col items-center justify-center gap-1 text-[16px] font-bold text-[#d5ead1] hover:text-paper aria-pressed:text-[#c4f27a] lg:top-[var(--wy)] lg:left-[var(--wx)] lg:size-[var(--ws)] lg:gap-2 lg:text-[20px]"
                 >
                   <TopicIcon index={i} />
                   {text.topics[i]}
@@ -220,7 +227,7 @@ export function MemoryNetwork({ locale }: { locale: Locale }) {
                 clock.current.at = 0.01;
                 lookAtAll();
               }}
-              className="pixel-focus absolute right-3 bottom-3 z-30 flex size-9 cursor-pointer items-center justify-center bg-[#0f2a30] shadow-[inset_0_0_0_2px_#35624f] hover:bg-moss motion-reduce:hidden"
+              className="pixel-focus absolute right-3 bottom-3 z-30 flex size-11 cursor-pointer md:size-9 items-center justify-center bg-[#0f2a30] shadow-[inset_0_0_0_2px_#35624f] hover:bg-moss motion-reduce:hidden"
             >
               <RotateCcw aria-hidden className="size-4" />
             </button>
