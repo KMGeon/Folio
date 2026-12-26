@@ -16,7 +16,7 @@ BASELINE = {
     # 뜻 있는 낱말이 하나뿐인 질문 하나("프린터는 집 어디에 두었지?")가 그 기준을 넘지 못한다. "근거까지"도 같은 기준을 거친다.
     "answers_injected": 32 / 33,
     "answers_with_evidence": 32 / 33,
-    "answers_by_keyword": 30 / 33,  # 낱말 검색만으로는 대문자가 든 이름으로 묻는 질문 3개를 하나도 찾지 못한다
+    "answers_by_keyword": 32 / 33,  # 못 찾는 하나는 이름 뒤에 조사를 붙여 물은 질문이다 (조사까지 한 낱말이 된다)
     "unrelated_injected": 0 / 6,  # 낮을수록 좋다
     # 갈래별로 기본 검색의 주입 글에 답이 든 질문
     "answers_injected_by_kind": {
