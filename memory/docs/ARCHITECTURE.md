@@ -20,9 +20,10 @@
    - 조각 교체
    - 노트 처리 표시(used/kept/held)
    안 읽은 노트가 남았으면 바로 한 번 더 돈다.
+   페이지가 15장을 넘으면 가까운 페이지를 본문으로 보여 줄 수 있는 노트까지만 읽고, 본문을 보여 주지 않은 페이지는 고치지 않는다 (`dream-rules.md`).
 
 ## 지키는 규칙 (DB가 막음)
 - 에피소드·원문 줄: 덧붙이기만. 고치기는 `folio.redact`, 지우기는 `folio.purge` 설정 안에서만.
 - `entity/me`은 `personal` 프로필에만 둔다(공용 승격 불가).
 - 같은 (계정, 프로필) 드림은 동시에 하나만.
-- 점검: `folio-memory-server doctor` (14가지, 0이면 정상).
+- 점검: `folio-memory-server doctor` (15가지, 0이면 정상).

@@ -1,5 +1,9 @@
 """드림: 표시 없는 노트 + held 노트 → 페이지 고치기 (지우지 않고 버전으로).
 
+모델은 페이지 본문을 `FULL_PAGES`장까지만 본다. 본문을 보여 주지 않은 페이지는 고치지 않는다:
+가까운 페이지를 본문으로 다 보여 줄 수 있는 만큼만 새 노트를 읽고, 요약만 보여 준 페이지에 대한 쓰기·"이미 있음"·카드는 받지 않는다.
+그런 답이 나온 노트는 그 페이지를 본문으로 보여 주며 같은 실행에서 한 번 더 묻고, 그래도 반영하지 못하면 보류한다.
+
 카드(합치기·나누기·이름 바꾸기·공용 승격)도 드림이 끝나면 바로 반영한다 (`dream_auto_apply`).
 브리프 카드(`brief_edit`)는 서로 다른 노트 5개 이상(`BRIEF_MIN_EVIDENCE`)을 근거로 댄 것만 만들고,
 에이전트 칸 카드는 바로 반영하지만 공용 칸 카드는 모든 에이전트가 따르는 주인의 지침이라 사람이 승인해야 반영한다.
@@ -9,7 +13,9 @@ from __future__ import annotations
 
 import logging
 import re
+from collections.abc import Collection
 from datetime import UTC, datetime, timedelta
+from typing import NamedTuple
 
 from psycopg.errors import UniqueViolation
 from pydantic import ValidationError
@@ -23,15 +29,25 @@ from folio_memory_server.pages import briefs as brief_ops
 from folio_memory_server.pages import cards as card_ops
 from folio_memory_server.pages.schemas import OWNER_SLUGS, SHARED
 from folio_memory_server.providers.base import OutputTruncated
-from folio_memory_server.providers.llm.schemas import BRIEF_MIN_EVIDENCE, CARD_PAYLOADS, card_pages, card_payload
+from folio_memory_server.providers.llm.schemas import (
+    BRIEF_MIN_EVIDENCE,
+    CARD_PAYLOADS,
+    DreamOutput,
+    PageWrite,
+    card_pages,
+    card_payload,
+)
 from folio_memory_server.worker import queue as jobs
 
 SLUG_RE = re.compile(r"^[a-z0-9][a-z0-9-]{0,79}$")
 MAX_CURRENT = 6000
 MAX_EPISODES = 150
-FULL_PAGES = 15
+FULL_PAGES = 15  # 모델 호출 한 번에 본문까지 보여 주는 페이지 수 (나머지는 제목과 요약만)
+NEAR_CHUNKS = 3  # 노트마다 가까운 페이지로 치는 페이지 조각 수
 EVIDENCE_PER_PAGE = 20  # 브리프 근거로 고를 수 있게 페이지마다 보여 주는 예전 노트 id 수
 BRIEF_PROFILE = "personal"  # 브리프 카드를 낼 수 있는 유일한 프로필 (확정 C4)
+
+PageKey = tuple[str, str]  # (type, slug)
 
 log = logging.getLogger(__name__)
 
@@ -165,86 +181,40 @@ def _run(app, account, profile, run_id, job_id, include_legacy=False) -> dict:
                 .order_by(Page.updated_at.desc())
             ).mappings()
         ]
-        # 노트와 가까운 페이지는 본문 전체를 보여 준다 (노트 첫 조각마다 가까운 페이지 조각 3개)
-        ec = Chunk.__table__.alias("ec")
-        pc = Chunk.__table__.alias("pc")
-        nearest = lateral(
-            select(pc.c.source_id, pc.c.embedding.cosine_distance(ec.c.embedding).label("d"))
-            .where(pc.c.account == account, pc.c.profile == profile, pc.c.source_type == "page")
-            .order_by(pc.c.embedding.cosine_distance(ec.c.embedding))
-            .limit(3)
-        )
-        near = (
-            s.execute(
-                select(nearest.c.source_id, nearest.c.d)
-                .select_from(ec)
-                .join(nearest, literal(True))
-                .where(ec.c.source_type == "episode", ec.c.source_id.in_([e["id"] for e in episodes]), ec.c.chunk_index == 0)
-            )
-            .mappings()
-            .all()
-        )
-    best: dict[int, float] = {}
-    for r in near:
-        best[r["source_id"]] = min(best.get(r["source_id"], 9.0), r["d"])
-    near_ids = sorted(best, key=best.__getitem__)[:FULL_PAGES]
-    page_list = [{**p, "full": p["id"] in near_ids or len(pages) <= FULL_PAGES} for p in pages]
+        candidates = [e["id"] for e in episodes]
+        # 페이지가 많아 본문을 다 보여 줄 수 없을 때만 노트마다 가까운 페이지를 알아본다
+        near = _near_pages(s, account, profile, candidates) if len(pages) > FULL_PAGES else {}
+    held_before = _held(app, candidates)
+    if len(pages) > FULL_PAGES:
+        episodes, full = _pick(episodes, near, held_before)
+    else:
+        full = {p["id"] for p in pages}
+    page_list = [{**p, "full": p["id"] in full} for p in pages]
     briefs, brief_versions = _briefs(app, account) if profile == BRIEF_PROFILE else (None, {})
     if briefs is not None:
         evidence = _page_evidence(app, [p["id"] for p in page_list if p["full"]])
         page_list = [{**p, "evidence": evidence.get(p["id"], [])} for p in page_list]
     today = datetime.now(UTC).date().isoformat()
-    while True:  # 답이 출력 한도에서 잘리면 노트를 반으로 줄여 다시. 뺀 노트는 표시가 없어 다음 드림이 읽는다
-        try:
-            out, usage = app.llm.dream(profile, episodes, page_list, today, briefs=briefs)
-        except OutputTruncated as e:
-            with app.db.tx() as s:
-                metering.record_usage(s, e.usage, account, profile, job_id)
-            if len(episodes) == 1:
-                raise
-            episodes = episodes[: len(episodes) // 2]
-            continue
-        with app.db.tx() as s:
-            metering.record_usage(s, usage, account, profile, job_id)
-        break
+    out, episodes = _ask(app, account, profile, job_id, episodes, page_list, today, briefs)
 
     ep_ids = {e["id"] for e in episodes}
-    held_before = _held(app, ep_ids)
     seen_page = {(p["type"], p["slug"]): p for p in pages}
+    shown = {(p["type"], p["slug"]) for p in page_list if p["full"]}
+    writes, known, kept, held, unseen = _assign(out, ep_ids, profile, seen_page, shown)
+    if unseen:  # 요약만 본 페이지에 대한 답이 있었다 → 그 페이지를 본문으로 보여 주며 이 실행에서 한 번만 더 묻는다
+        taken = {(w.type, w.slug) for w, _ in writes}
+        again = _ask_again(app, account, profile, job_id, episodes, seen_page, today, unseen, taken)
+        writes, known, kept = writes + again.writes, known + again.known, kept + again.kept
+        settled = {i for _, used in again.writes for i in used} | {i for i, _ in again.known} | set(again.kept)
+        held |= set(unseen) - settled  # 다시 물어도 반영하지 못한 노트는 보류
+        log.info(
+            "dream %s: %d notes pointed at pages shown as summary only, %d settled when asked again", profile, len(unseen), len(settled)
+        )
+
     pinned = {k for k, p in seen_page.items() if p["pinned"]}
-    assigned: set[int] = set()
-    writes, cards, held = [], [], set()
-    kept_pinned: list[int] = []
-
-    def claim(ids):
-        ok = [i for i in ids if i in ep_ids and i not in assigned]
-        assigned.update(ok)
-        return ok
-
-    for w in out.writes:
-        ids = [i for i in w.episode_ids if i in ep_ids and i not in assigned]
-        if not ids:
-            continue
-        bad = (not SLUG_RE.match(w.slug)) or (w.type == "entity" and w.slug in OWNER_SLUGS and profile != "personal")
-        if bad:
-            held.update(claim(ids))
-            continue
-        if (w.type, w.slug) in pinned:  # 고정 페이지는 고치지 않는다. 노트는 일회성처럼 남겨 검색에는 나온다
-            kept_pinned.extend(claim(ids))
-            continue
-        if len(w.current) > MAX_CURRENT:  # 다음 드림에서 page_split 카드로 다시 (지시문)
-            held.update(claim(ids))
-            continue
-        writes.append((w, claim(ids)))
-    known = []
-    for k in out.already_known:
-        if (k.type, k.slug) in seen_page and claim([k.episode_id]):
-            known.append((k.episode_id, seen_page[(k.type, k.slug)]))
-    kept = claim(out.kept) + kept_pinned
-    held.update(claim(out.held))
-    held.update(ep_ids - assigned)  # 모델이 빠뜨린 노트는 보류
-
     written = {(w.type, w.slug) for w, _ in writes}
+    hidden = set(seen_page) - shown  # 이미 있는데 첫 호출에서 요약만 보여 준 페이지
+    cards = []
     for c in out.cards:
         if c.kind == "brief_edit" and profile != BRIEF_PROFILE:
             continue
@@ -257,8 +227,8 @@ def _run(app, account, profile, run_id, job_id, include_legacy=False) -> dict:
         if payload is None or payload.get("target_profile", "same") != "same":  # 공용 합치기는 R1 우회라 드림이 못 낸다
             continue
         touched = {(t, slug) for t, slug, _ in card_pages(c.kind, payload)}
-        # 고정 페이지, 그리고 이번 드림이 쓰는 페이지는 건드리지 않는다 (카드가 쓰기 전 본문으로 덮어쓰지 않게)
-        if touched & (pinned | written):
+        # 고정 페이지, 이번 드림이 쓰는 페이지(카드가 쓰기 전 본문으로 덮어쓰지 않게), 본문을 못 본 페이지는 건드리지 않는다
+        if touched & (pinned | written | hidden):
             continue
         base = None
         pg = payload.get("page") or payload.get("source")
@@ -385,6 +355,166 @@ def _run(app, account, profile, run_id, job_id, include_legacy=False) -> dict:
         "held": len(held),
         "summary": out.summary[:500],
     }
+
+
+def _near_pages(s, account: str, profile: str, episode_ids: list[int]) -> dict[int, set[int]]:
+    """노트마다 가까운 페이지 id: 노트 첫 조각과 가장 가까운 페이지 조각 NEAR_CHUNKS개가 속한 페이지."""
+    ec = Chunk.__table__.alias("ec")
+    pc = Chunk.__table__.alias("pc")
+    nearest = lateral(
+        select(pc.c.source_id.label("page_id"))
+        .where(pc.c.account == account, pc.c.profile == profile, pc.c.source_type == "page")
+        .order_by(pc.c.embedding.cosine_distance(ec.c.embedding))
+        .limit(NEAR_CHUNKS)
+    )
+    rows = s.execute(
+        select(ec.c.source_id, nearest.c.page_id)
+        .select_from(ec)
+        .join(nearest, literal(True))
+        .where(ec.c.source_type == "episode", ec.c.source_id.in_(episode_ids), ec.c.chunk_index == 0)
+    ).all()
+    near: dict[int, set[int]] = {}
+    for episode_id, page_id in rows:
+        near.setdefault(episode_id, set()).add(page_id)
+    return near
+
+
+def _pick(episodes: list[dict], near: dict[int, set[int]], held: set[int]) -> tuple[list[dict], set[int]]:
+    """이번에 읽을 노트와 본문으로 보여 줄 페이지 id를 고른다 (페이지가 FULL_PAGES장을 넘을 때).
+
+    읽는 순서대로, 가까운 페이지를 모두 본문으로 보여 줄 수 있는 동안만 노트를 넣는다. 첫 노트는 늘 들어간다.
+    넘친 새 노트부터는 읽지 않는다. 표시가 없어 run()이 바로 이어 걸고, 그때는 그 노트가 앞에 서서 자리를 얻는다.
+    보류 노트는 넘쳐도 빼지 않는다. 표시가 이미 있어 이어 걸리지 않는데, 다시 읽지 않아 하루 지난 표시가 남으면
+    예약(enqueue_due)이 드림을 끝없이 다시 건다. 그래서 예전처럼 다 읽되 그 노트의 가까운 페이지는 자리가 남을 때만
+    본문으로 보여 준다 (요약만 본 페이지에 대한 답은 _assign이 걸러 낸다)."""
+    picked: list[dict] = []
+    full: set[int] = set()
+    for e in episodes:
+        pages = near.get(e["id"], set())
+        if not picked or len(full | pages) <= FULL_PAGES:
+            full |= pages
+        elif e["id"] not in held:
+            break
+        picked.append(e)
+    return picked, full
+
+
+def _ask(
+    app, account, profile, job_id, episodes: list[dict], page_list: list[dict], today: str, briefs: dict[str, str] | None
+) -> tuple[DreamOutput, list[dict]]:
+    """모델을 부르고 쓴 양을 적는다. 답과 함께, 실제로 읽힌 노트를 돌려준다.
+
+    답이 출력 한도에서 잘리면 노트를 반으로 줄여 다시 부른다. 노트 하나로도 잘리면 OutputTruncated.
+    첫 호출에서 뺀 노트는 표시가 없어 다음 드림이 읽는다."""
+    while True:
+        try:
+            out, usage = app.llm.dream(profile, episodes, page_list, today, briefs=briefs)
+        except OutputTruncated as e:
+            with app.db.tx() as s:
+                metering.record_usage(s, e.usage, account, profile, job_id)
+            if len(episodes) == 1:
+                raise
+            episodes = episodes[: len(episodes) // 2]
+            continue
+        with app.db.tx() as s:
+            metering.record_usage(s, usage, account, profile, job_id)
+        return out, episodes
+
+
+class _Assigned(NamedTuple):
+    """모델의 답 하나에서 노트마다 정한 갈 곳. 노트 번호는 이 가운데 한 곳에만 있다."""
+
+    writes: list[tuple[PageWrite, list[int]]]  # 반영할 쓰기와 그 근거 노트
+    known: list[tuple[int, dict]]  # 이미 있는 사실: (노트, 그 사실이 있는 페이지)
+    kept: list[int]
+    held: set[int]
+    unseen: dict[int, PageKey]  # 요약만 본 페이지에 대한 답이라 받지 않은 노트 → 그 페이지
+
+
+def _assign(
+    out: DreamOutput, ep_ids: set[int], profile: str, seen_page: dict[PageKey, dict], shown: set[PageKey], taken: Collection[PageKey] = ()
+) -> _Assigned:
+    """모델의 답에서 노트마다 갈 곳을 하나씩 정한다.
+
+    shown: 이 호출에서 본문을 보여 준 페이지. 이미 있는 페이지인데 여기 없으면 모델은 제목과 요약만 본 것이다.
+    그 페이지에 대한 쓰기(쓴 본문이 기존 본문을 통째로 대신한다)와 "이미 있음"(노트가 기본 검색에서 숨는다)은 받지 않는다.
+    taken: 이 실행이 앞선 답으로 이미 쓰기로 한 페이지. 한 실행에서 한 페이지는 한 번만 쓰므로 또 쓰려는 노트는 보류한다."""
+    assigned: set[int] = set()
+    writes: list[tuple[PageWrite, list[int]]] = []
+    known: list[tuple[int, dict]] = []
+    kept_pinned: list[int] = []
+    held: set[int] = set()
+    unseen: dict[int, PageKey] = {}
+
+    def claim(ids):
+        ok = [i for i in ids if i in ep_ids and i not in assigned]
+        assigned.update(ok)
+        return ok
+
+    for w in out.writes:
+        ids = [i for i in w.episode_ids if i in ep_ids and i not in assigned]
+        if not ids:
+            continue
+        key = (w.type, w.slug)
+        page = seen_page.get(key)
+        bad = (not SLUG_RE.match(w.slug)) or (w.type == "entity" and w.slug in OWNER_SLUGS and profile != "personal")
+        if bad or key in taken:
+            held.update(claim(ids))
+            continue
+        if page and page["pinned"]:  # 고정 페이지는 고치지 않는다. 노트는 일회성처럼 남겨 검색에는 나온다
+            kept_pinned.extend(claim(ids))
+            continue
+        if page and key not in shown:
+            unseen.update(dict.fromkeys(claim(ids), key))
+            continue
+        if len(w.current) > MAX_CURRENT:  # 다음 드림에서 page_split 카드로 다시 (지시문)
+            held.update(claim(ids))
+            continue
+        writes.append((w, claim(ids)))
+    for k in out.already_known:
+        key = (k.type, k.slug)
+        if key not in seen_page:
+            continue
+        if key not in shown:
+            unseen.update(dict.fromkeys(claim([k.episode_id]), key))
+        elif claim([k.episode_id]):
+            known.append((k.episode_id, seen_page[key]))
+    kept = claim(out.kept) + kept_pinned
+    held.update(claim(out.held))
+    held.update(ep_ids - assigned)  # 모델이 빠뜨린 노트는 보류
+    return _Assigned(writes, known, kept, held, unseen)
+
+
+def _ask_again(
+    app,
+    account,
+    profile,
+    job_id,
+    episodes: list[dict],
+    seen_page: dict[PageKey, dict],
+    today: str,
+    unseen: dict[int, PageKey],
+    taken: set[PageKey],
+) -> _Assigned:
+    """요약만 본 페이지에 대해 답한 노트만 가지고, 그 페이지를 본문으로 보여 주며 한 번 더 묻는다.
+
+    이때도 본문은 FULL_PAGES장까지만 보여 준다 (넘친 노트는 묻지 않는다). 브리프는 주지 않고 이 답의 카드는 받지 않는다.
+    여기서 받지 못한 노트(묻지 않은 노트, 또 요약만 본 페이지나 이미 쓰기로 한 페이지를 건드린 노트)는 부르는 쪽이 보류한다."""
+    notes: list[dict] = []
+    targets: set[PageKey] = set()
+    for e in episodes:
+        key = unseen.get(e["id"])
+        if key is None or (key not in targets and len(targets) == FULL_PAGES):
+            continue
+        targets.add(key)
+        notes.append(e)
+    page_list = [{**p, "full": key in targets} for key, p in seen_page.items()]
+    try:
+        out, notes = _ask(app, account, profile, job_id, notes, page_list, today, None)
+    except OutputTruncated:  # 노트 하나로도 잘린다. 첫 답까지 버리지 않게 이 노트들만 보류로 돌린다
+        log.warning("dream %s: second ask cut at the output limit; %d notes held", profile, len(notes))
+        return _Assigned([], [], [], set(), {})
+    return _assign(out, {e["id"] for e in notes}, profile, seen_page, targets, taken)
 
 
 def _briefs(app, account: str) -> tuple[dict[str, str], dict[str, int]]:

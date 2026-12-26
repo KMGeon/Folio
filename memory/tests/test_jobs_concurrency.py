@@ -7,6 +7,8 @@ import os
 import signal
 import threading
 import time
+import uuid
+from datetime import UTC, datetime
 
 import pytest
 
@@ -66,6 +68,45 @@ def test_expired_lease_is_reclaimed_and_old_worker_cannot_finish(short_lease):
     assert runner.heartbeat(app, first) is False
     assert runner.finish(app, second, None) is True
     assert _jobs(app)[0]["status"] == "done"
+
+
+def _results(app):
+    with app.db.raw_tx() as c:
+        return c.execute("select status, result from memory_jobs order by id").fetchall()
+
+
+def test_only_the_worker_holding_the_lease_records_a_result(short_lease):
+    app = short_lease
+    _enqueue(app, 1)
+    first = runner.claim(app, "dead")
+    with app.db.raw_tx() as c:
+        c.execute("update memory_jobs set locked_at = now() - interval '5 seconds'")
+    second = runner.claim(app, "other")
+    assert first is not None and second is not None
+    assert runner.finish(app, first, None, result={"notes": 9, "skipped": 9}) is False
+    assert _results(app) == [{"status": "running", "result": None}]  # 늦게 돌아온 옛 작업자의 결과는 남지 않는다
+    assert runner.finish(app, second, None, result={"notes": 1, "skipped": 0}) is True
+    assert _results(app) == [{"status": "done", "result": {"notes": 1, "skipped": 0}}]
+
+
+def test_result_is_stored_as_plain_json_and_a_huge_one_is_only_marked(app):
+    _enqueue(app, 4)
+    small, huge, odd, empty = (runner.claim(app) for _ in range(4))
+    run_id, started = uuid.UUID("11111111-2222-4333-8444-555555555555"), datetime(2026, 1, 2, 3, 4, 5, tzinfo=UTC)
+    assert runner.finish(app, small, None, result={"run_id": run_id, "started": started, "pages": [1, 2]})
+    assert runner.finish(app, huge, None, result={"pages": list(range(3000))})  # JSON으로 약 17,000자: 한도 8,000자를 넘는다
+    assert runner.finish(app, odd, None, result={("a", "b"): 1})  # JSON으로 못 바꾸는 결과여도 작업은 끝난다
+    assert runner.finish(app, empty, None)  # 결과 없이 끝난 작업
+    done = _results(app)
+    assert [j["status"] for j in done] == ["done", "done", "done", "done"]
+    assert [j["result"] for j in done] == [
+        {"run_id": "11111111-2222-4333-8444-555555555555", "started": "2026-01-02 03:04:05+00:00", "pages": [1, 2]},
+        {"truncated": True},
+        {"unserializable": True},
+        None,
+    ]
+    with app.db.raw_tx() as c:  # 결과가 없으면 JSON null이 아니라 빈 칸(NULL)이다
+        assert c.execute("select count(*) as n from memory_jobs where result is null").fetchone()["n"] == 1
 
 
 def test_heartbeat_keeps_long_job_leased(short_lease, monkeypatch):
