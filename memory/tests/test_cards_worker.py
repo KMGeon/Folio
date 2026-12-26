@@ -1,9 +1,14 @@
 import json
 
+import pytest
+
 from folio_memory_server.ingest import episodes
 from folio_memory_server.pages import cards, dream
 from folio_memory_server.privacy import service as redact
+from folio_memory_server.providers.base import OutputTruncated, Usage
+from folio_memory_server.providers.llm.schemas import CardProposal, DreamOutput, PageWrite, UsedRef
 from folio_memory_server.search import reindex as reindex_mod
+from folio_memory_server.search import service as search
 from folio_memory_server.worker import queue as jobs
 from folio_memory_server.worker import runner as worker
 
@@ -459,6 +464,224 @@ def test_brief_card_unknown_scope_dropped_and_agent_scope_kept(app):
     assert r["cards"] == 1
     with app.db.raw_tx() as conn:
         assert conn.execute("select payload->>'scope' as s from memory_cards").fetchone()["s"] == "claude-code"
+
+
+# ── 본문을 보지 못한 페이지: 드림은 한 번에 15장까지만 본문을 보여 준다 ──
+
+
+def _note(app, body, key):
+    return episodes.add_episode(app, account="acct", profile="personal", kind="event", body=body, idempotency_key=key)[0]
+
+
+def _twenty_pages(app):
+    """페이지 20장(p0 ~ p19, 본문 한 줄씩). 드림이 한 번에 본문을 다 보여 줄 수 없는 수다."""
+    with app.db.raw_tx() as conn:
+        for i in range(20):
+            conn.execute(
+                """insert into memory_pages (account, profile, type, slug, title, summary, current)
+                                  values ('acct', 'personal', 'work', %s, %s, %s, %s)""",
+                (f"p{i}", f"p{i}", f"원래사실{i}", f"- 원래사실{i} 값은 {i * 111}"),
+            )
+    reindex_mod.reindex(app, "acct")
+    return {f"p{i}": f"- 원래사실{i} 값은 {i * 111}" for i in range(20)}
+
+
+def _bodies(app):
+    with app.db.raw_tx() as conn:
+        return {r["slug"]: r["current"] for r in conn.execute("select slug, current from memory_pages").fetchall()}
+
+
+def _marks(app, eid):
+    with app.db.raw_tx() as conn:
+        return [r["outcome"] for r in conn.execute("select outcome from memory_episode_marks where episode_id=%s", (eid,)).fetchall()]
+
+
+def _answer(**kw):
+    return DreamOutput(**{"writes": [], "already_known": [], "kept": [], "held": [], "cards": [], "summary": "", **kw})
+
+
+def test_dream_over_many_pages_keeps_every_original_line(app, monkeypatch):
+    """페이지 20장에 페이지마다 새 노트 1개. 본문을 다 보여 줄 수 없으니 여러 번에 나눠 정리하고, 어느 페이지도 원래 줄을 잃지 않는다."""
+    before = _twenty_pages(app)
+    for i in range(20):
+        _note(app, f"[work/p{i}] 추가사실{i} 값은 {i * 7}", f"new{i}")
+    real, shown = app.llm.dream, []
+
+    def watching(profile, eps, pages, today, briefs=None):  # 가짜 모델은 그대로 두고, 본문이 몇 장 보였는지만 적는다
+        shown.append(sum(1 for p in pages if p["full"]))
+        return real(profile, eps, pages, today, briefs=briefs)
+
+    monkeypatch.setattr(app.llm, "dream", watching)
+    first = dream.run(app, "acct", "personal")
+    assert [slug for slug, body in _bodies(app).items() if before[slug] not in body] == []  # 원래 줄을 잃은 페이지
+    assert 0 < first["notes_read"] < 20  # 가까운 페이지를 본문으로 다 보여 줄 수 있는 노트만 읽었다
+    worker.drain(app)  # 안 읽은 노트가 남아 이어 걸린 드림을 끝까지 돌린다
+    after = _bodies(app)
+    for i in range(20):
+        old, new = after[f"p{i}"].split("\n")
+        assert old == before[f"p{i}"] and new.startswith(f"- 추가사실{i} 값은 {i * 7} (")
+    assert max(shown) <= 15
+    with app.db.raw_tx() as conn:
+        assert conn.execute("select count(*) as n from memory_episode_marks where outcome='used'").fetchone()["n"] == 20
+
+
+def test_write_to_a_page_shown_as_summary_only_is_dropped(app, monkeypatch):
+    """요약만 본 페이지에 쓴 본문은 반영하지 않는다 (쓴 본문이 기존 본문을 통째로 대신하기 때문). 다시 물어도 같으면 노트를 보류한다."""
+    before = _twenty_pages(app)
+    eid = _note(app, "완전히 다른 새 사실 하나", "n1")
+
+    def model(profile, eps, pages, today, briefs=None):  # 부를 때마다 본문이 안 보인 페이지를 골라 새 줄만 쓴다
+        blind = next(p for p in pages if not p["full"])
+        w = PageWrite(type="work", slug=blind["slug"], title="t", summary="s", current="- 새 사실만", change="추가", episode_ids=[eid])
+        return _answer(writes=[w]), None
+
+    monkeypatch.setattr(app.llm, "dream", model)
+    r = dream.run(app, "acct", "personal")
+    assert (r["pages_changed"], r["used"], r["held"]) == (0, 0, 1)
+    assert _bodies(app) == before and _marks(app, eid) == ["held"]
+
+
+def test_note_for_a_summary_only_page_is_asked_again_with_the_body(app, monkeypatch):
+    """요약만 본 페이지에 쓰려던 노트는 그 페이지를 본문으로 보여 주며 한 번 더 묻고, 그 답이 기존 줄을 살렸으면 반영한다."""
+    before = _twenty_pages(app)
+    eid = _note(app, "완전히 다른 새 사실 하나", "n1")
+    asks = []  # 호출마다 (읽은 노트, 본문이 보인 페이지)
+
+    def model(profile, eps, pages, today, briefs=None):
+        full = {p["slug"]: p["current"] for p in pages if p["full"]}
+        asks.append(([e["id"] for e in eps], full))
+        if len(asks) == 1:  # 첫 답: 요약만 본 페이지에 새 줄만 쓴다
+            slug, current = next(p["slug"] for p in pages if not p["full"]), "- 새 사실만"
+        else:  # 둘째 답: 이제 보이는 본문에 새 줄을 더한다
+            slug = next(iter(full))
+            current = full[slug] + "\n- 새 사실 하나"
+        w = PageWrite(type="work", slug=slug, title=slug, summary="s", current=current, change="추가", episode_ids=[eid])
+        return _answer(writes=[w]), None
+
+    monkeypatch.setattr(app.llm, "dream", model)
+    r = dream.run(app, "acct", "personal")
+    (_, first), (again, second) = asks
+    (target,) = second  # 둘째 호출은 그 노트만, 첫 답이 가리킨 페이지 한 장만 본문으로
+    assert again == [eid] and target not in first and second == {target: before[target]}
+    assert _bodies(app) == {**before, target: before[target] + "\n- 새 사실 하나"}
+    assert (r["pages_changed"], r["used"], r["held"]) == (1, 1, 0) and _marks(app, eid) == ["used"]
+
+
+def test_already_known_on_a_summary_only_page_does_not_hide_the_note(app, monkeypatch):
+    """요약만 보고 "이미 있는 사실"이라고 한 노트는 used로 표시하지 않는다. 표시하면 어느 페이지에도 없는 사실이 기본 검색에서 숨는다."""
+    _twenty_pages(app)
+    eid = _note(app, "백업 버킷 이름은 zebra-vault-77 이다", "n1")
+
+    def model(profile, eps, pages, today, briefs=None):
+        blind = next(p for p in pages if not p["full"])
+        return _answer(already_known=[UsedRef(episode_id=eid, type="work", slug=blind["slug"])]), None
+
+    monkeypatch.setattr(app.llm, "dream", model)
+    r = dream.run(app, "acct", "personal")
+    assert (r["used"], r["held"]) == (0, 1) and _marks(app, eid) == ["held"]
+    found = search.search(app, account="acct", profiles=["personal"], include_shared=False, query="zebra-vault-77")["results"]
+    assert f"episode:{eid}" in [x["id"] for x in found]
+
+
+def test_card_touching_a_summary_only_page_is_not_made(app, monkeypatch):
+    """요약만 본 페이지를 합치는 카드는 만들지 않는다 (합친 본문이 대상 본문을 대신한다). 본문을 본 페이지의 카드는 그대로 만든다."""
+    before = _twenty_pages(app)
+    eid = _note(app, "일회성 기록", "n1")
+    seen = {}
+
+    def model(profile, eps, pages, today, briefs=None):
+        ref = lambda p: {"type": "work", "slug": p["slug"]}  # noqa: E731
+        read = next(p for p in pages if p["full"])
+        a, b, c = [p for p in pages if not p["full"]][:3]
+        seen.update(read=read["slug"])
+        payloads = [
+            ("page_merge", {"source": ref(a), "target": ref(b), "merged_current": "- 요약만 보고 쓴 합친 본문"}),
+            ("page_merge", {"source": ref(read), "target": ref(c), "merged_current": "- 한쪽만 보고 쓴 합친 본문"}),
+            ("page_edit", {"page": ref(read), "title": "새 제목"}),
+        ]
+        out_cards = [CardProposal(kind=kind, title="t", reason="r", payload_json=json.dumps(payload)) for kind, payload in payloads]
+        return _answer(kept=[eid], cards=out_cards), None
+
+    monkeypatch.setattr(app.llm, "dream", model)
+    r = dream.run(app, "acct", "personal")
+    assert r["cards"] == 1 and r["auto_applied"] == {"applied": 1} and _card_status(app) == {"page_edit": "applied"}
+    assert _bodies(app) == before
+    with app.db.raw_tx() as conn:
+        assert conn.execute("select count(*) as n from memory_pages where status='merged'").fetchone()["n"] == 0
+        assert conn.execute("select title from memory_pages where slug=%s", (seen["read"],)).fetchone()["title"] == "새 제목"
+
+
+def test_second_answer_cannot_write_a_page_the_first_answer_writes(app, monkeypatch):
+    """한 실행에서 한 페이지는 한 번만 쓴다. 다시 물은 답이 첫 답이 쓰기로 한 페이지를 또 쓰려 하면 그 노트는 보류한다."""
+    before = _twenty_pages(app)
+    a, b = _note(app, "새 주제의 첫 사실", "n1"), _note(app, "새 주제의 둘째 사실", "n2")
+    asks = []
+
+    def model(profile, eps, pages, today, briefs=None):
+        asks.append([e["id"] for e in eps])
+        fresh = lambda current, ids: PageWrite(  # noqa: E731
+            type="work", slug="fresh", title="새 주제", summary="s", current=current, change="추가", episode_ids=ids
+        )
+        if len(asks) == 1:  # 첫 답: a는 새 페이지에, b는 요약만 본 페이지에
+            blind = next(p for p in pages if not p["full"])
+            w = PageWrite(type="work", slug=blind["slug"], title="t", summary="s", current="- 둘째만", change="추가", episode_ids=[b])
+            return _answer(writes=[fresh("- 첫 사실", [a]), w]), None
+        return _answer(writes=[fresh("- 둘째 사실", [b])]), None  # 둘째 답: b도 그 새 페이지에
+
+    monkeypatch.setattr(app.llm, "dream", model)
+    r = dream.run(app, "acct", "personal")
+    assert asks == [[a, b], [b]]
+    assert _bodies(app) == {**before, "fresh": "- 첫 사실"}
+    assert (r["pages_changed"], r["used"], r["held"]) == (1, 1, 1) and (_marks(app, a), _marks(app, b)) == (["used"], ["held"])
+
+
+@pytest.mark.parametrize(("room", "used"), [(1, 1), (0, 0)], ids=["half", "none"])
+def test_second_ask_is_halved_when_cut_and_its_cost_is_recorded(app, monkeypatch, room, used):
+    """다시 묻는 호출도 답이 잘리면 노트를 반으로 줄이고, 잘린 호출까지 쓴 양을 적는다. 끝내 묻지 못한 노트는 보류하고 첫 답은 그대로 반영한다."""
+    before = _twenty_pages(app)
+    a, b, c = (_note(app, f"새 사실 {k}", f"n{k}") for k in "abc")
+    cost = Usage("fake", "m", "dream", 10, 10)
+    target = {}  # 노트 → 첫 답이 가리킨 (요약만 본) 페이지
+
+    def model(profile, eps, pages, today, briefs=None):
+        ids = [e["id"] for e in eps]
+        if not target:  # 첫 답: a·b는 요약만 본 페이지 두 장에 나눠 쓰고, c는 일회성으로 둔다
+            target.update(zip((a, b), [p["slug"] for p in pages if not p["full"]][:2], strict=True))
+            current = dict.fromkeys(target.values(), "- 새 사실만")
+        elif len(ids) > room:  # 다시 묻는 호출: 노트가 room개보다 많으면 답이 잘린다
+            raise OutputTruncated("dream", cost)
+        else:
+            current = {p["slug"]: p["current"] + "\n- 새 사실" for p in pages if p["full"]}
+        writes = [
+            PageWrite(type="work", slug=target[i], title="t", summary="s", current=current[target[i]], change="추가", episode_ids=[i])
+            for i in ids
+            if i in target
+        ]
+        return _answer(writes=writes, kept=[i for i in ids if i not in target]), cost
+
+    monkeypatch.setattr(app.llm, "dream", model)
+    r = dream.run(app, "acct", "personal")
+    assert (r["notes_read"], r["used"], r["kept"], r["held"]) == (3, used, 1, 2 - used)
+    assert _bodies(app) == ({**before, target[a]: before[target[a]] + "\n- 새 사실"} if used else before)
+    assert (_marks(app, a), _marks(app, b), _marks(app, c)) == (["used"] if used else ["held"], ["held"], ["kept"])
+    with app.db.raw_tx() as conn:  # 첫 호출 1번 + 다시 묻는 호출 2번 (잘린 것도 돈이 나갔으므로 적는다)
+        assert conn.execute("select count(*) as n from memory_usage where purpose='dream'").fetchone()["n"] == 3
+
+
+def test_held_notes_are_reread_even_when_their_pages_cannot_all_be_shown(app):
+    """보류 노트는 가까운 페이지를 본문으로 다 보여 줄 수 없어도 다시 읽는다. 빼면 하루 지난 보류 표시가 남아 예약이 드림을 끝없이 다시 건다."""
+    _twenty_pages(app)
+    for i in range(20):
+        _note(app, f"아마 [work/p{i}] 추가사실{i} 값은 {i * 7}", f"maybe{i}")  # 가짜 모델은 '아마'가 든 노트를 보류한다
+    dream.run(app, "acct", "personal")
+    worker.drain(app)
+    with app.db.raw_tx() as conn:
+        assert conn.execute("select count(*) as n from memory_episode_marks where outcome='held'").fetchone()["n"] == 20
+        conn.execute("update memory_episode_marks set marked_at = now() - interval '2 days'")
+    assert dream.enqueue_due(app) == 1  # 하루 지난 보류가 있다 → 드림 예약
+    (done,) = worker.drain(app)
+    assert (done["result"]["notes_read"], done["result"]["held"]) == (20, 20)
+    assert dream.enqueue_due(app) == 0  # 20개 모두 다시 읽혀 표시가 새로워졌다 → 더 걸지 않는다
 
 
 # ── 가리기: 메모에서 옮겨 간 글을 끝까지 따라간다 ──
