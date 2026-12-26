@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import time
+from collections.abc import Callable
 from typing import Any
 
 import httpx
@@ -14,28 +15,44 @@ RETRY_STATUS = frozenset({408, 409, 429, 500, 502, 503, 504, 529})
 
 
 class ProviderError(RuntimeError):
-    """AI 회사가 거절했거나 닿지 않는다. message는 그대로 화면에 보여도 된다 (키는 가렸다)."""
+    """AI 회사가 거절했거나 닿지 않는다. message는 그대로 화면에 보여도 된다 (키는 가렸다).
 
-    def __init__(self, label: str, status: int | None, message: str):
+    code는 회사가 거절한 까닭에 붙인 이름이다 (없으면 None). 글은 바뀔 수 있어, 까닭을 가릴 때는 code와 status를 먼저 본다."""
+
+    def __init__(self, label: str, status: int | None, message: str, code: str | None = None):
         super().__init__(f"{label}: {message}" + (f" (HTTP {status})" if status else ""))
-        self.status = status
+        self.status, self.message, self.code = status, message, code
 
 
-def _message(r: httpx.Response) -> str:
+def _refusal(r: httpx.Response) -> tuple[str, str | None]:
+    """거절 응답에서 (보여 줄 글, 오류 코드)."""
+    msg = code = None
     try:
         body = r.json()
         err = body.get("error") if isinstance(body, dict) else None
-        msg = err.get("message") if isinstance(err, dict) else None
+        if isinstance(err, dict):
+            msg, code = err.get("message"), err.get("code")
         msg = msg or (body.get("detail") if isinstance(body, dict) else None)
     except ValueError:
-        msg = None
-    return redact(str(msg or "요청이 거절되었습니다"))[:500]
+        pass
+    return redact(str(msg or "요청이 거절되었습니다"))[:500], code if isinstance(code, str) else None
 
 
 def call(
-    client: httpx.Client, label: str, method: str, url: str, *, headers: dict[str, str], json: Any = None, params: dict | None = None
+    client: httpx.Client,
+    label: str,
+    method: str,
+    url: str,
+    *,
+    headers: dict[str, str],
+    json: Any = None,
+    params: dict | None = None,
+    refused: Callable[[ProviderError], ProviderError] | None = None,
 ) -> dict:
-    """JSON 하나를 주고받는다. 붐비거나(429) 잠깐 아픈 서버(5xx)는 쉬었다 다시, 나머지는 ProviderError."""
+    """JSON 하나를 주고받는다. 붐비거나(429) 잠깐 아픈 서버(5xx)는 쉬었다 다시, 나머지는 ProviderError.
+
+    refused: 거절 응답으로 만든 오류를 회사마다 더 좁은 오류로 바꾼다 (예: 입력이 너무 길다는 거절).
+    """
     for attempt in range(ATTEMPTS):
         last = attempt == ATTEMPTS - 1
         try:
@@ -51,7 +68,8 @@ def call(
             time.sleep(2**attempt)
             continue
         if r.is_error:
-            raise ProviderError(label, r.status_code, _message(r))
+            error = ProviderError(label, r.status_code, *_refusal(r))
+            raise refused(error) if refused else error
         try:
             body = r.json()
         except ValueError:

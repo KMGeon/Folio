@@ -86,6 +86,10 @@ const STATS: MemoryStats = {
   by_kind: { note: 12000, event: 2838 },
   pending_cards: 0,
   last_dream_at: ago(6 * MINUTE),
+  held_notes: 0,
+  skipped_notes_7d: 0,
+  failed_jobs: 0,
+  stale_dream_runs: 0,
 };
 
 const STANDUP: Standup = {

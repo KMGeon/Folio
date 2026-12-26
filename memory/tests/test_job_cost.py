@@ -7,7 +7,7 @@ import pytest
 from folio_memory_server.extract import service as extract
 from folio_memory_server.ingest import episodes
 from folio_memory_server.pages import dream
-from folio_memory_server.providers.base import OutputTruncated, Usage
+from folio_memory_server.providers.base import InputTooLong, OutputTruncated, Usage
 from folio_memory_server.providers.llm.anthropic import AnthropicLLM
 from folio_memory_server.worker import queue as jobs
 from folio_memory_server.worker import runner
@@ -106,6 +106,25 @@ def test_truncated_extract_splits_and_keeps_every_line(app, monkeypatch):
     assert _usage_rows(app, "extract") == 7  # 잘린 호출도 돈이 나갔으므로 적는다
 
 
+def test_input_too_long_for_the_model_splits_and_keeps_every_line(app, monkeypatch):
+    """회사가 입력이 길다고 거절하면 같은 크기로 다시 보내지 않고, 반으로 나눠 끝까지 뽑는다."""
+    _lines(app, 40)
+    real, calls = app.llm.extract, []
+
+    def call(lines, repo, today):
+        calls.append(len(lines))
+        if len(lines) > 10:  # 줄이 10개를 넘으면 모델의 입력 한도를 넘는다
+            raise InputTooLong("fake", 400, "prompt is too long")
+        return real(lines, repo, today)
+
+    monkeypatch.setattr(app.llm, "extract", call)
+    runner.schedule(app)
+    done = runner.drain(app)
+    assert (done[0]["kind"], done[0]["result"]["notes"]) == ("extract", 40)  # 작업이 실패로 닫히지 않는다
+    assert calls == [40, 20, 10, 10, 20, 10, 10]
+    assert _usage_rows(app, "extract") == 4  # 거절된 요청은 돈이 나가지 않아 사용량에 없다
+
+
 def test_truncated_dream_reads_fewer_notes_and_leaves_the_rest(app, monkeypatch):
     for i in range(4):
         episodes.add_episode(app, account="acct", profile="personal", kind="event", body=f"[work/p{i}] 사실 {i}", idempotency_key=f"e{i}")
@@ -117,7 +136,10 @@ def test_truncated_dream_reads_fewer_notes_and_leaves_the_rest(app, monkeypatch)
         assert c.execute("select count(*) as n from memory_jobs where kind='dream' and status='queued'").fetchone()["n"] == 1
 
 
-@pytest.mark.parametrize(("stop", "text"), [("max_tokens", '{"notes": [{"bo'), ("max_tokens", '{"notes": []}')])
+@pytest.mark.parametrize(
+    ("stop", "text"),
+    [("max_tokens", '{"notes": [{"bo'), ("max_tokens", '{"notes": []}'), ("model_context_window_exceeded", '{"notes": [{"bo')],
+)
 def test_anthropic_reports_a_cut_answer(stop, text):
     llm = AnthropicLLM("k", "m1", "m2")
     resp = SimpleNamespace(

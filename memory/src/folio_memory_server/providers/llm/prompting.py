@@ -16,6 +16,14 @@ from .schemas import DreamOutput, Extraction, StandupOutput, standup_prompt
 EXTRACT_TOKENS = 8000
 DREAM_TOKENS = 32000
 STANDUP_TOKENS = 4000
+# 추출에 주는 줄 하나의 글자 상한. SDK가 저장하는 줄 상한(folio_memory.transcripts.MAX_TEXT)과 같은 값이라 SDK가 올린 줄은 끝까지 간다.
+# 다른 클라이언트는 더 긴 줄을 보낼 수 있어 상한은 남긴다.
+EXTRACT_LINE_CHARS = 8000
+
+
+def extract_line(ln: dict) -> str:
+    """추출 요청 글에 들어가는 줄 하나. 추출이 입력 크기를 잴 때도 이 모양으로 잰다."""
+    return f"[{ln['line_uuid']}] {ln['role']}: {ln['text'][:EXTRACT_LINE_CHARS]}"
 
 
 class PromptLLM(ABC):
@@ -27,10 +35,10 @@ class PromptLLM(ABC):
 
     @abstractmethod
     def _parse[T: BaseModel](self, model: str, system: str, user: str, schema: type[T], purpose: str, max_tokens: int) -> tuple[T, Usage]:
-        """모델을 한 번 불러 schema 모양의 답을 받는다. 출력 한도에서 잘리면 OutputTruncated."""
+        """모델을 한 번 불러 schema 모양의 답을 받는다. 출력 한도에서 잘리면 OutputTruncated, 입력이 한도를 넘어 거절되면 InputTooLong."""
 
     def extract(self, lines: list[dict], repo: str | None, today: str):
-        body = "\n".join(f"[{ln['line_uuid']}] {ln['role']}: {ln['text'][:4000]}" for ln in lines)
+        body = "\n".join(extract_line(ln) for ln in lines)
         user = f"오늘: {today}\n저장소: {repo or '(없음)'}\n\n세션 기록:\n{body}"
         return self._parse(self.extract_model, in_language(EXTRACT_SYSTEM, self.language), user, Extraction, "extract", EXTRACT_TOKENS)
 

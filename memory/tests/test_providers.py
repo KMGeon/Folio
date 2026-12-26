@@ -2,13 +2,16 @@
 
 import json
 
+import anthropic
 import httpx
+import httpx2
 import pytest
 
 from folio_memory_server.providers import gemini, http, openai
-from folio_memory_server.providers.base import DIM, OutputTruncated
+from folio_memory_server.providers.base import DIM, InputTooLong, OutputTruncated
 from folio_memory_server.providers.http import ProviderError
-from folio_memory_server.providers.llm.prompting import strict_schema
+from folio_memory_server.providers.llm.anthropic import AnthropicLLM
+from folio_memory_server.providers.llm.prompting import PromptLLM, strict_schema
 from folio_memory_server.providers.llm.schemas import DreamOutput, Extraction, StandupOutput
 from folio_memory_server.providers.voyage import VoyageEmbedder
 
@@ -110,6 +113,100 @@ def test_a_cut_answer_is_told_apart(llm, answer):
     with pytest.raises(OutputTruncated) as e:
         llm("k", "m", "m", client).extract(LINES, None, "2026-01-01")
     assert e.value.usage.output_tokens == 7
+
+
+def refused(company, status, body):
+    """회사가 status·body로 거절했을 때 추출이 내는 오류와, 그동안 보낸 요청 수. body가 글이면 JSON이 아닌 답이다."""
+    how = {"json": body} if isinstance(body, dict) else {"text": body}
+    if company == "anthropic":  # 이 SDK는 httpx2를 쓴다
+        seen = []
+
+        def handle(request):
+            seen.append(request)
+            return httpx2.Response(status, **how)
+
+        llm = AnthropicLLM("k", "m", "m")
+        llm.client = anthropic.Anthropic(api_key="k", http_client=httpx2.Client(transport=httpx2.MockTransport(handle)))
+    else:
+        client, seen = server(httpx.Response(status, **how))
+        llm = {"openai": openai.OpenAILLM, "gemini": gemini.GeminiLLM}[company]("k", "m", "m", client)
+    with pytest.raises(ProviderError) as e:
+        llm.extract(LINES, None, "2026-01-01")
+    return e.value, len(seen)
+
+
+@pytest.mark.parametrize(
+    ("company", "status", "body"),
+    [
+        (
+            "anthropic",
+            400,
+            {
+                "type": "error",
+                "error": {"type": "invalid_request_error", "message": "prompt is too long: 1200000 tokens > 1000000 maximum"},
+            },
+        ),
+        ("anthropic", 413, "Request Entity Too Large"),
+        (
+            "openai",
+            400,
+            {
+                "error": {
+                    "message": "Your input exceeds the context window of this model.",
+                    "type": "invalid_request_error",
+                    "param": "input",
+                    "code": "context_length_exceeded",
+                }
+            },
+        ),
+        ("openai", 413, "Request Entity Too Large"),
+        ("gemini", 413, "Request Entity Too Large"),
+    ],
+)
+def test_an_input_too_long_for_the_model_is_told_apart(company, status, body):
+    error, asked = refused(company, status, body)
+    assert type(error) is InputTooLong and error.status == status
+    assert asked == 1  # 같은 크기로 다시 보내지 않는다. 줄여서 다시 보내는 것은 부르는 쪽의 일이다
+
+
+@pytest.mark.parametrize(
+    ("company", "body"),
+    [
+        ("anthropic", {"type": "error", "error": {"type": "invalid_request_error", "message": "max_tokens: Field required"}}),
+        (
+            "openai",
+            {
+                "error": {
+                    "message": "The requested model 'nope' does not exist.",
+                    "type": "invalid_request_error",
+                    "param": "model",
+                    "code": "model_not_found",
+                }
+            },
+        ),
+        ("gemini", {"error": {"code": 400, "message": "Invalid JSON payload received.", "status": "INVALID_ARGUMENT"}}),
+    ],
+)
+def test_other_bad_requests_stay_plain_errors(company, body):
+    error, _ = refused(company, 400, body)
+    assert type(error) is ProviderError and error.status == 400
+
+
+class Seen(PromptLLM):
+    """모델을 부르지 않고, 보낼 글만 잡아 둔다."""
+
+    def _parse(self, model, system, user, schema, purpose, max_tokens):
+        self.user = user
+        return schema(notes=[]), None
+
+
+def test_a_long_line_is_read_to_its_end():
+    """SDK는 줄을 8,000자까지 저장한다. 7,000자 줄의 끝에 적힌 결론도 모델에 간다."""
+    llm = Seen("m", "m")
+    llm.extract([{"line_uuid": "u1", "role": "assistant", "text": "가" * 7000 + " 결론: 포트는 8080"}], None, "2026-01-01")
+    assert llm.user.endswith("결론: 포트는 8080")
+    llm.extract([{"line_uuid": "u1", "role": "assistant", "text": "가" * 8000 + "상한 밖"}], None, "2026-01-01")
+    assert llm.user.endswith("가" * 8000)  # 다른 클라이언트가 보낸 더 긴 줄은 8,000자에서 자른다
 
 
 @pytest.mark.parametrize(

@@ -213,7 +213,11 @@ export const API_RESPONSES: Record<string, string> = {
     "note": 2
   },
   "pending_cards": 0,
-  "last_dream_at": "2026-12-24T13:56:00+00:00"
+  "last_dream_at": "2026-12-24T13:56:00+00:00",
+  "held_notes": 0,
+  "skipped_notes_7d": 0,
+  "failed_jobs": 0,
+  "stale_dream_runs": 0
 }`,
   "profiles": `{
   "profiles": [

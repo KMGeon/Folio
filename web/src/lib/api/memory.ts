@@ -63,6 +63,14 @@ export interface MemoryStats {
   by_kind: Record<string, number>;
   pending_cards: number;
   last_dream_at: string | null;
+  /** Notes the dream put on hold. */
+  held_notes: number;
+  /** Notes that extraction made in the last 7 days but did not keep. */
+  skipped_notes_7d: number;
+  /** Background jobs that ended as failed. */
+  failed_jobs: number;
+  /** Dream runs still marked running after the job lease time has passed. */
+  stale_dream_runs: number;
 }
 
 export interface ProfileInfo {

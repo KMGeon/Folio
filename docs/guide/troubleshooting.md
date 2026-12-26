@@ -81,6 +81,10 @@ docker compose exec memory folio-memory-server doctor
 
 `"ok": true`면 정상입니다.
 
+`"ok": false`면 `checks`에서 `bad`가 0이 아닌 항목을 봅니다. 항목마다 `description`에 무엇을 본 검사인지 적혀 있습니다.
+
+`held_over_limit`은 [보류한 노트](dream.md#노트를-어떻게-나누나)가 150개를 넘는 칸의 수입니다. 드림은 한 번에 노트를 150개까지만 읽고 아직 읽지 않은 노트를 먼저 읽으므로, 150개를 넘는 만큼은 앞의 보류가 풀릴 때까지 다시 읽히지 않습니다. 보류한 노트는 지워지지 않고 검색에도 그대로 나옵니다.
+
 ## 그래도 안 되면
 
 GitHub 이슈에 남겨 주세요: https://github.com/KMGeon/Folio/issues
