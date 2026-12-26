@@ -11,8 +11,8 @@ from sqlalchemy.orm import Session, aliased
 
 from folio_memory_server.admin import metering
 from folio_memory_server.ai import config, crypto, reindex
-from folio_memory_server.db.models import AiKey, Chunk, Job
-from folio_memory_server.providers.base import DIM
+from folio_memory_server.db.models import AiKey, AiSettings, Chunk, Job
+from folio_memory_server.providers.base import DIM, Usage
 from folio_memory_server.providers.registry import PROVIDERS, ProviderId, build_llm
 
 
@@ -34,6 +34,7 @@ def view(app) -> dict[str, Any]:
                 "label": p.label,
                 "llm": p.llm is not None,
                 "embed": p.embedder is not None,
+                "preset": vars(p.preset) if p.preset else None,
                 "key": vars(cfg.info[pid]) if pid in cfg.info else None,
             }
             for pid, p in PROVIDERS.items()
@@ -64,19 +65,69 @@ def models(app, provider: ProviderId) -> dict[str, list[str]]:
         return PROVIDERS[provider].models(_key(app, provider), client)
 
 
-def save_key(app, provider: ProviderId, key: str) -> None:
-    secret = app.settings.secret_key
-    if secret is None:
+def _checked_key(app, provider: ProviderId, key: str) -> str:
+    """저장해도 되는 키인지 회사에 물어본다. 틀린 키면 ProviderError."""
+    if app.settings.secret_key is None:
         raise Refused("서버에 MEMORY_SECRET_KEY가 없어 키를 저장할 수 없습니다. 서버 설정에 넣거나 키를 환경 변수로 주세요")
     key = key.strip()
     if not key.isascii() or not key.isprintable() or " " in key:
         raise Refused("API 키 모양이 아닙니다. 앞뒤에 다른 글자가 섞이지 않았는지 확인해 주세요")
     with httpx.Client(timeout=20) as client:
-        PROVIDERS[provider].models(key, client)  # 틀린 키면 여기서 ProviderError
-    values = {"sealed": crypto.seal(secret, provider, key), "hint": key[-4:], "updated_at": func.now()}
+        PROVIDERS[provider].models(key, client)
+    return key
+
+
+def _store_key(s: Session, app, provider: ProviderId, key: str) -> None:
+    values = {"sealed": crypto.seal(app.settings.secret_key, provider, key), "hint": key[-4:], "updated_at": func.now()}
+    s.execute(insert(AiKey).values(provider=provider, **values).on_conflict_do_update(index_elements=[AiKey.provider], set_=values))
+
+
+def save_key(app, provider: ProviderId, key: str) -> None:
+    key = _checked_key(app, provider, key)
     with app.db.tx() as s:
         r = config.row(s, lock=True)
-        s.execute(insert(AiKey).values(provider=provider, **values).on_conflict_do_update(index_elements=[AiKey.provider], set_=values))
+        _store_key(s, app, provider, key)
+        r.version += 1
+        _wake(s)
+
+
+def setup(app, provider: ProviderId, new_keys: dict[ProviderId, str], account: str) -> None:
+    """회사 하나와 키로 정리와 검색을 한 번에 켠다. 키와 모델이 모두 맞을 때만 한꺼번에 저장한다.
+
+    검색용 모델이 이미 있으면 바꾸지 않는다: 바꾸면 모든 기억을 다시 보내 색인을 만들어야 하므로 save_embed로 따로 고른다.
+    """
+    preset = PROVIDERS[provider].preset
+    if preset is None:
+        raise Refused(f"{PROVIDERS[provider].label}에는 정리용 모델이 없습니다")
+    with app.db.tx() as s:
+        cfg = config.load(s, app.settings)
+    embed = None if cfg.embed or cfg.next_embed else config.EmbedChoice(preset.embed_provider, preset.embed_model)
+    have = {**cfg.keys, **new_keys}
+    if provider not in have:
+        raise Refused(f"{PROVIDERS[provider].label} API 키를 넣어 주세요")
+    if embed and embed.provider not in have:
+        label = PROVIDERS[embed.provider].label
+        raise Refused(f"{PROVIDERS[provider].label}에는 검색용 모델이 없어 {label} API 키가 하나 더 필요합니다")
+
+    checked: dict[ProviderId, str] = {pid: _checked_key(app, pid, key) for pid, key in new_keys.items()}
+    keys: dict[ProviderId, str] = {**cfg.keys, **checked}
+    if cfg.llm and cfg.llm.provider == cfg.llm.dream_provider == provider:
+        llm = cfg.llm  # 같은 회사에 키만 더했다. 손으로 고른 모델을 기본값으로 되돌리지 않는다
+    else:
+        llm = config.LlmChoice(provider, preset.extract_model, provider, preset.dream_model)
+    usages = build_llm(keys, llm).check()
+    if embed:
+        usages.append(_check_embed(keys[embed.provider], embed))
+
+    with app.db.tx() as s:
+        r = config.row(s, lock=True)
+        for u in usages:
+            metering.record_usage(s, u, account, None)
+        for pid, key in checked.items():
+            _store_key(s, app, pid, key)
+        _set_llm(r, llm)
+        if embed and not (r.embed_provider or r.next_embed_provider):  # 확인하는 사이에 누가 골랐으면 그대로 둔다
+            _set_embed(s, app, r, embed)
         r.version += 1
         _wake(s)
 
@@ -105,34 +156,48 @@ def save_llm(app, choice: config.LlmChoice, account: str) -> None:
         for u in usages:
             metering.record_usage(s, u, account, None)
         r = config.row(s, lock=True)
-        r.llm_provider, r.extract_model = choice.provider, choice.extract_model
-        r.dream_provider, r.dream_model = choice.dream_provider, choice.dream_model
+        _set_llm(r, choice)
         r.version += 1
         _wake(s)
+
+
+def _set_llm(r: AiSettings, choice: config.LlmChoice) -> None:
+    r.llm_provider, r.extract_model = choice.provider, choice.extract_model
+    r.dream_provider, r.dream_model = choice.dream_provider, choice.dream_model
 
 
 def save_embed(app, provider: ProviderId, model: str, account: str) -> None:
-    make = PROVIDERS[provider].embedder
-    if make is None:
+    if PROVIDERS[provider].embedder is None:
         raise Refused(f"{PROVIDERS[provider].label}에는 검색용 모델이 없습니다. 검색용은 OpenAI, Gemini, Voyage 가운데 골라 주세요")
     choice = config.EmbedChoice(provider, model)
-    vecs, usage = make(_key(app, provider), model).embed(["연결 확인"], "query")
-    if len(vecs[0]) != DIM:
-        raise Refused(f"이 모델은 {DIM:,}차원 벡터를 내지 않아 쓸 수 없습니다 (받은 차원: {len(vecs[0]):,})")
+    usage = _check_embed(_key(app, provider), choice)
     with app.db.tx() as s:
-        usage.purpose = "check"
         metering.record_usage(s, usage, account, None)
         r = config.row(s, lock=True)
-        r.next_embed_provider = r.next_embed_model = None
-        if s.scalar(select(exists().where(Chunk.embed_model != choice.label))):
-            cfg = config.load(s, app.settings)
-            if cfg.embed != choice:
-                r.next_embed_provider, r.next_embed_model = provider, model
-            reindex.enqueue(s, app.settings.default_account)
-        else:  # 색인이 비었거나 이미 이 모델이다 → 바로 바꾼다
-            r.embed_provider, r.embed_model = provider, model
+        _set_embed(s, app, r, choice)
         r.version += 1
         _wake(s)
+
+
+def _check_embed(key: str, choice: config.EmbedChoice) -> Usage:
+    make = PROVIDERS[choice.provider].embedder
+    assert make is not None
+    vecs, usage = make(key, choice.model).embed(["연결 확인"], "query")
+    if len(vecs[0]) != DIM:
+        raise Refused(f"이 모델은 {DIM:,}차원 벡터를 내지 않아 쓸 수 없습니다 (받은 차원: {len(vecs[0]):,})")
+    usage.purpose = "check"
+    return usage
+
+
+def _set_embed(s: Session, app, r: AiSettings, choice: config.EmbedChoice) -> None:
+    """검색용 모델을 정한다. 다른 모델로 만든 색인이 있으면 다시 만들 작업을 걸고, 그동안은 옛 모델로 찾는다."""
+    r.next_embed_provider = r.next_embed_model = None
+    if s.scalar(select(exists().where(Chunk.embed_model != choice.label))):
+        if config.load(s, app.settings).embed != choice:
+            r.next_embed_provider, r.next_embed_model = choice.provider, choice.model
+        reindex.enqueue(s, app.settings.default_account)
+    else:  # 색인이 비었거나 이미 이 모델이다 → 바로 바꾼다
+        r.embed_provider, r.embed_model = choice.provider, choice.model
 
 
 def _wake(s: Session) -> None:

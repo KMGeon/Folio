@@ -7,7 +7,7 @@ from fastapi import APIRouter, Depends, HTTPException
 from folio_memory_server.admin.auth import Principal
 from folio_memory_server.ai import service
 from folio_memory_server.ai.config import LlmChoice
-from folio_memory_server.ai.schemas import AiOut, EmbedIn, KeyIn, LlmIn, ModelsOut
+from folio_memory_server.ai.schemas import AiOut, EmbedIn, KeyIn, LlmIn, ModelsOut, SetupIn
 from folio_memory_server.providers.http import ProviderError
 from folio_memory_server.providers.registry import ProviderId
 from folio_memory_server.shared.deps import admin
@@ -46,6 +46,13 @@ def put_key(provider: ProviderId, body: KeyIn, _: Principal = Depends(admin)):
 @router.delete("/keys/{provider}", response_model=AiOut)
 def delete_key(provider: ProviderId, _: Principal = Depends(admin)):
     _do(service.delete_key, provider)
+    return service.view(A())
+
+
+@router.put("/setup", response_model=AiOut)
+def put_setup(body: SetupIn, p: Principal = Depends(admin)):
+    keys = {pid: k.get_secret_value() for pid, k in ((body.provider, body.key), ("voyage", body.voyage_key)) if k}
+    _do(service.setup, body.provider, keys, p.account)
     return service.view(A())
 
 

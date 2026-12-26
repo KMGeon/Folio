@@ -14,7 +14,7 @@ from folio_memory_server.providers.base import NotConfigured, Usage
 from folio_memory_server.providers.fake import FakeEmbedder
 from folio_memory_server.providers.http import ProviderError
 from folio_memory_server.providers.llm.fake import FakeLLM
-from folio_memory_server.providers.registry import PROVIDERS, Provider, embed_label
+from folio_memory_server.providers.registry import PROVIDERS, Preset, Provider, embed_label
 from folio_memory_server.search import service as search
 from folio_memory_server.worker import runner
 
@@ -53,7 +53,8 @@ def _provider(pid, embeds=True):
             raise ProviderError(pid, 401, "bad key")
         return {"llm": ["m1"], "embed": ["e1"] if embeds else []}
 
-    return Provider(pid, f"{pid}_api_key", models, LLM, Embedder if embeds else None)  # pyright: ignore[reportArgumentType]
+    preset = Preset("small", "big", pid if embeds else "voyage", "e1") if pid != "voyage" else None
+    return Provider(pid, f"{pid}_api_key", models, LLM, Embedder if embeds else None, preset=preset)  # pyright: ignore[reportArgumentType]
 
 
 @pytest.fixture
@@ -169,6 +170,59 @@ def test_notes_and_pages_can_come_from_different_companies(api, real, admin_h):
     assert llm.standup("2026-01-01", [], [], None)[1].model == "small"
     for pid in ("openai", "anthropic"):  # 어느 한쪽만 쓰는 키도 지울 수 없다
         assert api.delete(f"/api/memory/ai/keys/{pid}", headers=admin_h).status_code == 409
+
+
+def test_one_company_and_its_key_turn_everything_on(api, real, admin_h):
+    r = _save(api, admin_h, "setup", provider="openai", key=GOOD)
+    assert r.status_code == 200 and GOOD not in r.text
+    assert r.json()["llm"] == {"provider": "openai", "extract_model": "small", "dream_provider": "openai", "dream_model": "big"}
+    assert r.json()["embed"] == {"provider": "openai", "model": "e1"} and r.json()["switching"] is None
+    assert real.current().can_think and real.current().can_embed
+
+
+def test_a_company_without_search_needs_the_second_key_and_nothing_is_half_saved(api, real, admin_h):
+    def state():
+        v = service.view(real.current())
+        return v["llm"], v["embed"], [p["id"] for p in v["providers"] if p["key"]]
+
+    r = _save(api, admin_h, "setup", provider="anthropic", key=GOOD)
+    assert r.status_code == 409 and "voyage API 키가 하나 더 필요" in r.json()["detail"]
+    r = _save(api, admin_h, "setup", provider="anthropic", key=GOOD, voyage_key="wrong-key-99")
+    assert r.status_code == 422 and "wrong-key-99" not in r.text
+    assert _save(api, admin_h, "setup", provider="voyage", key=GOOD).status_code == 409
+    assert _save(api, admin_h, "setup", provider="openai").json()["detail"] == "openai API 키를 넣어 주세요"
+    assert state() == (None, None, [])
+    r = _save(api, admin_h, "setup", provider="anthropic", key=GOOD, voyage_key=GOOD)
+    assert r.status_code == 200 and state()[1:] == ({"provider": "voyage", "model": "e1"}, ["anthropic", "voyage"])
+
+
+def test_a_model_that_does_not_answer_saves_no_key(api, real, admin_h, monkeypatch):
+    broken = dataclasses.replace(PROVIDERS["openai"], preset=Preset("small", "nope", "openai", "e1"))
+    monkeypatch.setitem(PROVIDERS, "openai", broken)
+    assert _save(api, admin_h, "setup", provider="openai", key=GOOD).status_code == 422
+    v = service.view(real.current())
+    assert v["llm"] is None and v["embed"] is None and not any(p["key"] for p in v["providers"])
+
+
+def test_setup_again_keeps_the_search_index_and_the_models_picked_by_hand(indexed):
+    a = indexed.current()
+    service.setup(a, "gemini", {}, "acct")  # 이미 있는 키로 회사만 바꾼다
+    v = service.view(a)
+    assert v["llm"]["provider"] == v["llm"]["dream_provider"] == "gemini"
+    assert v["embed"] == {"provider": "openai", "model": "e1"} and v["switching"] is None  # 색인은 그대로
+    service.save_llm(a, ai_config.LlmChoice("gemini", "mine", "gemini", "mine2"), "acct")
+    service.setup(a, "gemini", {"voyage": GOOD}, "acct")
+    v = service.view(a)
+    assert (v["llm"]["extract_model"], v["llm"]["dream_model"]) == ("mine", "mine2") and v["embed"]["provider"] == "openai"
+    assert next(p for p in v["providers"] if p["id"] == "voyage")["key"]
+    assert runner.schedule(indexed.current())["switch_index"] == 0
+
+
+def test_every_company_that_tidies_has_a_whole_preset():
+    for pid, p in PROVIDERS.items():
+        assert (p.llm is None) == (p.preset is None), pid
+        if p.preset:
+            assert PROVIDERS[p.preset.embed_provider].embedder, pid
 
 
 def test_settings_saved_before_the_split_use_one_company(api, real, admin_h):
