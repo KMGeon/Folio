@@ -35,8 +35,12 @@ for (const width of [320, 390, 1023, 1440]) {
     await board.getByRole("button", { name: "디자인 관련 기억 보기" }).click();
     await expect(section.locator("[aria-live]")).toContainText("버튼 색");
     await board.getByRole("button", { name: "Codex가 남긴 기억 보기" }).click();
-    await expect(section.getByText("2.4×")).toBeVisible();
+    // A phone has no zoom steps: the way back is all it shows.
+    const all = section.getByRole("button", { name: "전체 보기" });
+    await expect(all).toBeVisible();
+    if (width >= 768) await expect(section.getByText("2.4×")).toBeVisible();
     await page.keyboard.press("Escape");
-    await expect(section.getByText("1×")).toBeVisible();
+    await expect(all).toHaveCount(0);
+    if (width >= 768) await expect(section.getByText("1×")).toBeVisible();
   });
 }

@@ -65,7 +65,8 @@ describe("the landing page", () => {
 
   test("the English page has no Korean left but the button that switches to it", () => {
     const { container } = show("en", <LandingPage locale="en" />);
-    screen.getByRole("button", { name: "한국어" }).remove();
+    // One in the header, one in the phone menu.
+    for (const button of screen.getAllByRole("button", { name: "한국어", hidden: true })) button.remove();
     expect(container.innerHTML).not.toMatch(HANGUL);
   });
 
@@ -90,6 +91,33 @@ describe("the landing page", () => {
     await userEvent.click(screen.getByRole("button", { name }));
     expect(document.cookie).toContain(`folio_locale=${next}`);
     expect(reload).toHaveBeenCalledOnce();
+  });
+});
+
+describe("installing", () => {
+  test("a command is copied whole, and a refusal is said", async () => {
+    const user = userEvent.setup();
+    show("en", <LandingPage locale="en" />);
+    const copy = screen.getByRole("button", { name: "Copy: Connect Claude Code" });
+    await user.click(copy);
+    expect(copy).toHaveTextContent("Copied");
+    expect(await navigator.clipboard.readText()).toBe(screen.getByRole("region", { name: "Connect Claude Code" }).textContent);
+    vi.spyOn(navigator.clipboard, "writeText").mockRejectedValue(new Error("refused"));
+    await user.click(copy);
+    expect(copy).toHaveTextContent("Could not copy");
+  });
+
+  test("a phone hands the quickstart to its share sheet, or copies the address without one", async () => {
+    const user = userEvent.setup();
+    show("en", <LandingPage locale="en" />);
+    const send = screen.getByRole("button", { name: "Send to my computer" });
+    await user.click(send);
+    expect(await navigator.clipboard.readText()).toBe("https://folio.test/docs/quickstart");
+    expect(screen.getByText("Link copied. Open it on your computer.")).toBeInTheDocument();
+    const share = vi.fn(async () => {});
+    vi.stubGlobal("navigator", Object.assign(Object.create(navigator), { share }));
+    await user.click(send);
+    expect(share).toHaveBeenCalledWith({ title: "folio", url: "https://folio.test/docs/quickstart" });
   });
 });
 

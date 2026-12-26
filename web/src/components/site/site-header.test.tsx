@@ -31,10 +31,10 @@ describe("SiteHeader", () => {
     expect(screen.getByRole("link", { name: "로그인" })).toHaveAttribute("href", "/home");
   });
 
-  test("the phone menu opens the same links and closes on a second click", async () => {
+  test("the phone menu opens the same links and sign-in, and closes on a second click", async () => {
     const user = setup();
     await user.click(screen.getByRole("button", { name: "메뉴 열기" }));
-    expect(linksIn("전체 메뉴")).toEqual(MENU);
+    expect(linksIn("전체 메뉴")).toEqual([...MENU, ["로그인", "/home"]]);
     await user.click(screen.getByRole("button", { name: "메뉴 닫기" }));
     expect(screen.queryByRole("navigation", { name: "전체 메뉴" })).toBeNull();
   });
@@ -58,7 +58,7 @@ describe("SiteHeader", () => {
   test("on the landing page the language button is there too, and the words follow the language", () => {
     render(<SiteHeader locale="en" signInHref="/login" installHref="#install" onLanding />);
     expect(linksIn("Site")).toEqual(MENU);
-    expect(screen.getByText("한국어")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "한국어" })).toBeInTheDocument();
     expect(screen.getByRole("link", { name: "Sign in" })).toHaveAttribute("href", "/login");
   });
 });

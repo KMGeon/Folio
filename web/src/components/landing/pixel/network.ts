@@ -8,7 +8,7 @@ import { bend, ink, Sheet, smooth, soft } from "./sheet";
 export type Cell = Spot & { r: number; id?: string };
 type Layout = { width: number; height: number; cells: readonly Cell[] };
 
-/** Where the rooms are, in art pixels. Wide from 1024px; stacked in two columns below that. */
+/** Where the rooms are, in art pixels. Wide from 1024px; stacked in two columns below that, low enough for a phone to show all eight at once. */
 export const WIDE: Layout = {
   width: 482,
   height: 300,
@@ -21,10 +21,10 @@ export const WIDE: Layout = {
 };
 export const NARROW: Layout = {
   width: 152,
-  height: 362,
+  height: 304,
   cells: [
-    { x: 39, y: 46, r: 35 }, { x: 113, y: 142, r: 35 }, { x: 39, y: 222, r: 35 }, { x: 113, y: 314, r: 35 },
-    { id: "codex", x: 113, y: 58, r: 35 }, { id: "claude", x: 39, y: 134, r: 36 }, { id: "antigravity", x: 113, y: 226, r: 35 }, { id: "mcp", x: 39, y: 308, r: 35 },
+    { x: 39, y: 39, r: 30 }, { x: 113, y: 119, r: 30 }, { x: 39, y: 187, r: 30 }, { x: 113, y: 263, r: 30 },
+    { id: "codex", x: 113, y: 48, r: 30 }, { id: "claude", x: 39, y: 113, r: 31 }, { id: "antigravity", x: 113, y: 190, r: 30 }, { id: "mcp", x: 39, y: 259, r: 30 },
   ],
 };
 

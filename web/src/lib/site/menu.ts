@@ -6,3 +6,6 @@ export const SITE_MENU = [
   { label: "Price", href: "/pricing" },
   { label: "Docs", href: "/docs" },
 ] as const;
+
+/** The landing page's first install button. Once it is off the screen, a phone's header offers its own. */
+export const HERO_ACTION = "hero-action";
