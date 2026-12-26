@@ -48,6 +48,8 @@ class Settings(BaseSettings):
     work_repo_patterns: tuple[str, ...] = ()
 
     extract_quiet_seconds: int = 1800
+    # 추출 한 번에 모델에 주는 세션 기록의 글자 수. 넘는 세션은 앞에서부터 이만큼씩 나눠 뽑는다 (줄 하나가 더 길면 그 줄만 따로)
+    extract_input_chars: int = Field(60000, ge=2000)
     dream_delay_seconds: int = 300
     dream_auto_apply: bool = True  # 드림이 낸 카드를 승인 없이 바로 반영 (끄면 웹에서 손으로 승인)
     job_lease_seconds: int = Field(900, gt=0)  # 작업자가 죽으면 이만큼 뒤 다른 작업자가 다시 가져간다

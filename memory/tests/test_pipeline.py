@@ -1,5 +1,7 @@
 """원문 → 추출 → 드림 → 검색 전체 흐름 (가짜 모델)."""
 
+import dataclasses
+
 import pytest
 from sqlalchemy.exc import StatementError
 
@@ -42,6 +44,17 @@ def saved(app):
 def count(app, table, where="true"):
     with app.db.raw_tx() as conn:
         return conn.execute(f"select count(*) as n from {table} where {where}").fetchone()["n"]
+
+
+def progress(app):
+    """세션마다 추출이 어느 줄(id)까지 갔는지."""
+    with app.db.raw_tx() as conn:
+        return [r["through_line_id"] for r in conn.execute("select through_line_id from memory_session_extracts").fetchall()]
+
+
+def with_budget(app, chars):
+    """추출 한 번에 모델에 주는 글자 예산만 바꾼 실행 묶음."""
+    return dataclasses.replace(app, settings=app.settings.model_copy(update={"extract_input_chars": chars}))
 
 
 def test_full_flow(client, app, admin_h):
@@ -251,6 +264,65 @@ def test_batch_with_two_profiles_is_written_all_or_nothing(client, app, admin_h,
         ("personal", "note:s1:u0", "포트는 8080으로 정했다 확실히", ["u0"]),
         ("work", "note:s1:u1", "회사 배포는 금요일에 하지 않는다", ["u1"]),
     ]
+
+
+def test_extract_gives_the_model_no_more_than_the_budget_at_once(client, app, admin_h, monkeypatch):
+    """세션이 길어도 한 번에 글자 예산까지만 모델에 준다. 모든 줄이 한 번씩 가고 진행 위치는 끝 줄에 선다."""
+    client.post("/api/sessions/s1/lines", headers=admin_h, json={"lines": lines(*["가" * 4000] * 40)})
+    asked, chars = [], []
+
+    def model(ls, repo, today):
+        asked.append([ln["line_uuid"] for ln in ls])
+        chars.append(sum(len(ln["text"]) for ln in ls))
+        return answer()
+
+    monkeypatch.setattr(app.llm, "extract", model)
+    extract.run(with_budget(app, 20000), "acct", "s1")
+    assert chars == [16000] * 10  # 4,000자 줄 넷씩. 다섯이면 줄 머리까지 20,000자를 넘는다
+    assert [u for uuids in asked for u in uuids] == [f"u{i}" for i in range(40)]
+    assert progress(app) == [40]
+
+
+def test_line_longer_than_the_budget_goes_alone(client, app, admin_h, monkeypatch):
+    client.post("/api/sessions/s1/lines", headers=admin_h, json={"lines": lines(*["가" * 4000] * 3)})
+    asked = []
+
+    def model(ls, repo, today):
+        asked.append([ln["line_uuid"] for ln in ls])
+        return answer()
+
+    monkeypatch.setattr(app.llm, "extract", model)
+    extract.run(with_budget(app, 2000), "acct", "s1")
+    assert asked == [["u0"], ["u1"], ["u2"]]
+    assert progress(app) == [3]
+
+
+def test_failed_batch_keeps_the_batches_before_it(client, app, admin_h, monkeypatch):
+    """묶음마다 노트와 진행 위치를 함께 남긴다. 셋째 묶음에서 모델이 실패해도 앞 두 묶음은 남고, 다시 돌리면 셋째부터 잇는다."""
+    client.post("/api/sessions/s1/lines", headers=admin_h, json={"lines": lines(*["가" * 4000] * 6)})
+    asked, down = [], [True]
+
+    def model(ls, repo, today):
+        uuids = [ln["line_uuid"] for ln in ls]
+        asked.append(uuids)
+        if down and "u4" in uuids:
+            raise RuntimeError("model down")
+        return answer(*[(f"{u}에서 정한 것", [u]) for u in uuids])
+
+    monkeypatch.setattr(app.llm, "extract", model)
+    small = with_budget(app, 10000)  # 4,000자 줄 둘씩 한 묶음
+    with pytest.raises(RuntimeError, match="model down"):
+        extract.run(small, "acct", "s1")
+    assert asked == [["u0", "u1"], ["u2", "u3"], ["u4", "u5"]]
+    assert [body for _, _, body, _ in saved(app)] == ["u0에서 정한 것", "u1에서 정한 것", "u2에서 정한 것", "u3에서 정한 것"]
+    assert progress(app) == [4]
+
+    down.clear()
+    r = extract.run(small, "acct", "s1")
+    assert asked[3:] == [["u4", "u5"]]  # 앞 두 묶음은 다시 묻지 않는다
+    assert (r["notes"], r["skipped"]) == (2, 0)
+    assert [body for _, _, body, _ in saved(app)][4:] == ["u4에서 정한 것", "u5에서 정한 것"]
+    assert progress(app) == [6]
 
 
 def test_quiet_window(client, app, admin_h, settings):

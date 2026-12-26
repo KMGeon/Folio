@@ -6,7 +6,7 @@ import time
 
 import anthropic
 
-from ..base import OutputTruncated, Usage
+from ..base import InputTooLong, OutputTruncated, Usage
 from ..http import ProviderError
 from .prompting import PromptLLM
 
@@ -28,7 +28,9 @@ class AnthropicLLM(PromptLLM):
                 output_config={"format": {"type": "json_schema", "schema": anthropic.transform_schema(schema)}},
             )
         except anthropic.APIStatusError as e:
-            raise ProviderError("Anthropic", e.status_code, _reason(e)) from None
+            reason = _reason(e)
+            kind = InputTooLong if _too_long(e.status_code, reason) else ProviderError
+            raise kind("Anthropic", e.status_code, reason) from None
         except anthropic.APIConnectionError:
             raise ProviderError("Anthropic", None, "연결할 수 없습니다") from None
         usage = Usage(
@@ -39,12 +41,21 @@ class AnthropicLLM(PromptLLM):
             resp.usage.output_tokens,
             latency_ms=int((time.perf_counter() - started) * 1000),
         )
-        if resp.stop_reason == "max_tokens":
+        # model_context_window_exceeded: 입력과 답을 더한 것이 문맥 창을 채워 답이 끊겼다. 문서대로 잘린 답으로 다룬다
+        if resp.stop_reason in ("max_tokens", "model_context_window_exceeded"):
             raise OutputTruncated(purpose, usage)
         answer = "".join(b.text for b in resp.content if b.type == "text")
         if resp.stop_reason == "refusal" or not answer:
             raise RuntimeError(f"{purpose}: stop_reason={resp.stop_reason}")
         return schema.model_validate_json(answer), usage
+
+
+def _too_long(status: int, reason: str) -> bool:
+    """입력이 한도를 넘어 거절됐는가. 413은 요청 바이트 한도, 400의 "prompt is too long"은 입력만으로 문맥 창을 넘은 것이다.
+
+    이 400에는 오류 코드가 없어 문서에 적힌 글로 가린다. 글이 바뀌면 지금까지처럼 ProviderError가 된다.
+    """
+    return status == 413 or (status == 400 and "prompt is too long" in reason.lower())
 
 
 def _reason(e: anthropic.APIStatusError) -> str:
