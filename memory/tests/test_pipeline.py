@@ -3,6 +3,7 @@
 from folio_memory_server.extract import service as extract
 from folio_memory_server.ingest import episodes
 from folio_memory_server.pages import dream
+from folio_memory_server.providers.llm.schemas import ExtractedNote
 from folio_memory_server.search import service as search
 from folio_memory_server.worker import runner as worker
 
@@ -99,6 +100,30 @@ def test_extract_progress_and_idempotency(client, app, admin_h):
         conn.execute("delete from memory_session_extracts")
     r = extract.run(app, "acct", "s9")
     assert r["notes"] == 0 and r["skipped"] == 2
+
+
+def test_worker_records_what_each_job_did(client, app, admin_h, monkeypatch):
+    """추출이 버린 노트 수는 작업이 끝나면 어디에도 없었다. 이제 memory_jobs.result에 남고 통계가 읽는다."""
+    client.post(
+        "/api/sessions/s5/lines", headers=admin_h, json={"lines": lines("첫 번째 확정 사실입니다 정말로", "두 번째 확정 사실입니다 정말로")}
+    )
+    real = app.llm.extract
+
+    def one_note_cites_a_missing_line(group, repo, today):
+        out, usage = real(group, repo, today)
+        out.notes.append(ExtractedNote(body="없는 줄을 근거로 댄 노트입니다", line_uuids=["no-such-line"]))
+        return out, usage
+
+    monkeypatch.setattr(app.llm, "extract", one_note_cites_a_missing_line)
+    assert [d["kind"] for d in worker.drain(app)] == ["extract", "dream"]
+    with app.db.raw_tx() as conn:
+        did = {j["kind"]: j["result"] for j in conn.execute("select kind, result from memory_jobs").fetchall()}
+        run = conn.execute("select id, summary from memory_runs").fetchone()
+    assert (did["extract"]["notes"], did["extract"]["skipped"]) == (2, 1)
+    assert (did["dream"]["notes_read"], did["dream"]["pages_changed"], did["dream"]["run_id"]) == (2, 1, str(run["id"]))
+    # 드림이 쓴 요약 글은 memory_runs에만 둔다. 가리기가 고치는 곳이 거기라, 작업 결과에 복사하면 가린 문구가 남는다
+    assert run["summary"] and "summary" not in did["dream"]
+    assert client.get("/api/memory/stats", headers=admin_h).json()["skipped_notes_7d"] == 1
 
 
 def test_quiet_window(client, app, admin_h, settings):

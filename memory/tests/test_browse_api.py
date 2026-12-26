@@ -1,12 +1,32 @@
-"""웹 화면용 읽기 API (CONTRACTS §3)."""
+"""웹 화면용 읽기 API (CONTRACTS §3)와 저장 상태 점검(doctor)."""
 
 from __future__ import annotations
 
+import dataclasses
+import json
+
+from folio_memory_server.admin import doctor
 from folio_memory_server.ingest import episodes
+from folio_memory_server.shared import state
 
 
 def _add(app, n, profile="personal", kind="event", body="노트", account="acct"):
     return episodes.add_episode(app, account=account, profile=profile, kind=kind, body=f"{body} {n}", idempotency_key=f"{account}:{n}")[0]
+
+
+def _hold(app, *episode_ids):
+    with app.db.raw_tx() as c:
+        for eid in episode_ids:
+            c.execute("insert into memory_episode_marks (episode_id, outcome) values (%s, 'held')", (eid,))
+
+
+def _job(app, kind, status, payload=None, result=None, days_ago=0, account="acct"):
+    with app.db.raw_tx() as c:
+        c.execute(
+            "insert into memory_jobs (account, kind, status, payload, result, finished_at) "
+            "values (%s, %s, %s, %s, %s, now() - make_interval(days => %s))",
+            (account, kind, status, json.dumps(payload or {}), None if result is None else json.dumps(result), days_ago),
+        )
 
 
 def test_episodes_keyset_pagination(client, app, make_key):
@@ -93,6 +113,72 @@ def test_stats_and_profiles(client, app, make_key):
     s = client.get("/api/memory/stats", headers=locked).json()
     assert s["episodes"] == 1 and s["pages"] == 0 and s["pending_cards"] == 0 and s["last_dream_at"] is None
     assert client.get("/api/memory/profiles", headers=locked).json()["profiles"] == [{"name": "personal", "episodes": 1, "pages": 0}]
+
+
+def test_stats_show_what_background_work_left_behind(client, app, make_key, monkeypatch):
+    """보류한 노트, 추출이 버린 노트, 실패한 작업, 멈춘 드림이 통계에 보인다. 잠긴 키에는 그 칸 것만."""
+    _hold(app, _add(app, 1), _add(app, 2), _add(app, 3, profile="work"), _add(app, 4, account="other"))
+    _add(app, 5)  # 표시가 없는 노트는 보류가 아니다
+    with app.db.raw_tx() as c:
+        for session, profile in (("s-personal", "personal"), ("s-work", "work")):
+            c.execute(
+                "insert into memory_raw_lines (account, profile, session_id, line_uuid, role, text) values ('acct', %s, %s, 'u1', 'user', '줄')",
+                (profile, session),
+            )
+        # 임대(기본 900초)보다 오래 실행 중이면 멈춘 드림이다. 10분 된 것과 이미 끝난 것은 아니다.
+        c.execute("insert into memory_runs (account, profile, started_at) values ('acct', 'personal', now() - interval '20 minutes')")
+        c.execute("insert into memory_runs (account, profile, started_at) values ('acct', 'work', now() - interval '10 minutes')")
+        c.execute("insert into memory_runs (account, profile, started_at) values ('other', 'personal', now() - interval '20 minutes')")
+        c.execute(
+            "insert into memory_runs (account, profile, status, started_at, finished_at) "
+            "values ('acct', 'personal', 'done', now() - interval '2 hours', now())"
+        )
+    _job(app, "extract", "done", {"session_id": "s-personal"}, {"notes": 3, "skipped": 2, "profiles": ["personal"]})
+    _job(app, "extract", "done", {"session_id": "s-work"}, {"notes": 1, "skipped": 4, "profiles": ["work"]})
+    _job(app, "extract", "done", {"session_id": "s-personal"})  # 결과를 남기기 전에 끝난 옛 작업은 0으로 친다
+    _job(app, "extract", "done", {"session_id": "s-personal"}, {"notes": 0, "skipped": 5, "profiles": ["personal"]}, days_ago=8)
+    _job(app, "extract", "done", {"session_id": "s-other"}, {"notes": 0, "skipped": 9, "profiles": ["personal"]}, account="other")
+    _job(app, "dream", "failed", {"profile": "personal"})
+    _job(app, "extract", "failed", {"session_id": "s-work"})
+    _job(app, "reindex", "failed")  # 칸이 없는 작업: 잠기지 않은 키에만 보인다
+    _job(app, "dream", "failed", {"profile": "personal"}, account="other")
+    _job(app, "dream", "done", {"profile": "personal"}, {"notes_read": 2, "skipped": 7})  # 추출이 아닌 작업의 숫자는 더하지 않는다
+
+    def left_behind(headers):
+        s = client.get("/api/memory/stats", headers=headers).json()
+        return {k: s[k] for k in ("held_notes", "skipped_notes_7d", "failed_jobs", "stale_dream_runs")}
+
+    assert left_behind(make_key()) == {"held_notes": 3, "skipped_notes_7d": 6, "failed_jobs": 3, "stale_dream_runs": 1}
+    assert left_behind(make_key(profile="personal")) == {"held_notes": 2, "skipped_notes_7d": 2, "failed_jobs": 1, "stale_dream_runs": 1}
+    assert left_behind(make_key(profile="work")) == {"held_notes": 1, "skipped_notes_7d": 4, "failed_jobs": 1, "stale_dream_runs": 0}
+    # 임대를 1시간으로 늘리면 20분 된 드림은 아직 멈춘 것이 아니다
+    patient = dataclasses.replace(app, settings=app.settings.model_copy(update={"job_lease_seconds": 3600}))
+    monkeypatch.setitem(state.STATE, "app", patient)
+    assert left_behind(make_key())["stale_dream_runs"] == 0
+
+
+def _held_notes(app, profile, n):
+    """보류 표시가 붙은 노트 n개. 점검은 표시와 노트만 보므로 색인 없이 표에만 넣는다."""
+    with app.db.raw_tx() as c:
+        c.execute(
+            "with e as (insert into memory_episodes (account, profile, kind, body, idempotency_key, content_hash) "
+            "select 'acct', %s, 'note', '보류한 노트', gen_random_uuid()::text, 'h' from generate_series(1, %s) returning id) "
+            "insert into memory_episode_marks (episode_id, outcome) select id, 'held' from e",
+            (profile, n),
+        )
+
+
+def test_doctor_counts_profiles_with_more_held_notes_than_a_dream_reads(app):
+    """드림은 한 번에 150개까지만 읽는다. 보류가 그보다 많은 칸은 뒤의 노트가 다시 읽히지 않는다."""
+
+    def over_limit():
+        return {c["name"]: c["bad"] for c in doctor.run(app.db)["checks"]}["held_over_limit"]
+
+    _held_notes(app, "personal", 150)
+    _held_notes(app, "work", 150)
+    assert over_limit() == 0
+    _held_notes(app, "work", 1)  # work만 151개
+    assert over_limit() == 1
 
 
 def test_read_endpoints_need_auth(client):

@@ -3,11 +3,13 @@
 - 여러 작업자가 떠도 같은 작업을 두 번 가져가지 않는다 (FOR UPDATE SKIP LOCKED).
 - 가져간 작업은 임대(lease)다. 실행 중에는 심장박동이 locked_at을 늘리고, 작업자가 죽어 박동이 멈추면
   임대가 끝난 뒤 다른 작업자가 다시 가져간다. 늦게 돌아온 옛 작업자의 결과 기록은 locked_by가 달라 무시된다.
+- 성공한 작업이 한 일(만든 노트·버린 노트 수 등)은 memory_jobs.result에 남고 통계(/stats)가 읽는다.
 - SIGTERM·SIGINT: 지금 작업은 끝내고 멈춘다.
 """
 
 from __future__ import annotations
 
+import json
 import logging
 import os
 import signal
@@ -33,6 +35,8 @@ from folio_memory_server.search import reindex
 
 log = logging.getLogger("folio_memory.worker")
 WORKER_ID = f"{socket.gethostname()}:{uuid.uuid4().hex[:6]}"
+RESULT_MAX = 8000  # memory_jobs.result에 남기는 결과의 한도 (JSON 글자 수)
+RESULT_TEXT = frozenset({"summary"})  # 결과 중 기억에서 나온 글 (드림 요약). memory_jobs에는 남기지 않는다
 
 
 def _lease(app) -> timedelta:
@@ -127,12 +131,31 @@ def run_job(app, job) -> dict:
     raise ValueError(f"unknown job kind {job['kind']}")
 
 
-def finish(app, job, error: str | None, retry_in: float | None = None) -> bool:
-    """결과 기록. 임대를 잃었으면(다른 작업자가 가져감) 아무것도 바꾸지 않고 False."""
+def _stored(result: Any) -> Any:
+    """작업이 돌려준 값을 memory_jobs.result에 남길 모양으로 바꾼다.
+
+    JSON이 못 담는 값(UUID·시각)은 글자로 바꾸고, 한도보다 크면 잘렸다는 표시만 남긴다.
+    드림이 쓴 요약 글은 뺀다: 기억에서 나온 글은 memory_runs.summary 한 곳에만 있어야 가리기가 빠짐없이 고친다."""
+    if isinstance(result, dict):
+        result = {k: v for k, v in result.items() if k not in RESULT_TEXT}
+    try:
+        text = json.dumps(result, default=str, ensure_ascii=False, allow_nan=False)
+    except (TypeError, ValueError):  # 글자가 아닌 키, NaN. 결과를 못 적는다고 이미 끝난 작업을 다시 돌리지는 않는다
+        return {"unserializable": True}
+    return json.loads(text) if len(text) <= RESULT_MAX else {"truncated": True}
+
+
+def finish(app, job, error: str | None, retry_in: float | None = None, result: Any = None) -> bool:
+    """결과 기록. 임대를 잃었으면(다른 작업자가 가져감) 아무것도 바꾸지 않고 False.
+
+    result: 성공한 작업이 돌려준 값. 통계(/stats)가 읽는다. 실패·재시도한 작업에는 남기지 않는다."""
     q = update(Job).where(Job.id == job["id"], Job.status == "running", Job.locked_by == job.get("locked_by"))
     with app.db.tx() as s:
         if error is None:
-            n = s.execute(q.values(status="done", finished_at=func.now(), last_error=None)).rowcount
+            done: dict[str, Any] = {"status": "done", "finished_at": func.now(), "last_error": None}
+            if result is not None:  # 없으면 칸을 비워 둔다 (None을 넣으면 JSON null이 들어간다)
+                done["result"] = _stored(result)
+            n = s.execute(q.values(**done)).rowcount
         elif retry_in is not None or job["attempts"] < job["max_attempts"]:
             delay = retry_in if retry_in is not None else min(30 * 2 ** (job["attempts"] - 1), 3600)
             values = dict(
@@ -216,7 +239,7 @@ def _execute(app, job) -> dict:
         log.warning("job %s failed: %s", job["id"], e)
         finish(app, job, f"{type(e).__name__}: {e}\n{traceback.format_exc()[-1500:]}")
         return {"job": job["id"], "kind": job["kind"], "error": str(e)}
-    finish(app, job, None)
+    finish(app, job, None, result=result)
     return {"job": job["id"], "kind": job["kind"], "result": result}
 
 

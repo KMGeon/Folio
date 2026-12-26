@@ -95,6 +95,13 @@ CHECKS: list[tuple[str, str, str]] = [
         "1시간 넘게 running인 드림",
         """select count(*) from memory_runs where status='running' and started_at < now() - interval '1 hour'""",
     ),
+    (
+        "held_over_limit",
+        "보류 노트가 150개를 넘는 칸 (드림은 한 번에 150개까지만 읽어, 넘는 만큼은 다시 읽히지 않는다)",
+        """select count(*) from (
+          select 1 from memory_episode_marks m join memory_episodes e on e.id = m.episode_id
+          where m.outcome='held' group by e.account, e.profile having count(*) > 150) t""",
+    ),
 ]
 
 STATS = {
