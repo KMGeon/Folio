@@ -1,9 +1,9 @@
 diff --git a/scripts/client_factory/folio_client.py b/scripts/client_factory/folio_client.py
 new file mode 100644
-index 0000000..60599b0
+index 0000000..f3c07e9
 --- /dev/null
 +++ b/scripts/client_factory/folio_client.py
-@@ -0,0 +1,108 @@
+@@ -0,0 +1,112 @@
 +"""Folio Memory client (self-hosted, https://github.com/KMGeon/Folio).
 +
 +One Folio profile per LoCoMo conversation. Each session is stored once as a
@@ -107,6 +107,10 @@ index 0000000..60599b0
 +                when = f"[{x['date'][:10]}] "
 +            title = f"{x['title']}: " if x.get("title") else ""
 +            out.append(f"- {when}{title}{x['text']}")
++            # 0.13.0+: notes behind a page that matched the question, in the line shape Folio's own plugin shows
++            for e in x.get("evidence") or []:
++                noted = f" ({e['date'][:10]})" if e.get("date") else ""
++                out.append(f"근거 노트{noted}: {' '.join(e['text'].split())}")
 +        return "\n".join(out)
 +
 +    def delete(self, user_id):
