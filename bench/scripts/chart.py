@@ -1,6 +1,6 @@
 """bench/results/locomo-*.json → README 용 막대그림 (PNG).
 
-    uv run --with matplotlib python bench/scripts/chart.py bench/results/locomo-2026-12-21.json docs/assets/benchmark-locomo.png [ko|en|ja|zh-CN]
+    uv run --with matplotlib python bench/scripts/chart.py bench/results/locomo-2026-12-28.json docs/assets/benchmark-locomo.png [ko|en|ja|zh-CN]
 
 첫 화면의 벤치마크 구간과 같은 저녁 숲 색이다: Folio 줄은 올리브 연두, 나머지는 흐린 이끼색. 세 칸이 같은 순서(정답률 높은 순)를 쓴다.
 """
@@ -32,7 +32,7 @@ TEXT = {  # 말마다: 글꼴, Folio 줄 이름 셋(FOLIO_ROWS 순서), 칸 제�
             ("질문당 넘긴 기억 (토큰)", "적을수록 싸고 빠름"),
             ("검색 시간 중앙값 (초)", "짧을수록 좋음"),
         ),
-        "note": "LoCoMo 질문 1,540개 · 답변·채점 claude-haiku-5-5 · mem0·Hindsight 오픈소스판 · 같은 맥에서 측정 (2026-12-21)",
+        "note": "LoCoMo 질문 1,540개 · 답변·채점 claude-haiku-5-5 · mem0·Hindsight 오픈소스판 · 같은 맥에서 측정 (Folio 0.13.0 2026-12-28, 나머지 2026-12-21)",
     },
     "en": {
         "font": "HelveticaNeue.ttc",
@@ -42,7 +42,7 @@ TEXT = {  # 말마다: 글꼴, Folio 줄 이름 셋(FOLIO_ROWS 순서), 칸 제�
             ("Memory per question (tokens)", "lower is cheaper"),
             ("Median search time (s)", "lower is better"),
         ),
-        "note": "LoCoMo, 1,540 questions · answered and graded by claude-haiku-5-5 · open-source mem0 and Hindsight · same Mac (2026-12-21)",
+        "note": "LoCoMo, 1,540 questions · answered and graded by claude-haiku-5-5 · open-source mem0 and Hindsight · same Mac (Folio 0.13.0 2026-12-28, others 2026-12-21)",
     },
     "ja": {
         "font": "ヒラギノ角ゴシック W3.ttc",
@@ -52,13 +52,13 @@ TEXT = {  # 말마다: 글꼴, Folio 줄 이름 셋(FOLIO_ROWS 순서), 칸 제�
             ("質問ごとの記憶量 (トークン)", "少ないほど安く速い"),
             ("検索時間の中央値 (秒)", "短いほど良い"),
         ),
-        "note": "LoCoMo 1,540問 · 回答と採点は claude-haiku-5-5 · mem0・Hindsight はオープンソース版 · 同じ Mac で測定 (2026-12-21)",
+        "note": "LoCoMo 1,540問 · 回答と採点は claude-haiku-5-5 · mem0・Hindsight はオープンソース版 · 同じ Mac で測定 (Folio 0.13.0 2026-12-28、ほか 2026-12-21)",
     },
     "zh-CN": {
         "font": "Hiragino Sans GB.ttc",
         "rows": ("Folio 页面 + 原文依据", "Folio 仅原文", "Folio 仅页面"),
         "panels": (("正确率 (%)", "越高越好"), ("每个问题的记忆量 (token)", "越少越省"), ("搜索时间中位数 (秒)", "越短越好")),
-        "note": "LoCoMo 1,540 个问题 · 由 claude-haiku-5-5 回答和评分 · mem0、Hindsight 为开源版 · 同一台 Mac 测量 (2026-12-21)",
+        "note": "LoCoMo 1,540 个问题 · 由 claude-haiku-5-5 回答和评分 · mem0、Hindsight 为开源版 · 同一台 Mac 测量 (Folio 0.13.0 2026-12-28，其余 2026-12-21)",
     },
 }
 

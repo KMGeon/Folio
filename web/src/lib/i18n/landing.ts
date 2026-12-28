@@ -61,9 +61,9 @@ const ko: LandingText = {
   },
   benchmark: {
     title: ["적게 읽고", "제대로 떠올립니다"],
-    lead: "공개 시험지 LoCoMo의 질문 1,540개를 같은 조건으로 물었습니다. 가장 정확한 곳은 Hindsight이고, Folio는 그 5분의 1만 읽고 82.7%를 맞혔습니다.",
+    lead: "공개 시험지 LoCoMo의 질문 1,540개를 같은 조건으로 물었습니다. 가장 정확한 곳은 Hindsight이고, Folio는 그 5분의 1만 읽고 83.6%를 맞혔습니다.",
     tokens: (count) => `질문당 ${count}토큰`,
-    note: "2026-12-21에 한 번씩 돌린 결과입니다. 82.7%는 원문 근거까지 함께 찾았을 때이고, 페이지만 보면 36.6%입니다. Hindsight와 mem0는 오픈소스판입니다.",
+    note: "한 번씩 돌린 결과입니다 (Folio 0.13.0은 2026-12-28, 나머지는 2026-12-21). 83.6%는 원문 근거까지 함께 찾았을 때이고, 페이지만 보면 55.0%입니다. Hindsight와 mem0는 오픈소스판입니다.",
     method: "측정 방법 보기",
   },
   install: {
@@ -131,9 +131,9 @@ const en: LandingText = {
   },
   benchmark: {
     title: ["Reads less,", "recalls well"],
-    lead: "We asked three systems the 1,540 questions of the public LoCoMo benchmark under the same conditions. Hindsight was the most accurate. Folio got 82.7% right while reading a fifth as much.",
+    lead: "We asked three systems the 1,540 questions of the public LoCoMo benchmark under the same conditions. Hindsight was the most accurate. Folio got 83.6% right while reading a fifth as much.",
     tokens: (count) => `${count} tokens a question`,
-    note: "One run each, on 2026-12-21. The 82.7% comes from searching pages together with their source notes; pages alone score 36.6%. Hindsight and mem0 are the open-source versions.",
+    note: "One run each: Folio 0.13.0 on 2026-12-28, the others on 2026-12-21. The 83.6% comes from searching pages together with their source notes; pages alone score 55.0%. Hindsight and mem0 are the open-source versions.",
     method: "See how we measured",
   },
   install: {

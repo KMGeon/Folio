@@ -3,10 +3,10 @@ import { cn } from "@/lib/utils";
 
 import { PixelScene } from "./pixel-scene";
 
-/** LoCoMo, 2026-12-21. The numbers and how they were made: docs/guide/benchmark.md. */
+/** LoCoMo: Folio 0.13.0 on 2026-12-28, the others on 2026-12-21. The numbers and how they were made: docs/guide/benchmark.md. */
 const RESULTS = [
   { system: "Hindsight", accuracy: 88.4, tokens: "45,312" },
-  { system: "Folio", accuracy: 82.7, tokens: "8,726" },
+  { system: "Folio", accuracy: 83.6, tokens: "8,930" },
   { system: "mem0", accuracy: 61.0, tokens: "2,885" },
 ];
 

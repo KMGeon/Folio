@@ -80,7 +80,7 @@ describe("the landing page", () => {
   test("the benchmark says plainly who came first", () => {
     show("en", <LandingPage locale="en" />);
     expect(screen.getByText(/Hindsight was the most accurate/)).toBeInTheDocument();
-    for (const score of ["88.4%", "82.7%", "61.0%"]) expect(screen.getByText(score)).toBeInTheDocument();
+    for (const score of ["88.4%", "83.6%", "61.0%"]) expect(screen.getByText(score)).toBeInTheDocument();
   });
 
   test.each([

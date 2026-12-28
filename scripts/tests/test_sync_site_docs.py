@@ -43,7 +43,7 @@ class ConvertTest(unittest.TestCase):
         got = json.loads(body.strip().removeprefix("```benchmark\n").removesuffix("```"))
         self.assertEqual(got["title"], "비교")
         self.assertEqual([r["system"] for r in got["rows"]][:2], ["Hindsight", "Folio 페이지 + 원문 근거"])
-        self.assertEqual(got["rows"][1], {"system": "Folio 페이지 + 원문 근거", "accuracy": 82.73, "tokens": 8726, "seconds": 0.571})
+        self.assertEqual(got["rows"][1], {"system": "Folio 페이지 + 원문 근거", "accuracy": 83.57, "tokens": 8930, "seconds": 0.545})
         self.assertEqual(images, set())
 
     def test_github_alert(self):
