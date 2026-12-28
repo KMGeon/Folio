@@ -1,4 +1,4 @@
-# LoCoMo 측정 설정 (2026-12-21)
+# LoCoMo 측정 설정 (Folio 2026-12-28, mem0 · Hindsight 2026-12-21)
 
 결과는 [`README.md`](README.md)에 있다.
 
@@ -7,7 +7,7 @@
 그림 원본은 [`docs/assets/benchmark-locomo-flow.drawio`](../docs/assets/benchmark-locomo-flow.drawio) (draw.io)이다. 저장소 README의 막대그림은 저장소 뿌리에서 이렇게 다시 만든다:
 
 ```bash
-uv run --with matplotlib python bench/scripts/chart.py bench/results/locomo-2026-12-21.json docs/assets/benchmark-locomo.png
+uv run --with matplotlib python bench/scripts/chart.py bench/results/locomo-2026-12-28.json docs/assets/benchmark-locomo.png
 ```
 
 영어 · 일본어 · 중국어판은 뒤에 말을 붙인다. 예: `… docs/assets/benchmark-locomo.en.png en` (`en`, `ja`, `zh-CN`)
@@ -28,7 +28,7 @@ uv run --with matplotlib python bench/scripts/chart.py bench/results/locomo-2026
 
 | | Folio | mem0 | Hindsight |
 |---|---|---|---|
-| 판 | 이 저장소 `memory/` (커밋 `11535d8`) | `mem0ai` 2.2.1 (오픈소스 라이브러리) | Docker `hindsight` v1.3.3 (오픈소스 서버) |
+| 판 | 이 저장소 `memory/` 0.13.0 (커밋 `32c9884`. 2026-12-21 결과는 `11535d8`) | `mem0ai` 2.2.1 (오픈소스 라이브러리) | Docker `hindsight` v1.3.3 (오픈소스 서버) |
 | 저장소 | PostgreSQL 17 + pgvector + pg_bigm (임시 컨테이너) | 같은 컨테이너의 별도 DB, pgvector | 이미지 안의 내장 Postgres |
 | 넣는 단위 | 대화 1개 = 프로필 1개, 회차 1개 = 노트 1개 (두 사람 말 + 회차 시각 + 사진 설명), 1,200자 조각으로 나눔 | 사람마다 따로, 메시지 20개씩, `[시각] 내용` | 대화 1개 = 기억 은행 1개, 회차 원문(JSON) + 시각 |
 | 기억 정리 모델 | 드림 `claude-sonnet-5-5` | 사실 뽑기 `claude-haiku-5-5` | 사실 뽑기 `gpt-4.1-mini` |

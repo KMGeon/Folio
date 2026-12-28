@@ -1,0 +1,72 @@
+{
+  "Folio (드림+원문 근거)": {
+    "questions": 1540,
+    "scored": 1540,
+    "overall": 83.57,
+    "Multi-Hop": 76.6,
+    "Temporal": 80.37,
+    "Open-Domain": 62.5,
+    "Single-Hop": 89.54,
+    "context_tokens": 8930,
+    "answer_model": "claude-haiku-5-5",
+    "search_p50_ms": 545,
+    "search_p95_ms": 703,
+    "run": "folio-v0130-dreamev"
+  },
+  "Folio (원문 검색)": {
+    "questions": 1540,
+    "scored": 1540,
+    "overall": 80.58,
+    "Multi-Hop": 67.73,
+    "Temporal": 79.13,
+    "Open-Domain": 64.58,
+    "Single-Hop": 87.28,
+    "context_tokens": 8137,
+    "answer_model": "claude-haiku-5-5",
+    "search_p50_ms": 553,
+    "search_p95_ms": 704,
+    "run": "folio-v0130"
+  },
+  "Folio (드림 페이지만)": {
+    "questions": 1540,
+    "scored": 1540,
+    "overall": 55.0,
+    "Multi-Hop": 52.84,
+    "Temporal": 55.14,
+    "Open-Domain": 44.79,
+    "Single-Hop": 56.84,
+    "context_tokens": 3030,
+    "answer_model": "claude-haiku-5-5",
+    "search_p50_ms": 480,
+    "search_p95_ms": 617,
+    "run": "folio-v0130-dream"
+  },
+  "Hindsight (오픈소스)": {
+    "questions": 1540,
+    "scored": 1540,
+    "overall": 88.38,
+    "Multi-Hop": 82.27,
+    "Temporal": 84.42,
+    "Open-Domain": 66.67,
+    "Single-Hop": 94.41,
+    "context_tokens": 45312,
+    "answer_model": "claude-haiku-5-5",
+    "search_p50_ms": 7877,
+    "search_p95_ms": 15686,
+    "run": "hindsight-full1"
+  },
+  "mem0 (오픈소스)": {
+    "questions": 1540,
+    "scored": 1540,
+    "overall": 60.97,
+    "Multi-Hop": 64.89,
+    "Temporal": 19.31,
+    "Open-Domain": 55.21,
+    "Single-Hop": 76.22,
+    "context_tokens": 2885,
+    "answer_model": "claude-haiku-5-5",
+    "search_p50_ms": 162,
+    "search_p95_ms": 229,
+    "run": "mem0oss-c1"
+  }
+}

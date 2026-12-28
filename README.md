@@ -108,8 +108,8 @@ If you want to give each user of your app a memory, mem0 is the better fit. If y
 
 ## Reads less, recalls well
 
-We asked three systems the 1,540 questions of the public LoCoMo benchmark under the same conditions (2026-12-21).
-Hindsight was the most accurate. **Folio got 82.7% right while reading a fifth as much.**
+We asked three systems the 1,540 questions of the public LoCoMo benchmark under the same conditions (Folio 0.13.0 on 2026-12-28, the other two on 2026-12-21).
+Hindsight was the most accurate. **Folio got 83.6% right while reading a fifth as much.**
 
 <p align="center">
   <img src="docs/assets/benchmark-locomo.en.png" width="100%" alt="LoCoMo accuracy, tokens per question and search time">
@@ -118,10 +118,10 @@ Hindsight was the most accurate. **Folio got 82.7% right while reading a fifth a
 | | Accuracy | Tokens per question | Median search time |
 |---|---:|---:|---:|
 | Hindsight (open source) | **88.4%** | 45,312 | 7.9 s |
-| **Folio** | 82.7% | 8,726 | 0.6 s |
+| **Folio** | 83.6% | 8,930 | 0.5 s |
 | mem0 (open source) | 61.0% | **2,885** | **0.2 s** |
 
-The 82.7% comes from searching the organized pages together with their source notes. With pages alone, it drops to 36.6%. Each system was run once, and the conditions differ from those behind the scores mem0 publishes for its cloud version.
+The 83.6% comes from searching the organized pages together with their source notes. With pages alone, it drops to 55.0%. Each system was run once, and the conditions differ from those behind the scores mem0 publishes for its cloud version.
 Steps to reproduce the results are in the [benchmark docs](docs/guide/benchmark.md).
 
 ## Documentation

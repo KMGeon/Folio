@@ -65,7 +65,7 @@ PAGES = {
 }
 BY_SOURCE = {source: slug for slug, source in PAGES.items()} | {"docs/README.md": ""}
 # GitHub 에서는 그림으로, 화면에서는 그래프로 보일 것: 그림 → 그 그림을 만든 결과 파일
-CHARTS = {"docs/assets/benchmark-locomo.png": "bench/results/locomo-2026-12-21.json"}
+CHARTS = {"docs/assets/benchmark-locomo.png": "bench/results/locomo-2026-12-28.json"}
 # 결과 파일의 이름(summarize.py) → 화면에 보일 이름
 SYSTEMS = {
     "Hindsight (오픈소스)": "Hindsight",
