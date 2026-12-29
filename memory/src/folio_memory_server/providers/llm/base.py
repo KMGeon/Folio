@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from collections.abc import Sequence
 from typing import Protocol
 
 from ..base import Usage
@@ -12,7 +13,9 @@ class LLM(Protocol):
     extract_model: str
     dream_model: str
 
-    def extract(self, lines: list[dict], repo: str | None, today: str) -> tuple[Extraction, Usage | None]: ...
+    def extract(
+        self, lines: list[dict], repo: str | None, today: str, context: Sequence[dict] = (), known: Sequence[str] = ()
+    ) -> tuple[Extraction, Usage | None]: ...
 
     def dream(
         self, profile: str, episodes: list[dict], pages: list[dict], today: str, briefs: dict[str, str] | None = None

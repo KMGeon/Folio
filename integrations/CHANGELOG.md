@@ -4,6 +4,8 @@
 
 ## [다음 버전]
 
+- Claude Code와 Codex에서 세션을 끝내거나 Claude Code가 대화를 압축할 때, 서버에 남은 대화의 노트를 바로 뽑으라고 알립니다. 다음 서버 버전부터 듣고, 옛 서버에서는 전과 같습니다. SDK의 `upload_lines`에는 `flush`가 생겼습니다.
+
 ## [0.10.0] - 2026-12-27
 
 - 플러그인 폴더를 저장소의 `plugins/`에서 `integrations/`로 옮겼습니다. 이미 설치한 플러그인은 그대로 쓰면 됩니다. Antigravity는 `integrations/antigravity`에서 설치하고, 예전 `plugins/antigravity`에서도 됩니다.

@@ -111,7 +111,7 @@ def test_input_too_long_for_the_model_splits_and_keeps_every_line(app, monkeypat
     _lines(app, 40)
     real, calls = app.llm.extract, []
 
-    def call(lines, repo, today):
+    def call(lines, repo, today, **_):
         calls.append(len(lines))
         if len(lines) > 10:  # 줄이 10개를 넘으면 모델의 입력 한도를 넘는다
             raise InputTooLong("fake", 400, "prompt is too long")

@@ -80,6 +80,7 @@ def test_private_folders_send_nothing(monkeypatch, tmp_path, claude_fx):
     assert hooks.on_user_prompt(client, "claude-code", ask) is None
     hooks.on_stop(client, "claude-code", stop)
     hooks.on_stop(client, "claude-code", {**stop, "cwd": str(other)})  # 다른 폴더로 옮겨도 앞의 말은 올라가지 않는다
+    hooks.on_stop(client, "claude-code", {**stop, "ending": True})
     assert sent == []
     hooks.on_user_prompt(client, "claude-code", {**ask, "cwd": str(other)})
     assert len(sent) == 1
@@ -199,6 +200,26 @@ def test_hook_stop_uploads_only_new_lines(tmp_path, claude_fx):
     uploads = [x for x in c.calls if x[0] == "upload"]
     assert [u[2] for u in uploads] == [2, 1]
     assert uploads[0][3]["agent"] == "claude-code"
+
+
+@pytest.mark.parametrize("event", ["SessionEnd", "PreCompact"])
+def test_hook_asks_for_notes_when_the_session_ends(tmp_path, claude_fx, event):
+    """끝날 때는 새 줄이 없어도 알린다. 평소 Stop에서는 알리지 않는다."""
+    c = FakeClient()
+    payload = {"session_id": "s3", "cwd": str(tmp_path), "transcript_path": str(claude_fx)}
+    hooks.run("stop", "claude-code", json.dumps({**payload, "hook_event_name": "Stop"}), c)
+    hooks.run("stop", "claude-code", json.dumps({**payload, "hook_event_name": event}), c)
+    assert [(u[2], u[3]["flush"]) for u in c.calls if u[0] == "upload"] == [(3, False), (0, True)]
+
+
+def test_flush_goes_with_the_last_batch(monkeypatch):
+    client, sent = MemoryClient(config=Config(url="http://x", api_key="k", profile=None, timeout=1)), []
+    reply = {"inserted": 0, "duplicates": 0, "profile": "personal"}
+    monkeypatch.setattr(client, "request", lambda m, p, body=None, **kw: sent.append((len(body["lines"]), body.get("flush"))) or reply)
+    client.upload_lines("s", [{}] * 5, batch=2, flush=True)
+    client.upload_lines("s", [], flush=True)
+    client.upload_lines("s", [])
+    assert sent == [(2, None), (2, None), (1, True), (0, True)]
 
 
 def test_hook_antigravity_shape():

@@ -27,6 +27,7 @@ class Line(BaseModel):
 
 class LinesIn(BaseModel):
     lines: list[Line] = Field(max_length=2000)
+    flush: bool = False  # 세션이 끝났거나 대화를 압축한다: 기다리지 않고 지금 노트를 뽑는다
     profile: str | None = None
     repo: str | None = None
     agent: str | None = None

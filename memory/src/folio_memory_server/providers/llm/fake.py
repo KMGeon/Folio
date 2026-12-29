@@ -19,7 +19,7 @@ class FakeLLM:
     extract_model = "fake-extract"
     dream_model = "fake-dream"
 
-    def extract(self, lines, repo, today):
+    def extract(self, lines, repo, today, context=(), known=()):
         notes = []
         for line in lines:
             t = line["text"].strip()

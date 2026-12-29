@@ -5,7 +5,7 @@ from __future__ import annotations
 from datetime import datetime, timedelta
 from typing import Any
 
-from sqlalchemy import func, select, text
+from sqlalchemy import case, func, select, text
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.orm import Session
 
@@ -40,9 +40,12 @@ def enqueue(
     dedupe_key: str | None,
     delay_seconds: float = 0,
     push_later: bool = False,
+    pull_earlier: bool = False,
     after_success: bool = False,
 ) -> None:
-    """같은 dedupe_key가 대기 중이면 새로 만들지 않는다. push_later면 실행 시각을 뒤로 미룬다.
+    """같은 dedupe_key가 대기 중이면 새로 만들지 않는다. push_later면 실행 시각을 뒤로 미루고, pull_earlier면 앞당긴다.
+
+    실패해서 쉬는 중인 작업(attempts > 0)은 앞당기지 않는다. 대화가 이어질 때마다 다시 돌아 시도를 다 써 버리지 않게 한다.
 
     after_success: 방금 성공한 작업이 이어서 거는 것. 그 작업은 아직 running이라 옛 실패가 남아 보이지만 쉬지 않는다."""
     run_after = func.now() + timedelta(seconds=delay_seconds)
@@ -57,6 +60,9 @@ def enqueue(
         stmt = stmt.on_conflict_do_update(
             index_elements=[Job.dedupe_key], index_where=where, set_={"run_after": func.greatest(Job.run_after, stmt.excluded.run_after)}
         )
+    elif pull_earlier:
+        sooner = case((Job.attempts == 0, func.least(Job.run_after, stmt.excluded.run_after)), else_=Job.run_after)
+        stmt = stmt.on_conflict_do_update(index_elements=[Job.dedupe_key], index_where=where, set_={"run_after": sooner})
     else:
         stmt = stmt.on_conflict_do_nothing(index_elements=[Job.dedupe_key], index_where=where)
     s.execute(stmt)

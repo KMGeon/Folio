@@ -634,6 +634,11 @@ export interface components {
         LinesIn: {
             /** Agent */
             agent?: string | null;
+            /**
+             * Flush
+             * @default false
+             */
+            flush?: boolean;
             /** Lines */
             lines: components["schemas"]["Line"][];
             /** Profile */

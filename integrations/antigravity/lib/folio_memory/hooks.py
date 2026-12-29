@@ -8,7 +8,8 @@
                   안 가져오면(Codex·Antigravity 등) 예전처럼 대화에 넣는다.
                   우편함의 원하는 판과 맞추고 내 판 보고 (release.py)
 - user-prompt   : 프롬프트로 검색해 관련 기억 주입 (짧은 말·슬래시 명령은 건너뜀, 세션 안에서 이미 넣은 기억은 다시 안 넣음)
-- stop          : 대화 기록 파일에서 새 줄만 서버로 올림 (추출은 서버 작업자가 30분 조용해진 뒤)
+- stop          : 대화 기록 파일에서 새 줄만 서버로 올림 (노트는 서버가 5번 주고받을 때마다, 또는 5분 조용해진 뒤 뽑는다).
+                  세션이 끝나거나 대화를 압축할 때 불리면 남은 것을 바로 뽑으라고 알린다
 - unstick       : (Claude Code·Codex, Stop) 막혀서 사람에게 물으며 멈추려 하면 전에 어떻게 풀었는지 찾아 이어 가게 한다 — unstick.py
 - inbox-watch   : (Claude Code, asyncRewake) 새 편지가 오면 쉬는 대화를 깨운다 — inbox_watch.py
 
@@ -62,6 +63,7 @@ def normalize(agent: str, payload: dict) -> dict:
             "subagent": bool(root and root != conv),
             "first_invocation": not payload.get("invocationNum"),
             "source": "",
+            "ending": False,
         }
     return {
         "session_id": str(payload.get("session_id") or ""),
@@ -71,6 +73,7 @@ def normalize(agent: str, payload: dict) -> dict:
         "subagent": bool(payload.get("agent_id")),
         "first_invocation": True,
         "source": str(payload.get("source") or ""),
+        "ending": payload.get("hook_event_name") in FLUSH_EVENTS,
     }
 
 
@@ -150,6 +153,7 @@ def format_hits(hits: list[Hit]) -> str | None:
     return "\n".join(lines)
 
 
+FLUSH_EVENTS = ("SessionEnd", "PreCompact")  # stop을 부른 훅이 이것이면 이 세션의 나머지를 바로 뽑게 한다
 RESET_SOURCES = ("clear", "compact")  # 대화가 비워지는 SessionStart source
 # 우편함도 같이 보는 훅. Antigravity는 세션 시작 때 보여 줄 곳이 없어 질문 때만 본다.
 INBOX_EVENTS = {
@@ -222,10 +226,11 @@ def on_stop(client: MemoryClient, agent: str, inp: dict) -> str | None:
     st = load_state(agent, sid)
     offset = st.get("offset", 0) if st.get("path") == path else 0
     lines, end = PARSERS[agent](path, offset)
+    flush = bool(inp.get("ending"))
     if private(inp["cwd"]):  # 올리지 않되 자리는 옮긴다: 나중에 다른 폴더로 옮겨도 여기서 한 말은 올라가지 않는다
-        lines = []
-    if lines:
-        r = client.upload_lines(sid, lines, repo=repo_of(inp["cwd"]), agent=agent)
+        lines, flush = [], False
+    if lines or flush:
+        r = client.upload_lines(sid, lines, repo=repo_of(inp["cwd"]), agent=agent, flush=flush)
         log(f"{agent} {sid}: uploaded {r['inserted']} new / {r['duplicates']} dup")
     st.update({"path": path, "offset": end})
     save_state(agent, sid, st)

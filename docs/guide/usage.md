@@ -93,7 +93,7 @@ system_prompt = f"아래 기억을 참고해 답하세요.\n{context}"
 
 | 함수 | 하는 일 |
 |---|---|
-| `upload_lines(session_id, lines)` | 대화를 올린다. 줄마다 `uuid`, `role`, `text`, `ts` |
+| `upload_lines(session_id, lines, *, flush=False)` | 대화를 올린다. 줄마다 `uuid`, `role`, `text`, `ts`. 대화가 끝났으면 `flush=True`로 기다리지 않고 노트를 뽑게 한다 |
 | `pages()` | 페이지 목록 |
 | `page(type, slug)` | 페이지 하나의 내용, 최근 버전, 근거 |
 | `history(page_id)` | 모든 버전 |
