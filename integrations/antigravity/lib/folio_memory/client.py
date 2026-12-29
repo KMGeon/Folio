@@ -175,11 +175,16 @@ class MemoryClient:
         repo: str | None = None,
         agent: str | None = None,
         batch: int = 500,
+        flush: bool = False,
     ) -> dict:
-        """세션 원문 줄 [{uuid, role, text, ts?}]. 같은 uuid는 서버가 한 번만 저장한다."""
+        """세션 원문 줄 [{uuid, role, text, ts?}]. 같은 uuid는 서버가 한 번만 저장한다.
+
+        flush: 세션이 끝났으니 기다리지 말고 노트를 뽑으라고 알린다 (올릴 줄이 없어도 보낸다). 모르는 옛 서버는 무시한다."""
         total = {"inserted": 0, "duplicates": 0}
-        for i in range(0, len(lines), batch):
+        for i in range(0, max(len(lines), int(flush)), batch):
             body = {"lines": lines[i : i + batch], **self._scope(profile, repo, agent)}
+            if flush and i + batch >= len(lines):
+                body["flush"] = True
             r = self.request(
                 "POST", f"/api/sessions/{urllib.parse.quote(session_id, safe='')}/lines", {k: v for k, v in body.items() if v is not None}
             )
