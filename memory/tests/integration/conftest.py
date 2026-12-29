@@ -104,6 +104,7 @@ def stack(tmp_path_factory):
                 "MEMORY_FAKE_MODELS=1",
                 "MEMORY_EXTRACT_QUIET_SECONDS=1",
                 "MEMORY_DREAM_DELAY_SECONDS=1",
+                "MEMORY_DREAM_NOTES_DELAY_SECONDS=1",
                 "MEMORY_DEFAULT_ACCOUNT=it",
             ]
         )

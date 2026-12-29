@@ -50,15 +50,23 @@ class Settings(BaseSettings):
     # repo 이름이 이 glob 중 하나와 맞으면 profile "work" (JSON 목록, 예: ["acme-*"]). 비면 전부 personal.
     work_repo_patterns: tuple[str, ...] = ()
 
-    extract_quiet_seconds: int = 1800
+    # 노트를 뽑는 때: 아직 안 뽑은 사용자 말이 이만큼 쌓였거나(0이면 대화 중에는 뽑지 않는다), 대화가 이만큼 조용해졌을 때
+    extract_every_turns: int = Field(5, ge=0)
+    extract_quiet_seconds: int = 300
     # 추출 한 번에 모델에 주는 세션 기록의 글자 수. 넘는 세션은 앞에서부터 이만큼씩 나눠 뽑는다 (줄 하나가 더 길면 그 줄만 따로)
     extract_input_chars: int = Field(60000, ge=2000)
-    dream_delay_seconds: int = 300
+    dream_delay_seconds: int = 300  # "기억해"로 남긴 기억 → 드림
+    # 대화에서 뽑은 노트 → 드림. 노트는 대화 중에도 자주 나오므로 모아서 한 번에 정리한다 (dream_delay_seconds보다 짧게는 못 한다)
+    dream_notes_delay_seconds: int = 1800
     dream_auto_apply: bool = True  # 드림이 낸 카드를 승인 없이 바로 반영 (끄면 웹에서 손으로 승인)
     job_lease_seconds: int = Field(900, gt=0)  # 작업자가 죽으면 이만큼 뒤 다른 작업자가 다시 가져간다
     worker_idle_seconds: float = Field(2.0, gt=0)  # 할 일이 없을 때 쉬는 시간
     worker_schedule_seconds: float = Field(60.0, gt=0)  # 추출·드림 예약 주기
     worker_stop_timeout_seconds: float = Field(240.0, gt=0)  # SIGTERM 뒤 지금 작업을 기다리는 한도. 넘으면 작업을 되돌리고 끝낸다
+
+    @property
+    def notes_to_dream_seconds(self) -> int:
+        return max(self.dream_delay_seconds, self.dream_notes_delay_seconds)
 
     @field_validator("timezone")
     @classmethod

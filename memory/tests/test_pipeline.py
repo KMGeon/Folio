@@ -150,7 +150,7 @@ def test_worker_records_what_each_job_did(client, app, admin_h, monkeypatch):
     )
     real = app.llm.extract
 
-    def one_note_cites_a_missing_line(group, repo, today):
+    def one_note_cites_a_missing_line(group, repo, today, **_):
         out, usage = real(group, repo, today)
         out.notes.append(ExtractedNote(body="없는 줄을 근거로 댄 노트입니다", line_uuids=["no-such-line"]))
         return out, usage
@@ -173,7 +173,7 @@ def _three_facts_in_one_line(client, app, admin_h, monkeypatch):
         "/api/sessions/s1/lines", headers=admin_h, json={"lines": lines("포트는 8080, DB는 Postgres 17, 배포는 도커 컴포즈로 정했다")}
     )
     said = answer(("포트는 8080", ["u0"]), ("DB는 Postgres 17", ["u0"]), ("배포는 도커 컴포즈", ["u0"]))
-    monkeypatch.setattr(app.llm, "extract", lambda *a: said)
+    monkeypatch.setattr(app.llm, "extract", lambda *a, **_: said)
 
 
 def test_every_fact_from_one_line_becomes_a_note(client, app, admin_h, monkeypatch):
@@ -222,7 +222,7 @@ def test_note_repeated_word_for_word_is_saved_once(client, app, admin_h, monkeyp
         json={"lines": lines("포트는 8080, DB는 Postgres 17로 정했다", "다시 말하지만 포트는 8080이다")},
     )
     said = answer(("포트는 8080", ["u0"]), ("포트는 8080", ["u0"]), ("포트는 8080", ["u1"]), ("DB는 Postgres 17", ["u0"]))
-    monkeypatch.setattr(app.llm, "extract", lambda *a: said)
+    monkeypatch.setattr(app.llm, "extract", lambda *a, **_: said)
     r = extract.run(app, "acct", "s1")
     assert (r["notes"], r["skipped"]) == (2, 0)
     assert saved(app) == [("personal", "note:s1:u0", "포트는 8080", ["u0"]), ("personal", "note:s1:u0:1", "DB는 Postgres 17", ["u0"])]
@@ -241,7 +241,7 @@ def test_embedding_failure_saves_no_note_and_no_progress(client, app, admin_h, m
             answer(("서버 한 대에 도커 컴포즈로 배포", ["u1"]), ("백업: 매일 03시", ["u2"])),  # 다시 물으면 같은 사실을 다른 줄에 묶는다
         ]
     )
-    monkeypatch.setattr(app.llm, "extract", lambda *a: next(replies))
+    monkeypatch.setattr(app.llm, "extract", lambda *a, **_: next(replies))
     real = app.embedder.embed
 
     def down(texts, input_type):  # 둘째 노트에서 검색용 AI가 잠깐 멈춘다
@@ -295,7 +295,7 @@ def test_extract_gives_the_model_no_more_than_the_budget_at_once(client, app, ad
     client.post("/api/sessions/s1/lines", headers=admin_h, json={"lines": lines(*["가" * 4000] * 40)})
     asked, chars = [], []
 
-    def model(ls, repo, today):
+    def model(ls, repo, today, **_):
         asked.append([ln["line_uuid"] for ln in ls])
         chars.append(sum(len(ln["text"]) for ln in ls))
         return answer()
@@ -311,7 +311,7 @@ def test_line_longer_than_the_budget_goes_alone(client, app, admin_h, monkeypatc
     client.post("/api/sessions/s1/lines", headers=admin_h, json={"lines": lines(*["가" * 4000] * 3)})
     asked = []
 
-    def model(ls, repo, today):
+    def model(ls, repo, today, **_):
         asked.append([ln["line_uuid"] for ln in ls])
         return answer()
 
@@ -326,7 +326,7 @@ def test_failed_batch_keeps_the_batches_before_it(client, app, admin_h, monkeypa
     client.post("/api/sessions/s1/lines", headers=admin_h, json={"lines": lines(*["가" * 4000] * 6)})
     asked, down = [], [True]
 
-    def model(ls, repo, today):
+    def model(ls, repo, today, **_):
         uuids = [ln["line_uuid"] for ln in ls]
         asked.append(uuids)
         if down and "u4" in uuids:
@@ -361,6 +361,151 @@ def test_quiet_window(client, app, admin_h, settings):
     assert extract.enqueue_due(app) == 1  # 이미 대기 중이면 중복 작업 안 만듦
     with app.db.raw_tx() as conn:
         assert conn.execute("select count(*) as n from memory_jobs where kind='extract'").fetchone()["n"] == 1
+
+
+def talk(client, admin_h, *texts, start=0, session="s1", **body):
+    r = client.post(f"/api/sessions/{session}/lines", headers=admin_h, json={"lines": lines(*texts, start=start), **body})
+    assert r.status_code == 200, r.text
+
+
+def due_in(app, kind="extract"):
+    """대기 중인 작업마다 몇 초 뒤에 도는지."""
+    with app.db.raw_tx() as conn:
+        rows = conn.execute(
+            "select extract(epoch from run_after - now())::float as s from memory_jobs where kind = %s and status = 'queued'", (kind,)
+        ).fetchall()
+    return [max(0, round(r["s"], -1)) for r in rows]
+
+
+@pytest.fixture
+def waiting(client, app):
+    """시험용 0초 대신 진짜 기다리는 시간으로 도는 서버."""
+    from folio_memory_server.shared import state
+
+    given = {"extract_quiet_seconds": 300, "extract_every_turns": 5, "dream_delay_seconds": 300, "dream_notes_delay_seconds": 1800}
+    state.STATE["app"] = dataclasses.replace(app, settings=app.settings.model_copy(update=given))
+    return state.STATE["app"]
+
+
+def test_extracts_every_five_turns_or_after_quiet(client, waiting, admin_h):
+    for i in range(4):
+        talk(client, admin_h, "질문", "답변", start=2 * i)
+        assert due_in(waiting) == [300]
+    talk(client, admin_h, "질문", "답변", start=8)
+    assert due_in(waiting) == [0]  # 다섯 번째에 앞당긴다
+    assert worker.drain(waiting)[0]["kind"] == "extract"
+    talk(client, admin_h, "질문", "답변", start=10)
+    assert due_in(waiting) == [300]  # 뽑은 뒤에는 처음부터 다시 센다
+
+
+def test_long_talk_is_extracted_before_five_turns(client, waiting, admin_h):
+    talk(client, admin_h, "질문", *["가" * 8000] * 5)
+    assert due_in(waiting) == [0]
+
+
+def test_zero_turns_waits_for_quiet_only(client, waiting, admin_h):
+    from folio_memory_server.shared import state
+
+    state.STATE["app"] = dataclasses.replace(waiting, settings=waiting.settings.model_copy(update={"extract_every_turns": 0}))
+    talk(client, admin_h, *["가" * 8000] * 20)
+    assert due_in(waiting) == [300]
+
+
+def test_flush_extracts_what_is_left_right_away(client, waiting, admin_h):
+    talk(client, admin_h, "질문", "답변")
+    talk(client, admin_h, flush=True)  # 끝날 때는 올릴 줄이 없을 때가 많다
+    assert due_in(waiting) == [0]
+    worker.drain(waiting)
+    talk(client, admin_h, flush=True)  # 남은 것이 없으면 작업도 없다
+    assert due_in(waiting) == []
+
+
+def test_more_talk_does_not_hurry_a_failed_job(client, waiting, admin_h):
+    talk(client, admin_h, *["말"] * 10)
+    with waiting.db.raw_tx() as conn:
+        conn.execute("update memory_jobs set attempts = 1, run_after = now() + interval '10 minutes'")
+    talk(client, admin_h, "말", start=10)
+    assert due_in(waiting) == [600]
+
+
+def test_running_job_takes_the_new_lines(client, waiting, admin_h):
+    """뽑는 중에 온 줄은 그 작업이 가져가므로, 한 줄짜리 추출을 바로 또 걸지 않는다."""
+    talk(client, admin_h, *["말"] * 10)
+    with waiting.db.raw_tx() as conn:
+        conn.execute("update memory_jobs set status = 'running'")
+    talk(client, admin_h, "말", "말", start=10)
+    assert due_in(waiting) == [300]
+
+
+def test_agreement_is_read_with_the_proposal_before_it(client, app, admin_h, monkeypatch):
+    """제안과 "ㅇㅇ" 사이에서 묶음이 끊겨도 모델은 제안을 보고, 노트의 근거에 두 줄이 남는다."""
+    talk(client, admin_h, "포트를 뭘로 할까", "8080으로 할까요?")
+    monkeypatch.setattr(app.llm, "extract", lambda *a, **_: answer(("DB는 Postgres 17", ["u0"])))
+    extract.run(app, "acct", "s1")
+    seen = []
+
+    def model(ls, repo, today, context, known):
+        seen.append(([x["line_uuid"] for x in ls], [x["text"] for x in context], known))
+        return answer(("포트는 8080", ["u1", "u2"]), ("지나간 이야기", ["u0"]))
+
+    monkeypatch.setattr(app.llm, "extract", model)
+    talk(client, admin_h, "ㅇㅇ", start=2)
+    r = extract.run(app, "acct", "s1")
+    assert seen == [(["u2"], ["포트를 뭘로 할까", "8080으로 할까요?"], ["DB는 Postgres 17"])]
+    assert saved(app)[1:] == [("personal", "note:s1:u2", "포트는 8080", ["u1", "u2"])]
+    assert r["skipped"] == 1  # 새 줄에 근거가 없는 노트
+
+
+def test_context_stays_inside_its_profile_and_skips_redacted_lines(client, app, admin_h, monkeypatch):
+    talk(client, admin_h, "회사 이야기", repo="acme-api")
+    talk(client, admin_h, "가려진 이야기", "개인 이야기", start=1)
+    with app.db.raw_tx() as conn:
+        conn.execute("set local folio.redact = 'on'")
+        conn.execute("update memory_raw_lines set redacted_at = now() where line_uuid = 'u1'")
+    monkeypatch.setattr(app.llm, "extract", lambda *a, **_: answer(("회사 사실", ["u0"]), ("개인 사실", ["u2"])))
+    extract.run(app, "acct", "s1")
+    seen = []
+
+    def model(ls, repo, today, context, known):
+        seen.append(([x["text"] for x in context], known))
+        return answer()
+
+    monkeypatch.setattr(app.llm, "extract", model)
+    talk(client, admin_h, "다음 이야기", start=3)
+    extract.run(app, "acct", "s1")
+    assert seen == [(["개인 이야기"], ["개인 사실"])]
+
+
+def test_context_leaves_room_for_small_models(client, app, admin_h, monkeypatch):
+    talk(client, admin_h, *["가" * 4000] * 10)
+    monkeypatch.setattr(app.llm, "extract", lambda *a, **_: answer(*[(f"{i}" + "나" * 300, ["u0"]) for i in range(9)]))
+    small = with_budget(app, 8000)
+    extract.run(app, "acct", "s1")
+    sizes = []
+
+    def model(ls, repo, today, context, known):
+        sizes.append((len(context), len(known)))
+        return answer()
+
+    monkeypatch.setattr(app.llm, "extract", model)
+    talk(client, admin_h, "새 줄", start=10)
+    extract.run(small, "acct", "s1")
+    assert sizes == [(1, 6)]  # 각각 2,000자까지: 1,000자로 줄인 앞줄 하나, 300자 노트 여섯
+
+
+def test_dream_waits_for_notes_but_not_for_remember(client, waiting, admin_h):
+    """대화 노트는 30분에 한 번 정리하고, 그사이 "기억해"가 오면 5분 뒤로 앞당긴다."""
+    talk(client, admin_h, "배포는 도커 컴포즈로 하기로 확정했다", flush=True)
+    worker.drain(waiting)
+    assert due_in(waiting, "dream") == [1800]
+    r = client.post("/api/memory/episodes", headers=admin_h, json={"body": "포트는 8080", "idempotency_key": "e1"})
+    assert r.status_code == 200
+    assert due_in(waiting, "dream") == [300]
+
+
+def test_talk_without_notes_starts_no_dream(client, app, admin_h):
+    talk(client, admin_h, "이건 어떻게 하지?")
+    assert [d["kind"] for d in worker.drain(app)] == ["extract"]
 
 
 def test_dream_skips_changed_page(app):

@@ -80,6 +80,7 @@ def settings(database_url):
         fake_models=True,
         extract_quiet_seconds=0,
         dream_delay_seconds=0,
+        dream_notes_delay_seconds=0,
         db_schema=SCHEMA,
         work_repo_patterns=("acme-*", "globex*"),
         service_key="service-test-key",  # allow-secret

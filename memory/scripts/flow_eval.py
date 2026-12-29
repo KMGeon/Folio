@@ -4,6 +4,7 @@
     uv run python scripts/flow_eval.py                    # 대역 모델, 임시 Postgres 컨테이너 (AI 비용 없음, 돌릴 때마다 같은 값)
     uv run python scripts/flow_eval.py --show-misses      # 답이 주입되지 않은 질문과 그때 주입된 글
     uv run python scripts/flow_eval.py --json 결과.json    # 사실·질문마다의 결과까지 파일로
+    uv run python scripts/flow_eval.py --every-turns 5    # 한 번 주고받을 때마다 올리고, 5번마다 뽑는다 (대화 중에 뽑는 실제 서버처럼)
     uv run python scripts/flow_eval.py --real             # 환경 변수에 설정된 실제 모델로 (AI 비용이 든다)
 
 사례는 scripts/flow_eval_cases.json 에 있다. 모두 지어낸 자료다. 모양:
@@ -52,7 +53,7 @@ from typing import Any, cast, get_args
 
 from fastapi.testclient import TestClient
 from pydantic import BaseModel
-from sqlalchemy import func, select
+from sqlalchemy import func, select, update
 
 from folio_memory import hooks
 from folio_memory.client import MemoryClient
@@ -62,7 +63,7 @@ from folio_memory.transcripts import MAX_TEXT
 from folio_memory_server import config, container
 from folio_memory_server.admin.auth import create_key
 from folio_memory_server.db import migrate
-from folio_memory_server.db.models import Episode, Page, RawLine
+from folio_memory_server.db.models import Episode, Job, Page, RawLine
 from folio_memory_server.main import create_app
 from folio_memory_server.providers.base import Embedder, NotConfigured, Usage
 from folio_memory_server.providers.llm.prompting import PromptLLM
@@ -357,6 +358,25 @@ def _work(app: container.App) -> None:
     raise RuntimeError(f"작업이 {MAX_PASSES}번을 돌아도 끝나지 않는다")
 
 
+def _turns(lines: tuple[dict[str, str], ...]) -> list[list[dict[str, str]]]:
+    """사용자 말마다 나눈다: 플러그인이 답이 끝날 때마다 올리는 단위."""
+    out: list[list[dict[str, str]]] = []
+    for ln in lines:
+        if ln["role"] == "user" or not out:
+            out.append([])
+        out[-1].append(ln)
+    return out
+
+
+def talk(app: container.App, client: MemoryClient, sess: Session) -> None:
+    """대화가 이어지듯 한 번 주고받을 때마다 올리고, 그때그때 걸린 추출만 돌린다. 끝나면 나머지를 뽑게 한다."""
+    turns = _turns(sess.lines)
+    for i, turn in enumerate(turns, 1):
+        client.upload_lines(sess.id, turn, repo=sess.repo, agent=AGENT, flush=i == len(turns))
+        if failed := [d for d in runner.drain(app) if "result" not in d]:
+            raise RuntimeError(f"끝나지 못한 작업이 있다: {failed}")
+
+
 def _inject(
     client: MemoryClient, prompt: str, repo: str | None, include_evidence: bool = False, min_score: float | None = None
 ) -> tuple[int, str]:
@@ -433,10 +453,15 @@ def _summary(facts: list[dict], asked: list[dict], noise: list[dict]) -> tuple[d
     return counts, metrics, by_kind
 
 
-def run(app: container.App, cases: Cases, real: bool = False) -> dict:
-    """사례를 끝까지 돌려 지표를 낸다. real이면 app의 모델을 그대로 쓰고, 아니면 정리용 모델을 대본대로 답하는 대역으로 바꿔 돈다."""
+def run(app: container.App, cases: Cases, real: bool = False, every_turns: int = 0) -> dict:
+    """사례를 끝까지 돌려 지표를 낸다. every_turns를 주면 세션을 통째로 올리지 않고 대화하듯 올리며 그만큼마다 뽑는다.
+
+    real이면 app의 모델을 그대로 쓰고, 아니면 정리용 모델을 대본대로 답하는 대역으로 바꿔 돈다."""
     _require_empty(app)
-    settings = app.settings.model_copy(update={"extract_quiet_seconds": 0, "dream_delay_seconds": 0})
+    waits: dict[str, int] = {"extract_quiet_seconds": 0, "dream_delay_seconds": 0, "dream_notes_delay_seconds": 0}
+    if every_turns:  # 조용해져서 뽑는 일과 드림은 대화가 끝난 뒤에만
+        waits |= {"extract_every_turns": every_turns, "extract_quiet_seconds": 3600, "dream_notes_delay_seconds": 3600}
+    settings = app.settings.model_copy(update=waits)
     app = dataclasses.replace(app, settings=settings, llm=app.llm if real else ScriptedLLM(cases))
     account = settings.default_account
     with app.db.tx() as s:
@@ -444,7 +469,13 @@ def run(app: container.App, cases: Cases, real: bool = False) -> dict:
     with _served(app, key) as client:
         for sessions in cases.rounds():
             for sess in sessions:
-                client.upload_lines(sess.id, list(sess.lines), repo=sess.repo, agent=AGENT)
+                if every_turns:
+                    talk(app, client, sess)
+                else:
+                    client.upload_lines(sess.id, list(sess.lines), repo=sess.repo, agent=AGENT)
+            if every_turns:  # 모아 두던 드림을 이제 돌린다
+                with app.db.tx() as s:
+                    s.execute(update(Job).where(Job.status == "queued").values(run_after=func.now()))
             _work(app)
         default = [_inject(client, q.q, q.repo) for q in cases.questions]
         wide = [_inject(client, q.q, q.repo, include_evidence=True) for q in cases.questions]
@@ -458,6 +489,7 @@ def run(app: container.App, cases: Cases, real: bool = False) -> dict:
     return {
         "mode": "real" if real else "scripted",
         "condition": {
+            "every_turns": every_turns,
             "top_k": hooks.TOP_K,
             "min_score": hooks.MIN_SCORE,
             "extract_model": app.llm.extract_model,
@@ -522,6 +554,7 @@ def build_app(url: str, real: bool) -> container.App:
         fake_models=not real,
         extract_quiet_seconds=0,
         dream_delay_seconds=0,
+        dream_notes_delay_seconds=0,
     )
     return container.build(settings)
 
@@ -545,6 +578,7 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--real", action="store_true", help="대역 대신 설정된 실제 모델로 (AI 비용이 든다)")
     ap.add_argument("--show-misses", action="store_true", help="기본 검색으로 답이 주입되지 않은 질문과 그때 주입된 글")
     ap.add_argument("--json", type=Path, help="사실·질문마다의 결과까지 이 파일로")
+    ap.add_argument("--every-turns", type=int, default=0, help="대화하듯 올리며 이만큼 주고받을 때마다 뽑는다 (0: 세션을 통째로 올린다)")
     a = ap.parse_args(argv)
     cases = load_cases(a.cases)
     with temp_database() as url:
@@ -555,7 +589,7 @@ def main(argv: list[str] | None = None) -> int:
                     "실제 모델이 설정되지 않았다. 정리용 모델과 검색용 모델의 키를 환경 변수로 준다 (예: ANTHROPIC_API_KEY, VOYAGE_API_KEY)."
                 )
                 return 2
-            report = run(app, cases, real=a.real)
+            report = run(app, cases, real=a.real, every_turns=a.every_turns)
         finally:
             app.close()
     print(render(report, a.show_misses))

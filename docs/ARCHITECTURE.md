@@ -139,7 +139,7 @@ flowchart TB
 ### 흐름 B: 대화가 기억 페이지와 브리프로 자랄 때 (`Stop` → 추출 → 드림)
 
 1. **원문 올리기**: `Stop` 훅이 대화 기록의 새 줄만 골라 비밀값을 가린 뒤(`memory/sdk/src/folio_memory/redaction.py`) `POST /memory/api/sessions/{id}/lines`로 보낸다.
-2. **덧붙이기·예약**: `memory/src/folio_memory_server/ingest/router.py` → `ingest/episodes.py`가 `memory_raw_lines`에 중복 없이 덧붙이고, `worker/queue.py`에 `extract` 작업을 30분 뒤로 예약한다(줄이 더 오면 미룬다).
-3. **노트 추출**: `worker/runner.py`가 `SKIP LOCKED`로 작업을 임대해 `extract/service.py`를 돌린다. 노트를 `memory_episodes`에 저장하고 `dream` 작업을 5분 뒤로 예약한다.
+2. **덧붙이기·예약**: `memory/src/folio_memory_server/ingest/router.py` → `ingest/episodes.py`가 `memory_raw_lines`에 중복 없이 덧붙이고, `extract/service.py`의 `reserve`가 `extract` 작업을 건다. 안 뽑은 사용자 말이 5개 쌓였거나 글이 4만 자를 넘었거나 세션이 끝났으면 지금, 아니면 5분 뒤다(줄이 더 오면 미룬다).
+3. **노트 추출**: `worker/runner.py`가 `SKIP LOCKED`로 작업을 임대해 `extract/service.py`를 돌린다. 새 줄과 함께 앞선 대화 10줄과 이 세션에서 이미 뽑은 노트를 모델에 준다. 노트를 `memory_episodes`에 저장하고 `dream` 작업을 30분 뒤로 예약한다("기억해"가 오면 5분 뒤로 앞당긴다).
 4. **드림 반영**: `worker/runner.py`가 `pages/dream.py`를 돌린다. 안 읽은 노트와 보류 노트를 모아 페이지를 갱신하고, 임베딩을 먼저 받은 뒤 **한 트랜잭션** 안에서 `memory_pages`(version+1), `memory_page_history`, `memory_chunks`, `memory_episode_marks`를 저장한다.
 5. **카드 반영**: `pages/cards.py`가 `page_split`·`page_merge`·`page_edit`·`promote_shared`·에이전트 브리프 카드를 자동 반영한다(공용 브리프 카드만 웹 `/dream`에서 사람이 승인). 고정(`pinned`) 페이지는 건드리지 않는다.

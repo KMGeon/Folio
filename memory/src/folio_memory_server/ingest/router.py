@@ -11,6 +11,7 @@ from sqlalchemy.dialects.postgresql import insert
 from folio_memory.redaction import redact
 from folio_memory_server.admin.auth import Principal
 from folio_memory_server.db.models import Episode, RawLine
+from folio_memory_server.extract import service as extract
 from folio_memory_server.ingest import episodes
 from folio_memory_server.ingest.schemas import EpisodeIn, LinesIn
 from folio_memory_server.pages.profile import ProfileError, check
@@ -44,16 +45,8 @@ def add_lines(session_id: str, body: LinesIn, p: Principal = Depends(principal))
         if rows:
             # 같은 (계정, 세션, 줄 uuid)는 한 번만. 들어간 줄만 id가 돌아온다.
             n = len(s.execute(insert(RawLine).values(rows).on_conflict_do_nothing().returning(RawLine.id)).all())
-        if n:
-            jobs.enqueue(
-                s,
-                p.account,
-                "extract",
-                {"session_id": session_id},
-                f"extract:{p.account}:{session_id}",
-                A().settings.extract_quiet_seconds,
-                push_later=True,
-            )
+        if n or body.flush:
+            extract.reserve(s, A().settings, p.account, session_id, flush=body.flush)
     return {"inserted": n, "duplicates": len(body.lines) - n, "profile": prof}
 
 
@@ -77,7 +70,10 @@ def add_episode(e: EpisodeIn, p: Principal = Depends(principal)):
     )
     if created and e.kind == "event":
         with A().db.tx() as s:
-            jobs.enqueue(s, p.account, "dream", {"profile": prof}, f"dream:{p.account}:{prof}", A().settings.dream_delay_seconds)
+            # 대화 노트를 기다리는 드림이 이미 걸려 있으면 앞당긴다
+            jobs.enqueue(
+                s, p.account, "dream", {"profile": prof}, f"dream:{p.account}:{prof}", A().settings.dream_delay_seconds, pull_earlier=True
+            )
     return {"id": eid, "created": created, "profile": prof}
 
 

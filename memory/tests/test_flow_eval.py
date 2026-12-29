@@ -5,6 +5,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts"))
 import flow_eval  # noqa: E402
+import pytest
 
 # 지금 코드가 대역 모델로 내는 값이다 (2026-12-27에 돌려서 얻었다. 센 것 / 전체).
 # 약점을 고치는 작업은 좋아진 값을 여기에 올려 적는다. 값을 내려야 통과한다면 무엇이 나빠졌는지부터 본다.
@@ -32,8 +33,9 @@ BASELINE = {
 }
 
 
-def test_flow_keeps_at_least_what_it_keeps_today(app):
-    report = flow_eval.run(app, flow_eval.load_cases())
+@pytest.mark.parametrize("every_turns", [0, 1])  # 통째로, 그리고 한 번 주고받을 때마다 뽑아도 잃는 것이 없다
+def test_flow_keeps_at_least_what_it_keeps_today(app, every_turns):
+    report = flow_eval.run(app, flow_eval.load_cases(), every_turns=every_turns)
     got = report["metrics"]
     for name in ("facts_kept", "facts_on_pages", "answers_injected", "answers_with_evidence", "answers_by_keyword"):
         assert got[name] >= BASELINE[name], (name, report["counts"])

@@ -50,6 +50,8 @@
 
 기존: `GET/PUT /brief`, `POST /recall`, `POST /related`, `POST /episodes`, `GET /pages`, `GET /pages/{id}/history`, `GET /pages/{type}/{slug}`, `POST /pages/{id}/{pin|unpin}`, `GET /cards`, `POST /cards/{id}/{approve|reject}`, `POST /episodes/{id}/redact`, `POST /api/sessions/{id}/lines`, `POST /mcp`, `GET /health`.
 
+`POST /api/sessions/{id}/lines`의 `flush: true`(기본 `false`)는 "이 세션이 끝났거나 대화를 압축한다"는 알림이다. 서버는 기다리지 않고 남은 줄에서 노트를 뽑는다. `lines`가 비어 있어도 된다. 이 칸을 모르는 옛 서버는 무시하고 조용해진 뒤에 뽑는다.
+
 ## 4. server = 바깥 문
 
 - `/memory/{path}` → memory `/{path}` 로 그대로 넘긴다 (메서드·본문·쿼리 유지, 응답 그대로). server가 먼저 인증하고 2장 머리글을 붙인다. 호출자가 보낸 `X-Folio-*` 머리글은 지운다.

@@ -19,7 +19,7 @@ from typing import NamedTuple
 
 from psycopg.errors import UniqueViolation
 from pydantic import ValidationError
-from sqlalchemy import delete, exists, func, insert, lateral, literal, or_, select, update
+from sqlalchemy import and_, delete, exists, func, insert, lateral, literal, or_, select, update
 from sqlalchemy.exc import IntegrityError
 
 from folio_memory_server.admin import metering
@@ -72,7 +72,10 @@ def enqueue_due(app) -> int:
                 Episode.kind != "legacy",  # mem0에서 옮긴 기억은 자동 드림 대상이 아님 (import 후 명령으로만)
                 ~_marked("used", "kept"),
                 ~recent_held,
-                Episode.received_at < func.now() - timedelta(seconds=app.settings.dream_delay_seconds),
+                or_(
+                    and_(Episode.kind == "event", Episode.received_at < func.now() - timedelta(seconds=app.settings.dream_delay_seconds)),
+                    Episode.received_at < func.now() - timedelta(seconds=app.settings.notes_to_dream_seconds),
+                ),
             )
         ).all()
         for account, profile in rows:
