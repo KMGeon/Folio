@@ -12,11 +12,6 @@ export type CreatedToken = ServerSchemas["CreatedToken"];
 
 // ---------- scheduled jobs (GET /api/jobs) ----------
 
-/**
- * How a job is doing, as the server judged it. `missed`: a slot passed with no run.
- * `stuck`: a run has gone on far past its limit.
- */
-export type JobState = ServerSchemas["ScheduledJob"]["state"];
 /** `missed` rows stand for a slot nobody showed up for. */
 export type JobRunStatus = ServerSchemas["JobRun"]["status"];
 export type JobRun = ServerSchemas["JobRun"];

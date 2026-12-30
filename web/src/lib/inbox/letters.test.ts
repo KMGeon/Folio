@@ -6,7 +6,6 @@ import {
   displayName,
   firstLine,
   lastReadVia,
-  matchesAgent,
   orderAgents,
   statusLabel,
   suggestStyle,
@@ -61,16 +60,6 @@ describe("statusLabel", () => {
     expect(statusLabel({ read_at: "x", read_via: "webhook" })).toBe("읽음 · 웹훅");
     expect(statusLabel({ read_at: "x", read_via: "web" })).toBe("읽음 · 웹");
     expect(statusLabel({ read_at: "x", read_via: null })).toBe("읽음");
-  });
-});
-
-describe("matchesAgent", () => {
-  test("keeps letters from or to the agent, everything without one", () => {
-    const m = { from_agent: "me", to_agent: "muse" };
-    expect(matchesAgent(m, null)).toBe(true);
-    expect(matchesAgent(m, "me")).toBe(true);
-    expect(matchesAgent(m, "muse")).toBe(true);
-    expect(matchesAgent(m, "hermes")).toBe(false);
   });
 });
 

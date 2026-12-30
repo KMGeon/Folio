@@ -23,11 +23,6 @@ export function statusLabel(m: Pick<InboxMessage, "read_at" | "read_via">): stri
   return m.read_via ? `읽음 · ${READ_VIA_LABELS[m.read_via]}` : "읽음";
 }
 
-/** Letters from or to `agent`; every letter without one. */
-export function matchesAgent(m: Pick<InboxMessage, "from_agent" | "to_agent">, agent: string | null): boolean {
-  return agent == null || m.from_agent === agent || m.to_agent === agent;
-}
-
 export interface InboxSummary {
   unread: number;
   /** Agents with at least one live token: the ones that can read and write letters. */

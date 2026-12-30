@@ -140,7 +140,7 @@ export const folioTheme = defineTheme({
     "--color-border-info": BLUE,
     "--color-icon-info": BLUE,
 
-    // Violet: the 공부 (study) domain. Overrides Astryx's purple hue so badges agree.
+    // Violet: one of the agent colours in the inbox. Overrides Astryx's purple hue.
     "--color-text-purple": VIOLET,
     "--color-background-purple": ["#7a3fd11a", "#bfa2fa24"],
     "--color-border-purple": VIOLET,

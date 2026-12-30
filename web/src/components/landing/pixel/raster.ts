@@ -37,23 +37,6 @@ function rgb(hex: string): Rgb {
   return value;
 }
 
-const blends = new Map<string, string>();
-const BLEND_STEPS = 8;
-
-/** Between two colours, in eight dithered steps. */
-export function blend(from: string, to: string, t: number, x: number, y: number): string {
-  const at = t * BLEND_STEPS;
-  const step = Math.min(BLEND_STEPS, Math.floor(at) + (at % 1 > threshold(x + 2, y + 1) ? 1 : 0));
-  const key = `${from}${to}${step}`;
-  let value = blends.get(key);
-  if (!value) {
-    const [a, b] = [rgb(from), rgb(to)];
-    value = `#${a.map((v, i) => Math.round(v + ((b[i] - v) * step) / BLEND_STEPS).toString(16).padStart(2, "0")).join("")}`;
-    blends.set(key, value);
-  }
-  return value;
-}
-
 /** Repeatable random numbers, so a scene looks the same on every visit. */
 export function seeded(seed: number): () => number {
   let s = seed;
