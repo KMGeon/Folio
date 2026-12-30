@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import pytest
+
 SVC = {"X-Folio-Service-Key": "service-test-key"}  # allow-secret
 
 
@@ -69,3 +71,51 @@ def test_service_key_unset_rejects(client, app, monkeypatch):
     monkeypatch.setitem(state.STATE, "app", dataclasses.replace(app, settings=app.settings.model_copy(update={"service_key": None})))
     assert client.get("/api/memory/episodes", headers=_svc(account="acct2")).status_code == 401
     assert client.get("/api/memory/episodes", headers={**SVC, "X-Folio-Account": "acct2"}).status_code == 401
+
+
+# ── 꼬리표: agent는 server가 정한 에이전트 이름, tool은 본문이 알린 도구 ──
+
+# (X-Folio-Agent, 본문 agent, 저장되는 agent, 저장되는 tool)
+TAGS = [
+    ("laptop", "claude-code", "laptop", "claude-code"),
+    ("laptop", None, "laptop", None),
+    (None, "claude-code", "claude-code", "claude-code"),
+    (None, None, None, None),
+]
+
+
+def _as(agent):
+    return _svc(account="acct2", agent=agent) if agent else _svc(account="acct2")
+
+
+def _tags(app, table):
+    with app.db.raw_tx() as conn:
+        return [(r["agent"], r["tool"]) for r in conn.execute(f"select agent, tool from {table}").fetchall()]
+
+
+@pytest.mark.parametrize("name, sent, agent, tool", TAGS)
+def test_line_tags(client, app, name, sent, agent, tool):
+    body = {"lines": [{"uuid": "u0", "role": "user", "text": "포트는 8080"}]} | ({"agent": sent} if sent else {})
+    assert client.post("/api/sessions/s1/lines", json=body, headers=_as(name)).json()["inserted"] == 1
+    assert _tags(app, "memory_raw_lines") == [(agent, tool)]
+
+
+@pytest.mark.parametrize("name, sent, agent, tool", TAGS)
+def test_episode_tags(client, app, name, sent, agent, tool):
+    body = {"body": "포트는 8080", "idempotency_key": "t1"} | ({"agent": sent} if sent else {})
+    eid = client.post("/api/memory/episodes", json=body, headers=_as(name)).json()["id"]
+    assert _tags(app, "memory_episodes") == [(agent, tool)]
+    with app.db.raw_tx() as conn:  # 조각은 에피소드의 agent를 따른다
+        assert [r["agent"] for r in conn.execute("select agent from memory_chunks").fetchall()] == [agent]
+    # 읽기: 목록과 한 건에 두 꼬리표가 나온다
+    (listed,) = client.get("/api/memory/episodes", headers=_as(name)).json()["episodes"]
+    one = client.get(f"/api/memory/episodes/{eid}", headers=_as(name)).json()
+    assert [(r["agent"], r["tool"]) for r in (listed, one)] == [(agent, tool)] * 2
+
+
+@pytest.mark.parametrize("name, agent", [("laptop", "laptop"), (None, "mcp")])
+def test_mcp_remember_tags(client, app, name, agent):
+    call = {"name": "memory_remember", "arguments": {"text": "포트는 8080"}}
+    r = client.post("/mcp", json={"jsonrpc": "2.0", "id": 1, "method": "tools/call", "params": call}, headers=_as(name))
+    assert not r.json()["result"]["isError"]
+    assert _tags(app, "memory_episodes") == [(agent, "mcp")]

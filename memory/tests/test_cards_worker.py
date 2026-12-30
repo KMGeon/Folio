@@ -819,3 +819,31 @@ def test_redact_without_phrases_covers_the_note_only(app):
     with app.db.raw_tx() as conn:
         assert conn.execute("select body from memory_episodes where id=%s", (eid,)).fetchone()["body"] == "[가림]"
     assert r["pages"] == [] and "memory_pages" in leaks(app)
+
+
+def test_redact_works_on_rows_with_a_tool(app):
+    """tool이 적힌 원문 줄과 노트도 가려지고, 꼬리표는 남는다."""
+    with app.db.raw_tx() as conn:
+        conn.execute(
+            """insert into memory_raw_lines (account, profile, agent, tool, session_id, line_uuid, role, text)
+               values ('acct', 'personal', 'laptop', 'claude-code', 's1', 'u0', 'user', '비번은 hunter2')"""
+        )
+    eid = episodes.add_episode(
+        app,
+        account="acct",
+        profile="personal",
+        kind="note",
+        body="비번은 hunter2",
+        idempotency_key="rt",
+        agent="laptop",
+        tool="claude-code",
+        session_id="s1",
+        line_uuids=["u0"],
+    )[0]
+    redact.redact_episode(app, "acct", eid, ["hunter2"], "secret")
+    with app.db.raw_tx() as conn:
+        line = conn.execute("select text as body, agent, tool, redacted_at from memory_raw_lines").fetchone()
+        note = conn.execute("select body, agent, tool, redacted_at from memory_episodes").fetchone()
+    for row in (line, note):
+        assert (row["body"], row["agent"], row["tool"]) == ("비번은 [가림]", "laptop", "claude-code")
+        assert row["redacted_at"] is not None

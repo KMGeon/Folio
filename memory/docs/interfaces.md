@@ -19,7 +19,8 @@
 | MCP `memory_brief` · `memory_brief_update {body, base_version}` | 에이전트가 자기 칸을 CLAUDE.md처럼 읽고 고친다. 브리프 받기(`inject_briefs`)가 꺼진 키에는 `/brief`처럼 빈 값을 준다 (server 커넥터는 `get_brief` · `update_brief`) | 없음 (새로) |
 | `POST /api/memory/recall` | 매 프롬프트 검색 `{query, top_k≤5, session_id, profile?, repo?, agent?}` → `[{text, page/episode, 날짜, 출처, repo, 점수}]` (같은 `repo` 가점 · `kept` 감점) | `/v3/memories/search` |
 | `POST /api/memory/related` | 기억 하나와 뜻이 가까운 기억 `{id: "page:3" | "episode:12"}` 또는 `{type, slug}`, `top_k≤20`, `profile?`, `include_evidence?` → `{source, results, profile}` (저장된 벡터 평균으로 찾는다, 바깥 모델 호출 없음) | 없음 (새로) |
-| `POST /api/memory/episodes` | 짧은 기록 저장 `{body, idempotency_key, occurred_at, session_id, profile?, repo?, agent?, origin?}` (허용 목록 무관). `origin`: `user`(사용자가 직접 말함) · `inferred`(AI의 짐작), 없으면 모름 | `/v3/memories/add` |
+| `POST /api/memory/episodes` | 짧은 기록 저장 `{body, idempotency_key, occurred_at, session_id, profile?, repo?, agent?, origin?}` (허용 목록 무관). `origin`: `user`(사용자가 직접 말함) · `inferred`(AI의 짐작), 없으면 모름. 본문의 `agent`는 도구 이름이고 `tool`에 저장된다. 저장되는 `agent`는 토큰의 에이전트 이름이고, 없으면 도구 이름이다 | `/v3/memories/add` |
+| `GET /api/memory/episodes` · `/episodes/{id}` | 기록 목록(최신순) · 한 건. 꼬리표는 `agent`(에이전트 이름)와 `tool`(도구 이름, 모르면 null) | 없음 (새로) |
 | `PUT /api/sessions/{device}/{session_id}/g/{generation}/chunks/{start}` | 세션 원문 업로드 (기존 그대로 · `repo`/메타데이터로 서버가 `profile` 자동 판정) | 그대로 |
 | `GET /api/memory/pages` · `/pages/{type}/{slug}` · `/pages/{id}/history` | 페이지 보기·이력 (`profile?`, `repo?` 선택) | `/v2/memories`, `/memories/{id}/history` |
 | `GET /api/memory/usage` | 사용량 | `/api/usage` (mem0 파일 읽기) |

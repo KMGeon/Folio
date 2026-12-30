@@ -90,6 +90,7 @@ class RawLine(Base):
     profile: Mapped[str] = mapped_column(PROFILE)
     key_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("memory_keys.id", ondelete="SET NULL"))
     agent: Mapped[str | None]
+    tool: Mapped[str | None]  # 그 에이전트가 돈 프로그램 (claude-code·codex·mcp …). 비면 모름 (0014)
     repo: Mapped[str | None]
     session_id: Mapped[str]
     line_uuid: Mapped[str]
@@ -118,6 +119,7 @@ class Episode(Base):
     profile: Mapped[str] = mapped_column(PROFILE)
     key_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("memory_keys.id", ondelete="SET NULL"))
     agent: Mapped[str | None]
+    tool: Mapped[str | None]  # 원문 줄의 tool과 같다 (0014)
     repo: Mapped[str | None]
     kind: Mapped[str]
     origin: Mapped[str | None]  # 누구 말에서 나왔나: user(직접 말함)·inferred(짐작)·automation(자동 지시). 비면 모름 (0012)

@@ -162,7 +162,7 @@ def _mcp_call(p: Principal, name: str, args: dict) -> Any:
                 kind="event",
                 profile=args.get("profile"),
                 repo=args.get("repo"),
-                agent=p.agent or "mcp",
+                agent="mcp",
                 origin="user" if said is True else "inferred" if said is False else None,
             ),
             p,
