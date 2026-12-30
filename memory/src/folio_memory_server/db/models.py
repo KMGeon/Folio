@@ -218,6 +218,9 @@ class EpisodeMark(Base):
     page_version: Mapped[int | None]
     run_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("memory_runs.id", ondelete="SET NULL"))
     marked_at: Mapped[datetime] = _now()
+    tries: Mapped[int] = mapped_column(server_default=text("1"))  # 보류한 횟수 (pages/dream.py의 HELD_LIMIT까지)
+    reason: Mapped[str | None]  # 보류한 까닭 (pages/dream.py의 WHY_HELD), 일회성으로 둔 까닭 (pinned)
+    about_page_id: Mapped[int | None] = mapped_column(BigInteger, ForeignKey("memory_pages.id", ondelete="SET NULL"))  # 그 까닭이 된 페이지
 
 
 class SessionExtract(Base):

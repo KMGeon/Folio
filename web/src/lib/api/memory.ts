@@ -65,6 +65,8 @@ export interface MemoryStats {
   last_dream_at: string | null;
   /** Notes the dream put on hold. */
   held_notes: number;
+  /** Held notes the dream no longer rereads (held three times). */
+  closed_held_notes: number;
   /** Notes that extraction made in the last 7 days but did not keep. */
   skipped_notes_7d: number;
   /** Background jobs that ended as failed. */

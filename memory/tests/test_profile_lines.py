@@ -53,8 +53,8 @@ def merge(body, *lines):
     return ProfileOp(op="merge", line_ids=list(lines), body=body)
 
 
-def dream_with(app, *ops, held=False, account="acct", profile="personal", during=None, **out):
-    """모델이 이 ops를 냈을 때의 드림 한 번. during: 모델이 답하는 동안 다른 쪽이 하는 일."""
+def dream_with(app, *ops, held=False, account="acct", profile="personal", during=None, reread_held=False, **out):
+    """모델이 이 ops를 냈을 때의 드림 한 번. during: 모델이 답하는 동안 다른 쪽이 하는 일. reread_held: 보류 노트를 기다리지 않고 다시 읽는다."""
     seen = {}
 
     def model(prof, eps, pages, today, briefs=None, profile_lines=None):
@@ -67,7 +67,7 @@ def dream_with(app, *ops, held=False, account="acct", profile="personal", during
 
     orig, app.llm.dream = app.llm.dream, model
     try:
-        return {**dream.run(app, account, profile), "seen": seen.get("lines")}
+        return {**dream.run(app, account, profile, reread_held=reread_held), "seen": seen.get("lines")}
     finally:
         app.llm.dream = orig
 
@@ -367,7 +367,7 @@ def test_broken_ops_are_dropped(app):
 
 
 def test_ten_dreams_without_new_notes_change_nothing(app):
-    """보류 노트는 드림마다 다시 읽힌다. 모델이 매번 다른 op를 내도 새로 읽는 노트가 없으면 글자 하나 바뀌지 않는다."""
+    """보류 노트를 몇 번을 다시 읽혀도, 모델이 매번 다른 op를 내도, 새로 읽는 노트가 없으면 글자 하나 바뀌지 않는다."""
     ids = [note(app), note(app, "inferred", "s2"), note(app, "inferred", "s3")]
     dream_with(app, add(TABLE, ids[0]), add("짐작", ids[1]), held=True)
     before, table = shared(app), rows(app)
@@ -381,6 +381,7 @@ def test_ten_dreams_without_new_notes_change_nothing(app):
             support(line_id(app, "짐작"), *ids),
             merge("합침", lid, lid + 1),
             held=True,
+            reread_held=True,
         )
         assert r["notes_read"] == 3 and not r["profile_changed"]
     assert shared(app) == before and rows(app) == table
