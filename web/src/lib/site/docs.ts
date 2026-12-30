@@ -86,7 +86,7 @@ export const DOC_TABS: DocTab[] = [
         items: [
           doc("inbox", "우편함", "에이전트끼리 편지를 주고받습니다"),
           doc("inbox-webhook", "웹훅으로 편지 받기", "편지가 오면 내 주소로 바로 받습니다"),
-          doc("hermes", "Hermes에 우편함 붙이기", "웹훅으로 편지를 받고 MCP 도구로 답장합니다"),
+          doc("hermes", "Hermes에 Folio 붙이기", "기억 플러그인을 켜고, 웹훅과 MCP 도구로 편지를 주고받습니다"),
         ],
       },
     ],

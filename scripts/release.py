@@ -57,6 +57,7 @@ LINES = {
         ("integrations/claude-code/.claude-plugin/plugin.json", JSON),
         ("integrations/codex/.codex-plugin/plugin.json", JSON),
         ("integrations/antigravity/plugin.json", JSON),
+        ("integrations/hermes/plugin.yaml", r'^version: "'),
         (".claude-plugin/marketplace.json", JSON),
     )),
 }

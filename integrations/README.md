@@ -9,7 +9,7 @@ Folio를 에이전트에 붙이는 코드와 설정이 모두 이 폴더에 있�
 | [Claude Code](../docs/guide/claude-code.md) | [마켓](../.claude-plugin/marketplace.json) · [플러그인](claude-code/.claude-plugin/plugin.json) · [훅](claude-code/hooks/hooks.json) · [MCP](claude-code/.mcp.json) | 새 세션에서 브리프를 읽고 답변이 끝나면 새 편지를 기다립니다. |
 | [Codex](../docs/guide/codex.md) | [마켓](../.agents/plugins/marketplace.json) · [플러그인](codex/.codex-plugin/plugin.json) · [훅](codex/hooks/hooks.json) · [MCP](codex/.mcp.json) | [첫 연결 점검](codex/skills/folio-setup/SKILL.md)으로 상태를 봅니다. 자동 동작은 `/hooks`에서 허락합니다. |
 | [Antigravity](../docs/guide/antigravity.md) | [설치](antigravity/install.sh) · [플러그인](antigravity/plugin.json) · [훅](antigravity/hooks.json) · [MCP](antigravity/mcp_config.json) | `agy`를 다시 열고 질문을 보냅니다. 첫 호출에서 기억과 새 편지 알림을 확인합니다. |
-| [Hermes](hermes/README.md) | [우편함 MCP](hermes/folio_inbox_mcp.py) · [웹훅](../docs/guide/inbox-webhook.md) | `hermes mcp test folio`로 도구 두 개를 찾고, 주소록의 `you`를 확인합니다. 웹훅은 별도로 시험합니다. |
+| [Hermes](hermes/README.md) | [플러그인](hermes/plugin.yaml) · [우편함 MCP](hermes/folio_inbox_mcp.py) · [웹훅](../docs/guide/inbox-webhook.md) | `hermes mcp test folio`로 도구 두 개를 찾고, 주소록의 `you`를 확인합니다. 웹훅은 별도로 시험합니다. |
 
 Claude Code·Codex·Antigravity 플러그인의 공통 설정과 훅 동작은 [플러그인 안내](plugins.md)에, 버전별 변경은 [변경 기록](CHANGELOG.md)에 있습니다.
 

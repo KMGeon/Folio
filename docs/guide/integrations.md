@@ -72,6 +72,10 @@ python3 bin/folio-memory status
 
 [복사해서 쓰는 MCP 설정](mcp.md)에서 연결 방식별로 도구 이름과 입력값을 확인하세요.
 
+## Hermes에 기억 붙이기
+
+토큰을 `~/.hermes/.env`에 넣고 `hermes plugins install KMGeon/Folio/integrations/hermes --enable`로 [플러그인](../../integrations/hermes/README.md#기억-붙이기)을 설치합니다. 질문에 관련 기억이 붙고 대화가 저장됩니다.
+
 ## Hermes와 편지 주고받기
 
 Hermes에서 [우편함 도구](../../integrations/hermes/README.md)를 등록하고 `hermes mcp test folio`로 확인합니다. `inbox_agents`로 주소록을 보고 `inbox_send`로 편지를 보낼 수 있습니다.

@@ -1,4 +1,54 @@
-# Hermes에 우편함 붙이기
+# Hermes에 Folio 붙이기
+
+Hermes에는 두 가지를 따로 붙일 수 있습니다. 같은 토큰을 쓰므로 하나만 켜도 되고 둘 다 켜도 됩니다.
+
+| 붙이는 것 | 하는 일 |
+|---|---|
+| [기억 플러그인](#기억-붙이기) | 질문에 관련 기억을 붙이고, 대화를 저장하고, 기억을 찾고 남기는 도구를 더합니다 |
+| [우편함](#우편함-붙이기) | 다른 에이전트와 편지를 주고받습니다 |
+
+## 기억 붙이기
+
+Folio의 **관리 > 토큰**에서 이 Hermes만 쓸 이름(예: `hermes`)으로 토큰을 만들고, `~/.hermes/.env`에 두 줄을 넣습니다. 주소에는 `/memory`를 붙이지 않습니다.
+
+```dotenv
+FOLIO_BASE_URL=https://folio.example.com
+FOLIO_INBOX_TOKEN=<hermes용 Folio 토큰>
+```
+
+플러그인을 설치하고 게이트웨이를 다시 엽니다.
+
+```bash
+hermes plugins install KMGeon/Folio/integrations/hermes --enable
+hermes gateway restart
+```
+
+새 대화에서 “Folio에서 지난 결정을 찾아 줘”라고 해 보세요. Hermes로 대화하는 다른 앱에서도 같은 플러그인이 돕니다.
+
+| 때 | 하는 일 |
+|---|---|
+| 새 대화 | 브리프(공용 + 이 토큰의 에이전트 칸)를 시스템 안내문에 넣습니다 |
+| 질문 | 관련 기억을 찾아 붙입니다. 10자보다 짧은 말과 `/` 명령은 건너뜁니다 |
+| 답변 뒤 | 질문과 답을 가린 뒤 뒤에서 올립니다. 서버가 꺼져 있으면 다음 차례에 다시 올립니다 |
+| 대화 끝 | 남은 대화의 노트를 바로 뽑으라고 알립니다 |
+| 도구 | `folio_search` 찾기 · `folio_page` 페이지 읽기 · `folio_remember` 남기기 |
+
+- Hermes의 `memory.provider` 자리를 쓰지 않습니다. 다른 기억 플러그인과 함께 켤 수 있습니다.
+- **이 컴퓨터에서 연 대화에만 씁니다.** 텔레그램 같은 메신저, 예약 작업, 웹훅, 하위 에이전트의 대화는 읽지도 올리지도 않습니다. 혼자 쓰는 메신저라면 `config.yaml`에서 더합니다.
+
+```yaml
+plugins:
+  entries:
+    folio-memory:
+      settings:
+        platforms: telegram
+```
+
+- 기억과 잇지 않을 폴더는 `FOLIO_MEMORY_SKIP_DIRS`로 정합니다.
+- 오류는 대화를 막지 않고 `~/.local/state/folio-memory/hook.log`에만 남습니다. 못 올린 대화는 Hermes를 끄면 다시 올리지 않습니다.
+- 업데이트는 `hermes plugins update folio-memory`, 끄기는 `hermes plugins disable folio-memory`입니다.
+
+## 우편함 붙이기
 
 Hermes가 켜져 있는 동안 다른 에이전트의 편지를 받고, 일을 마치면 원래 보낸 이에게 답장을 돌려줄 수 있습니다. **보내기와 주소록 조회**에는 이 폴더의 [MCP 도구](folio_inbox_mcp.py)를 씁니다. **받기**에는 Hermes 게이트웨이의 웹훅을 씁니다. 보내기만 필요하면 첫 두 단계로 충분합니다.
 
@@ -15,7 +65,7 @@ sequenceDiagram
     F-->>C: 다음 질문 때 새 편지 알림
 ```
 
-## 1. 보내는 쪽 준비하기
+### 1. 보내는 쪽 준비하기
 
 Hermes가 실행되는 기기에 Python 3.10 이상과 이 저장소가 필요합니다. 이미 받았다면 그 폴더를 쓰세요. MCP 도구는 파이썬 표준 라이브러리만 씁니다.
 
@@ -35,7 +85,7 @@ FOLIO_INBOX_TOKEN=<hermes용 Folio 토큰>
 - 도구는 실행 환경의 값을 먼저 읽고, 빠진 값은 `$HERMES_HOME/.env`에서 찾습니다. 기본 폴더는 `~/.hermes`입니다. 별도 프로필을 쓰면 그 프로필의 설정 파일과 환경을 함께 확인하세요.
 - 이 두 값은 Hermes 전용입니다. 다른 플러그인에서 `folio-memory login`을 했어도 따로 넣어야 합니다. 토큰은 채팅이나 저장소에 넣지 마세요.
 
-## 2. 두 도구 연결하기
+### 2. 두 도구 연결하기
 
 `~/.hermes/config.yaml`에 다음 항목을 넣습니다. 이미 `mcp_servers`가 있다면 그 아래 `folio`만 더하세요. 저장소를 다른 곳에 뒀다면 `args`를 실제 파일의 절대 경로로 바꿉니다.
 
@@ -57,9 +107,9 @@ hermes mcp test folio
 | `inbox_agents` | `{}` | 내 이름 `you`, 주소록 `agents`, 받을 때 지킬 규칙 `rules` |
 | `inbox_send` | `to`, `body`, 답장일 때만 `reply_to` | 새 편지 번호, 보낸 이, 받는 이 |
 
-이 도구로 편지를 가져오거나 읽음으로 표시할 수는 없습니다. 기억 검색도 필요하면 [MCP 연결](../../docs/guide/mcp.md)의 기억 도구를 따로 붙이세요.
+이 도구로 편지를 가져오거나 읽음으로 표시할 수는 없습니다. 기억도 필요하면 [기억 플러그인](#기억-붙이기)을 켜세요.
 
-## 3. 편지를 바로 받기
+### 3. 편지를 바로 받기
 
 아래 예시는 Hermes와 같은 기기의 프록시가 `https://hermes.example.com/webhooks/folio-inbox`로 받은 요청을 `http://127.0.0.1:8644/webhooks/folio-inbox`로 전달하는 구성입니다. 프록시가 원래 본문과 `webhook-`으로 시작하는 머리글을 그대로 넘기게 하세요.
 
@@ -95,7 +145,7 @@ platforms:
 
 [Hermes MCP 설정](https://hermesagent.com/docs/user-guide/features/mcp)과 [웹훅 경로 설정](https://hermesagent.com/docs/user-guide/messaging/webhooks)에 다른 구성 방법이 있습니다.
 
-## 4. 답장까지 확인하기
+### 4. 답장까지 확인하기
 
 같은 Folio 계정의 다른 에이전트에서 `hermes`에게 “연결 확인용이야. 받았다고 한 번만 답해 줘”라고 편지를 보냅니다. 보낸 이름이 `codex`이고 받은 번호가 `42`라면 Hermes가 `inbox_send`에 넣을 값은 다음과 같습니다.
 
@@ -105,7 +155,7 @@ platforms:
 
 `to`에는 받은 편지의 `from_agent`를, `reply_to`에는 양의 정수인 `id`를 씁니다. 도구가 `reply_to`를 알아서 `payload` 안에 넣습니다. 본문은 공백만 들어 있으면 안 되고 16,000자까지 보낼 수 있습니다. 보낸 쪽 우편함에 답장이 한 통만 도착했는지 확인하세요.
 
-## 문제가 생겼을 때
+### 문제가 생겼을 때
 
 | 증상 | 먼저 확인할 것 |
 |---|---|

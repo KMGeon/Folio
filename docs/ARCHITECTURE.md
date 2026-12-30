@@ -50,7 +50,7 @@ flowchart TB
 | `memory/` | 기억 엔진: 원문 받기(덧붙이기만), 노트 추출, 벡터+낱말 검색·재정렬, 주제 페이지·드림·브리프, 가리기·지우기, 작업자 큐, AI 회사·키 관리 | `memory/src/folio_memory_server/main.py`, `worker/runner.py`, `cli.py` | `memory/pyproject.toml` · `uv.lock` | [`memory/AGENTS.md`](../memory/AGENTS.md), [`memory/docs/ARCHITECTURE.md`](../memory/docs/ARCHITECTURE.md) |
 | `memory/sdk/` | `folio-memory` 파이썬 클라이언트·CLI·stdio MCP 다리·훅 공통 로직·비밀값 가리기. **표준 라이브러리만 사용** | `memory/sdk/src/folio_memory/__init__.py`, `cli.py`, `hooks.py` | `memory/sdk/pyproject.toml` (의존성 0) | [`memory/sdk/AGENTS.md`](../memory/sdk/AGENTS.md) |
 | `web/` | 공개 화면(`/`, `/docs`, `/use-cases`, `/pricing`, `/status`)과 로그인한 관리 화면. DB 직접 연결 금지 | `web/src/app/`, `web/src/proxy.ts` | `web/package.json` · `pnpm-lock.yaml` | [`web/AGENTS.md`](../web/AGENTS.md), [`design-system.md`](design-system.md) |
-| `integrations/` | 에이전트별 얇은 껍데기: Claude Code · Codex · Antigravity 플러그인(`lib/`는 `memory/sdk` 복사본), Hermes 우편함 MCP | `integrations/*/hooks/`, `integrations/hermes/folio_inbox_mcp.py` | `integrations/sync.py`로 동기화 | [`integrations/AGENTS.md`](../integrations/AGENTS.md) |
+| `integrations/` | 에이전트별 얇은 껍데기: Claude Code · Codex · Antigravity · Hermes 플러그인(`lib/`는 `memory/sdk` 복사본), Hermes 우편함 MCP | `integrations/*/hooks/`, `integrations/hermes/folio_inbox_mcp.py` | `integrations/sync.py`로 동기화 | [`integrations/AGENTS.md`](../integrations/AGENTS.md) |
 | `selfhost/` | 셀프호스트 배포 묶음: `docker-compose.yml`, Caddy, DB 초기화(`db/init.sh`), `setup.sh` | `selfhost/setup.sh`, `selfhost/docker-compose.yml` | 릴리스 때 `folio-selfhost.tar.gz` | [`selfhost/README.md`](../selfhost/README.md) |
 | `bench/` | LoCoMo 정확도·토큰·지연 측정 및 차트 생성 | `bench/scripts/` | 별도 실행 (`bench/.env` git 제외) | [`bench/README.md`](../bench/README.md), [`bench/SETTINGS.md`](../bench/SETTINGS.md) |
 | `scripts/` | 저장소 공통 검사·생성·릴리스: 공개 검사, 경계 검사, 변경 검사, OpenAPI 타입, 공개 문서 동기화, 버전·스모크 | `scripts/check_*.py`, `sync_site_docs.py`, `release.py` | 파이썬 표준 라이브러리 | [`CONTRIBUTING.md`](../CONTRIBUTING.md) |
@@ -110,7 +110,7 @@ flowchart TB
 ### 새 에이전트 연동·SDK 기능 추가
 
 1. 공통 로직은 `memory/sdk/src/folio_memory/`에 **표준 라이브러리만**으로 작성한다. 에이전트별 입출력 차이만 `hooks.py`(`normalize`/`emit`)와 `transcripts.py`에 둔다.
-2. 기능 변경이면 `memory/sdk/src/folio_memory/_version.py`, `memory/sdk/pyproject.toml`, 세 플러그인의 `plugin.json` 버전을 함께 올린다 (`integrations/tests/test_sync_versions.py`가 검사).
+2. 기능 변경이면 `memory/sdk/src/folio_memory/_version.py`, `memory/sdk/pyproject.toml`, 세 플러그인의 `plugin.json`과 `integrations/hermes/plugin.yaml` 버전을 함께 올린다 (`integrations/tests/test_sync_versions.py`가 검사).
 3. 루트에서 `make sync`로 `integrations/*/lib/` 복사본을 갱신한다.
 4. SDK 함수·환경 변수·MCP 도구가 바뀌면 [`LLM.md`](../LLM.md)와 해당 [`docs/guide/`](guide/) 문서를 고치고 `make site-docs`를 돌린다.
 
