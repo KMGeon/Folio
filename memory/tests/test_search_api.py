@@ -1,6 +1,7 @@
 import dataclasses
 import json
 from datetime import UTC, datetime, time, timedelta
+from importlib.metadata import version
 from zoneinfo import ZoneInfo
 
 from sqlalchemy import insert
@@ -164,6 +165,12 @@ def test_agent_manages_only_its_own_brief(client, app):
     assert got == {"shared": "사용자님", "agent": "macbook", "agent_body": "orca 워크트리", "agent_version": 1}
     with app.db.raw_tx() as conn:
         assert conn.execute("select body from memory_briefs where scope='shared' order by version desc").fetchone()["body"] == "사용자님"
+
+
+def test_mcp_tells_the_installed_version(client, make_key):
+    hello = {"jsonrpc": "2.0", "id": 1, "method": "initialize", "params": {"protocolVersion": "2025-06-18"}}
+    info = client.post("/mcp", headers=make_key(), json=hello).json()["result"]["serverInfo"]
+    assert info == {"name": "folio-memory", "version": version("folio-memory-server")}
 
 
 def test_mcp_brief_update_own_scope(client, app):
