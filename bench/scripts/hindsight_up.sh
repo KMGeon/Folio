@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Hindsight 오픈소스 서버를 내 맥 docker 로 띄운다 (내장 Postgres, 추출 모델 gpt-4.1-mini, OpenAI 키는 bench/.env).
+# Hindsight 오픈소스 서버를 내 컴퓨터의 docker 로 띄운다 (내장 Postgres, 추출 모델 gpt-4.1-mini, OpenAI 키는 bench/.env).
 #   bench/scripts/hindsight_up.sh        # 띄우기
 #   bench/scripts/hindsight_up.sh down   # 끄기 (데이터는 bench/.state/hindsight-pg0 에 남음)
 set -euo pipefail
