@@ -14,8 +14,9 @@ depends_on = None
 
 
 def upgrade() -> None:
-    op.execute("alter table memory_raw_lines add column tool text")
+    # 가리기(privacy/service.py)와 같은 순서로 잠근다: 에피소드 먼저. 거꾸로면 겹칠 때 서로 기다리다 멈춘다(교착)
     op.execute("alter table memory_episodes add column tool text")
+    op.execute("alter table memory_raw_lines add column tool text")
 
 
 def downgrade() -> None:
