@@ -10,6 +10,7 @@ from dataclasses import dataclass
 from sqlalchemy import func, insert, update
 from sqlalchemy.orm import Session
 
+from folio_memory_server.config import PROFILE_RE
 from folio_memory_server.db.models import Key
 
 
@@ -84,8 +85,6 @@ def _flag(v: str | None) -> bool:
 
 def authenticate_service(settings, service_key: str, headers) -> Principal:
     """X-Folio-Service-Key가 맞을 때만 X-Folio-* 머리글을 믿는다 (CONTRACTS §2). headers는 소문자 키로 읽는 Mapping."""
-    from folio_memory_server.config import PROFILE_RE
-
     expected = settings.service_key
     if not expected or not hmac.compare_digest(service_key.encode(), expected.encode()):
         raise ServiceAuthError("invalid service key")

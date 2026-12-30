@@ -10,11 +10,11 @@ from pydantic import ValidationError
 from sqlalchemy import delete, func, insert, select, update
 from sqlalchemy.orm import Session
 
-from folio_memory_server.admin import metering
 from folio_memory_server.db.models import Brief, Card, Chunk, Page, PageHistory
 from folio_memory_server.ingest import chunks
 from folio_memory_server.pages.schemas import OWNER_SLUGS
 from folio_memory_server.providers.llm.schemas import CARD_PAYLOADS, MAX_CURRENT, card_pages
+from folio_memory_server.shared import metering
 
 
 class CardError(ValueError):

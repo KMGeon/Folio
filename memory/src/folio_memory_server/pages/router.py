@@ -5,10 +5,10 @@ from __future__ import annotations
 from fastapi import APIRouter, Depends, HTTPException
 from sqlalchemy import func, literal, or_, select, update
 
-from folio_memory_server.admin.auth import Principal
 from folio_memory_server.db.models import Card, Episode, EpisodeMark, Page, PageHistory, to_dict
 from folio_memory_server.pages import briefs, cards
 from folio_memory_server.pages.schemas import BRIEF_LIMIT, SHARED, BriefIn
+from folio_memory_server.shared.auth import Principal
 from folio_memory_server.shared.deps import admin, principal, resolve
 from folio_memory_server.shared.state import A
 

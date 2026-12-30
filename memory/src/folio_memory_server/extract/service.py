@@ -6,55 +6,22 @@ from collections.abc import Callable
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 
-from sqlalchemy import and_, exists, func, select
+from sqlalchemy import and_, func, select
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.orm import Session
 
-from folio_memory_server.admin import metering
-from folio_memory_server.config import Settings
-from folio_memory_server.db.models import Episode, Job, RawLine, SessionExtract
+from folio_memory_server.db.models import Episode, RawLine, SessionExtract
 from folio_memory_server.ingest import episodes
+from folio_memory_server.ingest.lines import extract_key
 from folio_memory_server.providers.base import InputTooLong, OutputTruncated
 from folio_memory_server.providers.llm.prompting import context_line, extract_line
 from folio_memory_server.providers.llm.schemas import ExtractedNote
-from folio_memory_server.worker import queue as jobs
+from folio_memory_server.shared import metering
+from folio_memory_server.shared import queue as jobs
 
 BATCH = 300  # DB에서 한 번에 읽는 줄 수. 이 안에서 글자 예산(extract_input_chars)만큼을 한 묶음으로 삼는다
-LONG_CHARS = 40000  # 주고받은 횟수가 모자라도 안 뽑은 글이 이만큼 쌓이면 뽑는다
 CONTEXT_LINES = 10  # 함께 주는 앞선 대화의 줄 수
 KNOWN_NOTES = 20  # 함께 주는, 이 세션에서 이미 뽑은 노트 수
-
-
-def _key(account: str, session_id: str) -> str:
-    return f"extract:{account}:{session_id}"
-
-
-def reserve(s: Session, settings: Settings, account: str, session_id: str, flush: bool = False) -> None:
-    """줄을 받은 세션의 추출을 예약한다. 충분히 쌓였거나 flush면 지금, 아니면 조용해진 뒤 (줄이 더 오면 미룬다)."""
-    L, X = RawLine, SessionExtract
-    through = select(X.through_line_id).where(X.account == account, X.session_id == session_id).scalar_subquery()
-    waiting, turns, chars = s.execute(
-        select(func.count(), func.count().filter(L.role == "user"), func.coalesce(func.sum(func.length(L.text)), 0)).where(
-            L.account == account, L.session_id == session_id, L.id > func.coalesce(through, 0), L.redacted_at.is_(None)
-        )
-    ).one()
-    if not waiting:
-        return
-    every = settings.extract_every_turns
-    due = flush
-    if not due and every and (turns >= every or chars >= min(LONG_CHARS, settings.extract_input_chars)):
-        # 지금 뽑는 중이면 그 작업이 새 줄까지 가져간다. 또 걸면 한두 줄짜리 추출이 뒤따른다
-        due = not s.scalar(select(exists().where(Job.dedupe_key == _key(account, session_id), Job.status == "running")))
-    jobs.enqueue(
-        s,
-        account,
-        "extract",
-        {"session_id": session_id},
-        _key(account, session_id),
-        0 if due else settings.extract_quiet_seconds,
-        push_later=not due,
-        pull_earlier=due,
-    )
 
 
 def enqueue_due(app) -> int:
@@ -69,7 +36,7 @@ def enqueue_due(app) -> int:
             .having(func.max(L.id) > func.coalesce(X.through_line_id, 0), func.max(L.received_at) < func.now() - quiet)
         ).all()
         for account, session_id in rows:
-            jobs.enqueue(s, account, "extract", {"session_id": session_id}, _key(account, session_id))
+            jobs.enqueue(s, account, "extract", {"session_id": session_id}, extract_key(account, session_id))
     return len(rows)
 
 

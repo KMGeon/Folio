@@ -1,6 +1,6 @@
 from folio_memory_server.ingest import chunks as store
-from folio_memory_server.pages import profile
 from folio_memory_server.providers.fake import FakeEmbedder
+from folio_memory_server.shared import profile
 
 PAT = ("acme-*", "globex*")
 

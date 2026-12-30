@@ -11,9 +11,9 @@ from sqlalchemy import func, select
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.orm import Session
 
-from folio_memory_server.admin import metering
 from folio_memory_server.db.models import Episode, Standup, UsageRow
 from folio_memory_server.providers.llm.schemas import StandupOutput
+from folio_memory_server.shared import metering
 
 MAX_NOTES = 300  # 한 칸(어제·오늘)에 AI가 읽는 노트 수 상한 (최근 것부터)
 NO_AGENT = "(이름 없음)"

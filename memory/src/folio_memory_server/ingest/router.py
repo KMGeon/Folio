@@ -6,18 +6,16 @@ from typing import Literal
 
 from fastapi import APIRouter, Depends, HTTPException, Query
 from sqlalchemy import func, select, text
-from sqlalchemy.dialects.postgresql import insert
 
 from folio_memory.redaction import redact
-from folio_memory_server.admin.auth import Principal
-from folio_memory_server.db.models import Episode, RawLine
-from folio_memory_server.extract import service as extract
-from folio_memory_server.ingest import episodes
+from folio_memory_server.db.models import Episode
+from folio_memory_server.ingest import episodes, lines
 from folio_memory_server.ingest.schemas import EpisodeIn, LinesIn
-from folio_memory_server.pages.profile import ProfileError, check
+from folio_memory_server.shared import queue as jobs
+from folio_memory_server.shared.auth import Principal
 from folio_memory_server.shared.deps import principal, resolve
+from folio_memory_server.shared.profile import ProfileError, check
 from folio_memory_server.shared.state import A
-from folio_memory_server.worker import queue as jobs
 
 router = APIRouter()
 
@@ -40,13 +38,7 @@ def add_lines(session_id: str, body: LinesIn, p: Principal = Depends(principal))
         )
         for line in body.lines
     ]
-    with A().db.tx() as s:
-        n = 0
-        if rows:
-            # 같은 (계정, 세션, 줄 uuid)는 한 번만. 들어간 줄만 id가 돌아온다.
-            n = len(s.execute(insert(RawLine).values(rows).on_conflict_do_nothing().returning(RawLine.id)).all())
-        if n or body.flush:
-            extract.reserve(s, A().settings, p.account, session_id, flush=body.flush)
+    n = lines.add_lines(A(), p.account, session_id, rows, flush=body.flush)
     return {"inserted": n, "duplicates": len(body.lines) - n, "profile": prof}
 
 

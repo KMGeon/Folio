@@ -8,9 +8,9 @@ import logging
 import sys
 
 from folio_memory_server import config, container
-from folio_memory_server.admin.auth import create_key
 from folio_memory_server.ai.runtime import Runtime
 from folio_memory_server.db import migrate
+from folio_memory_server.shared.auth import create_key
 
 
 def main(argv=None):

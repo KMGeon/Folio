@@ -6,9 +6,9 @@ from datetime import date
 
 from fastapi import APIRouter, Depends, HTTPException
 
-from folio_memory_server.admin.auth import Principal
-from folio_memory_server.pages.profile import ProfileError, check
+from folio_memory_server.shared.auth import Principal
 from folio_memory_server.shared.deps import principal
+from folio_memory_server.shared.profile import ProfileError, check
 from folio_memory_server.shared.state import A
 from folio_memory_server.standup import service
 from folio_memory_server.standup.schemas import StandupIn

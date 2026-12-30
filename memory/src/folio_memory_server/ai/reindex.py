@@ -6,11 +6,11 @@ import logging
 
 from sqlalchemy import and_, func, or_, select, text, update
 
-from folio_memory_server.admin import metering
 from folio_memory_server.ai import config
 from folio_memory_server.ai.runtime import build_embedder
 from folio_memory_server.db.models import Chunk
-from folio_memory_server.worker import queue as jobs
+from folio_memory_server.shared import metering
+from folio_memory_server.shared import queue as jobs
 
 log = logging.getLogger(__name__)
 BATCH = 128

@@ -22,7 +22,6 @@ from pydantic import ValidationError
 from sqlalchemy import and_, delete, exists, func, insert, lateral, literal, or_, select, update
 from sqlalchemy.exc import IntegrityError
 
-from folio_memory_server.admin import metering
 from folio_memory_server.db.models import Card, Chunk, Episode, EpisodeMark, Page, PageHistory, Run
 from folio_memory_server.ingest import chunks
 from folio_memory_server.pages import briefs as brief_ops
@@ -37,7 +36,8 @@ from folio_memory_server.providers.llm.schemas import (
     card_pages,
     card_payload,
 )
-from folio_memory_server.worker import queue as jobs
+from folio_memory_server.shared import metering
+from folio_memory_server.shared import queue as jobs
 
 SLUG_RE = re.compile(r"^[a-z0-9][a-z0-9-]{0,79}$")
 MAX_CURRENT = 6000

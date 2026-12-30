@@ -4,9 +4,9 @@ from __future__ import annotations
 
 from sqlalchemy import delete, select
 
-from folio_memory_server.admin import metering
 from folio_memory_server.db.models import Chunk, Episode, Page
 from folio_memory_server.ingest import chunks
+from folio_memory_server.shared import metering
 
 
 def reindex(app, account: str) -> dict:

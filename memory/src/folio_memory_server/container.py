@@ -2,37 +2,14 @@
 
 from __future__ import annotations
 
-from dataclasses import dataclass
-
 from . import config
 from .ai import config as ai_config
-from .ai.runtime import MissingEmbedder, MissingLLM, build_models
+from .ai.runtime import build_models
 from .db.pool import Database
-from .providers.base import Embedder, Reranker
 from .providers.fake import FakeEmbedder, NoopReranker
-from .providers.llm.base import LLM
 from .providers.llm.fake import FakeLLM
-
-
-@dataclass
-class App:
-    settings: config.Settings
-    db: Database
-    embedder: Embedder
-    reranker: Reranker
-    llm: LLM
-    ai_version: int = 0  # 이 모델들을 만든 설정 판. ai/runtime.py가 바뀌었는지 본다
-
-    @property
-    def can_embed(self) -> bool:
-        return not isinstance(self.embedder, MissingEmbedder)
-
-    @property
-    def can_think(self) -> bool:
-        return not isinstance(self.llm, MissingLLM)
-
-    def close(self) -> None:
-        self.db.close()
+from .providers.missing import MissingEmbedder, MissingLLM
+from .shared.app import App
 
 
 def build(settings: config.Settings | None = None, open_db: bool = True) -> App:

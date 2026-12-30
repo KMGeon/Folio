@@ -12,7 +12,6 @@ from typing import Any
 from sqlalchemy import delete, func, or_, select, text, update
 from sqlalchemy.orm import Session
 
-from folio_memory_server.admin import metering
 from folio_memory_server.db.models import (
     Brief,
     Card,
@@ -29,6 +28,7 @@ from folio_memory_server.db.models import (
 from folio_memory_server.ingest import chunks
 from folio_memory_server.pages.schemas import BRIEF_LIMIT
 from folio_memory_server.providers.llm.schemas import MAX_CURRENT
+from folio_memory_server.shared import metering
 
 MASK = "[가림]"
 MAX_SUMMARY = 200  # DB 한도. 짧은 문구를 가리면 글이 길어질 수 있어 본문·요약·브리프는 한도에서 자른다

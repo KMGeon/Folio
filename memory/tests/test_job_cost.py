@@ -9,7 +9,7 @@ from folio_memory_server.ingest import episodes
 from folio_memory_server.pages import dream
 from folio_memory_server.providers.base import InputTooLong, OutputTruncated, Usage
 from folio_memory_server.providers.llm.anthropic import AnthropicLLM
-from folio_memory_server.worker import queue as jobs
+from folio_memory_server.shared import queue as jobs
 from folio_memory_server.worker import runner
 
 KEY = "extract:acct:s1"

@@ -6,10 +6,10 @@ from fastapi import APIRouter, Depends, HTTPException
 from sqlalchemy import or_, select
 
 from folio_memory.redaction import redact
-from folio_memory_server.admin.auth import Principal
 from folio_memory_server.db.models import Page
 from folio_memory_server.search import service as searchmod
 from folio_memory_server.search.schemas import RecallIn, RelatedIn
+from folio_memory_server.shared.auth import Principal
 from folio_memory_server.shared.deps import principal, resolve
 from folio_memory_server.shared.state import A
 

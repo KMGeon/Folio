@@ -7,9 +7,9 @@ import json
 from sqlalchemy import select
 from sqlalchemy.dialects.postgresql import insert
 
-from folio_memory_server.admin import metering
 from folio_memory_server.db.models import Episode
 from folio_memory_server.ingest import chunks
+from folio_memory_server.shared import metering
 
 PROFILE_FROM_DOMAIN = {"company": "work"}
 

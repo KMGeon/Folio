@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass
-from typing import TYPE_CHECKING, Literal
+from typing import Literal
 
 import anthropic
 import httpx
@@ -17,11 +17,16 @@ from .llm.prompting import PromptLLM
 from .llm.split import SplitLLM
 from .voyage import VoyageEmbedder, VoyageReranker
 
-if TYPE_CHECKING:
-    from folio_memory_server.ai.config import LlmChoice
-
 ProviderId = Literal["openai", "anthropic", "gemini", "voyage"]
 Models = dict[str, list[str]]  # {"llm": [...], "embed": [...]}
+
+
+@dataclass(frozen=True)
+class LlmChoice:
+    provider: ProviderId  # 노트 뽑기와 하루 요약
+    extract_model: str
+    dream_provider: ProviderId  # 페이지 정리
+    dream_model: str
 
 
 @dataclass(frozen=True)

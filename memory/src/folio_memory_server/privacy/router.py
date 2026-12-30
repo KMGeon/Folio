@@ -4,9 +4,9 @@ from __future__ import annotations
 
 from fastapi import APIRouter, Depends, HTTPException
 
-from folio_memory_server.admin.auth import Principal
 from folio_memory_server.privacy import service as redact
 from folio_memory_server.privacy.schemas import RedactIn
+from folio_memory_server.shared.auth import Principal
 from folio_memory_server.shared.deps import admin
 from folio_memory_server.shared.state import A
 

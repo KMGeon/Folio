@@ -9,8 +9,8 @@ from fastapi import APIRouter, Depends
 from sqlalchemy import Integer, cast, exists, func, or_, select
 from sqlalchemy.orm import Session
 
-from folio_memory_server.admin.auth import Principal
 from folio_memory_server.db.models import Card, Chunk, Episode, EpisodeMark, Job, Page, RawLine, Run, UsageRow
+from folio_memory_server.shared.auth import Principal
 from folio_memory_server.shared.deps import principal
 from folio_memory_server.shared.state import A
 

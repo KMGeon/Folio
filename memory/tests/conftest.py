@@ -125,7 +125,7 @@ def admin_h():
 
 @pytest.fixture
 def make_key(app):
-    from folio_memory_server.admin.auth import create_key
+    from folio_memory_server.shared.auth import create_key
 
     def _make(**kw):
         with app.db.tx() as s:

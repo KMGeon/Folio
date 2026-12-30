@@ -8,40 +8,20 @@ from __future__ import annotations
 import dataclasses
 import threading
 import time
-from typing import TYPE_CHECKING
 
 from sqlalchemy import select
 
 from folio_memory_server.ai import config
 from folio_memory_server.config import Settings
 from folio_memory_server.db.models import AiSettings
-from folio_memory_server.providers.base import Embedder, NotConfigured, Reranker
+from folio_memory_server.providers.base import Embedder, Reranker
 from folio_memory_server.providers.fake import NoopReranker
 from folio_memory_server.providers.llm.base import LLM
+from folio_memory_server.providers.missing import MissingEmbedder, MissingLLM
 from folio_memory_server.providers.registry import PROVIDERS, build_llm
-
-if TYPE_CHECKING:
-    from folio_memory_server.container import App
+from folio_memory_server.shared.app import App
 
 RECHECK_SECONDS = 5.0
-
-
-class MissingLLM:
-    """정리용 모델이 없다. 가짜로 대신하지 않는다: 한 번 잘못 뽑은 노트는 나중에 키를 넣어도 다시 뽑지 않는다."""
-
-    extract_model = dream_model = ""
-
-    def _stop(self, *_a, **_kw):
-        raise NotConfigured("정리용 AI가 설정되지 않았습니다. 관리자가 설정 화면에서 회사와 모델을 골라야 합니다")
-
-    extract = dream = standup = _stop
-
-
-class MissingEmbedder:
-    model = ""
-
-    def embed(self, texts, input_type):
-        raise NotConfigured("검색용 AI가 설정되지 않았습니다. 관리자가 설정 화면에서 회사와 모델을 골라야 합니다")
 
 
 def build_embedder(cfg: config.AiConfig, choice: config.EmbedChoice | None) -> Embedder:

@@ -11,17 +11,9 @@ from sqlalchemy.orm import Session
 from folio_memory_server.ai import crypto
 from folio_memory_server.config import Settings
 from folio_memory_server.db.models import AiKey, AiSettings
-from folio_memory_server.providers.registry import PROVIDERS, ProviderId, embed_label
+from folio_memory_server.providers.registry import PROVIDERS, LlmChoice, ProviderId, embed_label
 
 log = logging.getLogger(__name__)
-
-
-@dataclass(frozen=True)
-class LlmChoice:
-    provider: ProviderId  # 노트 뽑기와 하루 요약
-    extract_model: str
-    dream_provider: ProviderId  # 페이지 정리
-    dream_model: str
 
 
 @dataclass(frozen=True)
