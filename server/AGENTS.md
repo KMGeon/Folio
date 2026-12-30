@@ -17,7 +17,7 @@ Folio의 바깥 문(`folio-server`). 로그인·토큰·권한, 우편함, 예�
 | `usage/` | `/api/usage` = memory `/api/memory/usage` |
 | `mcp/` | 클라우드 커넥터 MCP (`/mcp/connector`) |
 | `mem0_compat/` | **없앨 예정.** 옛 mem0ai 클라이언트(Hermes)용 mem0 경로 4개 → memory. 부를 때마다 `app.mem0_compat_calls`에 세고 `mem0_compat_used` 로그를 남긴다. 0이 이어지면 패키지·`main.py` 한 줄·0002 표를 지운다 |
-| `cli.py` | `folio-server reset-password` · `folio-server migrate` (배포가 copy를 바꾸기 전에 일회용 컨테이너로 돌림) |
+| `cli.py` | `folio-server reset-password` · `folio-server migrate` (새 버전을 띄우기 전에 일회용 컨테이너로 돌림) |
 | `shared/` | 이 앱 안에서만 쓰는 공통 코드 (오류, 행 변환). 비밀값 가리기는 memory SDK(`folio_memory.redaction`) 것을 쓴다 |
 | `jobs.example.toml` | 작업 파일 예시 (실제 파일은 배포 쪽, `FOLIO_JOBS_FILE`) |
 
@@ -45,13 +45,13 @@ uv run folio-server openapi  # OpenAPI 문서(JSON). web 타입이 여기서 나
 1. `db/models.py`를 고친다.
 2. `db/alembic/versions/`에 다음 번호의 마이그레이션을 쓴다 (SQL 파일 + 그것을 실행하는 .py, 0001처럼). 표 이름은 `app.`을 붙인다.
 3. `uv run pytest tests/test_schema.py` — 모델과 DB가 어긋나면 실패한다.
-4. 배포는 `folio-server migrate`로 적용한 뒤 copy를 바꾼다. 서버는 schema가 자기보다 뒤처져 있으면 뜨지 않는다 (로컬은 `MIGRATE_ON_START=1`).
-   추가만 하는 변경(expand)으로 쓴다: blue·green 두 copy가 같은 DB를 본다.
+4. 배포는 `folio-server migrate`로 적용한 뒤 새 버전을 띄운다. 서버는 schema가 자기보다 뒤처져 있으면 뜨지 않는다 (로컬은 `MIGRATE_ON_START=1`).
+   추가만 하는 변경(expand)으로 쓴다: 업데이트 중에는 옛 버전이 새 DB를 잠깐 볼 수 있다.
 
 ## 환경 변수
 
 `SERVER_DATABASE_URL`, `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`(둘 다 넣거나 둘 다 비움), `FOLIO_SETUP_CODE`, `FOLIO_OWNER_NAME`·`FOLIO_HUMAN_DESK`·`FOLIO_TIMEZONE`(에이전트 규칙과 화면이 쓰는 주인 이름·사람 창구·시간대), `FOLIO_PUBLIC_URL`, `FOLIO_ALLOWED_EMAILS`,
-`MEMORY_URL`(기본 `http://memory:8000`), `MEMORY_SERVICE_KEY`, `FOLIO_SLOT`·`FOLIO_ROUTER_MAP`(blue/green, map 줄은 `server <slot>`),
+`MEMORY_URL`(기본 `http://memory:8000`), `MEMORY_SERVICE_KEY`,
 `FOLIO_JOBS_FILE`, `MEM0_COMPAT_PROFILES`(JSON, agent_id → profile), 그 밖은 `config.py`. 값은 환경 변수로만 넣는다 (`selfhost/setup.sh`가 `selfhost/.env`에 만든다).
 
 ## 지킬 것
