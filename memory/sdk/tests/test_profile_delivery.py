@@ -14,8 +14,8 @@ from folio_memory.client import MemoryClient
 from folio_memory.config import Config
 from folio_memory.transport import FolioMemoryError
 
-SHARED = "## 나\n- 맥북을 쓴다\n\n## 선호\n- 표를 좋아한다"
-DATA = {"shared": SHARED, "agent": "macbook", "agent_body": "orca 워크트리", "agent_version": 1}
+SHARED = "## 나\n- 노트북을 쓴다\n\n## 선호\n- 표를 좋아한다"
+DATA = {"shared": SHARED, "agent": "laptop", "agent_body": "작업 폴더는 ~/work", "agent_version": 1}
 EMPTY = {"shared": "", "agent": None, "agent_body": "", "agent_version": 0}
 KIMI = Path(__file__).resolve().parents[3] / "integrations" / "kimi"
 
@@ -68,7 +68,7 @@ FILE_AGENTS = ["claude-code", "antigravity"]
 def test_rules_file_is_written_and_nothing_goes_to_the_conversation(home, agent):
     assert start(agent) is None
     text = rules(home, agent).read_text()
-    assert SHARED in text and "# macbook 전용\norca 워크트리" in text
+    assert SHARED in text and "# laptop 전용\n작업 폴더는 ~/work" in text
     assert not (home / ".claude" / "CLAUDE.md").exists()
 
 
@@ -82,8 +82,8 @@ def test_every_agent_gets_the_same_text_with_the_notice_on_the_shared_part_only(
         hooks.format_brief(DATA, "hermes"),
     ]
     for text in texts:
-        assert text.count(f"# 공용\n{brief_file.NOTICE}\n\n{SHARED}\n\n# macbook 전용\norca 워크트리") == 1
-        assert text.count(brief_file.NOTICE) == 1 and "이 에이전트의 지침" in text.split("# macbook 전용")[1]
+        assert text.count(f"# 공용\n{brief_file.NOTICE}\n\n{SHARED}\n\n# laptop 전용\n작업 폴더는 ~/work") == 1
+        assert text.count(brief_file.NOTICE) == 1 and "이 에이전트의 지침" in text.split("# laptop 전용")[1]
         assert "드림이 대화를 보고 자동으로 고친다" in text and "웹 /brief에서만" not in text
     assert brief_file.NOTICE not in str(hooks.format_brief({**DATA, "shared": ""}, "hermes"))
 
@@ -233,14 +233,14 @@ def test_a_really_empty_answer_clears_our_file_only(home, agent):
     assert start(agent, EMPTY) is None and not rules(home, agent).exists()
     start(agent)
     assert start(agent, EMPTY) is None  # 링크와 권한을 지키려고 파일은 두고 글만 비운다
-    assert "맥북" not in rules(home, agent).read_text()
+    assert "노트북" not in rules(home, agent).read_text()
 
 
 def test_a_text_kept_by_an_older_plugin_gets_the_notice():
     file = brief_file.path("codex")
     file.parent.mkdir(parents=True)
-    file.write_text(f"{brief_file.HEADER}\n\n## 공용\n옛 글\n\n## macbook 전용\n내 칸\n")
-    assert f"## 공용\n{brief_file.NOTICE}\n\n옛 글\n\n## macbook 전용\n내 칸" in start("codex", DOWN)
+    file.write_text(f"{brief_file.HEADER}\n\n## 공용\n옛 글\n\n## laptop 전용\n내 칸\n")
+    assert f"## 공용\n{brief_file.NOTICE}\n\n옛 글\n\n## laptop 전용\n내 칸" in start("codex", DOWN)
 
 
 # ── 상태 폴더에 못 써도 브리프는 간다 ──

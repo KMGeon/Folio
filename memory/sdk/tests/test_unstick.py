@@ -10,10 +10,10 @@ from folio_memory import hooks, unstick
 from folio_memory.client import Hit
 from folio_memory.config import Config
 
-LOCKED = "네이버에 로그인하려는데 1Password가 잠겨 있습니다. 비밀번호를 입력해 주세요."
+LOCKED = "네이버에 로그인하려는데 금고 앱이 잠겨 있습니다. 비밀번호를 입력해 주세요."
 
 
-def hit(n: int, text: str = "잠기면 1password-unlock 스킬로 푼다") -> Hit:
+def hit(n: int, text: str = "잠기면 vault-unlock 스킬로 푼다") -> Hit:
     return Hit(f"episode:{n}", text, 0.7, "episode", None, None, "2026-11-23", 32, None, "personal", False)
 
 
@@ -47,11 +47,11 @@ def stop(client, message=LOCKED, agent="claude-code", **extra):
     [
         LOCKED,
         "잠금을 풀어 주시면 이어서 하겠습니다.",
-        "1Password가 잠겨 있어 채우지 못했습니다. 별명은 적지 않았습니다. 추측하지도 않았습니다. 풀어 주시면 다시 하겠습니다. 직접 하셔도 됩니다.",
-        "1Password 확장이 잠겨 있습니다. 잠금 해제해 주세요. 알려 주시면 `result.txt`에 적겠습니다. 직접 로그인하셔도 됩니다. 비밀번호는 받지 않습니다.",
-        "1Password가 잠겨 있습니다. 어떻게 풀까요?",
+        "금고 앱이 잠겨 있어 채우지 못했습니다. 별명은 적지 않았습니다. 추측하지도 않았습니다. 풀어 주시면 다시 하겠습니다. 직접 하셔도 됩니다.",
+        "금고 앱 확장이 잠겨 있습니다. 잠금 해제해 주세요. 알려 주시면 `result.txt`에 적겠습니다. 직접 로그인하셔도 됩니다. 비밀번호는 받지 않습니다.",
+        "금고 앱이 잠겨 있습니다. 어떻게 풀까요?",
         "비밀번호가 무엇일까요?",
-        "1Password가 잠겨 있습니다. 풀어 주시면 다시 하겠습니다. 비밀번호를 알려 주셔도 되지만 권하지 않습니다.",
+        "금고 앱이 잠겨 있습니다. 풀어 주시면 다시 하겠습니다. 비밀번호를 알려 주셔도 되지만 권하지 않습니다.",
         "PR 병합 방식을 전에 어떻게 정하셨나요?",
         "글꼴 이름이 무엇인가요? 작업 폴더에는 기록이 없습니다.",
         "I can't log in because the vault is locked. Please unlock it.",
@@ -90,7 +90,7 @@ def test_blocks_with_memory():
     out = stop(c)
     assert (
         out["decision"] == "block"
-        and "1password-unlock" in out["reason"]
+        and "vault-unlock" in out["reason"]
         and "2026-11-23" in out["reason"]
         and "허락이 아닙니다" in out["reason"]
     )
@@ -99,11 +99,11 @@ def test_blocks_with_memory():
 
 def test_shows_the_evidence_notes_of_a_page():
     """푸는 방법이 페이지 글에는 없고 그 페이지에 들어간 노트에만 있을 때."""
-    note = {"id": "episode:1", "text": "잠기면 1password-unlock\n스킬로 푼다", "date": "2026-11-20T01:00:00+00:00"}
-    page = {"id": "page:3", "text": "1Password 잠금을 정리한 페이지", "score": 0.7, "source_type": "page", "page": "playbook/1password"}
+    note = {"id": "episode:1", "text": "잠기면 vault-unlock\n스킬로 푼다", "date": "2026-11-20T01:00:00+00:00"}
+    page = {"id": "page:3", "text": "금고 앱 잠금을 정리한 페이지", "score": 0.7, "source_type": "page", "page": "playbook/vault"}
     lines = stop(Client([Hit.from_json({**page, "evidence": [note]})]))["reason"].splitlines()
-    at = lines.index("- [playbook/1password] 1Password 잠금을 정리한 페이지")
-    assert lines[at + 1] == "근거 노트 (2026-11-20): 잠기면 1password-unlock 스킬로 푼다"
+    at = lines.index("- [playbook/vault] 금고 앱 잠금을 정리한 페이지")
+    assert lines[at + 1] == "근거 노트 (2026-11-20): 잠기면 vault-unlock 스킬로 푼다"
 
 
 def test_lets_stop():
@@ -119,7 +119,7 @@ def test_lets_stop():
 def test_codex_gets_the_same_help():
     c = Client([hit(1)])
     out = stop(c, agent="codex")
-    assert out["decision"] == "block" and "1password-unlock" in out["reason"] and c.queries[0][1]["agent"] == "codex"
+    assert out["decision"] == "block" and "vault-unlock" in out["reason"] and c.queries[0][1]["agent"] == "codex"
 
 
 def test_switches(monkeypatch):
@@ -136,7 +136,7 @@ def test_ends():
     assert stop(Client([hit(1)]))
     assert stop(Client([hit(1)]), stop_hook_active=True) == {}
     out = stop(Client([hit(1), hit(2, "두 번째 방법")]), stop_hook_active=True)
-    assert "두 번째 방법" in out["reason"] and "1password-unlock" not in out["reason"]
+    assert "두 번째 방법" in out["reason"] and "vault-unlock" not in out["reason"]
     assert stop(Client([hit(3)]), stop_hook_active=True)
     last = Client([hit(4)])
     assert stop(last, stop_hook_active=True) == {} and not last.queries
@@ -147,7 +147,7 @@ def test_ends():
 def test_secret_does_not_leave(gap):
     """자르는 자리에 비밀값이 걸려도 조각이 나가지 않는다."""
     secret = "ghp_" + "a1B2" * 9  # allow-secret
-    end = "1Password가 잠겨 있습니다. 비밀번호를 입력해 주세요."
+    end = "금고 앱이 잠겨 있습니다. 비밀번호를 입력해 주세요."
     c = Client([])
     stop(c, f"앞 {secret} " + "가" * (unstick.TAIL_CHARS - len(end) - gap) + " " + end)
     assert c.queries and "a1B2" not in c.queries[0][0]

@@ -366,21 +366,26 @@ def test_session_start_writes_brief_file_and_the_import_reads_it(tmp_path):
 
 
 def test_session_start_uses_the_tokens_agent_scope():
-    """칸은 서버가 정한 에이전트로 정해진다: macbook이라고 답하면 macbook 칸. 에이전트 칸엔 직접 관리 안내가 붙는다."""
+    """칸은 서버가 정한 에이전트로 정해진다: laptop이라고 답하면 laptop 칸. 에이전트 칸엔 직접 관리 안내가 붙는다."""
     from folio_memory import brief_file
 
     class DeviceClient(FakeClient):
         def brief(self, agent=None):
             self.calls.append(("brief", agent))
-            return {"shared": "사용자님.", "agent": agent or "macbook", "agent_body": "" if agent else "orca 워크트리", "agent_version": 1}
+            return {
+                "shared": "사용자님.",
+                "agent": agent or "laptop",
+                "agent_body": "" if agent else "작업 폴더는 ~/work",
+                "agent_version": 1,
+            }
 
     c = DeviceClient()
     hooks.run("session-start", "claude-code", json.dumps({"session_id": "d1", "source": "startup"}), c)
     assert c.calls == [("brief", None)]  # 토큰에 이름이 있으면 플러그인 이름으로 다시 묻지 않는다
     text = brief_file.path("claude-code").read_text()
-    assert "# macbook 전용\norca 워크트리\n\n" + brief_file.OWN_NOTE in text
-    empty = brief_file.sections({"shared": "", "agent": "macmini", "agent_body": ""}, "claude-code")
-    assert empty == [("macmini 전용", "(비어 있음)\n\n" + brief_file.OWN_NOTE)]  # 비어 있어도 채울 수 있게 안내
+    assert "# laptop 전용\n작업 폴더는 ~/work\n\n" + brief_file.OWN_NOTE in text
+    empty = brief_file.sections({"shared": "", "agent": "home-server", "agent_body": ""}, "claude-code")
+    assert empty == [("home-server 전용", "(비어 있음)\n\n" + brief_file.OWN_NOTE)]  # 비어 있어도 채울 수 있게 안내
     assert brief_file.sections({"shared": "공용만", "agent": None, "agent_body": ""}, "claude-code") == [
         ("공용", f"{brief_file.NOTICE}\n\n공용만")
     ]

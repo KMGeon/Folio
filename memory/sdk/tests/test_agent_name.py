@@ -328,8 +328,8 @@ def _box(folio, key: str, agent: str | None = None) -> InboxClient:
 
 
 def test_open_token_is_whoever_the_request_says(folio):
-    folio.deliver("muse", "노트북에게", to="laptop")
-    folio.deliver("muse", "다른 이에게")
+    folio.deliver("research-bot", "노트북에게", to="laptop")
+    folio.deliver("research-bot", "다른 이에게")
     laptop, server = _box(folio, OPEN_KEY, "laptop"), _box(folio, OPEN_KEY, "home-server")
     assert [m["body"] for m in laptop.unread().messages] == ["노트북에게"]
     assert laptop.mark_read(99) == 1 and laptop.unread().messages == []
@@ -383,9 +383,9 @@ def test_open_bridge_follows_the_name(sent, config_file):
 
 
 def test_letters_opened_under_the_old_name_cannot_be_answered_under_the_new(folio):
-    first = folio.deliver("muse", "노트북에게", to="laptop")
-    other = folio.deliver("muse", "서버에게", to="home-server")
-    second = folio.deliver("muse", "노트북에게 또", to="laptop")
+    first = folio.deliver("research-bot", "노트북에게", to="laptop")
+    other = folio.deliver("research-bot", "서버에게", to="home-server")
+    second = folio.deliver("research-bot", "노트북에게 또", to="laptop")
     _box(folio, OPEN_KEY)
     cli.main(["set-agent", "laptop"])
 
@@ -416,7 +416,7 @@ def _watch(box: InboxClient, session: str, during=lambda: None, **kw) -> tuple[i
 def test_running_watch_follows_the_name(folio, monkeypatch):
     _box(folio, OPEN_KEY)
     cli.main(["set-agent", "laptop"])
-    folio.deliver("muse", "서버에게", to="home-server")
+    folio.deliver("research-bot", "서버에게", to="home-server")
     real = inbox_watch.watch
     clock = [0.0]
 
@@ -437,14 +437,14 @@ def test_watches_of_two_names_do_not_stop_each_other(folio):
     def meanwhile() -> None:  # laptop이 지켜보는 사이 home-server 세션이 답을 마치고, 그 뒤 laptop에 편지가 온다
         if not folio.letters:
             assert _watch(server, "b") == (0, "")
-            folio.deliver("muse", "노트북에게", to="laptop")
+            folio.deliver("research-bot", "노트북에게", to="laptop")
 
     assert _watch(laptop, "a", meanwhile)[0] == 2
 
 
 def test_a_later_letter_to_one_name_does_not_hide_an_earlier_one_to_another(folio):
-    folio.deliver("muse", "노트북에게", to="laptop")
-    folio.deliver("muse", "서버에게", to="home-server")
+    folio.deliver("research-bot", "노트북에게", to="laptop")
+    folio.deliver("research-bot", "서버에게", to="home-server")
     laptop, server = _box(folio, OPEN_KEY, "laptop"), _box(folio, OPEN_KEY, "home-server")
     assert _watch(server, "b")[0] == 2
     assert _watch(laptop, "a")[0] == 2
