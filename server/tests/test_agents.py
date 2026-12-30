@@ -279,9 +279,25 @@ async def test_a_request_that_overlaps_a_switch_does_not_keep_the_agent_on(clien
     assert (await client.get(BOOK, headers=laptop)).status_code == 403
 
 
+async def test_an_older_name_with_a_slash_can_be_switched(client, make, web, owner, free):
+    """Names were not checked before, and the switch is the only way out of the address book."""
+    old = make.token(owner, agent="team/research-bot")
+    for path, action, status in (
+        ("team%2Fresearch-bot", "retire", 403),
+        ("team%2Fresearch-bot", "restore", 200),
+        ("team/research-bot", "retire", 403),
+        ("team/research-bot", "restore", 200),
+    ):
+        r = await client.post(f"{CARDS}/{path}/{action}", headers=web)
+        assert r.status_code == 200 and r.json() == {"name": "team/research-bot", "retired": action == "retire"}
+        assert (await client.get(BOOK, headers=as_agent(old))).status_code == status
+        assert ("team/research-bot" in await book(client, as_agent(free, "laptop"))) is (action == "restore")
+
+
 async def test_switching_an_unknown_name_is_404(client, web, sql):
     for action in ("retire", "restore"):
-        assert (await client.post(f"{CARDS}/laptop/{action}", headers=web)).status_code == 404
+        for name in ("laptop", "team/laptop", "lap%00top"):
+            assert (await client.post(f"{CARDS}/{name}/{action}", headers=web)).status_code == 404, name
     assert table(sql) == []
 
 

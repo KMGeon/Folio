@@ -476,8 +476,10 @@ async def web_create_agent(body: NewAgent, request: Request, p: Principal = Depe
 
 
 async def _switch(request: Request, p: Principal, agent: str, retired: bool) -> dict:
+    """`agent` is a whole path part: a name pinned before names were checked may have a slash in it."""
     try:
-        found = await _agents(request).set_retired(p.account_id, agent, retired)
+        # PostgreSQL text cannot hold NUL, so no agent has it in its name.
+        found = "\x00" not in agent and await _agents(request).set_retired(p.account_id, agent, retired)
     except StoreUnavailable:
         raise _unavailable() from None
     if not found:
@@ -485,13 +487,13 @@ async def _switch(request: Request, p: Principal, agent: str, retired: bool) -> 
     return {"name": agent, "retired": retired}
 
 
-@router.post("/api/inbox/agents/{agent}/retire", response_model=AgentState)
+@router.post("/api/inbox/agents/{agent:path}/retire", response_model=AgentState)
 async def web_retire_agent(agent: str, request: Request, p: Principal = Depends(account_owner)) -> dict:
     """Switches an agent off: out of the address book, and requests under its name are refused. Its letters stay."""
     return await _switch(request, p, agent, True)
 
 
-@router.post("/api/inbox/agents/{agent}/restore", response_model=AgentState)
+@router.post("/api/inbox/agents/{agent:path}/restore", response_model=AgentState)
 async def web_restore_agent(agent: str, request: Request, p: Principal = Depends(account_owner)) -> dict:
     return await _switch(request, p, agent, False)
 
