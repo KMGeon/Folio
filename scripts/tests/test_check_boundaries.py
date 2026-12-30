@@ -48,6 +48,7 @@ class BoundaryRulesTest(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
             _write(root, "integrations/hermes/folio_inbox_mcp.py", "import json\nimport requests\n")
+            _write(root, "integrations/hermes/plugin.py", "from .lib.folio_memory import hooks\n")
             problems = cb.check(root)
             self.assertEqual(len(problems), 1)
             self.assertIn("requests", problems[0])
