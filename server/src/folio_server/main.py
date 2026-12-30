@@ -14,6 +14,7 @@ from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
 
 from folio_server.accounts.router import router as accounts_router
+from folio_server.agents.service import Agents
 from folio_server.auth.deps import parse_tailnet_signal_map
 from folio_server.auth.google import GoogleOAuth
 from folio_server.auth.password_router import router as password_router
@@ -106,6 +107,7 @@ def create_app(settings: Settings | None = None, *, run_scheduler: bool = True) 
             app.state.memory_http, settings.memory_url, settings.memory_service_key.get_secret_value(), settings.memory_timeout
         )
         app.state.token_auth = TokenAuthenticator(app.state.db, settings.token_cache_ttl)
+        app.state.agents = Agents(app.state.db)
         app.state.session_auth = SessionAuthenticator(app.state.db, settings.session_days)
         app.state.passwords = Passwords()
         app.state.google = GoogleOAuth(
@@ -126,13 +128,14 @@ def create_app(settings: Settings | None = None, *, run_scheduler: bool = True) 
                 task.cancel()
             await asyncio.gather(*tasks, return_exceptions=True)
             await app.state.token_auth.drain()
+            await app.state.agents.drain()
             await app.state.memory_http.aclose()
             await app.state.http.aclose()
             await app.state.db.close()
 
     app = _new_app(lifespan)
     app.state.settings = settings
-    app.state.catalog = load_catalog(settings.folio_jobs_file)  # a bad jobs file stops the start
+    app.state.catalog = load_catalog(settings.folio_jobs_file, settings.folio_timezone)  # a bad jobs file stops the start
     app.state.tailnet_signal = parse_tailnet_signal_map(settings.tailnet_signal_map)
     app.state.clock = time.monotonic
     app.state.mailer = None

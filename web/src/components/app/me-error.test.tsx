@@ -19,7 +19,7 @@ describe("MeError", () => {
     const { container, rerender } = render(<MeError />);
     expect(container).toBeEmptyDOMElement();
 
-    query.current = { isError: false, isPending: false, data: { handle: "geon", role: "admin" } };
+    query.current = { isError: false, isPending: false, data: { handle: "owner", role: "admin" } };
     rerender(<MeError />);
     expect(container).toBeEmptyDOMElement();
   });

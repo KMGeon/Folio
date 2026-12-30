@@ -23,11 +23,11 @@ function sent(call = 0): RequestInit {
 
 describe("apiFetch", () => {
   test("sends the session cookie, no bearer token, and parses json", async () => {
-    fetchMock.mockResolvedValueOnce(jsonResponse(200, { handle: "geon", role: "admin" }));
+    fetchMock.mockResolvedValueOnce(jsonResponse(200, { handle: "owner", role: "admin" }));
 
     const me = await apiFetch<{ handle: string }>("/api/me");
 
-    expect(me).toEqual({ handle: "geon", role: "admin" });
+    expect(me).toEqual({ handle: "owner", role: "admin" });
     expect(fetchMock.mock.calls[0][0]).toBe("/api/me");
     expect(sent().credentials).toBe("include");
     const headers = new Headers(sent().headers);

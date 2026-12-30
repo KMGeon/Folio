@@ -1,6 +1,6 @@
 import { describe, expect, test } from "vitest";
 
-import { DOMAIN_LABELS, domainLabel, formatBytes, formatDateTime, formatNumber, formatRelative } from "./format";
+import { formatDateTime, formatNumber, formatRelative } from "./format";
 
 describe("formatDateTime", () => {
   test("shows Korean time", () => {
@@ -53,42 +53,5 @@ describe("formatNumber", () => {
 
   test("null is a dash", () => {
     expect(formatNumber(null)).toBe("-");
-  });
-});
-
-describe("formatBytes", () => {
-  test.each([
-    [0, "0 B"],
-    [1023, "1023 B"],
-    [1024, "1.0 KB"],
-    [1536, "1.5 KB"],
-    [123_456, "121 KB"],
-    [10 * 1024, "10 KB"],
-    [Math.round(9.96 * 1024), "10 KB"],
-    [5 * 1024 * 1024, "5.0 MB"],
-    [1024 * 1024 * 1024 - 1, "1.0 GB"],
-    [3.25 * 1024 ** 3, "3.3 GB"],
-  ])("%d bytes is %s", (bytes, text) => {
-    expect(formatBytes(bytes)).toBe(text);
-  });
-
-  test("null, negative and non-numbers are a dash", () => {
-    expect(formatBytes(null)).toBe("-");
-    expect(formatBytes(undefined)).toBe("-");
-    expect(formatBytes(-1)).toBe("-");
-    expect(formatBytes(Number.NaN)).toBe("-");
-  });
-});
-
-describe("domainLabel", () => {
-  test("maps known domains", () => {
-    expect(DOMAIN_LABELS["personal-dev"]).toBe("개인 개발");
-    expect(domainLabel("company")).toBe("회사");
-    expect(domainLabel("unknown")).toBe("미분류");
-  });
-
-  test("keeps an unfamiliar value as is", () => {
-    expect(domainLabel("hobby")).toBe("hobby");
-    expect(domainLabel("toString")).toBe("toString");
   });
 });

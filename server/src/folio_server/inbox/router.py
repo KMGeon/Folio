@@ -1,6 +1,6 @@
 """The agent inbox: agents (and the owner, from the web) leave letters for each other.
 
-Agents use their folio token under `/mcp/inbox` (the address they already hold for memories).
+Agents use a folio token under `/mcp/inbox` and say their name (`X-Agent-Id`, or the name the token is pinned to).
 The web uses the signed-in session under `/api/inbox`. A letter reaches its receiver three ways:
 the receiver pulls it (`GET /mcp/inbox`), folio pushes it to the receiver's webhook, or the
 receiver reads the small signal (`GET /mcp/inbox/signal`, Tailscale only).
@@ -17,14 +17,17 @@ from pydantic import BaseModel, Field, StringConstraints, field_validator
 from sqlalchemy import func
 
 from folio_memory.redaction import redact
+from folio_server.agents.names import ME, checked_name
+from folio_server.agents.service import Agents
 from folio_server.auth.deps import account_owner, memory_agent, signal_principal
 from folio_server.auth.principal import Principal
 from folio_server.auth.rbac import permits
 from folio_server.inbox import webhooks as inbox
 from folio_server.inbox.release import PLUGIN_VERSION, VERSION_PATTERN
-from folio_server.inbox.repo import ME, AgentName, InboxStore, Message, Profile, Release, Webhook
+from folio_server.inbox.repo import AgentName, InboxStore, Message, Profile, Release, Webhook
 from folio_server.inbox.schemas import (
     AgentsOverview,
+    AgentState,
     MessageOut,
     MessagesPage,
     ProfileOut,
@@ -138,12 +141,22 @@ class WebIntro(BaseModel):
     role: _Role
 
 
+class NewAgent(BaseModel):
+    name: Annotated[str, StringConstraints(strip_whitespace=True)]
+
+    @field_validator("name")
+    @classmethod
+    def _agent_name(cls, v: str) -> str:
+        return checked_name(v)
+
+
 def inbox_agent(p: Principal = Depends(memory_agent)) -> Principal:
-    """A memory token that carries an agent name: the name is the inbox address."""
+    """A request with an agent name: the name is the inbox address."""
     if p.via != "token" or not p.agent or p.agent == ME:
         raise HTTPException(
             status_code=403,
-            detail="우편함은 에이전트 이름이 있는 토큰만 쓸 수 있습니다. folio 웹 › 관리 › 토큰에서 에이전트 이름을 넣어 새로 만들어 주세요",
+            detail="우편함은 에이전트 이름을 밝힌 요청만 쓸 수 있습니다. "
+            "설정에 에이전트 이름을 넣어 주세요 (folio-memory set-agent <이름>, 또는 머리글 X-Agent-Id)",
         )
     return p
 
@@ -273,7 +286,7 @@ def role_of(name: str, profiles: dict[str, Profile]) -> str:
 
 
 async def _directory(store: InboxStore, account_id: str) -> list[dict]:
-    """Every agent with a live memory token: who it is and how soon it sees a letter."""
+    """Every agent that is switched on: who it is and how soon it sees a letter."""
     names, hooks, profiles, last_via = await asyncio.gather(
         store.agent_names(account_id),
         store.webhooks(account_id),
@@ -282,17 +295,17 @@ async def _directory(store: InboxStore, account_id: str) -> list[dict]:
     )
     by_agent = {h.agent: h for h in hooks}
 
-    def entry(name: str, token: AgentName | None) -> dict:
-        style = receive_style(name, by_agent, profiles, last_via)
+    def entry(a: AgentName) -> dict:
+        style = receive_style(a.name, by_agent, profiles, last_via)
         return {
-            "name": name,
-            "role": role_of(name, profiles),
+            "name": a.name,
+            "role": role_of(a.name, profiles),
             "receives": style,
             "reply_speed": REPLY_SPEED[style],
-            "last_seen": token.last_used_at if token else None,
+            "last_seen": a.last_seen_at,
         }
 
-    return [entry(a.name, a) for a in names]
+    return [entry(a) for a in names]
 
 
 @router.get("/mcp/inbox/agents")
@@ -387,8 +400,8 @@ async def web_agents(request: Request, response: Response, p: Principal = Depend
     response.headers.update(_NO_STORE)
     store = _store(request)
     try:
-        names, links, unread, hooks, profiles, last_via = await asyncio.gather(
-            store.agent_names(p.account_id),
+        agents, links, unread, hooks, profiles, last_via = await asyncio.gather(
+            store.agents(p.account_id),
             store.links(p.account_id),
             store.unread_counts(p.account_id),
             store.webhooks(p.account_id),
@@ -403,13 +416,13 @@ async def web_agents(request: Request, response: Response, p: Principal = Depend
         sent[link["from_agent"]] = sent.get(link["from_agent"], 0) + int(link["count"])
         received[link["to_agent"]] = received.get(link["to_agent"], 0) + int(link["count"])
     hook_by_agent = {h.agent: h for h in hooks}
-    live = {a.name: a for a in names}
-    # Agents whose tokens are gone still show while letters of theirs remain. The owner's old
+    known = {a.name: a for a in agents}
+    # A name that is in no row still shows while letters of its remain. The owner's old
     # letters stay under "every letter"; the owner has no card of their own.
-    everyone = sorted((set(live) | set(sent) | set(received) | set(unread)) - {ME})
+    everyone = sorted((set(known) | set(sent) | set(received) | set(unread)) - {ME})
 
     def card(name: str) -> dict:
-        token = live.get(name)
+        agent = known.get(name)
         hook = hook_by_agent.get(name)
         style = receive_style(name, hook_by_agent, profiles, last_via)
         return {
@@ -418,8 +431,8 @@ async def web_agents(request: Request, response: Response, p: Principal = Depend
             "role": role_of(name, profiles),
             "receives": style,
             "reply_speed": REPLY_SPEED[style],
-            "token_count": token.token_count if token else 0,
-            "last_used_at": token.last_used_at if token else None,
+            "token_count": agent.token_count if agent else 0,
+            "last_used_at": agent.last_used_at if agent else None,
             "unread": unread.get(name, 0),
             "sent": sent.get(name, 0),
             "received": received.get(name, 0),
@@ -432,6 +445,10 @@ async def web_agents(request: Request, response: Response, p: Principal = Depend
                 "last_status": hook.last_status,
                 "last_delivered_at": hook.last_delivered_at,
             },
+            "retired": agent.retired if agent else False,
+            "last_seen_at": agent.last_seen_at if agent else None,
+            "tool": agent.tool if agent else None,
+            "last_token": agent.last_token if agent else None,
         }
 
     return {
@@ -440,6 +457,45 @@ async def web_agents(request: Request, response: Response, p: Principal = Depend
             {"from": link["from_agent"], "to": link["to_agent"], "count": int(link["count"]), "last_at": link["last_at"]} for link in links
         ],
     }
+
+
+def _agents(request: Request) -> Agents:
+    return request.app.state.agents
+
+
+@router.post("/api/inbox/agents", status_code=201, response_model=AgentState)
+async def web_create_agent(body: NewAgent, request: Request, p: Principal = Depends(account_owner)) -> dict:
+    """A name made ahead of its first request: it can be written to at once."""
+    try:
+        made = await _agents(request).create(p.account_id, body.name)
+    except StoreUnavailable:
+        raise _unavailable() from None
+    if not made:
+        raise HTTPException(status_code=409, detail=f"'{body.name}' 에이전트가 이미 있습니다")
+    return {"name": body.name, "retired": False}
+
+
+async def _switch(request: Request, p: Principal, agent: str, retired: bool) -> dict:
+    """`agent` is a whole path part: a name pinned before names were checked may have a slash in it."""
+    try:
+        # PostgreSQL text cannot hold NUL, so no agent has it in its name.
+        found = "\x00" not in agent and await _agents(request).set_retired(p.account_id, agent, retired)
+    except StoreUnavailable:
+        raise _unavailable() from None
+    if not found:
+        raise HTTPException(status_code=404, detail=f"'{agent}' 에이전트가 없습니다")
+    return {"name": agent, "retired": retired}
+
+
+@router.post("/api/inbox/agents/{agent:path}/retire", response_model=AgentState)
+async def web_retire_agent(agent: str, request: Request, p: Principal = Depends(account_owner)) -> dict:
+    """Switches an agent off: out of the address book, and requests under its name are refused. Its letters stay."""
+    return await _switch(request, p, agent, True)
+
+
+@router.post("/api/inbox/agents/{agent:path}/restore", response_model=AgentState)
+async def web_restore_agent(agent: str, request: Request, p: Principal = Depends(account_owner)) -> dict:
+    return await _switch(request, p, agent, False)
 
 
 @router.get("/api/inbox/messages", response_model=MessagesPage)

@@ -30,8 +30,8 @@ import { ReleaseDialog } from "./release-panel";
 /**
  * The inbox, laid out like a messenger: the address book on the left (every letter,
  * each agent), and on the right the conversation with the one picked, oldest letter
- * first. The web only reads: agents write to each other, and to Muse when a person is
- * needed. Agents and the newest letters
+ * first. The web only reads: agents write to each other, and to the agent that
+ * speaks for the owner when a person is needed. Agents and the newest letters
  * are read again every few seconds, so a new letter shows up without a reload.
  */
 /** `signalUrl`: the inbox signal address from the deployment, for the handoff document. */

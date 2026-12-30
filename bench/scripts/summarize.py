@@ -3,7 +3,7 @@
     python3 bench/scripts/summarize.py --out bench/results/locomo-2026-12-21 \
         Folio=folio-full1 "Folio (dream+evidence)=folio-full1-dreamev" Hindsight=hindsight-full1 ...
 
-이름=폴더 (폴더는 $OMNIMEMEVAL_DIR/results/locomo/ 아래). 표준 라이브러리만 쓴다.
+이름=폴더 (폴더는 $OMNIMEMEVAL_DIR/results/locomo/ 아래, 기본값 ~/OmniMemEval). 표준 라이브러리만 쓴다.
 """
 
 from __future__ import annotations
@@ -51,7 +51,7 @@ def main() -> int:
     ap.add_argument("--out", required=True)
     ap.add_argument("runs", nargs="+", help="이름=결과폴더")
     a = ap.parse_args()
-    base = Path(os.environ.get("OMNIMEMEVAL_DIR", Path.home() / "orca/bench/OmniMemEval")) / "results/locomo"
+    base = Path(os.environ.get("OMNIMEMEVAL_DIR", Path.home() / "OmniMemEval")) / "results/locomo"
     table = {}
     for spec in a.runs:
         name, folder = spec.split("=", 1)

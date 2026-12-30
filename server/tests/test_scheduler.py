@@ -12,6 +12,7 @@ from tests.job_fakes import FakeMailer
 from folio_server.config import Settings
 from folio_server.jobs import scheduler, slot
 from folio_server.jobs import track as job_track
+from folio_server.jobs.catalog import load_catalog
 from folio_server.jobs.table import previous_slot
 from folio_server.jobs.track import tracked
 from folio_server.shared.errors import StoreUnavailable
@@ -64,7 +65,7 @@ def test_a_single_copy_is_always_active(tmp_path):
 def test_a_slot_that_cannot_read_the_map_does_nothing(tmp_path):
     blind = make_settings(tmp_path, folio_slot="blue", folio_router_map=str(tmp_path / "nowhere.map"))
     assert slot.is_active(blind) is False
-    # The old one-line format ("active blue"), or only another service's line: this copy is not named.
+    # No line for this service: this copy is not named.
     (tmp_path / "empty.map").write_text("active blue\nweb blue\n")
     assert slot.is_active(make_settings(tmp_path, folio_slot="blue", folio_router_map=str(tmp_path / "empty.map"))) is False
 
@@ -103,6 +104,20 @@ async def test_the_cleanup_runs_once_per_slot(app, monkeypatch):
     assert len(rows(app, "daily-cleanup")) == 2
 
 
+async def test_the_cleanup_waits_for_its_hour_in_the_servers_zone(app, monkeypatch):
+    app.state.catalog = load_catalog("", "America/New_York")
+    slot = datetime(2026, 11, 16, 9, 30, tzinfo=UTC)  # 04:30 in New York
+    moment = [slot - timedelta(days=1) + MIN]
+    monkeypatch.setattr(job_track, "_now", lambda: moment[0])
+    await scheduler._cleanup(app, moment[0])
+    moment[0] = CLEANUP_SLOT + MIN  # 04:30 in Korea comes in between and starts nothing
+    await scheduler._cleanup(app, moment[0])
+    assert len(rows(app, "daily-cleanup")) == 1
+    moment[0] = slot + MIN
+    await scheduler._cleanup(app, moment[0])
+    assert [r["scheduled_for"] for r in rows(app, "daily-cleanup")] == [(slot - timedelta(days=1)).isoformat(), slot.isoformat()]
+
+
 async def test_a_copy_that_just_started_does_not_repeat_a_cleanup_already_done(app, monkeypatch):
     monkeypatch.setattr(job_track, "_now", lambda: CLEANUP_SLOT + MIN)
     await scheduler._cleanup(app, CLEANUP_SLOT + MIN)
@@ -126,15 +141,15 @@ async def test_a_cleanup_that_was_missed_is_still_done_late(app, monkeypatch):
 async def test_the_cleanup_drops_old_records_and_what_left_the_job_table(app):
     store = app.state.job_store
     now = CLEANUP_SLOT + MIN
-    backup = CATALOG.jobs_by_key["mem0-backup"]
-    await store.open_run(backup, now - timedelta(days=120), "oracle")
-    await store.open_run(backup, now - timedelta(days=5), "oracle")
-    await store.ensure_states(["mem0-backup", "a-job-that-was-removed"], now)
-    await store.ensure_hosts(["oracle", "a-machine-that-was-removed"], now)
+    backup = CATALOG.jobs_by_key["folio-backup"]
+    await store.open_run(backup, now - timedelta(days=120), "server1")
+    await store.open_run(backup, now - timedelta(days=5), "server1")
+    await store.ensure_states(["folio-backup", "a-job-that-was-removed"], now)
+    await store.ensure_hosts(["server1", "a-machine-that-was-removed"], now)
 
     assert await scheduler.daily_cleanup(app, now) == (True, "끝난 로그인 0개 정리")
     assert len(store.runs) == 1
-    assert list(store.job_states) == ["mem0-backup"] and list(store.job_hosts) == ["oracle"]
+    assert list(store.job_states) == ["folio-backup"] and list(store.job_hosts) == ["server1"]
 
 
 # ---------- jobs side by side ----------

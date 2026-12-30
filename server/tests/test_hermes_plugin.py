@@ -3,6 +3,8 @@
 import importlib.util
 import json
 import sys
+import threading
+import time
 from pathlib import Path
 from types import SimpleNamespace
 
@@ -62,10 +64,14 @@ class Folio:
 
     def __init__(self):
         self.calls, self.fail = [], False
+        self.refuse, self.before_refusal = None, lambda: None  # an agent name the token may not use
 
     def __call__(self, client, method, path, body=None, query=None, timeout=None):
         if self.fail:
             raise RuntimeError("down")
+        if self.refuse and client.config.agent == self.refuse:
+            self.before_refusal()
+            raise RuntimeError("HTTP 403")
         self.calls.append((path, body, client.config))
         if path.endswith("/brief"):
             return {"shared": "한국어로 답한다", "agent": "hermes", "agent_body": ""}
@@ -91,6 +97,7 @@ def env(monkeypatch, tmp_path):
     ctx, folio = Ctx(), Folio()
     package.register(ctx)
     client = sys.modules["hermes_folio_plugin.lib.folio_memory.client"].MemoryClient
+    folio.real_request = client.request
     monkeypatch.setattr(client, "request", lambda self, *a, **kw: folio(self, *a, **kw))
     yield ctx, folio
     ctx.unload()
@@ -114,6 +121,32 @@ def test_question_gets_memory_once_per_session(env):
     assert _recall(ctx) is None  # Hermes replays the first injection with the history
     config = folio.calls[0][2]
     assert (config.url, config.api_key) == ("https://folio.example.com/memory", "test-token")
+
+
+@pytest.mark.parametrize("name", ["research-bot", None])
+def test_every_request_says_which_agent_it_is(env, monkeypatch, name):
+    ctx, folio = env
+    if name:
+        ctx.env["FOLIO_AGENT"] = f" {name} "
+    sent = []
+    client = sys.modules["hermes_folio_plugin.lib.folio_memory.client"].MemoryClient
+
+    def urlopen(req, timeout):
+        sent.append((req.get_header("X-agent-id"), req.get_header("X-agent-tool")))
+        raise OSError("down")
+
+    monkeypatch.setattr("urllib.request.urlopen", urlopen)
+    monkeypatch.setattr(client, "request", folio.real_request)
+    ctx.sections["folio-memory.brief"]({"platform": "tui"})
+    _recall(ctx)
+    ctx.tools["folio_search"][2]({"query": "배포"})
+    _say(ctx)
+    assert len(sent) >= 4 and set(sent) == {(name, "hermes")}
+
+
+def test_agent_name_setting_is_declared():
+    """Hermes hands a plugin only the settings its manifest names."""
+    assert "- name: FOLIO_AGENT\n" in (_ROOT / "plugin.yaml").read_text()
 
 
 def test_turn_is_uploaded_redacted_with_stable_ids(env):
@@ -160,6 +193,42 @@ def test_failed_turn_is_sent_with_the_next_one(env):
     folio.fail = False
     _say(ctx, "t2")
     assert [b["lines"][0]["uuid"] for b in folio.uploads()] == ["hermes:s1:t1:user", "hermes:s1:t2:user"]
+
+
+def test_turns_refused_for_a_wrong_name_go_up_once_the_name_is_fixed(env):
+    ctx, folio = env
+    ctx.env["FOLIO_AGENT"] = "laptop"
+    folio.refuse = "laptop"
+    _say(ctx, "t1")
+    _say(ctx, "t2")
+    assert folio.uploads() == []
+    ctx.env["FOLIO_AGENT"] = "research-bot"
+    for turn in ("t3", "t4"):
+        _say(ctx, turn)
+    assert [b["lines"][0]["uuid"] for b in folio.uploads()] == [f"hermes:s1:t{n}:user" for n in (1, 2, 3, 4)]
+
+
+def test_name_fixed_while_a_turn_is_being_refused(env):
+    """The worker is still busy with the old name when the fixed turn arrives; nothing else would wake it."""
+    ctx, folio = env
+    ctx.env["FOLIO_AGENT"] = "laptop"
+    asked, answer = threading.Event(), threading.Event()
+
+    def refuse():
+        asked.set()
+        assert answer.wait(5)
+
+    folio.refuse, folio.before_refusal = "laptop", refuse
+    said = {"user_message": "배포는 언제?", "assistant_response": "월요일", "session_id": "s1", "platform": "tui"}
+    ctx.hooks["post_llm_call"](**said, turn_id="t1")
+    assert asked.wait(5)
+    ctx.env["FOLIO_AGENT"] = "research-bot"
+    ctx.hooks["post_llm_call"](**said, turn_id="t2")
+    answer.set()
+    deadline = time.monotonic() + 5
+    while len(folio.uploads()) < 2 and time.monotonic() < deadline:
+        time.sleep(0.01)
+    assert len(folio.uploads()) == 2
 
 
 def test_session_end_flushes_only_sessions_it_uploaded(env):

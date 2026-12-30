@@ -8,8 +8,6 @@ description: >-
   말하면, 저장소나 언어와 상관없이 이 스킬을 쓴다. 커밋 메시지 한 줄만 원하거나 코드 리뷰만 원할 때는 쓰지 않는다.
 ---
 
-<!-- 출처: 다른 저장소에서 쓰던 pr-craft (2026-12-21 복사). Folio 에서는 이 사본을 직접 고친다. -->
-
 # PR Craft
 
 목표는 두 가지다.
@@ -29,7 +27,7 @@ description: >-
 | "PR 만들어줘", "PR 올려줘" | 1 → 2 → 3 → 4 → 5 → 6 |
 | "PR 본문 다시 써줘", "PR 갱신" | 1 → 3 → 4 → 5(edit) → 6 |
 
-표에 꼭 맞는 줄이 없으면 사용자가 하지 말라고 한 단계만 빼고 순서대로 한다. merge는 `AGENTS.md`의 병합 규칙을 따른다(CI가 통과하면 묻지 않고 한다). 사용자가 PR까지만 말했으면 하지 않는다.
+표에 꼭 맞는 줄이 없으면 사용자가 하지 말라고 한 단계만 빼고 순서대로 한다. merge는 `AGENTS.md`의 병합 규칙을 따른다(저장소 관리자의 에이전트만, CI가 통과하면 묻지 않고 한다). 사용자가 PR까지만 말했으면 하지 않는다.
 
 ## 안전 규칙
 
@@ -86,7 +84,7 @@ gh pr view --json number,title,body,baseRefName,isDraft,url 2>/dev/null
 
 PR 본문의 테스트 표와 수치는 **지금 HEAD에서 실제로 실행한 결과**로만 채운다.
 
-1. 이번 세션에서 같은 HEAD로 이미 돌린 검증이 있으면 그 결과를 쓴다. 예: 저장소의 pre-PR 스킬, `/pr-gate`, CI 재현.
+1. 이번 세션에서 같은 HEAD로 이미 돌린 검증이 있으면 그 결과를 쓴다. 예: `make check`, CI 재현.
 2. 없으면 저장소 문서와 설정에서 검증 명령을 찾는다. `AGENTS.md`, `CLAUDE.md`, `Makefile`, `package.json` scripts, `pyproject.toml`, `build.gradle` 등을 본다. 순서는 typecheck → test → lint이고, 오래 걸리면 백그라운드로 돌린다.
    - JUnit XML을 남길 수 있으면 남긴다. 예: pytest `--junitxml=<scratch>/junit.xml`, jest `jest-junit`, Gradle `build/test-results`.
 3. 실패가 있으면 PR을 만들지 않고 보고한다. 사용자가 수정까지 맡겼다면 고쳐서 fix 커밋을 만들고 다시 검증한다.

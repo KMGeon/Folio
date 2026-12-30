@@ -33,14 +33,15 @@ Antigravity에는 쉬는 대화를 깨우는 훅(Claude Code의 `asyncRewake`)�
 ## 키 설정 (한 번, 모든 에이전트 공통)
 
 ```
-python3 bin/folio-memory login --server https://<도메인>
+python3 bin/folio-memory login --server https://<도메인> --agent laptop
 ```
 
 `server_url = https://<도메인>`(우편함), `url = https://<도메인>/memory`(기억) 둘 다 저장한다.
+`laptop` 자리에는 이 기기의 에이전트 이름을 적는다. 다른 플러그인에서 이미 로그인했다면 `python3 bin/folio-memory set-agent <이름>`만 하면 된다.
 키는 화면에 안 보이게 입력되고 `~/.config/folio-memory/config.json`(권한 600)에 저장된다.
-환경 변수 `FOLIO_MEMORY_URL` · `FOLIO_MEMORY_SERVER_URL` · `FOLIO_MEMORY_API_KEY`로도 줄 수 있다.
+환경 변수 `FOLIO_MEMORY_URL` · `FOLIO_MEMORY_SERVER_URL` · `FOLIO_MEMORY_API_KEY` · `FOLIO_MEMORY_AGENT`로도 줄 수 있다.
 
 ## 고치는 법
 
 `lib/folio_memory`는 `memory/sdk/src/folio_memory`의 복사본이다. 원본을 고친 뒤 `python3 integrations/sync.py`를 돌린다.
-훅 에이전트 이름은 `--agent antigravity`.
+훅의 도구 이름은 `--agent antigravity`.

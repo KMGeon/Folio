@@ -78,16 +78,16 @@ def account(port: int, **extra) -> Settings:
 
 async def test_a_mail_goes_out_with_its_korean_subject_and_body(smtp):
     mailer = SmtpMailer(account(smtp.server_address[1]))
-    subject, body = compose("job", "mem0 백업", "missed", "11-19 21:15에 돌아야 했는데 소식이 없습니다.", "https://folio.test")
+    subject, body = compose("job", "DB 백업", "missed", "11-19 21:15에 돌아야 했는데 소식이 없습니다.", "https://folio.test")
     await mailer.send(subject, body)
 
     (raw,) = smtp.box["messages"]
     message = email.message_from_bytes(raw, policy=email.policy.default)
-    assert message["Subject"] == "[folio] mem0 백업 놓침"
+    assert message["Subject"] == "[folio] DB 백업 놓침"
     assert message["To"] == "me@example.com"
     assert message["From"] == "folio <alerts@example.com>"
     text = message.get_content()
-    assert "mem0 백업: 놓침" in text and "11-19 21:15에 돌아야 했는데" in text
+    assert "DB 백업: 놓침" in text and "11-19 21:15에 돌아야 했는데" in text
     assert "화면에서 보기: https://folio.test/jobs" in text
     # Google shows an app password in groups of four; the spaces are not part of it.
     assert smtp.box["auth"] == ["alerts@example.com", "abcdefghijklmnop"]
@@ -124,18 +124,18 @@ def test_the_password_never_shows_in_the_settings():
 @pytest.mark.parametrize(
     "kind,state,subject",
     [
-        ("job", "failed", "[folio] mem0 백업 실패"),
-        ("job", "missed", "[folio] mem0 백업 놓침"),
-        ("job", "stuck", "[folio] mem0 백업 멈춤"),
-        ("job", "ok", "[folio] mem0 백업 복구"),
-        ("host", "lost", "[folio] mem0 백업 연락 끊김"),
-        ("host", "ok", "[folio] mem0 백업 연락 복구"),
+        ("job", "failed", "[folio] DB 백업 실패"),
+        ("job", "missed", "[folio] DB 백업 놓침"),
+        ("job", "stuck", "[folio] DB 백업 멈춤"),
+        ("job", "ok", "[folio] DB 백업 복구"),
+        ("host", "lost", "[folio] DB 백업 연락 끊김"),
+        ("host", "ok", "[folio] DB 백업 연락 복구"),
     ],
 )
 def test_subjects(kind, state, subject):
-    assert compose(kind, "mem0 백업", state, None, "https://folio.test/")[0] == subject
+    assert compose(kind, "DB 백업", state, None, "https://folio.test/")[0] == subject
 
 
 def test_a_mail_without_detail_still_points_at_the_screen():
-    _, body = compose("host", "오라클", "ok", None, "https://folio.test/")
-    assert body == "오라클: 연락 복구\n\n화면에서 보기: https://folio.test/jobs\n"
+    _, body = compose("host", "서버 1", "ok", None, "https://folio.test/")
+    assert body == "서버 1: 연락 복구\n\n화면에서 보기: https://folio.test/jobs\n"

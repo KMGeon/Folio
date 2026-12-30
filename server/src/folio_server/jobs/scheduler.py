@@ -40,17 +40,17 @@ async def daily_cleanup(app: FastAPI, now: datetime) -> Outcome:
 
 async def _cleanup(app: FastAPI, now: datetime) -> None:
     """Once per slot. A slot that passed while folio was down is still done, late."""
-    today = previous_slot(CLEANUP, now)
+    today = previous_slot(app.state.catalog.jobs_by_key[CLEANUP], now)
     if app.state.cleanup_done == today:
         return
-    runs = (await app.state.job_store.recent_runs([CLEANUP.key], 1))[CLEANUP.key]
+    runs = (await app.state.job_store.recent_runs([CLEANUP], 1))[CLEANUP]
     ran = runs and runs[0]["status"] != "missed" and datetime.fromisoformat(runs[0]["started_at"]) >= today - EARLY
     if not ran:
-        await tracked(app, CLEANUP.key, lambda: daily_cleanup(app, now))
+        await tracked(app, CLEANUP, lambda: daily_cleanup(app, now))
     app.state.cleanup_done = today
 
 
-INTERNAL = {CLEANUP.key: _cleanup}
+INTERNAL = {CLEANUP: _cleanup}
 
 
 async def _guarded(app: FastAPI, key: str, now: datetime) -> None:

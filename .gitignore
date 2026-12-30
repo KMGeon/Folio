@@ -11,6 +11,4 @@ secrets.env
 *.jsonl
 !memory/sdk/tests/fixtures/*.jsonl
 .DS_Store
-.superpowers/
-.hyperfocus/
 bench/.state/

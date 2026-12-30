@@ -112,7 +112,7 @@ test.describe("기억", () => {
     await page.getByLabel("찾을 말").fill("배포");
     await page.getByRole("button", { name: "찾기" }).click();
     await expect(page.getByRole("link", { name: "주제 페이지 1" })).toBeVisible();
-    await expect(page.getByRole("list", { name: "근거 메모" })).toContainText("달면 5분 안에 나간다");
+    await expect(page.getByRole("list", { name: "근거 노트" })).toContainText("달면 5분 안에 나간다");
     expect(server.sent.at(-1)?.body).toMatchObject({ query: "배포", top_k: 20 });
   });
 
@@ -122,9 +122,9 @@ test.describe("기억", () => {
     await page.keyboard.press("Enter");
     await expect(page.getByRole("option", { name: "모든 종류" })).toBeFocused();
     await page.keyboard.press("ArrowDown");
-    await expect(page.getByRole("option", { name: "메모" })).toBeFocused();
+    await expect(page.getByRole("option", { name: "노트" })).toBeFocused();
     await page.keyboard.press("Enter");
-    await expect(page.getByRole("combobox", { name: "종류" })).toContainText("메모");
+    await expect(page.getByRole("combobox", { name: "종류" })).toContainText("노트");
     await expect(page.getByRole("combobox", { name: "종류" })).toBeFocused();
   });
 });
@@ -291,11 +291,9 @@ test("a server that fails says so, and trying again brings the screen back", asy
   await expect(page.getByRole("table", { name: "토큰 목록" })).toBeVisible();
 });
 
-test("토큰: the prompt for an agent is copied from here, and the old API docs address leads to the public ones", async ({ page, context }) => {
+test("토큰: the prompt for an agent is copied from here", async ({ page, context }) => {
   await context.grantPermissions(["clipboard-read", "clipboard-write"]);
   await open(page, "/tokens");
   await page.getByRole("region", { name: "LLM 프롬프트" }).getByRole("button", { name: "프롬프트 복사" }).click();
   await expect.poll(() => page.evaluate(() => navigator.clipboard.readText())).toContain("## For AI agents");
-  await page.goto("/api-docs");
-  await expect(page).toHaveURL(/\/docs\/api$/);
 });

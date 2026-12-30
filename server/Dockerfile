@@ -11,7 +11,6 @@ COPY memory/sdk /src/memory/sdk
 COPY server/pyproject.toml server/uv.lock ./
 RUN uv sync --frozen --no-dev --no-editable --no-install-project
 COPY server/src ./src
-COPY server/scripts ./scripts
 RUN uv sync --frozen --no-dev --no-editable \
  && useradd --system --uid 10001 --no-create-home folio
 USER folio

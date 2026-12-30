@@ -52,7 +52,7 @@ export function EpisodesView({
           ) : rows.length === 0 ? (
             <EmptyState
               title={filter.q || filter.kind || filter.profile ? "맞는 기억이 없습니다" : "아직 기억이 없습니다"}
-              description="에이전트가 메모를 남기거나 세션을 올리면 여기에 쌓입니다."
+              description="에이전트가 노트를 남기거나 세션을 올리면 여기에 쌓입니다."
             />
           ) : (
             <>

@@ -15,7 +15,7 @@ import { AdminOnly } from "./admin-only";
 
 describe("AdminOnly", () => {
   test("shows the children to an admin", () => {
-    query.current = { isPending: false, isError: false, data: { handle: "geon", role: "admin" } };
+    query.current = { isPending: false, isError: false, data: { handle: "owner", role: "admin" } };
 
     render(<AdminOnly>설정 내용</AdminOnly>);
 

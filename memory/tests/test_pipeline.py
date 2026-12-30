@@ -603,3 +603,22 @@ def test_embedding_failure_writes_nothing(app):
         assert conn.execute("select count(*) as n from memory_episode_marks").fetchone()["n"] == 0
         assert conn.execute("select status from memory_runs").fetchone()["status"] == "failed"
     assert dream.run(app, "acct", "personal")["pages_changed"] == 1  # 다음 실행에서 정상 반영
+
+
+def test_note_takes_both_tags_from_its_first_line(client, app, admin_h, monkeypatch):
+    """노트의 에이전트 이름과 도구는 근거 첫 줄의 것이다. 조각의 agent도 노트를 따른다."""
+    said = [("laptop", "claude-code"), ("home-server", "codex")]
+    for (name, tool), line in zip(said, lines("포트는 8080", "확인했습니다"), strict=True):
+        h = {"X-Folio-Service-Key": "service-test-key", "X-Folio-Account": "acct", "X-Folio-Agent": name}  # allow-secret
+        client.post("/api/sessions/s1/lines", headers=h, json={"agent": tool, "lines": [line]})
+    found = answer(("포트는 8080", ["u1", "u0"]), ("확인을 마쳤다", ["u1"]))
+    monkeypatch.setattr(app.llm, "extract", lambda *a, **_: found)
+    extract.run(app, "acct", "s1")
+    with app.db.raw_tx() as conn:
+        notes = conn.execute("select body, agent, tool from memory_episodes order by id").fetchall()
+        pieces = conn.execute("select agent from memory_chunks order by source_id").fetchall()
+    assert [(n["body"], n["agent"], n["tool"]) for n in notes] == [
+        ("포트는 8080", "laptop", "claude-code"),
+        ("확인을 마쳤다", "home-server", "codex"),
+    ]
+    assert [c["agent"] for c in pieces] == ["laptop", "home-server"]

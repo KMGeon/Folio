@@ -23,11 +23,6 @@ export function statusLabel(m: Pick<InboxMessage, "read_at" | "read_via">): stri
   return m.read_via ? `읽음 · ${READ_VIA_LABELS[m.read_via]}` : "읽음";
 }
 
-/** Letters from or to `agent`; every letter without one. */
-export function matchesAgent(m: Pick<InboxMessage, "from_agent" | "to_agent">, agent: string | null): boolean {
-  return agent == null || m.from_agent === agent || m.to_agent === agent;
-}
-
 export interface InboxSummary {
   unread: number;
   /** Agents with at least one live token: the ones that can read and write letters. */
@@ -65,12 +60,11 @@ export const RECEIVE_HINTS: Record<ReceiveStyle, string> = {
 
 /**
  * The style that fits an agent: its webhook when it has one; otherwise a guess from its
- * name (Muse runs a polling hook, Hermes takes webhooks). Null when nothing points either way.
+ * name (Hermes takes webhooks). Null when nothing points either way.
  */
 export function suggestStyle(agent: Pick<InboxAgent, "name" | "webhook">): ReceiveStyle | null {
   if (agent.webhook) return "webhook";
   const name = agent.name.toLowerCase();
-  if (name.includes("muse")) return "pull";
   if (name.includes("hermes")) return "webhook";
   return null;
 }

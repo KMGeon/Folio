@@ -7,7 +7,7 @@ const BASE = "https://folio.example.com";
 const SIGNAL = "http://100.64.0.1:8788/mcp/inbox/signal";
 const TARGETS = { base: BASE, signalUrl: SIGNAL, owner: "홍길동님", desk: "muse" };
 
-/** The Muse hook: asks only the Tailscale signal, so it carries no token at all. */
+/** The pull hook: asks only the Tailscale signal, so it carries no token at all. */
 describe("pullHookScript", () => {
   const script = pullHookScript(SIGNAL);
 
@@ -52,7 +52,7 @@ describe("handoffDoc", () => {
     expect(doc).toContain("TAILNET_SIGNAL_MAP");
     expect(doc).toContain("에이전트** 칸에 `muse`");
     expect(doc).toContain("비밀번호 관리자");
-    expect(doc).toContain("Mem0 Self");
+    expect(doc).toContain("사용자 정의 연결기를 엽니다. 없으면 새로 만듭니다.");
     expect(doc).toContain(`${BASE}/mcp`);
     expect(doc).toContain("`inbox_list()` | `GET /mcp/inbox`");
     expect(doc).toContain("`inbox_mark_read(up_to)` | `POST /mcp/inbox/read`");
@@ -75,21 +75,18 @@ describe("handoffDoc", () => {
     expect(doc).not.toMatch(/30초|claude plugin/);
   });
 
-  test("the plugin document fits the Mac running the folio Claude Code plugin", () => {
+  test("the plugin document fits a computer running the folio Claude Code plugin", () => {
     const book = handoffDoc("plugin", "macbook", TARGETS);
     expect(book.startsWith("# folio 우편함 연결 안내 (macbook · Claude Code 플러그인)")).toBe(true);
-    expect(book).toContain("맥북의 Claude Code");
+    expect(book).toContain("이 컴퓨터의 Claude Code");
     expect(book).toContain("claude plugin install folio-memory@folio-memory");
     expect(book).toContain(`login --server ${BASE}`);
     expect(book).toContain("pbpaste | python3");
     expect(book).toContain("folio-memory status");
-    expect(book).not.toContain("geon-claude-plugins");
-    expect(book).not.toContain("MEM0_CODE_");
     expect(book).toContain("**30초마다**");
     expect(book).toContain("`inbox_read`");
     expect(book).toContain("`you`가 `macbook`");
     expect(book).not.toMatch(/Bearer [a-z0-9_]{8,}/i);
-    expect(handoffDoc("plugin", "macmini", TARGETS)).toContain("맥미니의 Claude Code");
   });
 
   test("the webhook document explains the signed delivery and the Hermes route", () => {
@@ -132,17 +129,14 @@ describe("handoffDoc", () => {
     for (const block of blocks) expect(() => JSON.parse(block)).not.toThrow();
   });
 
-  test("each known agent starts from the style that matches its device", () => {
-    expect(suggestHandoffStyle({ name: "macbook" })).toBe("plugin");
-    expect(suggestHandoffStyle({ name: "macmini" })).toBe("plugin");
+  test("an agent starts from the style its webhook or its name points to", () => {
     expect(suggestHandoffStyle({ name: "claude-code" })).toBe("plugin");
     expect(suggestHandoffStyle({ name: "codex" })).toBe("codex");
-    expect(suggestHandoffStyle({ name: "macbook-codex" })).toBe("codex");
-    expect(suggestHandoffStyle({ name: "muse" })).toBe("pull");
+    expect(suggestHandoffStyle({ name: "claude-codex" })).toBe("codex");
     expect(suggestHandoffStyle({ name: "hermes" })).toBe("webhook");
-    expect(suggestHandoffStyle({ name: "pickle", webhook: { url: "x" } })).toBe("webhook");
-    // An agent we know nothing about starts from pull, like Muse.
-    expect(suggestHandoffStyle({ name: "pickle" })).toBe("pull");
+    expect(suggestHandoffStyle({ name: "home-server", webhook: { url: "x" } })).toBe("webhook");
+    // An agent we know nothing about starts from pull.
+    expect(suggestHandoffStyle({ name: "laptop" })).toBe("pull");
   });
 
   test("no handoff document holds a real address (the repository is public)", () => {

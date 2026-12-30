@@ -14,12 +14,13 @@
 ## REST (`folio-api`, API KEY 필수)
 | 주소 | 하는 일 | 대신하는 것 |
 |---|---|---|
-| `GET /api/memory/brief?agent=A` | 1계층 브리프 `{shared, agent, agent_body, agent_version}`: 공용 + 그 에이전트 칸 (칸마다 ≤6,000자, `agent`가 없으면 키·토큰의 에이전트(예: `macbook`), `inject_briefs=false`면 빈 값). 토큰의 에이전트가 받아 가면 그 이름 칸이 생긴다(`memory_brief_agents`, 30일 안에 받아 간 에이전트만 목록에) | 없음 (새로) |
-| `GET /api/memory/briefs` · `PUT /api/memory/brief {scope, body, base_version?}` | 브리프 칸 전부 보기(`edited_by`: person·dream·에이전트 이름) · 칸 하나 고치기. 사람(에이전트 이름 없는 관리자 세션)은 모든 칸, **에이전트 토큰은 자기 칸만**(공용·남의 칸은 403). `shared`(나 프로필)는 드림이 고치고, 프로필 줄이 생긴 뒤 사람이 고치면 줄에 맞춰 다시 적는다. 3,000자에 다 들어가지 않으면 쓰지 않고 422(`detail`에 넘는 글자 수). 보기의 `scopes[].limit`이 칸마다의 한도(줄이 있는 `shared`는 3,000, 나머지는 6,000)이고, 맨 위 `limit`(6,000)은 옛 화면용이다. `base_version`이 지금 판과 다르면 `stale` | 없음 (새로) |
+| `GET /api/memory/brief?agent=A` | 1계층 브리프 `{shared, agent, agent_body, agent_version}`: 공용 + 그 에이전트 칸 (칸마다 ≤6,000자, `agent`가 없으면 키·토큰의 에이전트(예: `macbook`), `inject_briefs=false`면 빈 값). 토큰의 에이전트가 받아 가면 그 이름 칸이 생긴다(`memory_brief_agents`). 이름 없는 토큰이 `agent`로 본문 있는 칸을 받아 가도 받아 간 것으로 적는다. 드림은 30일 안에 받아 간 에이전트의 칸만 고친다 | 없음 (새로) |
+| `GET /api/memory/briefs` · `PUT /api/memory/brief {scope, body, base_version?}` | 브리프 칸 전부 보기(30일 안에 받아 간 에이전트 · 키에 적힌 에이전트 · 본문이 있는 칸, `edited_by`: person·dream·에이전트 이름) · 칸 하나 고치기. 사람(에이전트 이름 없는 관리자 세션)은 모든 칸, **에이전트 토큰은 자기 칸만**(공용·남의 칸은 403). `shared`(나 프로필)는 드림이 고치고, 프로필 줄이 생긴 뒤 사람이 고치면 줄에 맞춰 다시 적는다. 3,000자에 다 들어가지 않으면 쓰지 않고 422(`detail`에 넘는 글자 수). 보기의 `scopes[].limit`이 칸마다의 한도(줄이 있는 `shared`는 3,000, 나머지는 6,000)이고, 맨 위 `limit`(6,000)은 옛 화면용이다. `base_version`이 지금 판과 다르면 `stale` | 없음 (새로) |
 | MCP `memory_brief` · `memory_brief_update {body, base_version}` | 에이전트가 자기 칸을 CLAUDE.md처럼 읽고 고친다. 브리프 받기(`inject_briefs`)가 꺼진 키에는 `/brief`처럼 빈 값을 준다 (server 커넥터는 `get_brief` · `update_brief`) | 없음 (새로) |
 | `POST /api/memory/recall` | 매 프롬프트 검색 `{query, top_k≤5, session_id, profile?, repo?, agent?}` → `[{text, page/episode, 날짜, 출처, repo, 점수}]` (같은 `repo` 가점 · `kept` 감점) | `/v3/memories/search` |
 | `POST /api/memory/related` | 기억 하나와 뜻이 가까운 기억 `{id: "page:3" | "episode:12"}` 또는 `{type, slug}`, `top_k≤20`, `profile?`, `include_evidence?` → `{source, results, profile}` (저장된 벡터 평균으로 찾는다, 바깥 모델 호출 없음) | 없음 (새로) |
-| `POST /api/memory/episodes` | 짧은 기록 저장 `{body, idempotency_key, occurred_at, session_id, profile?, repo?, agent?, origin?}` (허용 목록 무관). `origin`: `user`(사용자가 직접 말함) · `inferred`(AI의 짐작), 없으면 모름 | `/v3/memories/add` |
+| `POST /api/memory/episodes` | 짧은 기록 저장 `{body, idempotency_key, occurred_at, session_id, profile?, repo?, agent?, origin?}` (허용 목록 무관). `origin`: `user`(사용자가 직접 말함) · `inferred`(AI의 짐작), 없으면 모름. 본문의 `agent`는 도구 이름이고 `tool`에 저장된다. 저장되는 `agent`는 토큰의 에이전트 이름이고, 없으면 도구 이름이다 | `/v3/memories/add` |
+| `GET /api/memory/episodes` · `/episodes/{id}` | 기록 목록(최신순) · 한 건. 꼬리표는 `agent`(에이전트 이름)와 `tool`(도구 이름, 모르면 null) | 없음 (새로) |
 | `PUT /api/sessions/{device}/{session_id}/g/{generation}/chunks/{start}` | 세션 원문 업로드 (기존 그대로 · `repo`/메타데이터로 서버가 `profile` 자동 판정) | 그대로 |
 | `GET /api/memory/pages` · `/pages/{type}/{slug}` · `/pages/{id}/history` | 페이지 보기·이력 (`profile?`, `repo?` 선택) | `/v2/memories`, `/memories/{id}/history` |
 | `GET /api/memory/usage` | 사용량 | `/api/usage` (mem0 파일 읽기) |

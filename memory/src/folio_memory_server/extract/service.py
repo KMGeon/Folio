@@ -200,6 +200,7 @@ def _new_notes(
                 idempotency_key=f"note:{session_id}:{fresh[0]}" + (f":{n}" if n else ""),
                 key_id=first["key_id"] and str(first["key_id"]),
                 agent=first["agent"],
+                tool=first["tool"],
                 repo=first["repo"] or repo,
                 session_id=session_id,
                 line_uuids=uuids,
@@ -242,7 +243,7 @@ def run(app, account: str, session_id: str, job_id: int | None = None) -> dict:
             lines = [
                 dict(r)
                 for r in s.execute(
-                    select(L.id, L.profile, L.repo, L.agent, L.key_id, L.line_uuid, L.role, L.text, L.ts)
+                    select(L.id, L.profile, L.repo, L.agent, L.tool, L.key_id, L.line_uuid, L.role, L.text, L.ts)
                     .where(L.account == account, L.session_id == session_id, L.id > through, L.redacted_at.is_(None))
                     .order_by(L.id)
                     .limit(BATCH)

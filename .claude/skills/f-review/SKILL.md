@@ -8,8 +8,6 @@ description: >-
   "ship check", or "strict bug review".
 ---
 
-<!-- 출처: 개인 스킬 폴더에서 쓰던 f-review (2026-12-27 복사). Folio 에서는 이 사본을 직접 고친다. -->
-
 # Final Review (`/f-review`)
 
 Review a proposed code change as a **strict pre-merge bug gate**, not a style

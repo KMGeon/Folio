@@ -20,13 +20,10 @@ export type ReadVia = NonNullable<InboxMessage["read_via"]>;
 export type InboxWebhook = ServerSchemas["WebhookOut"];
 /** One agent in the address book. `receives`: how letters reach it, as the server tells it. */
 export type InboxAgent = ServerSchemas["AgentCard"];
-export type Receives = InboxAgent["receives"];
 
 /** The longest role line the server takes, in characters. */
 export const ROLE_MAX = 300;
 
-/** Letters sent one way between two agents, all time. */
-export type InboxLink = ServerSchemas["Link"];
 export type InboxAgents = ServerSchemas["AgentsOverview"];
 export type InboxPage = ServerSchemas["MessagesPage"];
 /** What registering a webhook answers. `secret` is shown once and never again. */

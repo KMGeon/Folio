@@ -7,6 +7,8 @@ from pydantic_settings import BaseSettings, SettingsConfigDict
 
 _PROFILE = re.compile(r"^[a-z0-9][a-z0-9-]{0,39}$")  # memory's profile_name rule
 
+DEFAULT_TIMEZONE = "Asia/Seoul"
+
 
 class Settings(BaseSettings):
     # Secrets are SecretStr and input is hidden in validation errors, so neither
@@ -29,8 +31,8 @@ class Settings(BaseSettings):
     folio_owner_name: str = "사용자님"
     # 사람의 허락이 필요한 일을 받아 주인에게 전하는 에이전트. 비면 그런 일은 편지로 보내지 않고 주인에게 직접 묻게 한다.
     folio_human_desk: str = ""
-    # 화면의 시각과 하루의 경계. memory의 MEMORY_TIMEZONE과 같게 둔다.
-    folio_timezone: str = "Asia/Seoul"
+    # 화면의 시각, 하루의 경계, 하루 정리가 도는 시각, 예약 작업의 일정 글. memory의 MEMORY_TIMEZONE과 같게 둔다.
+    folio_timezone: str = DEFAULT_TIMEZONE
     # Google 키가 둘 다 비면 아이디·비밀번호로 로그인한다. 첫 관리자를 만들 때 이 코드를 묻는다 (16자 이상).
     folio_setup_code: SecretStr = SecretStr("")
 

@@ -4,7 +4,7 @@
 or `X-API-Key`) with the `memory` scope. The tools call the memory service as that token
 (memory_gateway/service.py): search → POST /api/memory/recall, add → POST /api/memory/episodes,
 brief → GET /api/memory/brief, update_brief → PUT /api/memory/brief (this agent's own scope only).
-The token's profile lock holds there too.
+The token's profile lock holds there too, and so does the agent the request says (`X-Agent-Id`).
 """
 
 import hashlib
@@ -24,7 +24,7 @@ router = APIRouter()
 PATH = "/mcp/connector"
 SERVER_INFO = {"name": "folio-memory", "version": "2.0.0"}
 SUPPORTED_VERSIONS = ("2025-06-18", "2025-03-26", "2024-11-05")
-DEFAULT_AGENT = "claude-connector"
+DEFAULT_AGENT = "claude-connector"  # the tool a memory was saved with; who saved it is X-Folio-Agent
 MAX_TOP_K = 20  # memory's recall takes 1..20
 MAX_BODY = 1024 * 1024
 BRIEF_LIMIT = 6000  # memory's limit for one brief scope
@@ -193,7 +193,7 @@ async def _call_tool(request: Request, p: Principal, name: str, args: dict) -> d
         # The origin is part of the key: the user's own words are not a duplicate of an earlier guess.
         same = f"{repo}|{text}" + (f"|{origin}" if origin else "")
         key = "mcp:" + hashlib.sha256(same.encode()).hexdigest()[:40]
-        body = {"body": text[:20000], "idempotency_key": key, "kind": "event", "agent": p.agent or DEFAULT_AGENT}
+        body = {"body": text[:20000], "idempotency_key": key, "kind": "event", "agent": DEFAULT_AGENT}
         if origin:  # an older memory ignores it
             body["origin"] = origin
         if repo:
@@ -211,7 +211,7 @@ async def _call_tool(request: Request, p: Principal, name: str, args: dict) -> d
 
     if name == "update_brief":
         if not p.agent:
-            return _tool_text("This token has no agent name, so it has no part of the brief to edit.", True)
+            return _tool_text("This request did not say its agent name (header X-Agent-Id), so it has no part of the brief to edit.", True)
         text, base = args.get("body"), args.get("base_version")
         if not isinstance(text, str) or len(text) > BRIEF_LIMIT:
             return _tool_text(f"`body` must be text of at most {BRIEF_LIMIT:,} characters.", True)

@@ -60,9 +60,9 @@ ${FENCE}
 export type HandoffStyle = "plugin" | "codex" | ReceiveStyle;
 
 export const HANDOFF_STYLES: { style: HandoffStyle; label: string; example: string }[] = [
-  { style: "plugin", label: "Claude Code 플러그인", example: "맥북·맥미니처럼 folio 플러그인을 쓰는 Claude Code (30초마다 지켜보다 대화를 깨움)" },
+  { style: "plugin", label: "Claude Code 플러그인", example: "노트북의 Claude Code처럼 folio 플러그인을 쓰는 에이전트 (30초마다 지켜보다 대화를 깨움)" },
   { style: "codex", label: "Codex 플러그인", example: "folio 플러그인을 쓰는 Codex (세션을 열 때와 질문할 때 새 편지를 알림)" },
-  { style: "pull", label: "가져가기 훅", example: "Muse처럼 토큰 없이 Tailscale 신호를 5초마다 확인하는 에이전트" },
+  { style: "pull", label: "가져가기 훅", example: "토큰 없이 Tailscale 신호를 5초마다 확인하는 에이전트" },
   { style: "webhook", label: "웹훅", example: "Hermes처럼 주소로 편지를 받는 에이전트" },
 ];
 
@@ -70,24 +70,15 @@ export const HANDOFF_STYLES: { style: HandoffStyle; label: string; example: stri
 export function suggestHandoffStyle(agent: { name: string; webhook?: unknown }): HandoffStyle {
   if (agent.webhook) return "webhook";
   const name = agent.name.toLowerCase();
-  if (name.includes("muse")) return "pull";
   if (name.includes("hermes")) return "webhook";
   if (name.includes("codex")) return "codex";
-  if (name.includes("macbook") || name.includes("macmini") || name.includes("claude")) return "plugin";
-  // An agent we know nothing about (pickle) most likely runs in a closed VM like Muse: start from pull.
+  if (name.includes("claude")) return "plugin";
+  // An agent we know nothing about may run where no letter can reach it from outside: start from pull.
   return "pull";
 }
 
-/** Which Mac an agent name means, for the plugin document. */
-function deviceOf(agent: string): string {
-  const name = agent.toLowerCase();
-  if (name.includes("macbook")) return "맥북";
-  if (name.includes("macmini")) return "맥미니";
-  return "이 컴퓨터";
-}
-
 /**
- * The hook Muse runs every 5 seconds. It asks only the Tailscale signal, so it holds no token:
+ * The hook a pulling agent runs every 5 seconds. It asks only the Tailscale signal, so it holds no token:
  * the letters themselves are read later through the connector, which keeps the token.
  */
 export function pullHookScript(signal: string): string {
@@ -114,7 +105,7 @@ const FENCE = "```";
 function messageExample(agent: string): string {
   return `{
   "id": 42,
-  "from_agent": "muse",
+  "from_agent": "research-bot",
   "to_agent": "${agent}",
   "body": "내일 아침 회의 자료를 정리해 줘",
   "payload": {},
@@ -149,8 +140,8 @@ ${FENCE}json
   "you": "${agent}",
   "rules": ["답장에는 payload에 reply_to(받은 편지 번호)를 넣는다.", "..."],
   "agents": [
-    { "name": "muse", "role": "${OWNER} 비서. 사람의 허락·결정이 필요한 일을 받아 ${OWNER}께 전함", "receives": "pull", "reply_speed": "몇 초 안에 (에이전트가 확인하는 주기마다)", "last_seen": "2026-12-06T08:00:00+00:00", "is_you": false },
-    { "name": "hermes", "role": "맥미니 상주. 브라우저와 데스크톱 조작", "receives": "webhook", "reply_speed": "즉시 (folio가 바로 보냄)", "last_seen": "2026-12-06T08:00:00+00:00", "is_you": false }
+    { "name": "research-bot", "role": "${OWNER} 비서. 사람의 허락·결정이 필요한 일을 받아 ${OWNER}께 전함", "receives": "pull", "reply_speed": "몇 초 안에 (에이전트가 확인하는 주기마다)", "last_seen": "2026-12-06T08:00:00+00:00", "is_you": false },
+    { "name": "hermes", "role": "집 서버에서 돕니다. 브라우저와 데스크톱 조작", "receives": "webhook", "reply_speed": "즉시 (folio가 바로 보냄)", "last_seen": "2026-12-06T08:00:00+00:00", "is_you": false }
   ]
 }
 ${FENCE}
@@ -216,7 +207,7 @@ ${tokenStep(1, agent, base)}
 
 ## 2단계. folio 연결기에 이 토큰 넣기
 
-folio를 부르는 사용자 정의 연결기를 엽니다(예전 이름은 **Mem0 Self**). 없으면 새로 만듭니다.
+folio를 부르는 사용자 정의 연결기를 엽니다. 없으면 새로 만듭니다.
 
 - 기본 주소: \`${base}/mcp\` 입니다.
 - 인증을 **방금 받은 토큰**으로 바꿉니다: \`Authorization: Bearer <토큰>\`
@@ -292,14 +283,13 @@ function pluginLettersStep(n: number): string {
 }
 
 function pluginDoc(agent: string, base: string): string {
-  const device = deviceOf(agent);
   return `# folio 우편함 연결 안내 (${agent} · Claude Code 플러그인)
 
 ${versionLine()}
 
 ## 목표
 
-folio(${base})에는 ${OWNER}의 에이전트들이 서로 편지를 주고받는 **우편함**이 있습니다. ${device}의 Claude Code는 **folio-memory 플러그인**으로 기억과 우편함을 씁니다. 따로 스크립트를 만들 필요가 없습니다.
+folio(${base})에는 ${OWNER}의 에이전트들이 서로 편지를 주고받는 **우편함**이 있습니다. 이 컴퓨터의 Claude Code는 **folio-memory 플러그인**으로 기억과 우편함을 씁니다. 따로 스크립트를 만들 필요가 없습니다.
 
 | 언제 | 무엇이 일어나나 |
 | --- | --- |
@@ -322,7 +312,7 @@ pbpaste | python3 "$(ls -d ~/.claude/plugins/cache/folio-memory/folio-memory/*/b
 ${FENCE}
 
 - 설정은 \`~/.config/folio-memory/config.json\`(권한 600)에 저장됩니다: \`server_url\` = \`${base}\`, \`url\` = \`${base}/memory\`.
-- Orca처럼 Claude 설정 폴더를 따로 쓰는 프로필이 있어도 설정 파일은 하나라서 같이 씁니다. 플러그인 설치만 프로필마다 합니다.
+- Claude 설정 폴더를 따로 쓰는 프로필이 있어도 설정 파일은 하나라서 같이 씁니다. 플러그인 설치만 프로필마다 합니다.
 - 키를 바꾼 뒤에는 열려 있는 Claude Code 세션을 **모두 다시 시작**합니다.
 
 ## 3단계. 연결 확인

@@ -1,6 +1,6 @@
 # 공개 벤치마크: Folio · mem0 · Hindsight (LoCoMo)
 
-> Folio 0.13.0 은 2026-12-28, mem0 · Hindsight 는 2026-12-21 측정. 숫자는 모두 이 맥에서 실제로 돌린 결과다.
+> Folio 0.13.0 은 2026-12-28, mem0 · Hindsight 는 2026-12-21 측정. 숫자는 모두 시험한 노트북에서 실제로 돌린 결과다.
 > 공개 채점 도구 [OmniMemEval](https://github.com/MemTensor/OmniMemEval)(커밋 `a396a2e`)의 LoCoMo 시험을 세 기억 시스템에 같은 조건으로 돌렸다.
 
 ## 결과
@@ -17,7 +17,7 @@ LoCoMo 10개 대화, 질문 1,540개. 답변·채점 모두 `claude-haiku-5-5`. 
 | Folio (드림 페이지만) | 55.00 | 56.84 | 52.84 | 55.14 | 44.79 | 3,030 | 480 | 617 | 1,540 |
 
 한 줄 요약:
-- **Hindsight 가 가장 높다 (88.4)**. 대신 질문마다 4만 5천 토큰을 꺼내 준다 (Folio 의 5배). 검색도 8초 걸린다 (맥에서 재정렬 모델을 직접 돌려서).
+- **Hindsight 가 가장 높다 (88.4)**. 대신 질문마다 4만 5천 토큰을 꺼내 준다 (Folio 의 5배). 검색도 8초 걸린다 (노트북에서 재정렬 모델을 직접 돌려서).
 - **Folio 드림+원문 근거 83.6**: Hindsight 보다 4.8점 낮지만, 토큰은 1/5이고 검색은 0.5초다.
 - **mem0 오픈소스판 61.0**: 시간 질문이 19%로 크게 약하다 (아래 "mem0 오픈소스판의 시간 처리").
 - **Folio 드림 페이지만 55.0**: 매 질문 자동 검색 기본값이다. 지난번보다 18.4점 올랐지만, 세부 사실 질문은 여전히 원문을 같이 찾을 때보다 약하다.
@@ -39,15 +39,15 @@ LoCoMo 10개 대화, 질문 1,540개. 답변·채점 모두 `claude-haiku-5-5`. 
 
 - **전체** = 채점관이 "맞음"이라고 본 비율 (%). 질문 1,540개 (LoCoMo 10개 대화, 함정 질문 5번 갈래는 원 도구 규칙대로 뺌).
 - **답변에 넣은 토큰** = 질문 하나에 답변 모델이 읽은 입력 토큰 평균 (Claude 토큰 셈). 기억 시스템이 꺼내 준 글의 양이다. 적을수록 싸고 빠르다.
-- **검색 p50/p95** = 기억 시스템에서 기억을 꺼내는 데 걸린 시간 (내 맥, 다른 작업과 같이 돈 상태).
+- **검색 p50/p95** = 기억 시스템에서 기억을 꺼내는 데 걸린 시간 (시험한 노트북, 다른 작업과 같이 돈 상태).
 
 ### 이 표를 읽을 때
 
 | 주의할 점 | 내용 |
 |---|---|
 | 공개 표와 직접 비교 금지 | 원 저장소의 공개 표는 답변 `gpt-4.1-mini` · 채점 `gpt-4o-mini`. 여기서는 셋 다 `claude-haiku-5-5`(effort low)로 답하고 채점했다. 같은 표 안에서만 비교한다. |
-| mem0 · Hindsight 는 오픈소스판 | 클라우드 키가 없어서 둘 다 내 맥에서 오픈소스판을 돌렸다. 공개 표의 mem0 · Hindsight 는 클라우드판이다. |
-| 기억을 쓰는 모델이 다르다 | Folio 드림 `claude-sonnet-5-5`, mem0 추출 `claude-haiku-5-5`, Hindsight 추출 `gpt-4.1-mini`(OpenAI 크레딧이 떨어지기 전에 넣기를 끝냄). 원 저장소 공개 표도 이런 차이를 허용하고 밝히게 한다. |
+| mem0 · Hindsight 는 오픈소스판 | 둘 다 시험한 노트북에서 오픈소스판을 돌렸다. 공개 표의 mem0 · Hindsight 는 클라우드판이다. |
+| 기억을 쓰는 모델이 다르다 | Folio 드림 `claude-sonnet-5-5`, mem0 추출 `claude-haiku-5-5`, Hindsight 추출 `gpt-4.1-mini`. 원 저장소 공개 표도 이런 차이를 허용하고 밝히게 한다. |
 | mem0 오픈소스판의 시간 처리 | mem0 오픈소스판은 대화 시각을 따로 받는 칸(`timestamp`)이 클라우드 전용이라, 원 도구 방식대로 `[시각] 내용` 으로 글에 넣었다. "어제" 같은 말을 넣은 날 기준으로 풀어 버리는 일이 있어 시간 질문에 불리하다. |
 | 한 번만 돌림 | 같은 설정으로 여러 번 돌린 평균이 아니다. 대화 1개(질문 152개) 맛보기와 전체 점수 차이가 5~10점 났으니, 1~2점 차이는 흔들림 안이라고 본다. |
 
@@ -67,9 +67,9 @@ Folio 는 한 번 넣고 세 가지로 찾았다.
 ## 다시 돌리기
 
 ```text
- 내 맥
+ 내 컴퓨터
  ┌──────────────────────────────────────────────────────────────────────┐
- │ ~/orca/bench/OmniMemEval  (채점 도구 + bench/omnimemeval/omnimemeval.patch) │
+ │ ~/OmniMemEval  (채점 도구 + bench/omnimemeval/omnimemeval.patch)     │
  │   ├─ folio      → http://127.0.0.1:8891  (bench/scripts/folio_up.sh)   │
  │   │               임시 Postgres 컨테이너 fm-locomo-pg:5544              │
  │   ├─ mem0oss    → mem0ai 라이브러리 (같은 컨테이너의 mem0 DB, pgvector)  │
@@ -78,10 +78,10 @@ Folio 는 한 번 넣고 세 가지로 찾았다.
  └──────────────────────────────────────────────────────────────────────┘
 ```
 
-1. 채점 도구 받기
+1. 채점 도구 받기 (다른 폴더에 받으면 `export OMNIMEMEVAL_DIR=<받은 폴더>`로 알려 준다)
    ```bash
-   git clone https://github.com/MemTensor/OmniMemEval ~/orca/bench/OmniMemEval
-   cd ~/orca/bench/OmniMemEval && git checkout a396a2e
+   git clone https://github.com/MemTensor/OmniMemEval ~/OmniMemEval
+   cd ~/OmniMemEval && git checkout a396a2e
    git apply <Folio>/bench/omnimemeval/omnimemeval.patch
    uv venv -p 3.12 .venv
    uv pip install -p .venv -r requirements_user_memory.txt "mem0ai[nlp]" "psycopg[binary,pool]" fastembed anthropic

@@ -69,7 +69,7 @@ uv run pyright
 uv run pytest -q                     # 실제 Postgres 컨테이너 (이미지 folio-memory-postgres:0.8.7-bigm), 가짜 모델
 uv run pytest tests/integration      # docker compose 스택 (약 2분)
 uv run python scripts/bench.py       # 2만 건 넣고 0001(before)·최신(after) 지연 비교 → docs/PERFORMANCE.md
-uv run python scripts/profile_eval.py --times 3   # 나 프로필 규칙을 실제 모델로 재기 (구독 CLI)
+uv run python scripts/dream_eval.py --times 3     # 드림이 나 프로필과 페이지를 규칙대로 쓰는지 실제 모델로 재기 (구독 CLI) → docs/PERFORMANCE.md
 uv run python scripts/flow_eval.py   # 지어낸 대화를 추출 → 드림 → 훅과 같은 검색까지 돌려 답에 필요한 값이 남는지 잰다 (대역 모델) → docs/PERFORMANCE.md
 ```
 

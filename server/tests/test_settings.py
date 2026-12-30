@@ -29,12 +29,6 @@ def test_validation_error_hides_secrets(monkeypatch):
         assert secret not in str(e.value)
 
 
-def test_no_supabase_or_mem0_proxy_settings_left():
-    names = set(Settings.model_fields)
-    assert not [name for name in names if "supabase" in name]
-    assert not names & {"mem0_url", "mem0_admin_api_key", "mem0_timeout", "legacy_tokens", "legacy_handle", "usage_dir"}
-
-
 def test_allowed_emails_are_trimmed_and_lowercased():
     s = Settings(server_database_url=SecretStr("postgresql://x"), folio_allowed_emails=" A@Example.com, ,b@example.com ")
     assert s.allowed_emails() == {"a@example.com", "b@example.com"}

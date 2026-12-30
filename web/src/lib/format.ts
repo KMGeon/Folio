@@ -1,20 +1,5 @@
 import { timeZone } from "./time-zone";
 
-export const DOMAIN_LABELS = {
-  company: "회사",
-  "personal-dev": "개인 개발",
-  study: "공부",
-  life: "생활",
-} as const;
-
-/** Korean name of a memory domain; `unknown` is memories with no domain yet. */
-export function domainLabel(domain: string): string {
-  if (Object.hasOwn(DOMAIN_LABELS, domain)) {
-    return DOMAIN_LABELS[domain as keyof typeof DOMAIN_LABELS];
-  }
-  return domain === "unknown" ? "미분류" : domain;
-}
-
 const formats = new Map<string, Intl.DateTimeFormat>();
 
 function partsFormat(zone: string): Intl.DateTimeFormat {
@@ -71,24 +56,6 @@ const NUMBER = new Intl.NumberFormat("en-US");
 /** Thousands separators; "-" for null or undefined. */
 export function formatNumber(n: number | null | undefined): string {
   return n == null ? "-" : NUMBER.format(n);
-}
-
-const BYTE_UNITS = ["KB", "MB", "GB", "TB"];
-
-/** `512 B`, `1.2 KB`, `34 MB` (1 KB = 1024 B); one decimal under 10; "-" for null or undefined. */
-export function formatBytes(bytes: number | null | undefined): string {
-  if (bytes == null || !Number.isFinite(bytes) || bytes < 0) return "-";
-  if (bytes < 1024) return `${Math.round(bytes)} B`;
-  let value = bytes / 1024;
-  let unit = 0;
-  // On the rounded value, so 1023.7 MB reads "1.0 GB" and not "1,024 MB".
-  while (Math.round(value) >= 1024 && unit < BYTE_UNITS.length - 1) {
-    value /= 1024;
-    unit += 1;
-  }
-  // Rounded first, so 9.96 reads "10 KB" and not "10.0 KB".
-  const text = value < 9.95 ? value.toFixed(1) : NUMBER.format(Math.round(value));
-  return `${text} ${BYTE_UNITS[unit]}`;
 }
 
 /** "곧", "12분 뒤", "3시간 뒤", "2일 뒤"; "-" when empty or invalid. */

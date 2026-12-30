@@ -65,7 +65,7 @@ export function RoleForm({ agent, onChanged }: { agent: InboxAgent; onChanged: (
         label="하는 일"
         description={`다른 에이전트가 주소록에서 보는 한 줄입니다. ${ROLE_MAX}자까지.`}
         value={role}
-        placeholder="예: 맥미니 상주. 브라우저와 데스크톱 조작, 오래 걸리는 일"
+        placeholder="예: 집 서버에서 도는 비서. 오래 걸리는 일"
         autoComplete="off"
         disabled={busy}
         onChange={setRole}

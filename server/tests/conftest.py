@@ -31,7 +31,7 @@ PUBLIC = "https://folio.test"
 SERVICE_KEY = "service-key-test"  # allow-secret
 TABLES = (
     "app.mem0_compat_calls, app.mem0_events, app.inbox_agent_profiles, app.inbox_webhooks, app.inbox_messages, app.job_runs, app.job_states, app.job_hosts, "
-    "app.library_docs, app.login_states, app.login_attempts, app.login_sessions, app.api_tokens, app.accounts"
+    "app.library_docs, app.login_states, app.login_attempts, app.login_sessions, app.agents, app.api_tokens, app.accounts"
 )
 
 
@@ -160,6 +160,8 @@ class Make:
             " values (%s, %s, %s, %s, %s, %s, %s, %s, %s, case when %s then now() end)",
             (account_id, name, agent, token_prefix(raw), hash_token(raw), list(scopes), profile, reads_shared, inject_briefs, revoked),
         )
+        if agent and "memory" in scopes:  # as POST /api/tokens does
+            self.sql.execute("insert into app.agents (account_id, name) values (%s, %s) on conflict do nothing", (account_id, agent))
         return raw
 
     async def login(self, account_id) -> dict[str, str]:

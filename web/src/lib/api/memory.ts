@@ -23,7 +23,7 @@ type MemorySchemas = components["schemas"];
 type QueryOf<P extends keyof paths> = paths[P] extends { get: { parameters: { query?: infer Q } } } ? NonNullable<Q> : never;
 
 type EpisodesQuery = QueryOf<"/api/memory/episodes">;
-/** `note` written by a person or agent, `event` from a session, `legacy` imported from mem0. */
+/** `event` left on purpose by a person or agent, `note` drawn from a conversation, `legacy` brought in from another memory server. */
 export type EpisodeKind = NonNullable<EpisodesQuery["kind"]>;
 /** In filter order. The `Record` in the labels keeps it complete. */
 export const EPISODE_KINDS = ["note", "event", "legacy"] as const satisfies readonly EpisodeKind[];

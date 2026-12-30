@@ -76,8 +76,11 @@ class MemoryClient:
         profile: str | None = None,
         timeout: float | None = None,
         config: Config | None = None,
+        agent: str | None = None,
+        tool: str | None = None,
     ):
-        self.config = config or load_config(url, api_key, profile, timeout)
+        """agent: 요청에 밝힐 에이전트 이름. tool: 그 에이전트가 도는 프로그램 (기록용). config를 주면 나머지는 보지 않는다."""
+        self.config = config or load_config(url, api_key, profile, timeout, agent=agent, tool=tool)
 
     # ── 낮은 층 ──
     def request(self, method: str, path: str, body: dict | None = None, query: dict | None = None, timeout: float | None = None) -> Any:
@@ -85,7 +88,7 @@ class MemoryClient:
             self.config.url,
             method,
             path,
-            api_key=self.config.api_key,
+            config=self.config,
             timeout=timeout or self.config.timeout,
             body=body,
             query=query,
