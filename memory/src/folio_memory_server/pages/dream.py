@@ -45,8 +45,8 @@ MAX_CURRENT = 6000
 MAX_EPISODES = 150
 FULL_PAGES = 15  # 모델 호출 한 번에 본문까지 보여 주는 페이지 수 (나머지는 제목과 요약만)
 NEAR_CHUNKS = 3  # 노트마다 가까운 페이지로 치는 페이지 조각 수
-EVIDENCE_PER_PAGE = 20  # 브리프 근거로 고를 수 있게 페이지마다 보여 주는 예전 노트 id 수
-BRIEF_PROFILE = profile_store.PROFILE  # 브리프를 고칠 수 있는 유일한 프로필 (확정 C4)
+EVIDENCE_PER_PAGE = 20  # 브리프 근거로 고를 수 있게 페이지마다 보여 주는 최근 노트 id 수
+BRIEF_PROFILE = profile_store.PROFILE  # 브리프를 고칠 수 있는 유일한 프로필: 다른 칸의 노트가 섞이지 않게
 
 PageKey = tuple[str, str]  # (type, slug)
 
@@ -136,7 +136,7 @@ def run(app, account: str, profile: str, job_id: int | None = None) -> dict:
 
 
 def apply_pending(app, account: str, profile: str) -> dict:
-    """이 프로필의 대기 카드를 오래된 것부터 반영한다 (mem0처럼 승인 없이). 예전에 쌓인 공용 칸 카드는 사람이 정하게 둔다.
+    """이 프로필의 대기 카드를 오래된 것부터 반영한다 (승인 없이). 이미 쌓여 있는 공용 칸 카드는 사람이 정하게 둔다.
 
     모양이 틀린 카드는 invalid, 그사이 페이지가 바뀐 카드는 stale로 닫는다.
     임베딩 실패 같은 일시 오류는 pending으로 두고 다음 드림에서 다시 한다."""
@@ -234,7 +234,9 @@ def _run(app, account, profile, run_id, job_id) -> dict:
         except ValidationError as e:
             log.warning("dream card %s dropped: bad payload (%s)", c.kind, e.error_count())
             payload = None
-        if payload is None or payload.get("target_profile", "same") != "same":  # 공용 합치기는 R1 우회라 드림이 못 낸다
+        if (
+            payload is None or payload.get("target_profile", "same") != "same"
+        ):  # 공용으로 합치면 본인 페이지가 새어 나갈 수 있어 드림이 못 낸다
             continue
         touched = {(t, slug) for t, slug, _ in card_pages(c.kind, payload)}
         # 고정 페이지, 이번 드림이 쓰는 페이지(카드가 쓰기 전 본문으로 덮어쓰지 않게), 본문을 못 본 페이지는 건드리지 않는다
@@ -408,7 +410,7 @@ def _pick(episodes: list[dict], near: dict[int, set[int]], held: set[int]) -> tu
     읽는 순서대로, 가까운 페이지를 모두 본문으로 보여 줄 수 있는 동안만 노트를 넣는다. 첫 노트는 늘 들어간다.
     넘친 새 노트부터는 읽지 않는다. 표시가 없어 run()이 바로 이어 걸고, 그때는 그 노트가 앞에 서서 자리를 얻는다.
     보류 노트는 넘쳐도 빼지 않는다. 표시가 이미 있어 이어 걸리지 않는데, 다시 읽지 않아 하루 지난 표시가 남으면
-    예약(enqueue_due)이 드림을 끝없이 다시 건다. 그래서 예전처럼 다 읽되 그 노트의 가까운 페이지는 자리가 남을 때만
+    예약(enqueue_due)이 드림을 끝없이 다시 건다. 그래서 다 읽되 그 노트의 가까운 페이지는 자리가 남을 때만
     본문으로 보여 준다 (요약만 본 페이지에 대한 답은 _assign이 걸러 낸다)."""
     picked: list[dict] = []
     full: set[int] = set()

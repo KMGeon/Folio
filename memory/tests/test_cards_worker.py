@@ -94,7 +94,7 @@ def test_promote_rules(app):
     cid = card(app, "promote_shared", {"page": {"type": "entity", "slug": "me"}})
     try:
         cards.decide(app, "acct", cid, True)
-        raise AssertionError("R1")
+        raise AssertionError("본인 페이지가 공용으로 올라갔다")
     except cards.CardError:
         pass
     page(app, "oracle-ssh", "ssh oracle", type="playbook")
@@ -189,7 +189,7 @@ def test_worker_retry_and_busy(app):
         assert conn.execute("select status, attempts from memory_jobs where kind='dream'").fetchone() == {"status": "queued", "attempts": 1}
 
 
-# ── 자동 반영 (mem0처럼 승인 없이) · 고정 페이지 ──
+# ── 자동 반영 (승인 없이) · 고정 페이지 ──
 
 
 def _dream_with(app, profile, out_cards, writes=(), kept=(1,)):

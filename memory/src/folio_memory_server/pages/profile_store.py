@@ -20,7 +20,7 @@ from folio_memory_server.pages.profile_lines import Line, Note
 from folio_memory_server.pages.schemas import SHARED
 from folio_memory_server.providers.llm.schemas import PROFILE_LIMIT, ProfileOp
 
-PROFILE = "personal"  # 프로필은 이 칸의 노트에서만 나온다 (확정 C4, R1)
+PROFILE = "personal"  # 프로필은 이 칸의 노트에서만 나온다: 다른 칸의 노트가 섞이지 않게
 
 
 def load(s: Session, account: str) -> list[Line]:

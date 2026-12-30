@@ -1,4 +1,4 @@
-"""3계층 에피소드 쓰기 (덧붙이기만)."""
+"""에피소드 쓰기 (덧붙이기만)."""
 
 from __future__ import annotations
 

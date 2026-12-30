@@ -20,7 +20,7 @@ def main(argv=None):
     sub.add_parser("migrate", help="DB 구조 적용")
     w = sub.add_parser("worker", help="추출·드림 작업자")
     w.add_argument("--once", action="store_true")
-    k = sub.add_parser("create-key", help="API 키 만들기 (원문은 --out 파일에만)")
+    k = sub.add_parser("create-key", help="memory를 따로 띄울 때 쓰는 키 만들기 (--out을 주면 원문을 그 파일에만 쓴다)")
     k.add_argument("--name", required=True)
     k.add_argument("--profile")
     k.add_argument("--agent")

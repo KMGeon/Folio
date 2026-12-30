@@ -20,6 +20,7 @@ services:
     build: .
     environment: &env
       MEMORY_DATABASE_URL: postgresql://folio_memory:${MEMORY_DB_PASSWORD}@postgres:5432/folio_memory  # allow-secret
+      # server 없이 memory만 띄울 때 쓰는 키
       MEMORY_ADMIN_KEY: ${MEMORY_ADMIN_KEY:?set MEMORY_ADMIN_KEY}
       MEMORY_DEFAULT_ACCOUNT: ${MEMORY_DEFAULT_ACCOUNT:-default}
       MEMORY_DB_SCHEMA: ${MEMORY_DB_SCHEMA:-memory}

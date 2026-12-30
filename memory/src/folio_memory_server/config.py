@@ -21,7 +21,7 @@ class Settings(BaseSettings):
 
     database_url: str
     default_account: str  # 관리자 키·CLI가 쓰는 계정. 값은 환경 변수로
-    admin_key: str | None = None
+    admin_key: str | None = None  # memory를 따로 띄울 때와 시험에 쓰는 키. server는 service_key로 부른다
     service_key: str | None = None  # server → memory 서비스 키 (X-Folio-Service-Key)
     voyage_api_key: str | None = Field(None, validation_alias=AliasChoices("VOYAGE_API_KEY", "voyage_api_key"))
     anthropic_api_key: str | None = Field(None, validation_alias=AliasChoices("ANTHROPIC_API_KEY", "anthropic_api_key"))
