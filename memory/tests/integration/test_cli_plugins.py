@@ -12,7 +12,7 @@ import pytest
 from fake_folio import KEY, FakeFolio
 
 from folio_memory.inbox_watch import MAX_LIFETIME_SECONDS
-from folio_memory.mcp_stdio import INBOX_TOOL_NAMES
+from folio_memory.mcp_stdio import INBOX_TOOLS
 
 ROOT = Path(__file__).resolve().parents[2]
 FX = ROOT / "sdk" / "tests" / "fixtures"
@@ -209,7 +209,7 @@ def test_mcp_bridge_from_plugin(plugin, cli_env, client):
         "memory_history",
         "memory_brief",
         "memory_brief_update",
-    } | INBOX_TOOL_NAMES
+    } | {t["name"] for t in INBOX_TOOLS}
     assert "리랭커 후보 30개" in out[2]["result"]["content"][0]["text"]
 
 

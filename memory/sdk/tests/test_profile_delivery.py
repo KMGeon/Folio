@@ -169,7 +169,16 @@ def test_link_and_mode_are_kept_and_same_text_is_not_rewritten(home, agent):
 
 
 # ── 서버 오류와 정말 빈 칸 ──
-BROKEN = [DOWN, FolioMemoryError(500, "boom"), None, {}, [], {"detail": "x"}, {"shared": None, "agent": None}]
+BROKEN = [
+    DOWN,
+    FolioMemoryError(500, "boom"),
+    None,
+    {},
+    [],
+    {"detail": "x"},
+    {"USER": "나", "MEMORY": "글"},
+    {"shared": None, "agent": None},
+]
 
 
 @pytest.mark.parametrize("answer", BROKEN)

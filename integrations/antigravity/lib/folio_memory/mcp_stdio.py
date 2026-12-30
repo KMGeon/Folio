@@ -84,7 +84,6 @@ INBOX_TOOLS = [
         read_only=True,
     ),
 ]
-INBOX_TOOL_NAMES = {t["name"] for t in INBOX_TOOLS}
 
 
 class ToolInputError(ValueError):

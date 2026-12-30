@@ -413,7 +413,7 @@ def test_import_is_looked_up_where_this_claude_reads(tmp_path, monkeypatch):
     assert brief_file.imported("claude-code")
 
 
-def test_brief_file_kept_when_server_fails_and_old_server_shape():
+def test_brief_file_kept_when_server_fails():
     from folio_memory import brief_file
 
     brief_file.write("claude-code", {"shared": "마지막 브리프", "agent": "claude-code", "agent_body": ""})
@@ -425,7 +425,6 @@ def test_brief_file_kept_when_server_fails_and_old_server_shape():
     out = hooks.run("session-start", "claude-code", json.dumps({"session_id": "s1"}), Down())
     assert "마지막 브리프" in out["hookSpecificOutput"]["additionalContext"]  # 읽을 파일이 아직 없으면 마지막 글을 대화에
     assert "마지막 브리프" in brief_file.path("claude-code").read_text()  # 서버가 죽어도 지우지 않는다
-    assert brief_file.sections({"USER": "예전 서버", "MEMORY": ""}, "claude-code") == [("USER", "예전 서버")]
 
 
 def test_brief_still_injected_when_file_cannot_be_written(monkeypatch):

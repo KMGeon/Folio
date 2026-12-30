@@ -58,11 +58,8 @@ def copies(agent: str, name: str | None) -> list[Path]:
 def sections(data: dict, agent: str) -> list[tuple[str, str]]:
     """서버 응답 → (제목, 본문). 에이전트 칸 이름은 서버가 정한 에이전트 이름(예: laptop).
 
-    에이전트 칸은 비어 있어도 관리 안내를 넣는다 (에이전트가 채울 수 있게). 예전 서버(USER·MEMORY)도 받는다.
+    에이전트 칸은 비어 있어도 관리 안내를 넣는다 (에이전트가 채울 수 있게).
     모르는 모양은 오류다: 빈 답으로 보면 마지막 글을 지우게 된다."""
-    if isinstance(data, dict) and "shared" not in data and ("USER" in data or "MEMORY" in data):
-        out = [(k, v.strip()) for k, v in data.items() if isinstance(v, str)]
-        return [(t, b) for t, b in out if b]
     if not isinstance(data, dict) or not isinstance(data.get("shared"), str):
         raise ValueError("브리프 응답의 모양이 다릅니다")
     out = []
