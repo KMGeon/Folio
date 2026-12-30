@@ -5,13 +5,10 @@ from __future__ import annotations
 from typing import Literal
 
 from fastapi import APIRouter, Depends, HTTPException, Query
-from sqlalchemy import func, select, text
 
 from folio_memory.redaction import redact
-from folio_memory_server.db.models import Episode
 from folio_memory_server.ingest import episodes, lines
 from folio_memory_server.ingest.schemas import EpisodeIn, LinesIn
-from folio_memory_server.shared import queue as jobs
 from folio_memory_server.shared.auth import Principal
 from folio_memory_server.shared.deps import principal, resolve
 from folio_memory_server.shared.profile import ProfileError, check
@@ -61,17 +58,11 @@ def add_episode(e: EpisodeIn, p: Principal = Depends(principal)):
         occurred_at=e.occurred_at,
     )
     if created and e.kind == "event":
-        with A().db.tx() as s:
-            # 대화 노트를 기다리는 드림이 이미 걸려 있으면 앞당긴다
-            jobs.enqueue(
-                s, p.account, "dream", {"profile": prof}, f"dream:{p.account}:{prof}", A().settings.dream_delay_seconds, pull_earlier=True
-            )
+        episodes.reserve_dream(A(), p.account, prof)
     return {"id": eid, "created": created, "profile": prof}
 
 
 # ── 읽기 (웹 화면) ──
-
-LIST_COLS = (Episode.id, Episode.profile, Episode.kind, Episode.body, Episode.repo, Episode.agent, Episode.session_id)
 
 
 def _profile_filter(p: Principal, requested: str | None) -> str | None:
@@ -88,19 +79,6 @@ def _profile_filter(p: Principal, requested: str | None) -> str | None:
     return requested
 
 
-def _row(r) -> dict:
-    return {
-        "id": r.id,
-        "profile": r.profile,
-        "kind": r.kind,
-        "body": r.body,
-        "repo": r.repo,
-        "agent": r.agent,
-        "source": r.session_id,
-        "created_at": r.received_at,
-    }
-
-
 @router.get("/api/memory/episodes")
 def list_episodes(
     profile: str | None = None,
@@ -112,35 +90,13 @@ def list_episodes(
 ):
     """최신순 (id 내림차순) 키셋 페이지. 다음 쪽은 next_before_id로."""
     prof = _profile_filter(p, profile)
-    stmt = select(*LIST_COLS, Episode.received_at).where(Episode.account == p.account)
-    if prof:
-        stmt = stmt.where(Episode.profile == prof)
-    if kind:
-        stmt = stmt.where(Episode.kind == kind)
-    if q and q.strip():
-        # 대소문자를 가리지 않게 양쪽을 DB의 lower()로 맞춘다 (pg_bigm GIN 색인 memory_episodes_body_lower_bigm)
-        stmt = stmt.where(func.lower(Episode.body).like(func.likequery(func.lower(q.strip()))))
-    if before_id is not None:
-        stmt = stmt.where(Episode.id < before_id)
-    with A().db.tx() as s:
-        if q and q.strip():
-            # 드라이버가 같은 문장을 준비(prepare)해 두면 Postgres가 값과 상관없는 일반 계획으로 굳힌다.
-            # 흔한 낱말에 맞춘 계획(id 역순 훑기)이 드문 낱말에도 쓰이면 표 전체를 훑는다 → 값마다 계획.
-            s.execute(text("set local plan_cache_mode = force_custom_plan"))
-        rows = s.execute(stmt.order_by(Episode.id.desc()).limit(limit + 1)).all()
-    more = len(rows) > limit
-    rows = rows[:limit]
-    return {"episodes": [_row(r) for r in rows], "next_before_id": rows[-1].id if more else None}
+    rows, before = episodes.list_episodes(A(), p.account, profile=prof, kind=kind, q=q, before_id=before_id, limit=limit)
+    return {"episodes": rows, "next_before_id": before}
 
 
 @router.get("/api/memory/episodes/{episode_id:int}")
 def get_episode(episode_id: int, p: Principal = Depends(principal)):
-    with A().db.tx() as s:
-        r = s.execute(
-            select(*LIST_COLS, Episode.received_at, Episode.occurred_at, Episode.redacted_at).where(
-                Episode.id == episode_id, Episode.account == p.account
-            )
-        ).first()
-    if r is None or (p.profile and r.profile != p.profile):
+    e = episodes.get_episode(A(), p.account, episode_id)
+    if e is None or (p.profile and e["profile"] != p.profile):
         raise HTTPException(404, "episode not found")
-    return {**_row(r), "occurred_at": r.occurred_at, "redacted": r.redacted_at is not None}
+    return e

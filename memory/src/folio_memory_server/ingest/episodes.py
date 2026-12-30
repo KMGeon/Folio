@@ -1,17 +1,18 @@
-"""3계층 에피소드 쓰기 (덧붙이기만)."""
+"""3계층 에피소드 쓰기 (덧붙이기만)와 읽기 (웹 화면)."""
 
 from __future__ import annotations
 
 from dataclasses import dataclass, field
 from datetime import datetime
 
-from sqlalchemy import select
+from sqlalchemy import func, select, text
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.orm import Session
 
 from folio_memory_server.db.models import Episode
 from folio_memory_server.ingest import chunks
 from folio_memory_server.shared import metering
+from folio_memory_server.shared import queue as jobs
 
 
 @dataclass
@@ -147,3 +148,64 @@ def write_episodes(s: Session, account: str, items: list[Embedded], model: str) 
     부르는 쪽이 같은 트랜잭션에 다른 기록(추출의 진행 위치)을 함께 써서, 모두 쓰이거나 아무것도 쓰이지 않게 한다.
     """
     return sum(_insert(s, account, e, texts, vectors, model) is not None for e, texts, vectors in items)
+
+
+def reserve_dream(app, account: str, profile: str) -> None:
+    """방금 온 메모('기억해')를 정리할 드림을 건다. 대화 노트를 기다리는 드림이 이미 걸려 있으면 앞당긴다."""
+    with app.db.tx() as s:
+        jobs.enqueue(
+            s, account, "dream", {"profile": profile}, f"dream:{account}:{profile}", app.settings.dream_delay_seconds, pull_earlier=True
+        )
+
+
+# ── 읽기 (웹 화면) ──
+
+LIST_COLS = (Episode.id, Episode.profile, Episode.kind, Episode.body, Episode.repo, Episode.agent, Episode.session_id)
+
+
+def _row(r) -> dict:
+    return {
+        "id": r.id,
+        "profile": r.profile,
+        "kind": r.kind,
+        "body": r.body,
+        "repo": r.repo,
+        "agent": r.agent,
+        "source": r.session_id,
+        "created_at": r.received_at,
+    }
+
+
+def list_episodes(
+    app, account: str, *, profile: str | None, kind: str | None, q: str | None, before_id: int | None, limit: int
+) -> tuple[list[dict], int | None]:
+    """최신순 (id 내림차순) 한 쪽과, 다음 쪽이 있으면 그 before_id."""
+    stmt = select(*LIST_COLS, Episode.received_at).where(Episode.account == account)
+    if profile:
+        stmt = stmt.where(Episode.profile == profile)
+    if kind:
+        stmt = stmt.where(Episode.kind == kind)
+    if q and q.strip():
+        # 대소문자를 가리지 않게 양쪽을 DB의 lower()로 맞춘다 (pg_bigm GIN 색인 memory_episodes_body_lower_bigm)
+        stmt = stmt.where(func.lower(Episode.body).like(func.likequery(func.lower(q.strip()))))
+    if before_id is not None:
+        stmt = stmt.where(Episode.id < before_id)
+    with app.db.tx() as s:
+        if q and q.strip():
+            # 드라이버가 같은 문장을 준비(prepare)해 두면 Postgres가 값과 상관없는 일반 계획으로 굳힌다.
+            # 흔한 낱말에 맞춘 계획(id 역순 훑기)이 드문 낱말에도 쓰이면 표 전체를 훑는다 → 값마다 계획.
+            s.execute(text("set local plan_cache_mode = force_custom_plan"))
+        rows = s.execute(stmt.order_by(Episode.id.desc()).limit(limit + 1)).all()
+    more = len(rows) > limit
+    rows = rows[:limit]
+    return [_row(r) for r in rows], rows[-1].id if more else None
+
+
+def get_episode(app, account: str, episode_id: int) -> dict | None:
+    with app.db.tx() as s:
+        r = s.execute(
+            select(*LIST_COLS, Episode.received_at, Episode.occurred_at, Episode.redacted_at).where(
+                Episode.id == episode_id, Episode.account == account
+            )
+        ).first()
+    return None if r is None else {**_row(r), "occurred_at": r.occurred_at, "redacted": r.redacted_at is not None}

@@ -3,10 +3,8 @@
 from __future__ import annotations
 
 from fastapi import APIRouter, Depends, HTTPException
-from sqlalchemy import or_, select
 
 from folio_memory.redaction import redact
-from folio_memory_server.db.models import Page
 from folio_memory_server.search import service as searchmod
 from folio_memory_server.search.schemas import RecallIn, RelatedIn
 from folio_memory_server.shared.auth import Principal
@@ -47,16 +45,7 @@ def _related(p: Principal, r: RelatedIn):
         kind, num = r.id.split(":")
         source_type, source_id = kind, int(num)
     elif r.type and r.slug:
-        scope = Page.profile == prof
-        if p.reads_shared:
-            scope = or_(scope, Page.profile.is_(None))
-        with A().db.tx() as s:
-            pid = s.scalar(
-                select(Page.id)
-                .where(Page.account == p.account, Page.type == r.type, Page.slug == r.slug, scope)
-                .order_by(Page.profile.asc().nulls_last())
-                .limit(1)
-            )
+        pid = searchmod.page_id(A(), p.account, prof, p.reads_shared, r.type, r.slug)
         if pid is None:
             raise HTTPException(404, "page not found")
         source_type, source_id = "page", pid

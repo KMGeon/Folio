@@ -77,6 +77,35 @@ def for_agent(s: Session, account: str, agent: str | None) -> dict:
     }
 
 
+def read(app, account: str, agent: str | None, *, seen_by: str | None) -> dict:
+    """에이전트가 받아 가는 브리프. seen_by: 받아 간 에이전트 (토큰의 이름). 그 이름으로 칸 목록에 올린다."""
+    with app.db.tx() as s:
+        if seen_by:
+            seen(s, account, seen_by)
+        return for_agent(s, account, agent)
+
+
+def overview(app, account: str, *, with_body: bool) -> list[dict]:
+    """브리프 화면의 칸 전부: 공용 + 에이전트 칸 (없는 칸은 빈 본문, 0판). with_body가 아니면 본문을 비운다."""
+    with app.db.tx() as s:
+        have = latest(s, account) if with_body else {}
+        names = [SHARED, *agents(s, account, have)]
+        by = editors(s, list(have.values()))
+        out = []
+        for n in names:
+            b = have.get(n)
+            out.append(
+                {
+                    "scope": n,
+                    "body": b.body if b else "",
+                    "version": b.version if b else 0,
+                    "approved_at": b.approved_at if b else None,
+                    "edited_by": by.get(b.id) if b else None,
+                }
+            )
+    return out
+
+
 def can_write(scope: str, *, agent: str | None, admin: bool) -> None:
     """에이전트 토큰은 자기 칸만, 사람(에이전트 이름 없는 관리자 세션)은 모든 칸."""
     if agent:
@@ -87,11 +116,11 @@ def can_write(scope: str, *, agent: str | None, admin: bool) -> None:
         raise BriefDenied("admin only")
 
 
-def edit_card(s: Session, account: str, scope: str, body: str, *, agent: str | None, base_version: int | None) -> str:
+def edit_card(app, account: str, scope: str, body: str, *, agent: str | None, base_version: int | None) -> str:
     """직접 고치기를 카드 한 장으로 남긴다 (누가 고쳤는지 기록). 반영은 cards.decide가 한다."""
     by = f"{AGENT_REASON}{agent}" if agent else "manual"
-    return str(
-        s.scalar(
+    with app.db.tx() as s:
+        cid = s.scalar(
             insert(Card)
             .values(
                 account=account,
@@ -104,7 +133,7 @@ def edit_card(s: Session, account: str, scope: str, body: str, *, agent: str | N
             )
             .returning(Card.id)
         )
-    )
+    return str(cid)
 
 
 def editors(s: Session, briefs: list[Brief]) -> dict[int, str]:

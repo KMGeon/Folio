@@ -157,9 +157,7 @@ def _mcp_call(p: Principal, name: str, args: dict) -> Any:
     if name == "memory_brief":
         if not p.agent:
             raise HTTPException(422, "이 키에는 에이전트 이름이 없어 에이전트 칸이 없습니다.")
-        with A().db.tx() as s:
-            briefs.seen(s, p.account, p.agent)
-            return briefs.for_agent(s, p.account, p.agent)
+        return briefs.read(A(), p.account, p.agent, seen_by=p.agent)
     if name == "memory_brief_update":
         if not p.agent:
             raise HTTPException(422, "이 키에는 에이전트 이름이 없어 고칠 칸이 없습니다.")

@@ -10,7 +10,7 @@ from pydantic import ValidationError
 from sqlalchemy import delete, func, insert, select, update
 from sqlalchemy.orm import Session
 
-from folio_memory_server.db.models import Brief, Card, Chunk, Page, PageHistory
+from folio_memory_server.db.models import Brief, Card, Chunk, Page, PageHistory, to_dict
 from folio_memory_server.ingest import chunks
 from folio_memory_server.pages.schemas import OWNER_SLUGS
 from folio_memory_server.providers.llm.schemas import CARD_PAYLOADS, MAX_CURRENT, card_pages
@@ -65,6 +65,13 @@ def _merge_into(s: Session, src: Page, target_id: int, card_id, change: str) -> 
     s.flush()
     _history(s, src.id, src.version, change, previous, card_id)
     s.execute(delete(Chunk).where(Chunk.source_type == "page", Chunk.source_id == src.id))
+
+
+def list_cards(app, account: str, status: str) -> list[dict]:
+    """이 상태의 카드 (새것부터)."""
+    with app.db.tx() as s:
+        rows = s.scalars(select(Card).where(Card.account == account, Card.status == status).order_by(Card.created_at.desc()))
+        return [to_dict(c) for c in rows]
 
 
 def _set_status(s: Session, card_id, status: str) -> None:

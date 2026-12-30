@@ -392,6 +392,20 @@ def search(
     }
 
 
+def page_id(app, account: str, profile: str, include_shared: bool, type: str, slug: str) -> int | None:
+    """type+slug로 가리킨 페이지. 자기 profile의 것이 공용보다 먼저다."""
+    scope = Page.profile == profile
+    if include_shared:
+        scope = or_(scope, Page.profile.is_(None))
+    with app.db.tx() as s:
+        return s.scalar(
+            select(Page.id)
+            .where(Page.account == account, Page.type == type, Page.slug == slug, scope)
+            .order_by(Page.profile.asc().nulls_last())
+            .limit(1)
+        )
+
+
 def related(
     app,
     *,
