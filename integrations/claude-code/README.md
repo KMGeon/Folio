@@ -48,7 +48,6 @@ python3 bin/folio-memory login --server https://<도메인> --agent laptop
 - 공용 칸은 참고 정보다. 지침 파일과 지금 요청이 우선한다는 안내가 그 앞에 붙는다.
 - 서버에 못 닿으면 마지막 파일이 그대로 쓰인다. 지금 바로 다시 쓰려면 `python3 bin/folio-memory profile sync`.
 - 공용 칸은 드림이 대화를 보고 자동으로 고친다. 이 기기 칸은 에이전트가 `memory_brief` → `memory_brief_update` 도구로 고친다("이 기기에선 앞으로 X").
-- 예전 방식인 `folio-memory brief install`(유저 `CLAUDE.md` 끝에 `@브리프 파일` 한 줄)도 그대로 된다. 새로 할 필요는 없다.
 
 ## 고치는 법
 

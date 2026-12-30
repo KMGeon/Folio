@@ -67,7 +67,7 @@ folio-memory status                                # 기억·우편함·에이�
 - 토큰에 다른 이름이 고정되어 있으면 server가 거절한다. 훅은 실패해도 조용하니 이름을 바꾼 뒤에는 `folio-memory status`를 본다. 내 이름과 그 이름이 온 곳, server가 거절한 이유가 나온다.
 
 모든 요청의 머리글 `X-Agent-Id`에 이 이름이, `X-Agent-Tool`에 도구 이름(`claude-code` · `codex` · `antigravity` · `kimi` · `cli` · `mcp` · `hermes`)이 실린다.
-명령의 `--agent`는 두 가지다: `login`·`status`에서는 에이전트 이름, `hook`·`profile sync`·`brief install`에서는 도구 이름이다.
+명령의 `--agent`는 두 가지다: `login`·`status`에서는 에이전트 이름, `hook`·`profile sync`에서는 도구 이름이다.
 
 ### 0.2.0 설정에서 옮기기
 

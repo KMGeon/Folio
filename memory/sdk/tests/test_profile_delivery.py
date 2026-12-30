@@ -102,11 +102,15 @@ def test_claude_config_dir_moves_the_rules_file(home, monkeypatch, tmp_path):
 
 
 # ── CLAUDE.md가 이미 가져오면 그 길만 쓴다 ──
+def import_line():
+    return f"@{brief_file.path('claude-code')}"
+
+
 @pytest.mark.parametrize("line", ["{}", "브리프는 {} 를 본다", "- {}", "참고: {}."])
 def test_existing_import_is_kept_and_the_rules_file_goes_away(home, line):
     start("claude-code")
     md = home / ".claude" / "CLAUDE.md"
-    md.write_text("내 지침\n\n" + line.format(brief_file.import_line("claude-code")) + "\n")
+    md.write_text("내 지침\n\n" + line.format(import_line()) + "\n")
     before = md.read_bytes()
     assert start("claude-code", {**DATA, "shared": "새 글"}) is None
     assert not rules(home, "claude-code").exists() and md.read_bytes() == before
@@ -116,7 +120,7 @@ def test_existing_import_is_kept_and_the_rules_file_goes_away(home, line):
 @pytest.mark.parametrize("text", ["```\n{}\n```", "`{}`", "<!-- {} -->", "<!--\n{}\n-->"])
 def test_a_path_that_claude_does_not_import_still_gets_the_rules_file(home, text):
     (home / ".claude").mkdir()
-    (home / ".claude" / "CLAUDE.md").write_text(text.format(brief_file.import_line("claude-code")))
+    (home / ".claude" / "CLAUDE.md").write_text(text.format(import_line()))
     assert start("claude-code") is None and rules(home, "claude-code").exists()
 
 
@@ -124,7 +128,7 @@ def test_a_path_that_claude_does_not_import_still_gets_the_rules_file(home, text
 def test_import_chain_is_followed_as_far_as_claude_does(home, depth, found):
     (home / ".claude").mkdir()
     chain = [home / ".claude" / "CLAUDE.md", *(home / f"c{i}.md" for i in range(1, depth))]
-    for here, after in zip(chain, [*(f"@{c}" for c in chain[1:]), brief_file.import_line("claude-code")], strict=True):
+    for here, after in zip(chain, [*(f"@{c}" for c in chain[1:]), import_line()], strict=True):
         here.write_text(after)
     assert brief_file.imported("claude-code") is found
 
@@ -133,20 +137,9 @@ def test_users_own_rules_file_survives_an_import(home):
     f = rules(home, "claude-code")
     f.parent.mkdir(parents=True)
     f.write_text("내가 쓴 규칙\n")
-    brief_file.install("claude-code")
-    start("claude-code")
+    (home / ".claude" / "CLAUDE.md").write_text(import_line())
+    assert start("claude-code") is None
     assert f.read_text() == "내가 쓴 규칙\n"
-
-
-def test_brief_install_keeps_line_endings_link_and_mode(home):
-    real = home / "dotfiles.md"
-    real.write_bytes("내 지침\r\n둘째 줄\r\n".encode())
-    real.chmod(0o640)
-    (home / ".claude").mkdir()
-    (home / ".claude" / "CLAUDE.md").symlink_to(real)
-    brief_file.install("claude-code")
-    assert (home / ".claude" / "CLAUDE.md").is_symlink() and real.stat().st_mode & 0o777 == 0o640
-    assert real.read_bytes().startswith("내 지침\r\n둘째 줄\r\n".encode())
 
 
 # ── 사용자의 파일을 지킨다 ──

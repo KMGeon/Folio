@@ -35,12 +35,11 @@ OWN_NOTE = (
     "'이 기기에선 앞으로 X'라고 하면 memory_brief로 읽고 memory_brief_update로 고친다. "
     "공용 칸은 드림이 대화를 보고 자동으로 고친다. 에이전트는 자기 칸만 고친다._"
 )
-INSTALL_NOTE = "# Folio 브리프 (공용 + 이 에이전트 칸, folio-memory가 관리)"
 FILE_AGENTS = ("claude-code", "antigravity", "kimi")  # 스스로 읽는 자리가 있는 AI
 
 
 def path(agent: str) -> Path:
-    """마지막으로 받은 글. 옛 방식(`@경로` 가져오기)이 읽고, 서버가 안 될 때 훅이 꺼내 쓴다."""
+    """마지막으로 받은 글. CLAUDE.md의 `@경로` 줄이 가져오고, 서버가 안 될 때 훅이 꺼내 쓴다."""
     return state_dir() / "brief" / f"{safe_name(agent)}.md"
 
 
@@ -243,7 +242,8 @@ def _write_section(file: Path, text: str) -> bool:
     return _replace(file, old, raw[:head] + section + raw[tail:])
 
 
-# ── Claude Code: CLAUDE.md의 `@경로` 가져오기 (예전 방식) ──
+# ── Claude Code: CLAUDE.md의 `@경로` 가져오기 ──
+# 새로 넣어 주지는 않는다. 이미 넣은 사람에게 같은 글이 두 번 들어가지 않게 알아본다.
 MAX_IMPORT_HOPS = 4  # Claude Code는 가져오기를 네 번까지 따라간다 (2.1.358에서 확인)
 # Claude Code가 가져오기로 보지 않는 곳: 코드 블록, 주석, 한 줄 코드
 _NOT_IMPORTED = re.compile(r"^ {0,3}(```|~~~).*?(?:^ {0,3}\1|\Z)|<!--.*?-->|`[^`\n]*`", re.S | re.M)
@@ -255,10 +255,6 @@ def instruction_files(agent: str) -> list[Path]:
 
     Claude Code는 CLAUDE_CONFIG_DIR가 있으면 그 폴더의 CLAUDE.md만, 없으면 ~/.claude/CLAUDE.md를 읽는다."""
     return [_claude_dir() / "CLAUDE.md"] if agent == "claude-code" else []
-
-
-def import_line(agent: str) -> str:
-    return f"@{path(agent)}"
 
 
 def _imports(file: Path) -> list[Path]:
@@ -292,19 +288,3 @@ def imported(agent: str) -> bool:
                 return True
             todo.append((child, hops + 1))
     return False
-
-
-def install(agent: str, file: Path | None = None) -> tuple[Path, bool]:
-    """유저 지침 파일 끝에 `@브리프 경로` 한 줄을 더한다 (이미 있으면 그대로). (파일, 더했나)."""
-    targets = [file] if file else instruction_files(agent)
-    if not targets:
-        raise ValueError(f"{agent}: 유저 지침 파일에 가져오기를 넣는 방법이 아직 없습니다")
-    target = targets[0]
-    want = import_line(agent).encode()
-    old = _read(target)
-    raw = old or b""
-    if any(line.strip() == want for line in raw.splitlines()):
-        return target, False
-    sep = b"" if not raw or raw.endswith(b"\n\n") else (b"\n" if raw.endswith(b"\n") else b"\n\n")
-    _replace(target, old, raw + sep + INSTALL_NOTE.encode() + b"\n" + want + b"\n")
-    return target, True

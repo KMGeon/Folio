@@ -351,7 +351,7 @@ def test_hit_says_what_its_score_is_made_of(monkeypatch):
 
 
 # ── 브리프 파일 (유저 CLAUDE.md가 가져오기) ──
-def test_session_start_writes_brief_file_and_import_is_added_once(tmp_path):
+def test_session_start_writes_brief_file_and_the_import_reads_it(tmp_path):
     from folio_memory import brief_file
 
     c = FakeClient()
@@ -360,10 +360,7 @@ def test_session_start_writes_brief_file_and_import_is_added_once(tmp_path):
     text = brief_file.path("claude-code").read_text()
     assert text.startswith(brief_file.HEADER) and "# claude-code 전용\ncontext7로 문서를 찾는다." in text
 
-    target, added = brief_file.install("claude-code")
-    assert added and target == tmp_path / "home" / ".claude" / "CLAUDE.md"
-    assert brief_file.install("claude-code") == (target, False)  # 두 번 넣지 않는다
-    assert target.read_text().count(brief_file.import_line("claude-code")) == 1
+    (tmp_path / "home" / ".claude" / "CLAUDE.md").write_text(f"@{brief_file.path('claude-code')}\n")
     # 가져오게 된 뒤: 파일만 새로 쓰고 대화에는 안 넣는다 (CLAUDE.md로 들어가니까)
     assert hooks.run("session-start", "claude-code", json.dumps({"session_id": "s2", "source": "startup"}), c) == {}
 
@@ -389,22 +386,21 @@ def test_session_start_uses_the_tokens_agent_scope():
     ]
 
 
-def test_brief_install_keeps_existing_text_and_follows_config_dir(tmp_path, monkeypatch):
+def test_import_is_looked_up_where_this_claude_reads(tmp_path, monkeypatch):
     from folio_memory import brief_file
 
     cfg = tmp_path / "profile"
     cfg.mkdir()
-    (cfg / "CLAUDE.md").write_text("@~/.claude/CLAUDE.md")
+    line = f"@{brief_file.path('claude-code')}\n"
+    (cfg / "CLAUDE.md").write_text("@~/.claude/CLAUDE.md\n\n" + line)
     monkeypatch.setenv("CLAUDE_CONFIG_DIR", str(cfg))
-    target, added = brief_file.install("claude-code")
-    assert added and target == cfg / "CLAUDE.md"
-    assert target.read_text() == f"@~/.claude/CLAUDE.md\n\n{brief_file.INSTALL_NOTE}\n{brief_file.import_line('claude-code')}\n"
     assert brief_file.imported("claude-code")
     # CLAUDE_CONFIG_DIR가 없으면 Claude Code는 ~/.claude/CLAUDE.md만 읽는다 → 거기엔 아직 없음
     monkeypatch.delenv("CLAUDE_CONFIG_DIR")
     assert not brief_file.imported("claude-code")
     home_md = tmp_path / "home" / ".claude" / "CLAUDE.md"
-    brief_file.install("claude-code", home_md)
+    home_md.parent.mkdir(parents=True)
+    home_md.write_text(line)
     assert brief_file.imported("claude-code")
     # 다른 프로필은 자기 CLAUDE.md만 읽는다: ~/.claude/CLAUDE.md를 안 가져오면 가져온 것이 아니다 (대화에 넣어야 함)
     other = tmp_path / "other"
@@ -412,13 +408,9 @@ def test_brief_install_keeps_existing_text_and_follows_config_dir(tmp_path, monk
     (other / "CLAUDE.md").write_text("프로필 지침\n")
     monkeypatch.setenv("CLAUDE_CONFIG_DIR", str(other))
     assert not brief_file.imported("claude-code")
-    # 가져오기를 따라가서 닿으면 가져온 것이다 (사용자님 프로필: @~/.claude/CLAUDE.md)
+    # 가져오기를 따라가서 닿으면 가져온 것이다 (@~/.claude/CLAUDE.md)
     (other / "CLAUDE.md").write_text("@~/.claude/CLAUDE.md\n")
     assert brief_file.imported("claude-code")
-    with pytest.raises(ValueError):
-        brief_file.install("antigravity")  # 아직 방법 없음
-    with pytest.raises(ValueError):
-        brief_file.install("codex")  # AGENTS.md에는 가져오기가 없다
 
 
 def test_brief_file_kept_when_server_fails_and_old_server_shape():

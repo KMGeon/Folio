@@ -25,7 +25,7 @@ FX = Path(__file__).parent / "fixtures"
 def config_file(tmp_path, monkeypatch) -> Path:
     monkeypatch.setenv("FOLIO_MEMORY_STATE_DIR", str(tmp_path / "state"))
     monkeypatch.setenv("FOLIO_MEMORY_CONFIG", str(tmp_path / "config.json"))
-    monkeypatch.setenv("HOME", str(tmp_path / "home"))  # 훅과 brief install이 진짜 지침 파일에 쓰지 않게
+    monkeypatch.setenv("HOME", str(tmp_path / "home"))  # 훅이 진짜 지침 파일에 쓰지 않게
     monkeypatch.setattr(inbox_watch, "desktop_notice", lambda letters: None)
     names = ("URL", "API_KEY", "SERVER_URL", "AGENT", "PROFILE", "SKIP_DIRS", "UNSTICK", "INBOX_WATCH_SECONDS")
     for name in (*(f"FOLIO_MEMORY_{n}" for n in names), "CLAUDE_CONFIG_DIR", "KIMI_CODE_HOME", "CLAUDE_CODE_ENTRYPOINT"):
@@ -214,7 +214,6 @@ CLI_CALLS = [
     ["brief"],
     ["brief", "all"],
     ["brief", "set", "laptop"],
-    ["brief", "install"],
     ["profile", "sync"],
     ["pages"],
     ["page", "work", "shop"],
