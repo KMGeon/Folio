@@ -34,7 +34,7 @@ class Settings(BaseSettings):
     timezone: str = "Asia/Seoul"  # 스탠드업·활동 시간표의 하루 경계. server의 FOLIO_TIMEZONE과 같게
     language: str = "한국어"  # 노트·페이지·스탠드업을 쓰는 말 (예: English)
 
-    db_schema: str | None = "memory"  # "public"이면 예전 배치 (스키마 없이)
+    db_schema: str | None = "memory"  # "public"이면 스키마를 따로 만들지 않고 public에 둔다
 
     embed_model: str = "voyage-4-lite"
     rerank_model: str = "rerank-3-lite"
@@ -113,7 +113,7 @@ class Settings(BaseSettings):
 
 
 def schema_name(value: str | None) -> str | None:
-    """DB 스키마 이름 확인. "public"(또는 None)이면 None = 스키마 없이 예전 배치."""
+    """DB 스키마 이름 확인. "public"(또는 None)이면 None = 스키마를 따로 만들지 않는다."""
     if value is None or value == "public":
         return None
     if not SCHEMA_RE.match(value):

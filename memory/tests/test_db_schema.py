@@ -1,4 +1,4 @@
-"""스키마 배치(CONTRACTS §1): 자기 스키마 + public 확장, 예전 배치 옮기기, 슈퍼유저 아닌 계정."""
+"""스키마 배치(CONTRACTS §1): 자기 스키마 + public 확장, 슈퍼유저 아닌 계정."""
 
 from __future__ import annotations
 
@@ -7,11 +7,11 @@ import uuid
 import psycopg
 import pytest
 from alembic import command
+from alembic.script import ScriptDirectory
 from psycopg import sql
 
 from folio_memory_server.db import migrate
-from folio_memory_server.db.migrate import MOVE_SQL, LegacyLayoutError, alembic_config, ensure_schema, move_to_schema
-from folio_memory_server.db.pool import Database
+from folio_memory_server.db.migrate import alembic_config, ensure_schema
 
 
 def _other_db(database_url: str, name: str) -> str:
@@ -61,51 +61,32 @@ def test_migrate_twice_is_noop(database_url):
     assert migrate(database_url, "memory") == []
 
 
-def test_move_legacy_public_layout(fresh_db):
-    url = fresh_db()
-    migrate(url, None)  # 예전 방식: public
-    assert "memory_episodes" in _tables(url, "public")
+@pytest.mark.parametrize("schema", ["memory", "mem_alt", None])
+def test_new_install_goes_to_its_schema_and_stays(fresh_db, schema):
+    """빈 DB에 올리면 표·기록표·함수가 모두 그 스키마에 생기고 (None = MEMORY_DB_SCHEMA=public), 다시 돌려도 자료가 그대로다."""
+    url, home = fresh_db(), schema or "public"
+    head = ScriptDirectory.from_config(alembic_config(url, schema)).get_current_head()
+    assert migrate(url, schema) == [head]
+    assert {"memory_episodes", "memory_chunks", "alembic_version"} <= _tables(url, home)
+    if schema:
+        assert _tables(url, "public") == set()
+
+    def rows(c):
+        return c.execute(sql.SQL("select to_jsonb(e) from {}.memory_episodes e order by id").format(sql.Identifier(home))).fetchall()
+
+    with psycopg.connect(url) as c:  # search_path 기본값: 트리거 함수가 자기 스키마를 스스로 찾는다
+        c.execute(
+            sql.SQL(
+                "insert into {}.memory_episodes (account, profile, kind, body, idempotency_key, content_hash) "
+                "values ('a','personal','note','먼저 있던 노트','k1','h')"
+            ).format(sql.Identifier(home))
+        )
+        before = rows(c)
+    assert migrate(url, schema) == []
     with psycopg.connect(url) as c:
-        c.execute(
-            "insert into memory_episodes (account, profile, kind, body, idempotency_key, content_hash) values ('a','personal','note','옛 노트','k1','h')"
-        )
-        c.execute(
-            "insert into memory_pages (account, profile, type, slug, title, summary, current) values ('a','personal','work','p','t','s','c')"
-        )
-        c.execute("insert into memory_episode_marks (episode_id, outcome, page_id) values (1, 'used', 1)")
-
-    with pytest.raises(LegacyLayoutError):
-        migrate(url, "memory")
-
-    out = move_to_schema(url, "memory")
-    assert out["tables"] >= 13
-    assert not {t for t in _tables(url, "public") if t.startswith("memory_") or t == "alembic_version"}
-    assert move_to_schema(url, "memory")["tables"] == out["tables"]  # 다시 실행해도 안전
-    assert migrate(url, "memory") == []  # 기록표가 같이 옮겨져 이미 최신
-
-    db = Database(url, schema="memory")
-    try:
-        with db.raw_tx() as c:
-            assert c.execute("select body from memory_episodes where id = 1").fetchone()["body"] == "옛 노트"
-            new_id = c.execute(
-                "insert into memory_episodes (account, profile, kind, body, idempotency_key, content_hash) "
-                "values ('a','personal','note','새 노트','k2','h') returning id"
-            ).fetchone()["id"]
-            assert new_id == 2  # 시퀀스가 표와 함께 옮겨졌다
-        with pytest.raises(psycopg.errors.RaiseException):  # 덧붙이기만 트리거도 같이
-            with db.raw_tx() as c:
-                c.execute("update memory_episodes set body = 'x' where id = 1")
-        with pytest.raises(psycopg.errors.RaiseException):  # 표시 배타 트리거 (함수가 옮겨진 표를 찾는다)
-            with db.raw_tx() as c:
-                c.execute("insert into memory_episode_marks (episode_id, outcome) values (1, 'held')")
-        with pytest.raises(psycopg.errors.CheckViolation):  # 도메인도 옮겨졌다
-            with db.raw_tx() as c:
-                c.execute(
-                    "insert into memory_episodes (account, profile, kind, body, idempotency_key, content_hash) "
-                    "values ('a','Bad','note','b','k3','h')"
-                )
-    finally:
-        db.close()
+        assert rows(c) == before and len(before) == 1
+        with pytest.raises(psycopg.errors.RaiseException):  # 덧붙이기만 하는 규칙도 그 스키마에 있다
+            c.execute(sql.SQL("update {}.memory_episodes set body = 'x'").format(sql.Identifier(home)))
 
 
 def test_non_superuser_with_preinstalled_extensions(fresh_db):
@@ -149,27 +130,6 @@ def test_trigger_functions_work_without_search_path(database_url, app):
                 "select %s, 'used', id from memory.memory_pages where slug = 'sp'",
                 (eid,),
             )
-
-
-def test_move_needs_a_target_schema(fresh_db):
-    url = fresh_db()
-    migrate(url, None)
-    for bad in (None, ""):
-        with pytest.raises(ValueError):
-            move_to_schema(url, bad)
-    with psycopg.connect(url) as c, pytest.raises(psycopg.errors.RaiseException):  # SQL만 직접 돌려도 목표 없이는 멈춘다
-        c.execute(MOVE_SQL.read_text("utf-8"))  # type: ignore[arg-type]
-    assert "memory_episodes" in _tables(url, "public")
-
-
-def test_move_to_custom_schema(fresh_db):
-    url = fresh_db()
-    migrate(url, None)
-    assert move_to_schema(url, "mem_alt")["tables"] >= 13
-    assert migrate(url, "mem_alt") == []
-    with psycopg.connect(url) as c:
-        path = c.execute("select proconfig from pg_proc where proname = 'memory_marks_exclusive'").fetchone()
-    assert path == (["search_path=mem_alt, public"],)
 
 
 def test_tool_column_leaves_old_rows_alone(fresh_db):

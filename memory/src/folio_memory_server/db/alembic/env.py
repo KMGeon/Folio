@@ -17,7 +17,7 @@ target_metadata = Base.metadata
 schema = config.attributes.get("schema")
 
 # 마이그레이션 SQL이 맡는 것(도메인·트리거·검사)은 비교에서 뺀다
-IGNORED_TABLES = {"schema_migrations", "alembic_version"}
+IGNORED_TABLES = {"alembic_version"}
 
 
 def include_object(obj, name, type_, reflected, compare_to):

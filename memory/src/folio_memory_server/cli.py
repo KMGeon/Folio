@@ -18,7 +18,6 @@ def main(argv=None):
     ap = argparse.ArgumentParser(prog="folio-memory-server")
     sub = ap.add_subparsers(dest="cmd", required=True)
     sub.add_parser("migrate", help="DB 구조 적용")
-    sub.add_parser("move-to-schema", help="예전 public.memory_* 표를 MEMORY_DB_SCHEMA로 옮기기 (한 번)")
     w = sub.add_parser("worker", help="추출·드림 작업자")
     w.add_argument("--once", action="store_true")
     k = sub.add_parser("create-key", help="API 키 만들기 (원문은 --out 파일에만)")
@@ -50,11 +49,6 @@ def main(argv=None):
     s = config.load()
     if a.cmd == "migrate":
         print(json.dumps({"applied": migrate(s.database_url, s.db_schema)}))
-        return 0
-    if a.cmd == "move-to-schema":
-        from folio_memory_server.db.migrate import move_to_schema
-
-        print(json.dumps(move_to_schema(s.database_url, s.db_schema)))
         return 0
     app = container.build(s)
     try:

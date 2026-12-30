@@ -9,7 +9,7 @@
 |---|---|---|
 | `main.py` | 앱 조립 (기능마다 router 하나). `api/app.py`는 예전 경로 호환 | |
 | `config.py` · `container.py` · `cli.py` | 환경 변수 · 실행 묶음(DB+모델) · 명령 | |
-| `db/` | 엔진·세션(`pool.py`), 표 모델(`models.py`), Alembic, `move_to_schema.sql` | |
+| `db/` | 엔진·세션(`pool.py`), 표 모델(`models.py`), Alembic | |
 | `shared/` | 인증 의존성(`deps.py`), 실행 묶음 보관(`state.py`) | |
 | `ingest/` | 세션 원문 줄·에피소드 쓰기(덧붙이기만), 에피소드 목록·하나 읽기, 색인 조각 | `router.py` `episodes.py` `chunks.py` |
 | `extract/` | 세션 원문 → 노트. 언제 뽑을지(`reserve`)와 앞선 대화를 함께 주는 일도 여기 | `service.py` |
@@ -26,12 +26,11 @@
 
 ## DB (CONTRACTS §1)
 
-- 스키마 `MEMORY_DB_SCHEMA`(기본 `memory`). 연결은 `search_path=memory,public`, Alembic 기록표도 `memory`. 빈 값이면 예전처럼 public.
+- 스키마 `MEMORY_DB_SCHEMA`(기본 `memory`). 연결은 `search_path=memory,public`, Alembic 기록표도 `memory`. `public`으로 두면 스키마를 따로 만들지 않고 public을 쓴다. 이미 쓰던 서버에서 이 값을 바꾸면 빈 스키마에서 새로 시작한다.
 - 확장(vector·pg_bigm)은 public에 미리(운영은 `selfhost/db/init.sh`). 이미 있으면 마이그레이션이 건드리지 않아 일반 계정으로도 `migrate`가 된다.
-- 예전 배치(public.memory_*)는 `folio-memory-server move-to-schema`로 `MEMORY_DB_SCHEMA`에 한 번 옮긴다 (표·시퀀스·함수·도메인·트리거·기록표, 다시 실행해도 안전). public에 예전 표가 남아 있으면 `migrate`가 멈추고 이 명령을 알려 준다.
 - 표를 바꾸면: `db/models.py` 고침 → `db/alembic/versions/`에 새 마이그레이션 → `tests/test_models.py`(모델 = DB) 통과 확인.
 - 트리거·도메인·검사 규칙(덧붙이기만, R1 등)은 마이그레이션 SQL에 둔다. 모델로 옮기지 않는다. 트리거 함수는 search_path를 고정해 둔다(0002).
-- SQL 문자열은 마이그레이션, `admin/doctor.py`, `db/move_to_schema.sql`에만. 나머지는 모델 + `select()`.
+- SQL 문자열은 마이그레이션, `admin/doctor.py`에만. 나머지는 모델 + `select()`.
 
 ## 인증 (CONTRACTS §2)
 
