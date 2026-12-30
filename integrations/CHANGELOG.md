@@ -14,6 +14,16 @@
 - 설정 파일이 깨져 있으면(남은 쉼표, 맨 앞의 BOM 등) `login`·`set-server`·`set-agent`가 덮어쓰지 않고 어디가 틀렸는지 알려 줍니다.
 - Hermes: 이름이나 토큰이 틀려 못 올린 대화가, 설정을 고치면 다시 켜지 않아도 올라갑니다.
 - `folio-memory login`을 다시 해도 새로 주지 않은 `profile`과 나머지 칸이 지워지지 않습니다.
+- 한 컴퓨터에서 같은 도구를 다른 이름으로 쓸 때, 서버가 답하지 않으면 다른 이름의 지침이 들어갈 수 있던 것을 고쳤습니다. 마지막으로 받은 글을 이름마다 따로 둡니다.
+- 새 편지를 지켜보지 않을 폴더의 처음 값이 비었습니다. 필요한 폴더는 `FOLIO_MEMORY_INBOX_WATCH_SKIP`에 적습니다.
+- **없앰**: `folio-memory brief install`. 세션을 시작할 때 `~/.claude/rules/folio-profile.md`에 저절로 씁니다. 이미 `CLAUDE.md`에 넣은 줄은 그대로 됩니다.
+- **없앰**: 저장소의 `plugins/` 폴더. 플러그인은 `integrations/`에 있습니다.
+
+### 업데이트할 때 할 일
+
+- 저장소를 받아 `plugins/antigravity/install.sh`로 설치했다면 새 경로 `integrations/antigravity/install.sh`로 다시 설치합니다.
+- 사람이 보지 않는 자동 실행(봇 등)이 도는 폴더가 있으면 `FOLIO_MEMORY_INBOX_WATCH_SKIP=/폴더1:/폴더2`를 에이전트를 여는 셸에 넣습니다. 전에는 `~/.orca/bots`가 저절로 빠졌습니다. 넣지 않으면 그 실행이 편지 알림을 대신 받을 수 있습니다.
+- `brief install`을 부르는 스크립트가 있으면 그 줄을 지웁니다.
 
 ## [0.12.0] - 2026-12-30
 
