@@ -42,7 +42,7 @@ testpaths = ["tests"]
 pythonpath = ["."]
 
 [tool.pyright]
-include = ["src", "scripts"]
+include = ["src"]
 pythonVersion = "3.12"
 venvPath = "."
 venv = ".venv"

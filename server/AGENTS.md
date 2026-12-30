@@ -19,9 +19,7 @@ Folio의 바깥 문(`folio-server`). 로그인·토큰·권한, 우편함, 예�
 | `mem0_compat/` | **없앨 예정.** 옛 mem0ai 클라이언트(Hermes)용 mem0 경로 4개 → memory. 부를 때마다 `app.mem0_compat_calls`에 세고 `mem0_compat_used` 로그를 남긴다. 0이 이어지면 패키지·`main.py` 한 줄·0002 표를 지운다 |
 | `cli.py` | `folio-server reset-password` · `folio-server migrate` (배포가 copy를 바꾸기 전에 일회용 컨테이너로 돌림) |
 | `shared/` | 이 앱 안에서만 쓰는 공통 코드 (오류, 행 변환). 비밀값 가리기는 memory SDK(`folio_memory.redaction`) 것을 쓴다 |
-| `scripts/import_supabase.py` | 옛 Supabase 자료 → schema app (한 번 쓰는 이전 도구) |
 | `jobs.example.toml` | 작업 파일 예시 (실제 파일은 배포 쪽, `FOLIO_JOBS_FILE`) |
-| `legacy-supabase/` | 옛 Supabase SQL (읽기 전용 기록) |
 
 층 규칙: `router → service → repo → db`. 다른 기능은 그 기능의 `service`(또는 `deps`)만 부른다.
 memory 서버 코드는 import하지 않는다. memory의 약속인 SDK(`memory/sdk`, 경로 의존)만 쓴다.
@@ -59,7 +57,7 @@ uv run folio-server openapi  # OpenAPI 문서(JSON). web 타입이 여기서 나
 ## 지킬 것
 
 - 비밀값·실제 IP·이메일·호스트 이름을 코드·시험·커밋에 넣지 않는다. 시험 주소는 `100.64.0.x`·`192.0.2.x`, 이메일은 `@example.com`.
-- 토큰은 sha256 해시만 저장한다 (옛 Supabase와 같은 방식이라 옮긴 토큰이 그대로 쓰인다). 원문은 만들 때 한 번만 보여 준다.
+- 토큰은 sha256 해시만 저장한다. 원문은 만들 때 한 번만 보여 준다.
 - 쿠키로 오는 상태 변경(POST/PUT/PATCH/DELETE)은 `Origin`이 `FOLIO_PUBLIC_URL`과 같아야 한다 (`auth/deps.py`).
 - `/memory/*`로 들어온 `X-Folio-*`·인증·쿠키 머리글은 memory에 넘기지 않는다.
 - 외부 에이전트가 쓰는 경로(`/mcp/inbox*`, `/api/jobs*`, `/api/job-hosts/*`)의 모양은 바꾸지 않는다.

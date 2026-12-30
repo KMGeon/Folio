@@ -77,14 +77,6 @@ class BoundaryRulesTest(unittest.TestCase):
             self.assertEqual(len(problems), 1)
             self.assertIn("ALLOWED_CROSS_ROUTER_IMPORTS", problems[0])
 
-    def test_web_cannot_import_supabase(self):
-        with tempfile.TemporaryDirectory() as tmp:
-            root = Path(tmp)
-            _write(root, "web/src/lib/client.ts", "import { createClient } from '@supabase/supabase-js';\n")
-            problems = cb.check(root)
-            self.assertEqual(len(problems), 1)
-            self.assertIn("@supabase/", problems[0])
-
 
 if __name__ == "__main__":
     unittest.main()

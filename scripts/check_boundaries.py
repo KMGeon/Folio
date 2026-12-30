@@ -8,13 +8,11 @@
 1. server ↔ memory 상호 import 금지 (공유 코드는 memory/sdk = folio_memory 만 허용)
 2. memory/sdk · integrations/hermes 표준 라이브러리 외 import 금지
 3. server · memory 내부 층 규칙 (하위 층 → router import 금지, 기능 간 router import 금지)
-4. web/src 에서 @supabase/* import 금지
 """
 
 from __future__ import annotations
 
 import ast
-import re
 import sys
 from pathlib import Path
 
@@ -35,11 +33,6 @@ ALLOWED_CROSS_ROUTER_IMPORTS: dict[str, set[tuple[str, str]]] = {
 
 # 앱 조립·진입점은 기능 router 를 가져올 수 있다.
 ENTRYPOINT_FILES = {"main.py", "cli.py", "api/app.py"}
-
-JS_IMPORT_RE = re.compile(
-    r"""(?:^|[\s;])(?:import|export)\s+(?:[^'"]*?\s+from\s+)?['"]([^'"]+)['"]|require\(\s*['"]([^'"]+)['"]\s*\)""",
-    re.M,
-)
 
 
 def _iter_py_files(base: Path) -> list[Path]:
@@ -193,21 +186,6 @@ def _check_layers(root: Path, area: str, rel_pkg: str, pkg_name: str, problems: 
             )
 
 
-def _check_web_boundaries(root: Path, problems: list[str]) -> None:
-    web_src = root / "web" / "src"
-    if not web_src.exists():
-        return
-    for ext in ("*.ts", "*.tsx", "*.js", "*.jsx", "*.mjs"):
-        for path in sorted(web_src.rglob(ext)):
-            text = path.read_text("utf-8")
-            for m in JS_IMPORT_RE.finditer(text):
-                spec = m.group(1) or m.group(2) or ""
-                if spec.startswith("@supabase/"):
-                    lineno = text.count("\n", 0, m.start()) + 1
-                    rel = path.relative_to(root).as_posix()
-                    problems.append(f"{rel}:{lineno}: 제거된 '@supabase/*' import 금지 ({spec})")
-
-
 def check(root: Path = ROOT) -> list[str]:
     problems: list[str] = []
     _check_cross_package(root, problems)
@@ -215,7 +193,6 @@ def check(root: Path = ROOT) -> list[str]:
     _check_stdlib_only(root, "integrations/hermes", "hermes", problems)  # Hermes가 폴더째 패키지로 읽어 상대 import를 쓴다
     _check_layers(root, "server", "server/src/folio_server", "folio_server", problems)
     _check_layers(root, "memory", "memory/src/folio_memory_server", "folio_memory_server", problems)
-    _check_web_boundaries(root, problems)
     return problems
 
 
