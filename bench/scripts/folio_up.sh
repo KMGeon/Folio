@@ -46,7 +46,7 @@ if [[ -f "$STATE/folio.pid" ]] && kill -0 "$(cat "$STATE/folio.pid")" 2>/dev/nul
   echo "folio bench: already up at $FOLIO_BENCH_URL"
   exit 0
 fi
-nohup uv run -q --env-file "$ROOT/bench/.env" uvicorn folio_memory_server.api.app:app --host 127.0.0.1 --port "$API_PORT" --workers 4 \
+nohup uv run -q --env-file "$ROOT/bench/.env" uvicorn folio_memory_server.main:app --host 127.0.0.1 --port "$API_PORT" --workers 4 \
   >"$STATE/folio.log" 2>&1 &
 echo $! >"$STATE/folio.pid"
 for _ in $(seq 60); do curl -sf "$FOLIO_BENCH_URL/health" >/dev/null && break; sleep 1; done
