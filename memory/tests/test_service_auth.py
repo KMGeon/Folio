@@ -81,6 +81,10 @@ TAGS = [
     ("laptop", None, "laptop", None),
     (None, "claude-code", "claude-code", "claude-code"),
     (None, None, None, None),
+    ("laptop", " codex ", "laptop", "codex"),  # 앞뒤 공백은 뗀다
+    (None, " codex ", "codex", "codex"),
+    ("laptop", "   ", "laptop", None),  # 공백뿐이면 없는 것
+    (None, "   ", None, None),
 ]
 
 

@@ -24,7 +24,8 @@ router = APIRouter()
 
 def _tags(p: Principal, tool: str | None) -> tuple[str | None, str | None]:
     """기억의 꼬리표 (agent, tool). agent는 server가 정한 에이전트 이름, tool은 본문의 agent(도구 이름). 에이전트 이름이 없으면 도구 이름이 agent도 된다."""
-    return p.agent or tool or None, tool or None
+    tool = (tool or "").strip() or None
+    return p.agent or tool, tool
 
 
 @router.post("/api/sessions/{session_id}/lines")
