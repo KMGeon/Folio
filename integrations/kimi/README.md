@@ -43,10 +43,10 @@ Folio의 나 프로필(공용 칸)과 이 에이전트 칸을 Kimi의 전역 지
 
 ## 설치
 
-1. 키를 저장한다. 다른 플러그인에서 이미 했다면 건너뛴다.
+1. 키와 이 기기의 에이전트 이름(예: `laptop`)을 저장한다. 다른 플러그인에서 이미 했다면 건너뛴다.
 
    ```
-   python3 bin/folio-memory login --server https://<도메인>
+   python3 bin/folio-memory login --server https://<도메인> --agent laptop
    ```
 
 2. Kimi에서 플러그인을 설치한다. `config.toml`은 고치지 않아도 된다.

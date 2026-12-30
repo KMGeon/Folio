@@ -39,17 +39,32 @@ python3 integrations/sync.py --check  # 복사본이 원본과 같은지 (통합
 |---|---|---|
 | `url` | `FOLIO_MEMORY_URL` | 기억(memory) 주소 `https://<도메인>/memory` |
 | `server_url` | `FOLIO_MEMORY_SERVER_URL` | server 뿌리 주소 `https://<도메인>`. 우편함 `/mcp/inbox*`가 여기 있다 |
-| `api_key` | `FOLIO_MEMORY_API_KEY` | server 토큰. 우편함을 쓰려면 토큰에 에이전트 이름이 있어야 한다 (그 이름이 우편함 주소) |
+| `api_key` | `FOLIO_MEMORY_API_KEY` | server 토큰. 여러 기기와 프로그램이 하나를 같이 써도 된다 |
+| `agent` | `FOLIO_MEMORY_AGENT` | 이 기기의 에이전트 이름 (예: `laptop`). 우편함 주소이자 브리프 칸 이름이다 |
 
 ```
-folio-memory login --server https://<도메인>        # 둘 다 저장: server_url = 그 주소, url = 그 주소 + /memory
+folio-memory login --server https://<도메인> --agent laptop   # 주소 둘과 키, 이름 저장: url = 그 주소 + /memory
 folio-memory --url http://127.0.0.1:8890 login     # 개발: memory에 바로 (우편함 없음)
 folio-memory set-server https://<도메인>            # 옛 설정에 server_url만 더하기 (키는 그대로)
-folio-memory status                                # 기억·우편함 둘 다 확인
+folio-memory set-agent laptop                      # 에이전트 이름만 정하기 (지우기: set-agent --clear)
+folio-memory status                                # 기억·우편함·에이전트 이름 확인
 ```
 
 `/memory`는 server가 memory를 넘겨주는 경로(`docs/CONTRACTS.md` 4장)라서 `login --server`가 붙인다.
 거꾸로 `url`에서 `server_url`을 짐작해 만들지는 않는다.
+`login`을 다시 해도 새로 주지 않은 `agent`와 `profile`은 그대로 남는다.
+
+### 에이전트 이름 정하기
+
+에이전트 이름은 "이 요청을 누가 보냈나"를 server에 알리는 이름표다. 다른 에이전트는 이 이름으로 편지를 보내고, 브리프도 이 이름의 칸을 받는다.
+
+- 영어 소문자·숫자·하이픈으로 40자까지 쓴다. `me`와 `shared`는 쓸 수 없다.
+- 순서는 환경 변수 `FOLIO_MEMORY_AGENT`가 먼저, 그다음이 설정 파일이다.
+- 한 기기의 Claude Code · Codex · Antigravity는 설정 파일이 하나라 이름도 하나를 같이 쓴다. 도구마다 다른 이름을 쓰려면 그 도구를 여는 환경에 `FOLIO_MEMORY_AGENT`를 넣거나, `FOLIO_MEMORY_CONFIG`로 설정 파일을 나눈다.
+- 이름을 정하지 않으면 토큰에 고정된 이름이 쓰인다. 전에 만든 토큰은 그대로 쓰면 된다. 고정된 이름도 없으면 기억은 되고 우편함은 쓸 수 없다.
+- 토큰에 다른 이름이 고정되어 있으면 server가 거절한다. 훅은 실패해도 조용하니 이름을 바꾼 뒤에는 `folio-memory status`를 본다. 내 이름과 그 이름이 온 곳, server가 거절한 이유가 나온다.
+
+모든 요청의 머리글 `X-Agent-Id`에 이 이름이, `X-Agent-Tool`에 도구 이름(`claude-code` · `codex` · `antigravity` · `kimi` · `cli` · `mcp` · `hermes`)이 실린다.
 
 ### 0.2.0 설정에서 옮기기
 
@@ -106,7 +121,7 @@ python3 ~/.claude/plugins/cache/<마켓>/folio-memory/0.3.0/bin/folio-memory set
 - 편지 번호마다 한 번만 알린다 (모든 세션 공용 기록 `~/.local/state/folio-memory/inbox/announced`).
   깨어난 세션은 다음 질문 때 같은 편지를 또 듣지 않는다.
 - 맡지 않는 세션: 하위 에이전트, `claude -p`·Agent SDK(`CLAUDE_CODE_ENTRYPOINT=sdk-*`), `~/.orca/bots` 아래와 `FOLIO_MEMORY_INBOX_WATCH_SKIP` 폴더.
-- 연결이 안 되면 간격을 늘려(최대 10배) 다시 본다. 401·403·404·405(키 없음, 에이전트 이름 없는 토큰, 우편함 없음)면 끝낸다.
+- 연결이 안 되면 간격을 늘려(최대 10배) 다시 본다. 401·403·404·405·422(키 없음, 에이전트 이름이 없거나 틀림, 우편함 없음)면 끝낸다.
 - 안 읽은 편지가 50통을 넘으면 "50통이 넘습니다"로 한 번 알린다.
 - macOS 알림 센터에도 한 줄 띄운다.
 - `/clear`·compact 뒤에는 질문 때 알림을 다시 한다.

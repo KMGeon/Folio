@@ -6,7 +6,7 @@ Claude Code에서 folio-memory(개인 기억 서버)를 쓰게 해 주는 플러
 
 | 때 | 하는 일 |
 |---|---|
-| 세션 시작 | 나 프로필(공용 칸)과 이 기기 칸(토큰의 에이전트 이름, 예: `macbook`)을 `~/.claude/rules/folio-profile.md`에 쓴다. Claude Code가 그 세션부터 스스로 읽는다. `CLAUDE.md`는 고치지 않는다 |
+| 세션 시작 | 나 프로필(공용 칸)과 이 에이전트 칸(예: `laptop`)을 `~/.claude/rules/folio-profile.md`에 쓴다. Claude Code가 그 세션부터 스스로 읽는다. `CLAUDE.md`는 고치지 않는다 |
 | 프롬프트마다 | 관련 기억을 검색해 넣는다 (5개까지. 재정렬 점수가 0.5 이상인 것, 재정렬 모델이 없는 서버에서는 질문의 낱말이 글에 들어 있는 것만. 날짜·출처 표시, 세션 안에서 같은 기억은 한 번만) |
 | 대답이 끝날 때 | 대화 기록 파일에서 새 줄만 서버로 올린다. 비밀값은 올리기 전에 가린다 |
 | 막혀서 물으며 멈추려 할 때 | 전에 푼 방법을 기억에서 찾아 이어 가게 한다 (끄기 `FOLIO_MEMORY_UNSTICK=false`) |
@@ -28,12 +28,13 @@ claude plugin install folio-memory
 ## 키 설정 (한 번, 모든 에이전트 공통)
 
 ```
-python3 bin/folio-memory login --server https://<도메인>
+python3 bin/folio-memory login --server https://<도메인> --agent laptop
 ```
 
 `server_url = https://<도메인>`(우편함), `url = https://<도메인>/memory`(기억) 둘 다 저장한다.
-키(에이전트 이름이 있는 server 토큰)는 화면에 안 보이게 입력되고 `~/.config/folio-memory/config.json`(권한 600)에 저장된다.
-환경 변수 `FOLIO_MEMORY_URL` · `FOLIO_MEMORY_SERVER_URL` · `FOLIO_MEMORY_API_KEY`로도 줄 수 있다.
+`laptop` 자리에는 이 기기의 에이전트 이름을 적는다. 우편함 주소이자 브리프 칸 이름이다. 나중에 바꾸려면 `python3 bin/folio-memory set-agent <이름>`.
+키(server 토큰)는 화면에 안 보이게 입력되고 `~/.config/folio-memory/config.json`(권한 600)에 저장된다.
+환경 변수 `FOLIO_MEMORY_URL` · `FOLIO_MEMORY_SERVER_URL` · `FOLIO_MEMORY_API_KEY` · `FOLIO_MEMORY_AGENT`로도 줄 수 있다.
 0.2.0 때 만든 설정(우편함 주소 없음)은 `python3 bin/folio-memory set-server https://<도메인>` 한 번이면 된다. 자세한 것은 `integrations/plugins.md`.
 
 ## 나 프로필이 들어가는 자리
