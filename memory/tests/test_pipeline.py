@@ -456,6 +456,43 @@ def test_agreement_is_read_with_the_proposal_before_it(client, app, admin_h, mon
     assert r["skipped"] == 1  # 새 줄에 근거가 없는 노트
 
 
+@pytest.mark.parametrize(
+    "said, cited, origin",
+    [
+        (True, ["u0"], "user"),
+        (True, ["u1", "u0"], "user"),  # 제안과 받아들인 말이 함께 근거다
+        (False, ["u0"], "inferred"),  # 사용자 줄에서 모델이 짐작했다
+        (True, ["u1"], "inferred"),  # 모델이 직접 말했다고 해도 근거가 AI의 답뿐이다
+        (True, ["u2"], "automation"),
+        (True, ["u2", "u1"], "automation"),
+        (True, ["u0", "u2"], "user"),
+    ],
+)
+def test_note_keeps_who_said_it(client, app, admin_h, monkeypatch, said, cited, origin):
+    talk(client, admin_h, "보고는 표로 해 줘", "표로 할까요?")
+    order = {"uuid": "u2", "role": "automation", "text": "표로 보고한다"}
+    client.post("/api/sessions/s1/lines", headers=admin_h, json={"lines": [order]})
+    note = ExtractedNote(body="보고는 표로 한다", line_uuids=cited, said_by_user=said)
+    monkeypatch.setattr(app.llm, "extract", lambda *a, **_: (Extraction(notes=[note]), Usage("fake", "fake-extract", "extract")))
+    extract.run(app, "acct", "s1")
+    with app.db.raw_tx() as conn:
+        assert [r["origin"] for r in conn.execute("select origin from memory_episodes").fetchall()] == [origin]
+
+
+def test_old_proposal_alone_does_not_make_a_note_the_users_words(client, app, admin_h, monkeypatch):
+    """앞선 대화의 사용자 줄은 이미 센 말이다. 새 줄이 AI의 답뿐이면 직접 말한 것이 아니다."""
+    talk(client, admin_h, "보고를 어떻게 할까")
+    monkeypatch.setattr(app.llm, "extract", lambda *a, **_: answer())
+    extract.run(app, "acct", "s1")
+    note = ExtractedNote(body="보고는 표로 한다", line_uuids=["u0", "a1"], said_by_user=True)
+    monkeypatch.setattr(app.llm, "extract", lambda *a, **_: (Extraction(notes=[note]), Usage("fake", "fake-extract", "extract")))
+    reply = {"uuid": "a1", "role": "assistant", "text": "표로 하겠습니다"}
+    client.post("/api/sessions/s1/lines", headers=admin_h, json={"lines": [reply]})
+    extract.run(app, "acct", "s1")
+    with app.db.raw_tx() as conn:
+        assert [r["origin"] for r in conn.execute("select origin from memory_episodes").fetchall()] == ["inferred"]
+
+
 def test_context_stays_inside_its_profile_and_skips_redacted_lines(client, app, admin_h, monkeypatch):
     talk(client, admin_h, "회사 이야기", repo="acme-api")
     talk(client, admin_h, "가려진 이야기", "개인 이야기", start=1)

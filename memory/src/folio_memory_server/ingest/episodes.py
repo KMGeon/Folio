@@ -28,6 +28,7 @@ class NewEpisode:
     session_id: str | None = None
     line_uuids: list[str] = field(default_factory=list)
     occurred_at: datetime | None = None
+    origin: str | None = None  # user · inferred · automation. 모르면 비운다
 
 
 # 임베딩까지 받아 둔 에피소드: (에피소드, 조각 글, 조각 벡터)
@@ -49,6 +50,7 @@ def _insert(s: Session, account: str, e: NewEpisode, texts: list[str], vectors: 
             agent=e.agent,
             repo=e.repo,
             kind=e.kind,
+            origin=e.origin,
             body=e.body,
             session_id=e.session_id,
             source_line_uuids=e.line_uuids,
@@ -90,6 +92,7 @@ def add_episode(
     session_id: str | None = None,
     line_uuids: list[str] | None = None,
     occurred_at: datetime | None = None,
+    origin: str | None = None,
     job_id=None,
 ) -> tuple[int, bool]:
     """임베딩을 먼저 받고, 에피소드와 조각을 한 트랜잭션에 쓴다. (id, 새로 만듦?)"""
@@ -111,6 +114,7 @@ def add_episode(
         session_id=session_id,
         line_uuids=line_uuids or [],
         occurred_at=occurred_at,
+        origin=origin,
     )
     texts = chunks.chunk_text(body)
     vecs = metering.embed(app, texts, "document", account, profile, job_id)
