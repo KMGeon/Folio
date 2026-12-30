@@ -50,7 +50,8 @@ describe("handoffDoc", () => {
     expect(doc).toContain("Tailscale 길");
     expect(doc).toContain("Empty reply from server");
     expect(doc).toContain("TAILNET_SIGNAL_MAP");
-    expect(doc).toContain("에이전트** 칸에 `research-bot`");
+    expect(doc).toContain("**에이전트 고정** 칸은 비워 둡니다");
+    expect(doc).toContain("머리글에 이름을 더합니다: `X-Agent-Id: research-bot`");
     expect(doc).toContain("비밀번호 관리자");
     expect(doc).toContain("사용자 정의 연결기를 엽니다. 없으면 새로 만듭니다.");
     expect(doc).toContain(`${BASE}/mcp`);
@@ -67,7 +68,10 @@ describe("handoffDoc", () => {
     const doc = handoffDoc("codex", "codex", TARGETS);
     expect(doc.startsWith("# folio 우편함 연결 안내 (codex · Codex 플러그인)")).toBe(true);
     expect(doc).toContain("codex plugin add folio-memory@folio-memory");
-    expect(doc).toMatch(/~\/\.codex\/plugins\/cache\/.*login --server/);
+    expect(doc).toMatch(/~\/\.codex\/plugins\/cache\/.*login --server https:\/\/folio\.example\.com --agent codex\n/);
+    // The device keeps its one token; Codex alone may go by another name.
+    expect(doc).toContain("`FOLIO_MEMORY_AGENT=codex`");
+    expect(doc).not.toContain("FOLIO_MEMORY_API_KEY");
     expect(doc).toContain("`/hooks`");
     expect(doc).toContain("업데이트는 스스로 하지 않습니다");
     expect(doc).toContain("`inbox_reply`");
@@ -80,7 +84,8 @@ describe("handoffDoc", () => {
     expect(book.startsWith("# folio 우편함 연결 안내 (laptop · Claude Code 플러그인)")).toBe(true);
     expect(book).toContain("이 컴퓨터의 Claude Code");
     expect(book).toContain("claude plugin install folio-memory@folio-memory");
-    expect(book).toContain(`login --server ${BASE}`);
+    expect(book).toContain(`login --server ${BASE} --agent laptop\n`);
+    expect(book).toContain("`folio-memory set-agent laptop`");
     expect(book).toContain("pbpaste | python3");
     expect(book).toContain("folio-memory status");
     expect(book).toContain("**30초마다**");
@@ -101,6 +106,7 @@ describe("handoffDoc", () => {
     expect(doc).toContain("`signature: generic`으로 고정합니다");
     expect(doc).toContain("{message.from_agent}에게서 편지가 왔습니다: {message.body}");
     expect(doc).toContain("시험 보내기");
+    expect(doc).toContain(`FOLIO_BASE_URL=${BASE}\nFOLIO_INBOX_TOKEN=<토큰>\nFOLIO_AGENT=hermes\n`);
     expect(doc).toContain("POST /mcp/inbox");
   });
 
@@ -129,7 +135,36 @@ describe("handoffDoc", () => {
     for (const block of blocks) expect(() => JSON.parse(block)).not.toThrow();
   });
 
-  test("an agent starts from the style its webhook or its name points to", () => {
+  test("every document shares one token and has the agent say its name", () => {
+    for (const { style } of HANDOFF_STYLES) {
+      const doc = handoffDoc(style, "laptop", TARGETS);
+      expect(doc).toContain("하나를 여러 프로그램이 같이 씁니다");
+      expect(doc).toContain("`X-Agent-Id: laptop`");
+      expect(doc).not.toMatch(/전용 토큰|토큰에 적힌/);
+    }
+    // The report is an inbox request too: without the name it is refused.
+    for (const style of ["pull", "webhook"] as const) {
+      expect(handoffDoc(style, "laptop", TARGETS)).toContain("Authorization: Bearer <토큰>\nX-Agent-Id: laptop\n");
+    }
+  });
+
+  test("the program the server knows decides the style, whatever the name says", () => {
+    expect(suggestHandoffStyle({ name: "laptop", tool: "claude-code" })).toBe("plugin");
+    expect(suggestHandoffStyle({ name: "laptop", tool: "codex" })).toBe("codex");
+    expect(suggestHandoffStyle({ name: "research-bot", tool: "hermes" })).toBe("webhook");
+    expect(suggestHandoffStyle({ name: "claude-code", tool: "codex" })).toBe("codex");
+    // No document of its own: not the one its name would point to.
+    expect(suggestHandoffStyle({ name: "claude-code", tool: "antigravity" })).toBe("pull");
+    expect(suggestHandoffStyle({ name: "laptop", tool: "claude-code", webhook: { url: "x" } })).toBe("webhook");
+  });
+
+  test("the command line and the MCP bridge do not tell the program: the name does", () => {
+    expect(suggestHandoffStyle({ name: "codex", tool: "cli" })).toBe("codex");
+    expect(suggestHandoffStyle({ name: "claude-code", tool: "mcp" })).toBe("plugin");
+    expect(suggestHandoffStyle({ name: "laptop", tool: null })).toBe("pull");
+  });
+
+  test("an agent of no known program starts from the style its webhook or its name points to", () => {
     expect(suggestHandoffStyle({ name: "claude-code" })).toBe("plugin");
     expect(suggestHandoffStyle({ name: "codex" })).toBe("codex");
     expect(suggestHandoffStyle({ name: "claude-codex" })).toBe("codex");
@@ -167,7 +202,8 @@ describe("handoffDoc", () => {
   });
 
   test("every document carries its version and how to report it", () => {
-    expect(HANDOFF_VERSION).toBeGreaterThanOrEqual(1);
+    // 2: one shared token, and the agent says its name.
+    expect(HANDOFF_VERSION).toBe(2);
     for (const { style } of HANDOFF_STYLES) {
       const doc = handoffDoc(style, "home-server", TARGETS);
       expect(doc).toContain(`안내문 v${HANDOFF_VERSION}`);

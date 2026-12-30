@@ -7,7 +7,7 @@ vi.mock("@/lib/api/me", () => ({ useSite: () => ({ owner_name: "사용자님", h
 import { handoffDoc } from "@/lib/inbox/handoff";
 
 import { HandoffDialog } from "./handoff-dialog";
-import { AGENTS } from "./test-fixtures";
+import { AGENTS, agent } from "./test-fixtures";
 
 const SIGNAL = "http://100.64.0.1:8788/mcp/inbox/signal";
 
@@ -43,6 +43,19 @@ describe("HandoffDialog", () => {
     expect(screen.getByRole("textbox", { name: "에이전트 이름" })).toHaveValue("research-bot");
     expect(doc()).toContain("(research-bot · 가져가기 훅)");
     expect(screen.queryByRole("button", { name: "me" })).not.toBeInTheDocument();
+  });
+
+  test("starts from the program the server knows, not from the name", () => {
+    render(<HandoffDialog open onOpenChange={vi.fn()} agents={[agent({ name: "laptop", tool: "claude-code" })]} initialAgent="laptop" signalUrl={SIGNAL} />);
+    expect(doc()).toContain("(laptop · Claude Code 플러그인)");
+  });
+
+  test("an agent that is switched off is not offered, even when it is the one on the screen", () => {
+    const agents = [agent({ name: "laptop" }), agent({ name: "research-bot", retired: true })];
+    render(<HandoffDialog open onOpenChange={vi.fn()} agents={agents} initialAgent="research-bot" signalUrl={SIGNAL} />);
+    const choices = screen.getByRole("group", { name: "연결된 에이전트" });
+    expect([...choices.querySelectorAll("button")].map((b) => b.textContent)).toEqual(["laptop"]);
+    expect(screen.getByRole("textbox", { name: "에이전트 이름" })).toHaveValue("laptop");
   });
 
   test("the removed 검색 표시 style is not offered", () => {

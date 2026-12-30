@@ -12,12 +12,13 @@ import { CopyButton } from "@/components/app/copy-button";
 import type { InboxAgent } from "@/lib/api/inbox";
 import { useSite } from "@/lib/api/me";
 import { HANDOFF_STYLES, handoffDoc, styleAvailable, suggestHandoffStyle, type HandoffStyle } from "@/lib/inbox/handoff";
+import { recipients } from "@/lib/inbox/letters";
 import { useSiteOrigin } from "@/lib/site-origin";
 
 /**
  * Makes the Markdown instructions to paste into an agent's chat. The agent may not
- * exist yet (its token is the first step of the instructions), so the name is typed,
- * with the known agents one click away. The pull style needs the inbox signal address,
+ * exist yet (it appears once it connects under its name), so the name is typed, with the
+ * known agents one click away; the ones switched off are not among them. The pull style needs the inbox signal address,
  * which is deployment configuration (`signalUrl`); without it the style is not offered.
  */
 export function HandoffDialog({
@@ -37,7 +38,7 @@ export function HandoffDialog({
   const site = useSite();
   const targets = { base: origin ?? "", signalUrl, owner: site.owner_name, desk: site.human_desk };
   const styles = HANDOFF_STYLES.filter((s) => styleAvailable(s.style, targets));
-  const known = agents.filter((a) => !a.is_me);
+  const known = recipients(agents);
   const docRef = useRef<HTMLDivElement>(null);
   const [name, setName] = useState("");
   const [style, setStyle] = useState<HandoffStyle>(styles[0].style);
@@ -56,8 +57,7 @@ export function HandoffDialog({
   if (open !== wasOpen) {
     setWasOpen(open);
     if (open) {
-      const start = initialAgent && initialAgent !== "me" ? initialAgent : (known[0]?.name ?? "");
-      pick(start);
+      pick((known.find((a) => a.name === initialAgent) ?? known[0])?.name ?? "");
     }
   }
 
@@ -86,7 +86,7 @@ export function HandoffDialog({
       <div className="flex flex-col gap-2">
         <TextField
           label="에이전트 이름"
-          description="토큰의 에이전트 칸에 넣을 이름과 같아야 합니다."
+          description="프로그램이 스스로 밝힐 이름이고, 편지 주소가 됩니다. 영어 소문자·숫자·하이픈으로 40자까지."
           value={name}
           autoComplete="off"
           placeholder="예: research-bot"
