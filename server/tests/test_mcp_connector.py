@@ -6,6 +6,8 @@ import httpx
 import pytest
 import respx
 
+from folio_memory.brief_file import NOTICE
+
 URL = "/mcp/connector"
 MEM = "http://memory.test/api/memory"
 
@@ -140,11 +142,33 @@ async def test_add_writes_an_episode(client, token, memory):
     assert (await _call(client, token, "add_memory", {"text": "  "}))["isError"] is True
 
 
+async def test_add_says_who_said_it(client, token, memory):
+    route = memory.post(f"{MEM}/episodes").mock(return_value=httpx.Response(200, json={"id": 1, "created": True, "profile": "personal"}))
+    sent = []
+    for extra in ({"said_by_user": True}, {"said_by_user": False}, {}, {"said_by_user": "yes"}):
+        await _call(client, token, "add_memory", {"text": "Likes tables.", **extra})
+        sent.append(json.loads(route.calls.last.request.content))
+    assert [b.get("origin", "absent") for b in sent] == ["user", "inferred", "absent", "absent"]
+    # A guess saved earlier must not make the user's own words a duplicate.
+    assert len({b["idempotency_key"] for b in sent}) == 3
+
+
 async def test_get_brief(client, token, memory):
-    body = {"shared": "Mugeon, Korean.", "agent": "claude-code", "agent_body": "Use context7.", "agent_version": 2}
+    body = {"shared": "## Me\nKorean.", "agent": "claude-code", "agent_body": "Use context7.", "agent_version": 2}
     memory.get(f"{MEM}/brief").mock(return_value=httpx.Response(200, json=body))
     res = await _call(client, token, "get_brief", {})
-    assert res["content"][0]["text"] == "## Shared\nMugeon, Korean.\n\n## For claude-code (version 2)\nUse context7."
+    # The notice is on the shared part only: the agent's own part is its instructions.
+    want = f"# Shared\n{NOTICE}\n\n## Me\nKorean.\n\n# For claude-code (version 2)\nUse context7."
+    assert res["content"][0]["text"] == want
+    memory.get(f"{MEM}/brief").mock(return_value=httpx.Response(200, json={**body, "shared": "", "agent_body": ""}))
+    empty = await _call(client, token, "get_brief", {})
+    assert empty["content"][0]["text"] == "# For claude-code (version 2)\n(empty: update_brief can fill it)"
+
+
+async def test_brief_tools_say_what_each_part_is(client, token):
+    tools = {t["name"]: t["description"] for t in (await _rpc(client, token, "tools/list")).json()["result"]["tools"]}
+    assert "reference" in tools["get_brief"] and "instructions for every agent" not in tools["get_brief"]
+    assert "automatically" in tools["update_brief"] and "only they edit it" not in tools["update_brief"]
 
 
 async def test_update_brief_writes_only_this_agents_scope(client, token, memory):
