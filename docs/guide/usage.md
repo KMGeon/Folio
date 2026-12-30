@@ -44,6 +44,7 @@ system_prompt = f"아래 기억을 참고해 답하세요.\n{context}"
 | `api_key` | 저장된 값 | 토큰 |
 | `profile` | 없음 | 늘 이 [칸](profiles.md)을 쓴다. 비우면 서버가 고른다 |
 | `timeout` | `10` | 답을 기다리는 시간(초) |
+| `agent` | 저장된 값 | 요청에 밝힐 [에이전트 이름](accounts.md#에이전트-이름) |
 
 ## remember
 
