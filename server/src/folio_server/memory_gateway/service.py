@@ -40,7 +40,7 @@ def principal_headers(p: Principal, service_key: str) -> dict[str, str]:
     h["X-Folio-Reads-Shared"] = "1" if p.reads_shared else "0"
     h["X-Folio-Inject-Briefs"] = "1" if p.inject_briefs else "0"
     if permits(p.role, "system:manage") and p.via in ("session", "token"):
-        # Admin rights in memory follow the account's role, for its tokens too (as with mem0 before).
+        # Admin rights in memory follow the account's role, for its tokens too.
         h["X-Folio-Admin"] = "1"
     return h
 

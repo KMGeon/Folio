@@ -1,7 +1,6 @@
 """schema app 의 표 정의 (SQLAlchemy 2.0). 쿼리는 이 클래스로 쓴다.
 
 검사 규칙(check)·부분 색인 같은 세부는 마이그레이션 SQL(db/alembic/versions/*.sql)이 맡는다. 여기는 모양만.
-옛 Supabase 표(legacy-supabase/migrations)를 옮긴 것이고, id·해시는 그대로 이어 쓴다.
 """
 
 from __future__ import annotations
@@ -53,7 +52,7 @@ class Account(Base):
     password_hash: Mapped[str | None]
     # 정지한 계정: 로그인도 토큰도 받지 않는다.
     disabled_at: Mapped[datetime | None]
-    # 옛 Supabase auth.users id. 이전 때 짝을 맞추는 데만 쓴다.
+    # 쓰지 않는 칸. 이미 있는 설치의 자료라 남겨 둔다.
     legacy_auth_user_id: Mapped[uuid.UUID | None] = mapped_column(unique=True)
     created_at: Mapped[datetime] = _now()
 
@@ -67,7 +66,7 @@ class ApiToken(Base):
     prefix: Mapped[str]
     token_hash: Mapped[str] = mapped_column(unique=True)
     scopes: Mapped[list[str]] = mapped_column(server_default="{memory}")
-    # memory 키와 같은 뜻 (memory domain/auth.py): 잠근 profile, 공유 profile 읽기, 브리프 넣기.
+    # memory 키와 같은 뜻 (memory admin/auth.py): 잠근 profile, 공유 profile 읽기, 브리프 넣기.
     profile: Mapped[str | None]
     reads_shared: Mapped[bool] = mapped_column(server_default="true")
     inject_briefs: Mapped[bool] = mapped_column(server_default="true")
