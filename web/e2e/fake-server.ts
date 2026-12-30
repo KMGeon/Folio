@@ -120,8 +120,8 @@ const letter = (id: number, over: Partial<InboxMessage>): InboxMessage =>
   });
 
 const run = (hours: number, over: Partial<JobRun> = {}): JobRun => ({
-  id: `r${hours}`, job: "db-backup", status: "ok", overdue: false, scheduled_for: ago(hours * HOUR), started_at: ago(hours * HOUR),
-  finished_at: ago(hours * HOUR), duration_seconds: 15, host: "oracle", attempts: 1, exit_code: 0, summary: "backup ok 86M", error: null, ...over,
+  id: `r${hours}`, job: "folio-backup", status: "ok", overdue: false, scheduled_for: ago(hours * HOUR), started_at: ago(hours * HOUR),
+  finished_at: ago(hours * HOUR), duration_seconds: 15, host: "server1", attempts: 1, exit_code: 0, summary: "backup ok 86M", error: null, ...over,
 });
 const mark = (hours: number, status: JobMark["status"], over: Partial<JobMark> = {}): JobMark => ({
   at: new Date(NOW + hours * HOUR).toISOString(), status, scheduled: true, run: null, ...over,
@@ -131,11 +131,11 @@ const JOBS: JobsOverview = {
   alerts: { enabled: true, unsent: 0 },
   checked_at: ago(0),
   hosts: [
-    { key: "oracle", name: "서버", state: "ok", state_since: null, last_seen_at: ago(3 * MINUTE), version: 2, outdated: false, drift: false },
+    { key: "server1", name: "서버 1", state: "ok", state_since: null, last_seen_at: ago(3 * MINUTE), version: 2, outdated: false, drift: false },
   ],
   jobs: [
     {
-      key: "db-backup", name: "DB 백업", host: "oracle", host_name: "서버", schedule: "매일 03:15, 09:15, 15:15, 21:15", state: "ok",
+      key: "folio-backup", name: "DB 백업", host: "server1", host_name: "서버 1", schedule: "매일 03:15, 09:15, 15:15, 21:15", state: "ok",
       state_since: null, detail: null, running: false, next_run_at: new Date(NOW + 1.25 * HOUR).toISOString(), last_ok_at: ago(4.75 * HOUR),
       runs: [run(4.75), run(10.75, { status: "failed", error: "disk full", exit_code: 1 }), run(16.75)],
     },
@@ -155,7 +155,7 @@ const jobTimeline = (span: JobTimeline["span"]): JobTimeline => {
     span, from: ago(back * HOUR), until: new Date(NOW + ahead * HOUR).toISOString(), now: ago(0),
     jobs: [
       {
-        key: "db-backup", before: null,
+        key: "folio-backup", before: null,
         marks: [mark(-16.75, "ok", { run: run(16.75) }), mark(-10.75, "failed", { run: run(10.75, { status: "failed", error: "disk full" }) }), mark(-4.75, "ok", { run: run(4.75) }), mark(1.25, "upcoming")],
       },
       { key: "daily", before: "ok", marks: [mark(-9.5, "ok", { run: run(9.5) })] },

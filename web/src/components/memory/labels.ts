@@ -2,7 +2,7 @@
 
 import type { EpisodeKind } from "@/lib/api/memory";
 
-const KIND: Record<EpisodeKind, string> = { note: "노트", event: "사건", legacy: "옛 기억" };
+const KIND: Record<EpisodeKind, string> = { note: "뽑은 기억", event: "직접 남긴 기억", legacy: "옮긴 기억" };
 const CARD_KIND: Record<string, string> = {
   brief_edit: "브리프 고치기",
   page_split: "페이지 나누기",
