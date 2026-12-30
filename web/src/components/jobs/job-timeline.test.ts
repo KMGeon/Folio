@@ -32,7 +32,7 @@ function mark(hoursFromNow: number, status: JobMarkStatus, extra: Partial<JobMar
 function run(extra: Partial<JobRun> = {}): JobRun {
   return {
     id: "r", job: "j", status: "ok", overdue: false, scheduled_for: null, started_at: iso(NOW - HOUR),
-    finished_at: iso(NOW - HOUR + 19_000), duration_seconds: 19, host: "oracle", attempts: 1, exit_code: 0,
+    finished_at: iso(NOW - HOUR + 19_000), duration_seconds: 19, host: "server1", attempts: 1, exit_code: 0,
     summary: null, error: null, ...extra,
   };
 }
