@@ -99,7 +99,7 @@ class FolioPlugin:
                 self._tool(remote),
                 check_fn=lambda: self.client() is not None,
                 description=schema["description"],
-                default_platforms=("cli", "tui", "desktop"),
+                default_platforms=sorted(LOCAL_SURFACES),
             )
         ctx.on_unload(self.uploader.drain)
         atexit.register(self.uploader.drain)  # 한 번 묻고 끝나는 실행(hermes -z)도 마지막 말을 올리고 끝난다
@@ -168,7 +168,9 @@ class FolioPlugin:
         if client is None or not session_id or not turn_id or side_question_token or not self._mine(platform) or hooks.private(cwd):
             return
         now = datetime.now(UTC).isoformat()
-        said = (("user", _text(user_message)), ("assistant", _text(assistant_response)))
+        # 하위 작업의 결과나 프로세스 알림으로 시작한 차례는 사용자가 한 말이 아니다. 답만 올린다
+        asked = "" if self.ctx.turn_origin() else _text(user_message)
+        said = (("user", asked), ("assistant", _text(assistant_response)))
         # 같은 차례는 늘 같은 uuid라 다시 올려도 서버가 한 번만 저장한다
         lines = [
             {"uuid": f"hermes:{session_id}:{turn_id}:{role}", "role": role, "text": clip(text), "ts": now}

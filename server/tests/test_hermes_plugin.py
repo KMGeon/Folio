@@ -17,7 +17,7 @@ class Ctx:
     def __init__(self):
         self.env = {"FOLIO_BASE_URL": "https://folio.example.com/", "FOLIO_INBOX_TOKEN": "test-token"}
         self.settings, self.hooks, self.tools, self.sections = {}, {}, {}, {}
-        self.surface, self.child, self.fork = "tui", False, ""
+        self.surface, self.child, self.fork, self.origin = "tui", False, "", None
 
     def declared_secret(self, name):
         return self.env.get(name)
@@ -39,6 +39,9 @@ class Ctx:
 
     def fork_origin(self):
         return self.fork
+
+    def turn_origin(self):
+        return self.origin
 
     def register_hook(self, name, fn):
         self.hooks[name] = fn
@@ -121,6 +124,13 @@ def test_turn_is_uploaded_redacted_with_stable_ids(env):
     assert body["agent"] == "hermes"
 
 
+def test_turn_started_by_a_notification_uploads_only_the_answer(env):
+    ctx, folio = env
+    ctx.origin = "delegation_result"
+    _say(ctx)
+    assert [x["role"] for x in folio.uploads()[0]["lines"]] == ["assistant"]
+
+
 def test_failed_turn_is_sent_with_the_next_one(env):
     ctx, folio = env
     folio.fail = True
@@ -173,6 +183,8 @@ def test_brief_and_tools(env):
     assert "한국어로 답한다" in ctx.sections["folio-memory.brief"]({"platform": "tui"})
     toolset, _, call, kw = ctx.tools["folio_search"]
     assert (toolset, kw["check_fn"]()) == ("folio", True)
+    assert {"cli", "tui", "desktop", "local"} <= set(kw["default_platforms"])  # apps that talk through the gateway are "local"
+    assert "telegram" not in kw["default_platforms"]
     assert call({"query": "배포"}) == "찾은 기억"
     assert folio.calls[-1][1]["params"] == {"name": "memory_search", "arguments": {"query": "배포"}}
 
