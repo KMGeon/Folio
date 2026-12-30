@@ -143,7 +143,7 @@ describe("EpisodesView", () => {
     const onChange = show({ profile: "work", id: 9 });
     expect(await screen.findByText("맞는 기억이 없습니다")).toBeInTheDocument();
 
-    await pickOption(screen.getByRole("combobox", { name: "종류" }), "사건");
+    await pickOption(screen.getByRole("combobox", { name: "종류" }), "직접 남긴 기억");
     expect(onChange).toHaveBeenLastCalledWith({ profile: "work", kind: "event", q: undefined, id: undefined });
 
     onChange.mockClear();
