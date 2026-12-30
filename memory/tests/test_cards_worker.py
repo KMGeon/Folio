@@ -617,6 +617,52 @@ def test_note_for_a_summary_only_page_is_asked_again_with_the_body(app, monkeypa
     assert (r["pages_changed"], r["used"], r["held"]) == (1, 1, 0) and _marks(app, eid) == ["used"]
 
 
+def test_model_can_ask_for_the_body_of_a_page_it_cannot_see(app, monkeypatch):
+    """알맞은 페이지의 본문이 안 보이면 모델은 그 페이지를 가리키기만 한다(need_body). 서버가 본문을 보여 주며 한 번 더 묻고, 그 답을 반영한다."""
+    before = _twenty_pages(app)
+    eid, lost = _note(app, "완전히 다른 새 사실 하나", "ask1"), _note(app, "없는 페이지를 가리킨 노트", "ask2")
+    asked = []
+
+    def model(profile, eps, pages, today, briefs=None, profile_lines=None):
+        asked.append({p["slug"] for p in pages if p["full"]})
+        blind = next((p for p in pages if not p["full"]), None)
+        if len(asked) == 1 and blind:  # 처음에는 본문이 안 보이는 p19를 가리킨다. 없는 페이지를 가리킨 노트는 받지 않는다
+            refs = [UsedRef(episode_id=eid, type="work", slug="p19"), UsedRef(episode_id=lost, type="work", slug="nowhere")]
+            return _answer(need_body=refs), None
+        body = next(p["current"] for p in pages if p["slug"] == "p19")
+        w = PageWrite(type="work", slug="p19", title="p19", summary="s", current=body + "\n- 새 사실", change="추가", episode_ids=[eid])
+        return _answer(writes=[w]), None
+
+    monkeypatch.setattr(app.llm, "dream", model)
+    monkeypatch.setattr(dream, "_near_pages", lambda *a: {})  # 어느 페이지도 가깝지 않다 → 처음에는 모든 본문이 안 보인다
+    r = dream.run(app, "acct", "personal")
+    assert "p19" not in asked[0] and asked[1] == {"p19"}
+    assert (r["pages_changed"], r["used"], r["held"]) == (1, 1, 1)
+    assert _bodies(app)["p19"] == before["p19"] + "\n- 새 사실" and _marks(app, eid) == ["used"]
+    assert _held_rows(app)[lost][:2] == (1, "missed")
+
+
+def test_dream_request_tells_which_pages_have_no_body_and_how_long_the_others_are():
+    """모델은 페이지 제목 옆에서 본문 글자 수를 본다(6,000자 한도를 셈한다). 본문을 주지 않은 페이지는 안 보인다고 적는다."""
+    from folio_memory_server.providers.llm.prompting import PromptLLM
+
+    asked = {}
+
+    def parse(self, model, system, user, schema, purpose, max_tokens):
+        asked["user"] = user
+        raise RuntimeError("stop")
+
+    llm = type("L", (PromptLLM,), {"_parse": parse})("m", "m")
+    pages = [
+        {"type": "work", "slug": "a", "version": 3, "title": "가", "summary": "요약 가", "current": "- 줄 하나\n- 줄 둘", "full": True},
+        {"type": "work", "slug": "b", "version": 1, "title": "나", "summary": "요약 나", "current": "- 안 보일 줄", "full": False},
+    ]
+    with pytest.raises(RuntimeError):
+        llm.dream("personal", [], pages, "2026-12-31")
+    assert "### work/a v3 — 가 (본문 12자)\n요약: 요약 가\n- 줄 하나\n- 줄 둘" in asked["user"]
+    assert "### work/b v1 — 나 (본문 안 보임)\n요약: 요약 나" in asked["user"] and "안 보일 줄" not in asked["user"]
+
+
 def test_already_known_on_a_summary_only_page_does_not_hide_the_note(app, monkeypatch):
     """요약만 보고 "이미 있는 사실"이라고 한 노트는 used로 표시하지 않는다. 표시하면 어느 페이지에도 없는 사실이 기본 검색에서 숨는다."""
     _twenty_pages(app)
