@@ -5,18 +5,19 @@ Claude Code, Codex, Antigravity는 대화 저장까지 자동으로 하는 [플�
 
 ## 붙이는 방법
 
-웹의 **관리 > 토큰**에서 토큰을 만든 뒤, 에이전트가 실행할 수 있는 방식으로 붙입니다. 이미 Folio 플러그인을 설치했다면 MCP도 함께 들어 있습니다. 같은 도구를 두 번 등록할 필요가 없습니다.
+[토큰](accounts.md#토큰-만들기)과 이 에이전트의 [이름](accounts.md#에이전트-이름)을 준비한 뒤, 에이전트가 실행할 수 있는 방식으로 붙입니다. 이미 쓰는 토큰이 있으면 그대로 쓰고 이름만 다르게 정합니다. 이미 Folio 플러그인을 설치했다면 MCP도 함께 들어 있습니다. 같은 도구를 두 번 등록할 필요가 없습니다.
 
 | | 명령으로 붙이기 | 주소로 붙이기 |
 |---|---|---|
 | **설치** | `folio-memory` 명령이 필요 | 없음 |
 | **토큰을 두는 곳** | `login`이 저장한 설정 파일 | MCP 설정 파일 |
+| **이름을 정하는 곳** | `login --agent <이름>` 또는 `set-agent <이름>` | 머리글 `X-Agent-Id` |
 | **기억 도구** | ✅ | ✅ |
 | **우편함 도구** | ✅ | |
 
 ### 명령으로 붙이기
 
-[명령줄](cli.md)을 설치하고 `folio-memory login`을 마친 뒤, 에이전트의 MCP 설정에 넣습니다.
+[명령줄](cli.md)을 설치하고 `folio-memory login --server <주소> --agent <이름>`을 마친 뒤, 에이전트의 MCP 설정에 넣습니다.
 
 ```json
 {
@@ -26,9 +27,11 @@ Claude Code, Codex, Antigravity는 대화 저장까지 자동으로 하는 [플�
 }
 ```
 
+같은 컴퓨터의 다른 프로그램과 이름을 다르게 하려면, 이 에이전트의 환경 변수에 `FOLIO_MEMORY_AGENT`를 넣습니다.
+
 ### 주소로 붙이기
 
-설치 없이 주소와 토큰만 적습니다. `<토큰>` 자리에 만든 토큰을 넣습니다.
+설치 없이 주소, 토큰, 이름만 적습니다. `<토큰>` 자리에 만든 토큰을, `laptop` 자리에 이 에이전트의 이름을 넣습니다.
 
 ```json
 {
@@ -36,7 +39,7 @@ Claude Code, Codex, Antigravity는 대화 저장까지 자동으로 하는 [플�
     "folio-memory": {
       "type": "http",
       "url": "https://folio.example.com/memory/mcp",
-      "headers": { "Authorization": "Bearer <토큰>" }
+      "headers": { "Authorization": "Bearer <토큰>", "X-Agent-Id": "laptop" }
     }
   }
 }
@@ -100,11 +103,11 @@ Claude Code, Codex, Antigravity는 대화 저장까지 자동으로 하는 [플�
 
 ### memory_brief · memory_brief_update
 
-`memory_brief`는 입력이 없습니다. 고칠 때는 받은 글을 바탕으로 **`body`** 에 고친 뒤 칸 전체를, **`base_version`** 에 받은 `agent_version`을 넣습니다. 그 사이 다른 쪽이 고쳤으면 거절되니 다시 읽고 고칩니다. 두 도구 모두 토큰에 에이전트 이름이 있어야 합니다.
+`memory_brief`는 입력이 없습니다. 고칠 때는 받은 글을 바탕으로 **`body`** 에 고친 뒤 칸 전체를, **`base_version`** 에 받은 `agent_version`을 넣습니다. 그 사이 다른 쪽이 고쳤으면 거절되니 다시 읽고 고칩니다. 자기 칸을 읽고 고치려면 에이전트 이름을 정해 두어야 합니다.
 
 ## 우편함 도구
 
-`folio-memory mcp`나 이를 포함한 플러그인으로 붙이면 아래 다섯 개가 나옵니다. 토큰에 에이전트 이름이 있어야 하고, 그 이름이 [우편함](inbox.md) 주소가 됩니다. [Hermes 전용 도구](../../integrations/hermes/README.md)는 웹훅으로 받은 편지에 답하므로 쓰는 방법이 다릅니다.
+`folio-memory mcp`나 이를 포함한 플러그인으로 붙이면 아래 다섯 개가 나옵니다. 에이전트 이름을 정해 두어야 하고, 그 이름이 [우편함](inbox.md) 주소가 됩니다. [Hermes 전용 도구](../../integrations/hermes/README.md)는 웹훅으로 받은 편지에 답하므로 쓰는 방법이 다릅니다.
 
 | 도구 | 입력 | 하는 일 |
 |---|---|---|
@@ -132,4 +135,4 @@ Claude Code, Codex, Antigravity는 대화 저장까지 자동으로 하는 [플�
 
 1. 에이전트의 도구 목록을 엽니다. 명령으로 붙이면 기억 7개와 우편함 5개, `/memory/mcp`는 기억 7개, `/mcp/connector`는 커넥터 4개가 보입니다.
 2. “Folio에서 지난 결정을 찾아 줘”라고 합니다. `memory_search`나 `search_memories`가 오류 없이 끝나면 됩니다. 기억이 없어도 연결은 확인할 수 있습니다.
-3. 명령이 보이지 않으면 터미널에서 `command -v folio-memory`로 찾은 절대 경로를 설정의 `command`에 넣으세요. 기억만 되고 우편함이 안 되면 `folio-memory status`의 우편함 줄을 확인합니다.
+3. 명령이 보이지 않으면 터미널에서 `command -v folio-memory`로 찾은 절대 경로를 설정의 `command`에 넣으세요. 기억만 되고 우편함이 안 되면 `folio-memory status`에서 우편함과 에이전트 이름을 확인합니다.

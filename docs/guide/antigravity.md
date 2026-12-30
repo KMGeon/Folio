@@ -4,17 +4,17 @@ Google Antigravity의 명령줄(`agy`)에 붙이는 플러그인입니다. 기�
 
 ## 설치
 
-`agy`와 `git`, Python 3.10 이상이 필요합니다. 웹의 **관리 > 토큰**에서 에이전트 이름을 적은 토큰을 먼저 만듭니다. 예시 주소를 내 Folio 주소로 바꾸세요.
+`agy`와 `git`, Python 3.10 이상이 필요합니다. 토큰이 없으면 웹의 **관리 > 토큰**에서 [하나 만듭니다](accounts.md#토큰-만들기). 이미 쓰는 토큰이 있으면 그것을 그대로 씁니다. 예시 주소를 내 Folio 주소로, `laptop`을 이 컴퓨터의 [에이전트 이름](accounts.md#에이전트-이름)으로 바꾸세요.
 
 ```bash
 git clone https://github.com/KMGeon/Folio
 cd Folio/integrations/antigravity
 ./install.sh
-python3 bin/folio-memory login --server https://folio.example.com
+python3 bin/folio-memory login --server https://folio.example.com --agent laptop
 python3 bin/folio-memory status
 ```
 
-`login`이 토큰을 묻습니다. 이 컴퓨터에서 이미 같은 설정으로 로그인했다면 그 줄은 건너뜁니다. `status`로 우편함 이름까지 확인한 뒤 `agy`를 다시 여세요.
+`login`이 토큰을 묻습니다. 이 컴퓨터의 다른 플러그인에서 이미 로그인했다면 그 줄은 건너뜁니다. `status`로 에이전트 이름까지 확인한 뒤 `agy`를 다시 여세요.
 
 ## 연결 확인하기
 
@@ -42,7 +42,7 @@ python3 bin/folio-memory status
 
 새 편지는 다음 질문을 할 때 알려 줍니다.
 
-한 컴퓨터에서 Claude Code와 함께 쓰면 접속 정보가 같아 우편함 이름도 같습니다. 이름을 나누려면 Antigravity를 띄우는 셸에서 `FOLIO_MEMORY_API_KEY`에 다른 토큰을 넣습니다.
+한 컴퓨터에서 Claude Code와 함께 쓰면 설정 파일이 같아 에이전트 이름도 같습니다. 이름을 나누려면 Antigravity를 띄우는 셸에서 `export FOLIO_MEMORY_AGENT=research-bot`처럼 다른 이름을 줍니다. 토큰은 그대로 씁니다.
 
 ## 업데이트
 
@@ -50,4 +50,4 @@ python3 bin/folio-memory status
 
 ## 지우기
 
-`agy plugin uninstall folio-memory`를 실행하고 `~/.gemini/config/rules/folio-profile.md`를 지웁니다. 이 파일이 남으면 옛 프로필을 세션마다 계속 읽습니다. 전용으로 만든 토큰은 웹에서 폐기합니다. 같은 설정을 쓰는 다른 에이전트가 있는지 먼저 확인하세요.
+`agy plugin uninstall folio-memory`를 실행하고 `~/.gemini/config/rules/folio-profile.md`를 지웁니다. 이 파일이 남으면 옛 프로필을 세션마다 계속 읽습니다. Antigravity만 쓰던 이름이 있으면 웹의 **우편함**에서 [끕니다](accounts.md#에이전트를-더-붙이거나-그만-쓸-때). 토큰은 다른 프로그램이 함께 쓰지 않을 때만 폐기하세요.

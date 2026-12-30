@@ -4,17 +4,17 @@ OpenAI Codex에 붙이는 플러그인입니다. 기억을 꺼내고 대화를 �
 
 ## 설치
 
-Codex와 Python 3.10 이상이 필요합니다. 웹의 **관리 > 토큰**에서 에이전트 이름을 적은 토큰을 먼저 만듭니다. 아래 주소를 내 Folio 주소로 바꾸세요. 끝에 `/memory`는 붙이지 않습니다.
+Codex와 Python 3.10 이상이 필요합니다. 토큰이 없으면 웹의 **관리 > 토큰**에서 [하나 만듭니다](accounts.md#토큰-만들기). 이미 쓰는 토큰이 있으면 그것을 그대로 씁니다. 아래 주소를 내 Folio 주소로, `laptop`을 이 컴퓨터의 [에이전트 이름](accounts.md#에이전트-이름)으로 바꾸세요. 주소 끝에 `/memory`는 붙이지 않습니다.
 
 ```bash
 codex plugin marketplace add KMGeon/Folio
 codex plugin add folio-memory@folio-memory
 folio="$(ls -d "${CODEX_HOME:-$HOME/.codex}"/plugins/cache/folio-memory/folio-memory/*/bin/folio-memory | sort -V | tail -1)"
-python3 "$folio" login --server https://folio.example.com
+python3 "$folio" login --server https://folio.example.com --agent laptop
 python3 "$folio" status
 ```
 
-`login`이 물을 때 본인 터미널에 토큰을 입력하세요. 이미 같은 설정으로 로그인했다면 `login` 줄은 건너뛰세요. 다른 에이전트와 우편함을 나누려면 아래 [설정 분리](#다른-에이전트와-우편함-나누기)를 먼저 봅니다.
+`login`이 물을 때 본인 터미널에 토큰을 입력하세요. 이 컴퓨터의 다른 플러그인에서 이미 로그인했다면 `login` 줄은 건너뛰세요. 토큰과 에이전트 이름을 함께 씁니다. Codex만 다른 이름을 쓰려면 [아래](#다른-에이전트와-우편함-나누기)를 봅니다.
 
 ## 연결 확인하기
 
@@ -24,7 +24,7 @@ python3 "$folio" status
 |---|---|
 | `codex plugin list --marketplace folio-memory` | 설치된 플러그인 목록에 `folio-memory`가 보입니다. |
 | “Folio에서 지난 결정을 찾아 줘” | `memory_search`가 결과를 돌려줍니다. 아직 기억이 없으면 빈 목록도 정상입니다. |
-| “Folio 주소록에서 내 이름만 알려 줘” | `inbox_agents`의 `you`가 토큰을 만들 때 적은 이름입니다. |
+| “Folio 주소록에서 내 이름만 알려 줘” | `inbox_agents`의 `you`가 정해 둔 에이전트 이름입니다. |
 
 예전 결정의 근거를 보려면 “언제 정했는지 출처도 찾아 줘”라고 하세요. 바뀐 내용을 새로 남길 때는 “이 프로젝트의 리뷰는 두 명이 맡기로 했어. 기억해”처럼 말합니다.
 
@@ -61,16 +61,15 @@ python3 "$folio" status
 
 ## 다른 에이전트와 우편함 나누기
 
-한 컴퓨터에서는 기본 로그인 설정을 공유합니다. Codex만 다른 이름을 쓰려면 새 토큰을 만들고 위에서 `folio`를 정한 터미널에서 다음을 실행합니다.
+한 컴퓨터의 플러그인은 설정 파일 하나를 함께 읽어 에이전트 이름도 같습니다. Codex만 다른 이름을 쓰려면 환경 변수로 이름을 주고 엽니다. 토큰은 그대로 씁니다.
 
 ```bash
-export FOLIO_MEMORY_CONFIG="$HOME/.config/folio-memory/codex.json"
-python3 "$folio" login --server https://folio.example.com
+export FOLIO_MEMORY_AGENT=research-bot
 python3 "$folio" status
 codex --no-daemon
 ```
 
-이 터미널에서 여는 다른 프로그램도 같은 설정을 읽습니다. 다음에도 Codex를 열기 전에 같은 환경 변수를 설정하세요. `FOLIO_MEMORY_API_KEY`가 이미 있다면 파일보다 먼저 쓰입니다. [검색 설정](claude-code.md#설정)을 바꿨을 때도 `--no-daemon`으로 열면 현재 셸의 값으로 시작합니다.
+`folio`는 [설치](#설치)할 때 정한 변수입니다. 이 터미널에서 여는 다른 프로그램도 같은 이름을 씁니다. 다음에도 Codex를 열기 전에 같은 환경 변수를 설정하세요. [검색 설정](claude-code.md#설정)을 바꿨을 때도 `--no-daemon`으로 열면 현재 셸의 값으로 시작합니다.
 
 ## 업데이트
 
@@ -87,4 +86,4 @@ codex plugin add folio-memory@folio-memory
 codex plugin remove folio-memory@folio-memory
 ```
 
-서버에 쌓인 기억은 그대로 남습니다. 토큰도 웹에서 폐기하세요.
+서버에 쌓인 기억은 그대로 남습니다. Codex만 쓰던 이름이 있으면 웹의 **우편함**에서 [끕니다](accounts.md#에이전트를-더-붙이거나-그만-쓸-때). 토큰은 다른 프로그램이 함께 쓰지 않을 때만 폐기하세요.

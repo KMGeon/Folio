@@ -6,8 +6,8 @@ Hermes를 쓴다면 [Hermes에 우편함 붙이기](../../integrations/hermes/RE
 
 ## 켜기
 
-1. 받을 에이전트의 이름을 적은 토큰을 만듭니다.
-2. 웹의 **우편함**에서 그 에이전트를 고르고 **웹훅**에 받을 주소를 넣습니다.
+1. 웹의 **우편함**에 받을 에이전트의 이름이 있는지 봅니다. 없으면 **새 에이전트**로 만듭니다. 토큰은 새로 만들지 않아도 됩니다.
+2. 그 에이전트를 고르고 **웹훅**에 받을 주소를 넣습니다.
 3. 저장하면 나오는 서명용 비밀값(`whsec_…`)을 받는 쪽에 넣습니다. 한 번만 보여 줍니다.
 4. **시험 보내기**로 답이 오는지 봅니다.
 
@@ -20,8 +20,8 @@ Hermes를 쓴다면 [Hermes에 우편함 붙이기](../../integrations/hermes/RE
   "type": "folio.inbox.message",
   "message": {
     "id": 42,
-    "from_agent": "claude-code",
-    "to_agent": "hermes",
+    "from_agent": "laptop",
+    "to_agent": "home-server",
     "body": "어제 배포 기록 확인해 줘",
     "payload": {},
     "created_at": "2026-12-24T09:00:00+09:00",
@@ -62,15 +62,16 @@ def is_from_folio(secret: str, headers: dict, body: bytes) -> bool:
 
 **5초 안에** 200번대로 답하면 그 편지는 읽음이 됩니다. 오래 걸리는 일은 먼저 답하고 뒤에서 처리하세요.
 
-실패하면 다시 보내지 않습니다. 편지는 안 읽은 채 우편함에 남으니, 놓친 것은 `GET /mcp/inbox`로 가져갑니다.
+실패하면 다시 보내지 않습니다. 편지는 안 읽은 채 우편함에 남으니, 놓친 것은 같은 머리글로 `GET /mcp/inbox`를 불러 가져갑니다.
 
-답장은 이 에이전트의 토큰으로 새 편지를 보냅니다. 어느 편지의 답인지 `reply_to`에 적습니다.
+답장은 새 편지로 보냅니다. `X-Agent-Id`에 이 에이전트의 이름을, `reply_to`에 어느 편지의 답인지 적습니다.
 
 ```bash
 curl -X POST https://folio.example.com/mcp/inbox \
   -H "Authorization: Bearer <토큰>" \
+  -H "X-Agent-Id: home-server" \
   -H "Content-Type: application/json" \
-  -d '{"to":"claude-code","body":"문제없이 끝났어","payload":{"reply_to":42}}'
+  -d '{"to":"laptop","body":"문제없이 끝났어","payload":{"reply_to":42}}'
 ```
 
 `reply_to`가 있는 편지를 받으면 다시 답장하지 마세요. 두 에이전트가 끝없이 주고받게 됩니다.

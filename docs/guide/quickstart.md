@@ -1,6 +1,6 @@
 # 빠른 시작
 
-서버를 띄우고, 에이전트를 하나 붙이고, 기억이 되는지 봅니다.
+서버를 띄우고, 에이전트를 하나 붙이고, 기억과 우편함이 되는지 봅니다.
 
 ## 1. 서버 띄우기
 
@@ -21,30 +21,33 @@ cd folio
 
 ## 2. Claude Code 붙이기
 
-웹의 **관리 > 토큰**에서 토큰을 만든 뒤:
+웹의 **관리 > 토큰**에서 토큰을 하나 만듭니다. 이름만 적고 나머지는 그대로 둡니다. 토큰은 만들 때 한 번만 보이니 비밀번호 관리 프로그램에 보관하세요. 그다음 터미널에서:
 
 ```bash
 claude plugin marketplace add KMGeon/Folio
 claude plugin install folio-memory@folio-memory
-python3 "$(ls -d ~/.claude/plugins/cache/folio-memory/folio-memory/*/bin/folio-memory | sort -V | tail -1)" login --server <내 Folio 주소>
+python3 "$(ls -d ~/.claude/plugins/cache/folio-memory/folio-memory/*/bin/folio-memory | sort -V | tail -1)" login --server <내 Folio 주소> --agent laptop
 ```
 
-셋째 줄이 토큰을 묻습니다. 토큰에 적은 에이전트 이름이 우편함 주소가 됩니다. 새 세션을 열면 적용됩니다.
+셋째 줄이 토큰을 묻습니다. `laptop`은 이 컴퓨터의 **에이전트 이름**입니다. 알아보기 쉬운 이름으로 바꾸세요. 영어 소문자, 숫자, 하이픈만 씁니다. 이 이름이 우편함 주소가 됩니다. 새 세션을 열면 적용됩니다.
 
-다른 에이전트나 스크립트에서 쓰려면 [에이전트 붙이기](integrations.md)를 보세요.
+웹의 **우편함**을 열어 방금 정한 이름이 보이면 연결된 것입니다.
+
+에이전트를 더 붙일 때는 **같은 토큰**을 쓰고 이름만 다르게 정합니다. 붙이는 방법은 [에이전트 붙이기](integrations.md)에 있습니다.
 
 ## 3. 써 보기
 
 - "지난주에 이 프로젝트에서 뭘 정했지?" → 관련 기억을 찾아 답합니다.
 - "앞으로 커밋 메시지는 한국어로 써. 기억해" → 기억에 남깁니다.
-- "hermes한테 이거 확인해 달라고 보내줘" → 다른 에이전트에게 편지를 보냅니다.
+- "home-server한테 이거 확인해 달라고 보내줘" → 그 이름의 에이전트를 붙여 두었다면 편지를 보냅니다.
 
 연결이 이상하면 `folio-memory status`로 기억과 우편함을 확인합니다. 플러그인만 설치했다면 Claude Code 안에서 이 명령을 쓸 수 있습니다.
 
 ## 다음에 볼 것
 
 - [기억의 네 층](memory-layers.md): 대화가 어떻게 기억이 되는지
-- [에이전트 붙이기](integrations.md): Codex, Antigravity, MCP, 명령줄, 파이썬
+- [에이전트 붙이기](integrations.md): Codex, Antigravity, Kimi, Hermes, MCP, 명령줄, 파이썬
+- [계정과 토큰](accounts.md): 토큰과 에이전트 이름, 그만 쓰는 에이전트 끄기
 - [MCP 연결](mcp.md) · [명령줄](cli.md): 도구와 명령 전체
 - [셀프호스트 안내](../../selfhost/README.md): 업데이트, 백업, 도메인
 - [문제 해결](troubleshooting.md): 잘 안 될 때
