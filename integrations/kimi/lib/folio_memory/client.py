@@ -1,4 +1,4 @@
-"""REST 클라이언트 (urllib). 서버 주소 규격은 server/src/folio_memory_server/api/routes 와 같다."""
+"""REST 클라이언트 (urllib). 주소의 약속은 docs/CONTRACTS.md 3장에 있다."""
 
 from __future__ import annotations
 
@@ -101,7 +101,7 @@ class MemoryClient:
     def health(self) -> dict:
         return self.request("GET", "/health")
 
-    # ── 1계층 ──
+    # ── 브리프 ──
     def brief(self, agent: str | None = None) -> dict:
         """공용 + 이 에이전트 칸: {"shared", "agent", "agent_body"}."""
         return self.request("GET", "/api/memory/brief", query={"agent": agent} if agent else None)
@@ -205,7 +205,7 @@ class MemoryClient:
             total["profile"] = r["profile"]
         return total
 
-    # ── 2계층 ──
+    # ── 주제 페이지 ──
     def pages(
         self, *, profile: str | None = None, repo: str | None = None, type: str | None = None, status: str | None = None
     ) -> list[dict]:

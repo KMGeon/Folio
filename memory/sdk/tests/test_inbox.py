@@ -56,8 +56,8 @@ def test_login_url_only_is_memory_direct(capsys, monkeypatch):
     assert (c.url, c.server_url, c.inbox_configured) == ("http://127.0.0.1:8890", None, False)
 
 
-def test_old_config_keeps_memory_and_set_server_adds_inbox(folio, capsys):
-    # 옛 설정 파일: url·api_key만 있다. 기억은 그대로, 우편함은 꺼져 있다 (url에서 짐작하지 않는다).
+def test_config_without_inbox_keeps_memory_and_set_server_adds_it(folio, capsys):
+    # 우편함 주소가 없는 설정: url·api_key만 있다. 기억은 되고, 우편함은 꺼져 있다 (url에서 짐작하지 않는다).
     save_config(folio.url + MEMORY_MOUNT, KEY)
     old = load_config()
     assert old.configured and not old.inbox_configured and old.server_url is None
@@ -111,7 +111,7 @@ def test_client_wrong_key_is_401(folio, cfg):
     assert e.value.status == 401
 
 
-# ── MCP 도구 (옛 folio 플러그인과 같은 규칙) ──
+# ── MCP 도구 ──
 def test_tools_read_reply_done(folio, cfg):
     tools = InboxTools(InboxClient(cfg))
     with pytest.raises(InboxError, match="연 편지가 아닙니다"):

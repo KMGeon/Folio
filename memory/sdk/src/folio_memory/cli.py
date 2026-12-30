@@ -4,13 +4,13 @@
                                           server 주소·키 저장: server_url = 그 주소, url = 그 주소/memory
   folio-memory --url http://127.0.0.1:8890 login  memory에 바로 붙기 (개발용, 우편함 없음)
                                           (키는 표준 입력으로, 화면에 안 찍힘)
-  folio-memory set-server https://<도메인>  옛 설정에 우편함 주소(server_url)만 더함 (키는 그대로)
+  folio-memory set-server https://<도메인>  우편함 주소(server_url)만 더함 (키는 그대로)
   folio-memory set-agent 이름 | --clear   이 기기의 에이전트 이름(우편함 주소·브리프 칸)만 정하거나 지움
   folio-memory status [--agent 이름]      연결과 에이전트 이름 확인 (--agent: 저장하지 않고 그 이름으로 확인)
   folio-memory remember "사실" [--repo R] [--inferred]
                                           기억 하나 저장. 사용자가 직접 한 말로 남긴다 (AI가 정리한 것이면 --inferred)
   folio-memory search "질문" [-k 5]        검색
-  folio-memory brief [--agent A]          1계층 브리프 (공용 + 이 에이전트 칸)
+  folio-memory brief [--agent A]          브리프 (공용 + 이 에이전트 칸)
   folio-memory brief all                  모든 칸
   folio-memory brief set [SCOPE] < 파일   칸 하나 고치기 (SCOPE 없으면 이 에이전트 칸.
                                           에이전트 토큰은 자기 칸만. 공용 칸은 드림이 자동으로 고친다)
@@ -120,7 +120,7 @@ def build_parser() -> argparse.ArgumentParser:
     s.add_argument("--repo")
     s.add_argument("--type")
     s.add_argument("--evidence", action="store_true")
-    br = sub.add_parser("brief", help="1계층 브리프")
+    br = sub.add_parser("brief", help="브리프 (나 프로필과 에이전트 칸)")
     br.add_argument("action", nargs="?", default="show", choices=["show", "all", "set"])
     br.add_argument("scope", nargs="?", help="set: shared 또는 에이전트 이름")
     br.add_argument("--agent", help="이 칸을 받는다 (기본: 내 에이전트)")
@@ -257,7 +257,7 @@ def main(argv: list[str] | None = None) -> int:
 
 
 def _ask_key() -> str:
-    return sys.stdin.readline().strip() if not sys.stdin.isatty() else getpass.getpass("API 키 (화면에 안 보임): ").strip()
+    return sys.stdin.readline().strip() if not sys.stdin.isatty() else getpass.getpass("토큰 (화면에 안 보임): ").strip()
 
 
 def _login(a: argparse.Namespace) -> int:
@@ -342,7 +342,7 @@ def _status(cfg: Config, as_json: bool) -> int:
 
 
 def _set_server(server_url: str) -> int:
-    """옛 설정(url·api_key만 있음)에 server_url을 더한다. 우편함이 답하지 않으면 저장하지 않는다."""
+    """우편함 주소가 없는 설정(--url로 로그인했을 때)에 server_url을 더한다. 우편함이 답하지 않으면 저장하지 않는다."""
     try:
         cfg = load_config(server_url=server_url, tool=TOOL, saved=saved_fields())
     except ValueError as e:

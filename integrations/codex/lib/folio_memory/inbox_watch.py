@@ -1,4 +1,4 @@
-"""우편함 알림 두 갈래 (옛 folio 플러그인 0.3.4와 같은 규칙).
+"""우편함 알림 두 갈래.
 
 1. 지켜보기 (Claude Code 전용): Stop 훅을 `asyncRewake`로 걸면 답이 끝날 때마다 뒤에서 돈다.
    `interval`초마다 `GET /mcp/inbox`를 보고, 처음 보는 번호의 편지가 오면 알림 문장을 stderr에 쓰고 2로 끝난다.

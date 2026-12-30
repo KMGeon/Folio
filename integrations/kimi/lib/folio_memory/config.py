@@ -7,7 +7,7 @@
 - `agent`      이 기기의 에이전트 이름 (예: laptop). 우편함 주소이자 브리프 칸 이름이다. 없으면 토큰에 고정된 이름이 쓰인다.
 - `profile`, `timeout`
 
-`server_url`이 없는 옛 설정 파일은 기억 기능만 그대로 쓴다. 우편함을 켜려면
+`server_url`이 없으면 기억 기능만 쓴다. 우편함을 켜려면
 `folio-memory set-server https://<도메인>` (키는 다시 묻지 않는다) 또는 `folio-memory login --server https://<도메인>`.
 `url`에서 `server_url`을 짐작해 만들지 않는다.
 
@@ -22,7 +22,7 @@ import re
 from dataclasses import dataclass
 from pathlib import Path
 
-DEFAULT_URL = "http://127.0.0.1:8890"
+DEFAULT_URL = "http://127.0.0.1:8890"  # memory만 따로 띄운 개발용 주소
 DEFAULT_TIMEOUT = 10.0
 # server가 memory를 넘겨주는 경로 (docs/CONTRACTS.md 4장: `/memory/{path}` → memory `/{path}`).
 MEMORY_MOUNT = "/memory"
