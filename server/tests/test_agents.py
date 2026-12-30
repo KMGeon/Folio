@@ -116,6 +116,23 @@ async def test_a_misshapen_or_reserved_name_is_422(client, sql, free, memory, sa
     assert not memory.called and table(sql) == []
 
 
+@pytest.mark.parametrize("says", [("home-server", "laptop"), ("laptop", "home-server")])
+async def test_two_different_names_in_one_request_are_422(client, sql, free, pinned, memory, says):
+    for token in (free, pinned):
+        headers = [*bearer(token).items(), *(("X-Agent-Id", n) for n in says)]
+        for path in (BOOK, BRIEF):
+            r = await client.get(path, headers=headers)
+            assert r.status_code == 422, path
+            assert r.json()["detail"] == "머리글 X-Agent-Id가 서로 다른 값으로 여러 번 왔습니다. 에이전트 이름은 하나만 보내 주세요"
+    assert not memory.called and table(sql) == ["home-server"]
+
+
+async def test_the_same_name_said_twice_is_one_name(client, free):
+    headers = [*bearer(free).items(), ("X-Agent-Id", "laptop"), ("X-Agent-Id", " laptop "), ("X-Agent-Id", "")]
+    r = await client.get(BOOK, headers=headers)
+    assert r.status_code == 200 and r.json()["you"] == "laptop"
+
+
 async def test_a_40_letter_name_is_fine(client, sql, free):
     assert (await client.get(BOOK, headers=as_agent(free, "a" * 40))).status_code == 200
 

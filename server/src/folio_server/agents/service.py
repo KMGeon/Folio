@@ -9,7 +9,7 @@ from __future__ import annotations
 import asyncio
 import logging
 import time
-from collections.abc import Callable
+from collections.abc import Callable, Sequence
 
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -20,6 +20,7 @@ from folio_server.db.engine import Database
 
 logger = logging.getLogger(__name__)
 
+TWO_NAMES = "머리글 X-Agent-Id가 서로 다른 값으로 여러 번 왔습니다. 에이전트 이름은 하나만 보내 주세요"
 MAX_AGENTS = 500  # names an account's requests may add by saying them
 KNOWN_TTL = 30.0  # how late another process may notice an agent was retired
 TOUCH_INTERVAL = 60.0
@@ -63,9 +64,15 @@ class Agents:
         if self._background:
             await asyncio.gather(*self._background, return_exceptions=True)
 
-    async def resolve(self, account_id: str, token_id: str | None, pinned: str | None, said: str | None, tool: str | None) -> str | None:
-        """The request's agent: the pinned name, else the name it says, else none. AgentRefused when it may not be."""
-        said, tool = (said or "").strip() or None, (tool or "").strip()
+    async def resolve(self, account_id: str, token_id: str | None, pinned: str | None, says: Sequence[str], tool: str | None) -> str | None:
+        """The request's agent: the pinned name, else the name it says, else none. AgentRefused when it may not be.
+
+        `says` is every `X-Agent-Id` the request carries: blank ones do not count, and the rest must agree.
+        """
+        names, tool = {n.strip() for n in says} - {""}, (tool or "").strip()
+        if len(names) > 1:
+            raise AgentRefused(422, TWO_NAMES)
+        said = names.pop() if names else None
         if pinned and said and said != pinned:
             raise AgentRefused(
                 403,

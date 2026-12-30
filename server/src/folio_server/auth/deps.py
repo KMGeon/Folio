@@ -124,9 +124,9 @@ async def memory_agent(request: Request, p: Principal = Depends(agent_principal)
     if SCOPE_MEMORY not in p.scopes:
         raise HTTPException(status_code=403, detail="이 토큰에는 기억 권한이 없습니다")
     agents: Agents = request.app.state.agents
-    said, tool = request.headers.get(AGENT_HEADER), request.headers.get(TOOL_HEADER)
+    says, tool = request.headers.getlist(AGENT_HEADER), request.headers.get(TOOL_HEADER)
     try:
-        name = await agents.resolve(p.account_id, p.token_id, p.agent, said, tool)
+        name = await agents.resolve(p.account_id, p.token_id, p.agent, says, tool)
     except AgentRefused as e:
         raise HTTPException(status_code=e.status, detail=e.detail) from None
     except StoreUnavailable:
