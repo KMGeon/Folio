@@ -134,7 +134,7 @@ async def test_add_writes_an_episode(client, token, memory):
     assert res == {"content": [{"type": "text", "text": "Saved."}], "isError": False}
     body = json.loads(route.calls.last.request.content)
     assert body["body"] == "We deploy with blue-green." and body["repo"] == "folio"
-    assert body["kind"] == "event" and body["agent"] == "claude-web"
+    assert body["kind"] == "event" and body["agent"] == "claude-connector"
     assert body["idempotency_key"].startswith("mcp:")
     # The same fact twice is the same episode.
     await _call(client, token, "add_memory", {"text": "We deploy with blue-green.", "agent_id": "folio"})

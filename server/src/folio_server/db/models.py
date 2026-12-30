@@ -77,6 +77,21 @@ class ApiToken(Base):
     revoked_at: Mapped[datetime | None]
 
 
+class Agent(Base):
+    """계정 안에서 이름으로 구별되는 일하는 이. 이름이 우편함 주소이자 브리프 칸 이름이다. 행은 지우지 않고 끄기만 한다."""
+
+    __tablename__ = "agents"
+    account_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("accounts.id", ondelete="CASCADE"), primary_key=True)
+    name: Mapped[str] = mapped_column(primary_key=True)
+    # 마지막으로 밝힌 도구 (머리글 X-Agent-Tool).
+    tool: Mapped[str | None]
+    created_at: Mapped[datetime] = _now()
+    last_seen_at: Mapped[datetime | None]
+    last_token_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("api_tokens.id", ondelete="SET NULL"))
+    # 꺼 둔 때. 비어 있으면 켜져 있다.
+    retired_at: Mapped[datetime | None]
+
+
 class LoginSession(Base):
     __tablename__ = "login_sessions"
     token_hash: Mapped[str] = mapped_column(primary_key=True)

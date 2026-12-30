@@ -47,10 +47,6 @@ class Box:
     def deliveries(self) -> list[tuple]:
         return self.sql.execute("select agent, last_status from app.inbox_webhooks where last_delivered_at is not null").fetchall()
 
-    def revoke_all_but(self, agent: str) -> None:
-        self.sql.execute("update app.api_tokens set revoked_at = now() where account_id = %s and agent <> %s", (self.acc, agent))
-        self.make.app.state.token_auth.clear_permissions()
-
     def go_down(self) -> None:
         async def down(*a, **k):
             raise StoreUnavailable("down")
@@ -389,11 +385,12 @@ async def test_web_agents_lists_agents_with_counts_and_links_and_no_owner_card(c
     assert {(link["from"], link["to"], link["count"]) for link in data["links"]} == {("claude-code", "muse", 2), ("me", "hermes", 1)}
 
 
-async def test_agents_whose_tokens_are_gone_still_show_with_their_letters(client, box):
-    await client.post("/mcp/inbox", json={"to": "muse", "body": "a"}, headers=box.h("tok-claude"))
-    box.revoke_all_but("muse")
-    names = [a["name"] for a in (await client.get("/api/inbox/agents", headers=box.web)).json()["agents"]]
-    assert names == ["claude-code", "muse"]
+async def test_a_name_that_is_only_in_letters_still_shows(client, box):
+    await client.app.state.inbox_store.send(box.acc, "claude-code", "old-laptop", "a", {})
+    cards = {a["name"]: a for a in (await client.get("/api/inbox/agents", headers=box.web)).json()["agents"]}
+    assert list(cards) == ["claude-code", "hermes", "muse", "old-laptop"]
+    gone = cards["old-laptop"]
+    assert (gone["unread"], gone["token_count"], gone["retired"], gone["last_seen_at"]) == (1, 0, False, None)
 
 
 async def test_web_messages_newest_first_filtered_and_paged(client, box):
