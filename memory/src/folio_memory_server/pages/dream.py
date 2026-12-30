@@ -57,8 +57,9 @@ def _marked(*outcomes: str):
     return exists().where(EpisodeMark.episode_id == Episode.id, EpisodeMark.outcome.in_(outcomes))
 
 
-def _scope(account: str, profile: str, include_legacy: bool):
-    return [Episode.account == account, Episode.profile == profile, or_(literal(include_legacy), Episode.kind != "legacy")]
+def _scope(account: str, profile: str):
+    """드림이 읽는 기억. 다른 곳에서 옮겨 온 기억(legacy)은 빼 둔다: 한꺼번에 쌓여 있어 읽기 시작하면 AI 비용이 크게 든다."""
+    return [Episode.account == account, Episode.profile == profile, Episode.kind != "legacy"]
 
 
 def enqueue_due(app) -> int:
@@ -70,7 +71,7 @@ def enqueue_due(app) -> int:
             select(Episode.account, Episode.profile)
             .distinct()
             .where(
-                Episode.kind != "legacy",  # mem0에서 옮긴 기억은 자동 드림 대상이 아님 (import 후 명령으로만)
+                Episode.kind != "legacy",  # 옮겨 온 기억은 정리하지 않는다 (_scope)
                 ~_marked("used", "kept"),
                 ~recent_held,
                 or_(
@@ -88,7 +89,7 @@ class Busy(Exception):
     """같은 (계정, 프로필) 드림이 이미 도는 중."""
 
 
-def run(app, account: str, profile: str, job_id: int | None = None, include_legacy: bool = False) -> dict:
+def run(app, account: str, profile: str, job_id: int | None = None) -> dict:
     try:
         with app.db.tx() as s:
             run_id = s.scalar(insert(Run).values(account=account, profile=profile).returning(Run.id))
@@ -97,21 +98,21 @@ def run(app, account: str, profile: str, job_id: int | None = None, include_lega
             raise Busy(profile) from None
         raise
     try:
-        result = _run(app, account, profile, run_id, job_id, include_legacy)
+        result = _run(app, account, profile, run_id, job_id)
         # 실행이 running인 동안 반영한다 → 같은 프로필 드림이 겹쳐 같은 카드를 두 번 반영하지 않는다
         result["auto_applied"] = apply_pending(app, account, profile) if app.settings.dream_auto_apply else {}
         with app.db.tx() as s:
             unread = s.scalar(
                 select(func.count())
                 .select_from(Episode)
-                .where(*_scope(account, profile, include_legacy), ~exists().where(EpisodeMark.episode_id == Episode.id))
+                .where(*_scope(account, profile), ~exists().where(EpisodeMark.episode_id == Episode.id))
             )
             if unread:  # 한 번도 안 읽은 노트가 남았으면 바로 이어서 (보류 노트만 남았으면 이어 하지 않음 → 무한 반복 방지)
                 jobs.enqueue(
                     s,
                     account,
                     "dream",
-                    {"profile": profile, "include_legacy": include_legacy},
+                    {"profile": profile},
                     f"dream:{account}:{profile}",
                     after_success=True,
                 )
@@ -161,13 +162,13 @@ def apply_pending(app, account: str, profile: str) -> dict:
     return out
 
 
-def _run(app, account, profile, run_id, job_id, include_legacy=False) -> dict:
+def _run(app, account, profile, run_id, job_id) -> dict:
     with app.db.tx() as s:
         episodes = [
             dict(r)
             for r in s.execute(
                 select(*Episode.__table__.c)
-                .where(*_scope(account, profile, include_legacy), ~_marked("used", "kept"))
+                .where(*_scope(account, profile), ~_marked("used", "kept"))
                 # 안 읽은 노트 먼저, 보류(held) 노트는 남는 자리에. 보류가 많아도 새 노트가 밀리지 않는다.
                 .order_by(_marked("held"), Episode.id)
                 .limit(MAX_EPISODES)

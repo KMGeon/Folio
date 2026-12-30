@@ -32,7 +32,6 @@ def main(argv=None):
     sub.add_parser("reindex", help="색인 전체 다시 만들기")
     d = sub.add_parser("dream", help="한 profile 드림을 지금 실행")
     d.add_argument("profile")
-    d.add_argument("--include-legacy", action="store_true")
     ps = sub.add_parser("profile-seed", help="사람이 쓴 공용 브리프를 드림이 고치는 나 프로필로 옮기기 (기본은 미리보기, 쓰기 없음)")
     ps.add_argument("--account", help="로그인 아이디 (기본: MEMORY_DEFAULT_ACCOUNT)")
     ps.add_argument("--plan", type=Path, help="미리보기를 이 파일에 남긴다. --apply면 이 파일에 남긴 그대로 반영한다")
@@ -87,9 +86,7 @@ def main(argv=None):
         elif a.cmd == "dream":
             from folio_memory_server.pages import dream
 
-            print(
-                json.dumps(dream.run(app, s.default_account, a.profile, include_legacy=a.include_legacy), default=str, ensure_ascii=False)
-            )
+            print(json.dumps(dream.run(app, s.default_account, a.profile), default=str, ensure_ascii=False))
         elif a.cmd == "profile-seed":
             from folio_memory_server.pages import profile_seed
 

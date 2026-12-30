@@ -2,11 +2,12 @@ from folio_memory_server.ingest import episodes
 from folio_memory_server.pages import dream
 
 
-def test_legacy_not_auto_dreamed(app):
-    episodes.add_episode(app, account="acct", profile="personal", kind="legacy", body="[work/x] mem0 옛 기억", idempotency_key="mem0:1")
+def test_legacy_not_dreamed(app):
+    episodes.add_episode(app, account="acct", profile="personal", kind="legacy", body="[work/x] 옮겨 온 기억", idempotency_key="old:1")
     assert dream.enqueue_due(app) == 0
     assert dream.run(app, "acct", "personal")["notes_read"] == 0
-    assert dream.run(app, "acct", "personal", include_legacy=True)["notes_read"] == 1
+    with app.db.raw_tx() as conn:  # 안 읽은 노트로 세어 드림을 다시 걸지도 않는다
+        assert conn.execute("select count(*) as n from memory_jobs where kind='dream'").fetchone()["n"] == 0
 
 
 def test_dream_continues_when_batch_full(app):

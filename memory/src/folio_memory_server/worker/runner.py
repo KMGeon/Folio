@@ -119,7 +119,7 @@ def run_job(app, job) -> dict:
     if job["kind"] == "extract":
         return extract.run(app, acct, p["session_id"], job["id"])
     if job["kind"] == "dream":
-        return dream.run(app, acct, p["profile"], job["id"], bool(p.get("include_legacy")))
+        return dream.run(app, acct, p["profile"], job["id"])
     if job["kind"] == "reindex":
         return reindex.reindex(app, acct)
     if job["kind"] == ai_reindex.KIND:
