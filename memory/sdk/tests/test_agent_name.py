@@ -86,6 +86,27 @@ def test_login_saves_the_agent_and_keeps_what_it_was_not_given(folio, config_fil
     assert json.loads(config_file.read_text()) == saved
 
 
+def test_login_checks_with_the_new_name(folio, config_file, monkeypatch, capsys):
+    """저장된 이름이 틀려 거절되던 사람이 login --agent로 고칠 수 있다."""
+    monkeypatch.setattr(MemoryClient, "recall", lambda self, *a, **k: self.health())  # 가짜 서버에는 검색이 없다
+    save_config(memory_url_of(folio.url), KEY, server_url=folio.url, agent="laptop")
+    _stdin(monkeypatch, KEY + "\n")
+    assert cli.main(["login", "--server", folio.url]) == 1
+    assert "고정되어 있어 'laptop'" in capsys.readouterr().err
+    _stdin(monkeypatch, KEY + "\n")
+    assert cli.main(["login", "--server", folio.url, "--agent", ME]) == 0
+    assert json.loads(config_file.read_text())["agent"] == ME
+
+
+def test_set_agent_tells_when_the_environment_wins(monkeypatch, capsys):
+    assert cli.main(["set-agent", "laptop"]) == 0
+    assert "FOLIO_MEMORY_AGENT" not in capsys.readouterr().out
+    monkeypatch.setenv("FOLIO_MEMORY_AGENT", "home-server")
+    assert cli.main(["set-agent", "laptop"]) == 0
+    out = capsys.readouterr().out
+    assert "에이전트 home-server" in out and "참고: 환경 변수 FOLIO_MEMORY_AGENT가" in out
+
+
 BROKEN = {
     "남은 쉼표": (b'{"url": "http://h/memory",\n "api_key": "secret-key",}', "2번째 줄"),
     "BOM": (b'\xef\xbb\xbf{"url": "http://h/memory", "api_key": "secret-key"}', "BOM"),
@@ -280,6 +301,8 @@ def test_body_still_carries_the_tool_name(sent, monkeypatch):
     _hook("user-prompt", "codex", monkeypatch)
     _hook("stop", "claude-code", monkeypatch)
     cli.main(["remember", "사실"])
+    cli.main(["search", "질문"])
+    cli.main(["upload", str(FX / "codex.jsonl")])
     unstick.decide(MemoryClient(), "codex", {"session_id": "s", "last_assistant_message": "비밀번호를 알려 주세요."}, None)
     bodies = [(r["path"].rsplit("/", 1)[-1], r["body"]["agent"]) for r in sent]
     assert bodies == [
@@ -329,6 +352,14 @@ def test_refusals_reach_the_user_word_for_word(folio, capsys):
     assert cli.main(["inbox", "list"]) == 2
     assert "folio-memory set-agent <이름>" in capsys.readouterr().err
     assert _box(folio, KEY, ME).agents()["you"] == ME
+
+
+def test_a_token_pinned_to_me_has_no_inbox(folio):
+    folio.tokens["web"] = "me"
+    with pytest.raises(FolioMemoryError) as e:
+        _box(folio, "web").agents()
+    assert e.value.status == 403
+    assert "me" not in [a["name"] for a in _box(folio, KEY).agents()["agents"]]
 
 
 # ── 떠 있는 채로 이름을 바꾸면 ──

@@ -85,7 +85,7 @@ class FakeFolio:
                     time.sleep(folio.delay)
                 if folio.fail_status:
                     return self._answer(folio.fail_status, {"detail": "막힘"})
-                if not agent:
+                if not agent or agent == "me":  # me는 웹에서 쓰는 사람의 이름이다
                     return self._answer(403, {"detail": NEEDS_NAME})
                 status, out = folio.inbox(agent, method, url.path, parse_qs(url.query), body)
                 self._answer(status, out)
@@ -124,7 +124,7 @@ class FakeFolio:
         name = pinned or claimed or None
         if name in self.retired:
             return 403, f"'{name}'은(는) 꺼 둔 에이전트입니다. folio 웹의 우편함에서 다시 켤 수 있습니다"
-        if name and name not in [a["name"] for a in self.agents]:
+        if name and name != "me" and name not in [a["name"] for a in self.agents]:
             self.agents.append({"name": name, "role": None})
         return 0, name
 
