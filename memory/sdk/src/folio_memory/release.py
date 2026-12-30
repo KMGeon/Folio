@@ -31,6 +31,7 @@ from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
 from ._version import __version__
+from .config import load_config
 from .inbox import InboxClient
 from .redaction import redact
 from .state import log, state_dir
@@ -178,5 +179,7 @@ def apply(target: str, run: Callable[..., Any] = subprocess.run, inbox: InboxCli
     _record(target, ok, detail)
     log(f"release-apply {target}: {'성공' if ok else '실패'} · {detail}")
     with contextlib.suppress(Exception):  # 보고는 덤: 다음 세션 시작 때 다시 한다
-        (inbox or InboxClient()).report(__version__, ok, detail if not ok else f"{detail} (지금 {__version__})")
+        (inbox or InboxClient(load_config(tool=UPDATING_AGENTS[0]))).report(
+            __version__, ok, detail if not ok else f"{detail} (지금 {__version__})"
+        )
     return 0 if ok else 1

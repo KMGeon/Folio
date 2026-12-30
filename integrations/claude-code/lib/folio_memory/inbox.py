@@ -5,7 +5,7 @@
 - `unread_notice` · `wake_notice`  대화에 넣는 알림 문장 (편지 내용은 넣지 않는다).
 - `unread_status`  사용자 화면에만 보이는 한 줄 (Claude Code 훅의 systemMessage).
 
-토큰에 에이전트 이름이 있어야 한다. 그 이름이 우편함 주소다.
+에이전트 이름이 우편함 주소다. 설정의 `agent`로 밝히거나, 토큰에 고정된 이름을 쓴다.
 """
 
 from __future__ import annotations
@@ -78,7 +78,7 @@ class InboxClient:
             self.config.server_url,
             method,
             INBOX_PATH + path,
-            api_key=self.config.api_key,
+            config=self.config,
             timeout=timeout or self.config.timeout,
             body=body,
             query=query,

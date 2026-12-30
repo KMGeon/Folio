@@ -176,7 +176,7 @@ class Bridge:
 
 
 def serve(stdin=sys.stdin, stdout=sys.stdout, client: MemoryClient | None = None, inbox: InboxClient | None = None) -> None:
-    client = client or MemoryClient()
+    client = client or MemoryClient(tool="mcp")
     bridge = Bridge(client, InboxTools(inbox or InboxClient(client.config)))
     for raw in stdin:
         raw = raw.strip()

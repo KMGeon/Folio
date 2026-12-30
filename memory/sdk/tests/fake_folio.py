@@ -1,11 +1,13 @@
 """시험용 작은 folio server: `/mcp/inbox*` (server/src/folio_server/inbox/router.py 와 같은 모양) + memory `/memory/mcp`.
 
 실제 HTTP로 붙으므로 SDK의 주소 조립·머리글·오류 처리를 그대로 시험한다.
+에이전트는 server와 같은 규칙으로 요청마다 정한다: 토큰에 고정된 이름과 머리글 `X-Agent-Id`.
 """
 
 from __future__ import annotations
 
 import json
+import re
 import threading
 import time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -13,7 +15,13 @@ from typing import Any
 from urllib.parse import parse_qs, urlparse
 
 KEY = "test-token"  # allow-secret: 시험용 가짜 토큰
-ME = "claude-code"
+OPEN_KEY = "test-open-token"  # allow-secret: 에이전트를 고정하지 않은 가짜 토큰
+ME = "claude-code"  # KEY에 고정된 에이전트
+NAME_RULE = "에이전트 이름은 영어 소문자·숫자·하이픈으로 40자까지입니다 (예: laptop). 'me'와 'shared'는 쓸 수 없습니다"
+NEEDS_NAME = (
+    "우편함은 에이전트 이름을 밝힌 요청만 쓸 수 있습니다. "
+    "설정에 에이전트 이름을 넣어 주세요 (folio-memory set-agent <이름>, 또는 머리글 X-Agent-Id)"
+)
 MEMORY_TOOLS = [{"name": "memory_search", "description": "검색", "inputSchema": {"type": "object"}}]
 
 
@@ -27,8 +35,10 @@ class FakeFolio:
         self.letters: list[dict[str, Any]] = []
         self.sent: list[dict[str, Any]] = []
         self.calls: list[tuple[str, str]] = []
+        self.tokens: dict[str, str | None] = {KEY: ME, OPEN_KEY: None}  # 토큰 → 고정된 에이전트
+        self.retired: set[str] = set()
         self.profiles: dict[str, dict[str, Any]] = {}
-        self.agents = [
+        self.agents: list[dict[str, Any]] = [
             {"name": ME, "role": "코딩"},
             {"name": "muse", "role": "비서"},
             {"name": "hermes", "role": "조사"},
@@ -59,8 +69,14 @@ class FakeFolio:
                 url = urlparse(self.path)
                 folio.calls.append((method, self.path))
                 body = self._body()
-                if self.headers.get("X-API-Key") != KEY:
+                key = self.headers.get("X-API-Key")
+                if key not in folio.tokens:
                     return self._answer(401, {"detail": "토큰이 없습니다"})
+                refused, agent = folio.agent_of(folio.tokens[key], (self.headers.get("X-Agent-Id") or "").strip())
+                if refused:
+                    return self._answer(refused, {"detail": agent})
+                if url.path == "/memory/health":
+                    return self._answer(200, {"ok": True, "chunks": 0})
                 if url.path == "/memory/mcp":
                     return self._answer(200, folio.memory_mcp(body))
                 if not url.path.startswith("/mcp/inbox"):
@@ -69,7 +85,9 @@ class FakeFolio:
                     time.sleep(folio.delay)
                 if folio.fail_status:
                     return self._answer(folio.fail_status, {"detail": "막힘"})
-                status, out = folio.inbox(method, url.path, parse_qs(url.query), body)
+                if not agent:
+                    return self._answer(403, {"detail": NEEDS_NAME})
+                status, out = folio.inbox(agent, method, url.path, parse_qs(url.query), body)
                 self._answer(status, out)
 
             def do_GET(self) -> None:
@@ -93,12 +111,29 @@ class FakeFolio:
         self.server.shutdown()
         self.server.server_close()
 
+    # ── 요청의 에이전트 ──
+    def agent_of(self, pinned: str | None, claimed: str) -> tuple[int, str | None]:
+        """(0, 이름 또는 None) 또는 (거절 코드, 글)."""
+        if pinned and claimed and claimed != pinned:
+            return 403, (
+                f"이 토큰은 에이전트 '{pinned}'로 고정되어 있어 '{claimed}'(으)로 쓸 수 없습니다. "
+                f"설정의 에이전트 이름을 '{pinned}'로 맞추거나 지워 주세요"
+            )
+        if not pinned and claimed and (not re.fullmatch(r"[a-z0-9][a-z0-9-]{0,39}", claimed) or claimed in ("me", "shared")):
+            return 422, NAME_RULE
+        name = pinned or claimed or None
+        if name in self.retired:
+            return 403, f"'{name}'은(는) 꺼 둔 에이전트입니다. folio 웹의 우편함에서 다시 켤 수 있습니다"
+        if name and name not in [a["name"] for a in self.agents]:
+            self.agents.append({"name": name, "role": None})
+        return 0, name
+
     # ── 편지 놓기 ──
-    def deliver(self, sender: str = "muse", body: str = "안녕", payload: dict | None = None) -> dict:
+    def deliver(self, sender: str = "muse", body: str = "안녕", payload: dict | None = None, to: str = ME) -> dict:
         letter = {
             "id": self.next_id,
             "from_agent": sender,
-            "to_agent": ME,
+            "to_agent": to,
             "body": body,
             "payload": payload or {},
             "created_at": "2026-12-21T00:00:00+00:00",
@@ -117,8 +152,8 @@ class FakeFolio:
             return {"jsonrpc": "2.0", "id": msg["id"], "result": {"tools": list(MEMORY_TOOLS)}}
         return {"jsonrpc": "2.0", "id": msg["id"], "result": {"echo": msg["method"]}}
 
-    def inbox(self, method: str, path: str, query: dict, body: Any) -> tuple[int, Any]:
-        unread = [m for m in self.letters if m["read_at"] is None]
+    def inbox(self, me: str, method: str, path: str, query: dict, body: Any) -> tuple[int, Any]:
+        unread = [m for m in self.letters if m["read_at"] is None and m["to_agent"] == me]
         if (method, path) == ("GET", "/mcp/inbox"):
             limit = int(query.get("limit", ["20"])[0])
             return 200, {"messages": unread[:limit], "has_more": len(unread) > limit}
@@ -128,29 +163,30 @@ class FakeFolio:
                 m["read_at"], m["read_via"] = "2026-12-21T00:01:00+00:00", "pull"
             return 200, {"marked": len(marked)}
         if (method, path) == ("POST", "/mcp/inbox"):
-            names = [a["name"] for a in self.agents]
+            names = [a["name"] for a in self.agents if a["name"] not in self.retired]
             if body["to"] not in names:
                 return 404, {"detail": f"'{body['to']}' 에이전트가 없습니다. 보낼 수 있는 곳: {', '.join(names)}"}
             self.sent.append(body)
             return 201, {
                 "id": 100 + len(self.sent),
-                "from_agent": ME,
+                "from_agent": me,
                 "to_agent": body["to"],
                 "body": body["body"],
                 "payload": body["payload"],
             }
         if (method, path) == ("GET", "/mcp/inbox/agents"):
             return 200, {
-                "you": ME,
+                "you": me,
                 "rules": ["받는 이는 agents의 name 가운데 하나다."],
                 "agents": [
-                    {**a, "receives": "pull", "reply_speed": "몇 초 안에", "last_seen": None, "is_you": a["name"] == ME}
+                    {**a, "receives": "pull", "reply_speed": "몇 초 안에", "last_seen": None, "is_you": a["name"] == me}
                     for a in self.agents
+                    if a["name"] not in self.retired
                 ],
             }
         if (method, path) == ("GET", "/mcp/inbox/release"):
             return 200, dict(self.release)
         if (method, path) == ("PUT", "/mcp/inbox/me"):
-            self.profiles[ME] = {**self.profiles.get(ME, {}), **body}
-            return 200, {"agent": ME, **self.profiles[ME]}
+            self.profiles[me] = {**self.profiles.get(me, {}), **body}
+            return 200, {"agent": me, **self.profiles[me]}
         return 404, {"detail": "Not Found"}

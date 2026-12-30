@@ -4,6 +4,7 @@
 - `url`        memory 주소. server를 거치면 `https://<도메인>/memory`, 개발 때 memory에 바로 붙으면 `http://127.0.0.1:8890`.
 - `server_url` server 뿌리 주소 `https://<도메인>`. 우편함(`/mcp/inbox*`)이 여기 있다. 없으면 우편함을 쓰지 않는다.
 - `api_key`    server 토큰 (memory에 바로 붙을 때는 memory 키).
+- `agent`      이 기기의 에이전트 이름 (예: laptop). 우편함 주소이자 브리프 칸 이름이다. 없으면 토큰에 고정된 이름이 쓰인다.
 - `profile`, `timeout`
 
 `server_url`이 없는 옛 설정 파일은 기억 기능만 그대로 쓴다. 우편함을 켜려면
@@ -17,6 +18,7 @@ from __future__ import annotations
 
 import json
 import os
+import re
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -24,6 +26,10 @@ DEFAULT_URL = "http://127.0.0.1:8890"
 DEFAULT_TIMEOUT = 10.0
 # server가 memory를 넘겨주는 경로 (docs/CONTRACTS.md 4장: `/memory/{path}` → memory `/{path}`).
 MEMORY_MOUNT = "/memory"
+# server가 받는 에이전트 이름과 같은 규칙 (docs/CONTRACTS.md 4장).
+AGENT_NAME = re.compile(r"[a-z0-9][a-z0-9-]{0,39}")
+RESERVED_AGENTS = ("me", "shared")
+AGENT_NAME_RULE = "에이전트 이름은 영어 소문자·숫자·하이픈으로 40자까지입니다 (예: laptop). 'me'와 'shared'는 쓸 수 없습니다"
 
 
 def config_path() -> Path:
@@ -36,6 +42,14 @@ def config_path() -> Path:
 
 def _clean(url: str | None) -> str | None:
     return url.strip().rstrip("/") or None if url else None
+
+
+def check_agent_name(name: str) -> str:
+    """저장해도 되는 에이전트 이름. 아니면 고치는 법을 담은 ValueError."""
+    name = name.strip()
+    if not AGENT_NAME.fullmatch(name) or name in RESERVED_AGENTS:
+        raise ValueError(AGENT_NAME_RULE)
+    return name
 
 
 def memory_url_of(server_url: str) -> str:
@@ -53,6 +67,9 @@ class Config:
     profile: str | None = None
     timeout: float = DEFAULT_TIMEOUT
     server_url: str | None = None
+    agent: str | None = None  # 모든 요청에 싣는 에이전트 이름
+    agent_source: str | None = None  # 그 이름이 온 곳: "argument" · "env" · "file"
+    tool: str | None = None  # 이 프로세스가 도는 도구 (claude-code, cli, mcp …). 파일에 저장하지 않는다
 
     @property
     def configured(self) -> bool:
@@ -71,20 +88,35 @@ def read_file() -> dict:
         return {}
 
 
+def _agent(argument: str | None, saved: object) -> tuple[str | None, str | None]:
+    """(에이전트 이름, 온 곳). 형식은 저장할 때와 server가 본다: 토큰에 고정된 옛 이름은 형식이 달라도 쓸 수 있다."""
+    for source, value in (("argument", argument), ("env", os.environ.get("FOLIO_MEMORY_AGENT")), ("file", saved)):
+        name = str(value or "").strip()
+        if name:
+            return name, source
+    return None, None
+
+
 def load_config(
     url: str | None = None,
     api_key: str | None = None,
     profile: str | None = None,
     timeout: float | None = None,
     server_url: str | None = None,
+    agent: str | None = None,
+    tool: str | None = None,
 ) -> Config:
     f = read_file()
+    name, source = _agent(agent, f.get("agent"))
     return Config(
         url=_clean(url or os.environ.get("FOLIO_MEMORY_URL") or f.get("url")) or DEFAULT_URL,
         api_key=api_key or os.environ.get("FOLIO_MEMORY_API_KEY") or f.get("api_key"),
         profile=profile or os.environ.get("FOLIO_MEMORY_PROFILE") or f.get("profile"),
         timeout=float(timeout or os.environ.get("FOLIO_MEMORY_TIMEOUT") or f.get("timeout") or DEFAULT_TIMEOUT),
         server_url=_clean(server_url or os.environ.get("FOLIO_MEMORY_SERVER_URL") or f.get("server_url")),
+        agent=name,
+        agent_source=source,
+        tool=tool,
     )
 
 
@@ -98,22 +130,24 @@ def _write(data: dict) -> Path:
     return path
 
 
-def save_config(url: str, api_key: str, profile: str | None = None, server_url: str | None = None) -> Path:
-    """설정 파일을 새로 쓴다 (login)."""
-    data: dict = {"url": _clean(url), "api_key": api_key}  # allow-secret
-    if server_url:
-        data["server_url"] = _clean(server_url)
+def save_config(url: str, api_key: str, profile: str | None = None, server_url: str | None = None, agent: str | None = None) -> Path:
+    """주소와 키를 저장한다 (login). 주지 않은 profile·agent와 나머지 칸은 파일에 있던 대로 둔다."""
+    fields = {"url": url, "api_key": api_key, "server_url": server_url or None}  # allow-secret
     if profile:
-        data["profile"] = profile
-    return _write(data)
+        fields["profile"] = profile
+    if agent is not None:
+        fields["agent"] = agent
+    return update_config(**fields)
 
 
 def update_config(**fields: str | None) -> Path:
-    """있는 설정 파일에 칸만 고쳐 쓴다 (키는 건드리지 않는다). 값이 None이면 그 칸을 지운다."""
+    """있는 설정 파일에 칸만 고쳐 쓴다 (키는 건드리지 않는다). 값이 None이면 그 칸을 지운다.
+
+    에이전트 이름의 형식이 틀리면 아무것도 쓰지 않고 ValueError."""
     data = read_file()
     for k, v in fields.items():
         if v is None:
             data.pop(k, None)
         else:
-            data[k] = _clean(v) if k.endswith("url") else v
+            data[k] = _clean(v) if k.endswith("url") else check_agent_name(v) if k == "agent" else v
     return _write(data)
