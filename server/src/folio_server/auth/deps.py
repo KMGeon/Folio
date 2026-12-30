@@ -1,15 +1,21 @@
 """Who is calling: FastAPI dependencies for tokens, browser sessions and the Tailscale signal."""
 
+from dataclasses import replace
 from urllib.parse import urlsplit
 
 from fastapi import Depends, HTTPException, Request
 
+from folio_server.agents.service import AgentRefused, Agents
 from folio_server.auth.principal import Principal
 from folio_server.auth.rbac import permits
 from folio_server.auth.session import COOKIE
-from folio_server.auth.token_auth import AuthError, extract_token
+from folio_server.auth.token_auth import RETRY_AFTER_SECONDS, AuthError, extract_token
 from folio_server.auth.tokens import SCOPE_JOBS_REPORT, SCOPE_MEMORY
+from folio_server.shared.errors import StoreUnavailable
 
+# What a caller says about itself. Never X-Folio-*: those are only the server's own word to memory.
+AGENT_HEADER = "x-agent-id"
+TOOL_HEADER = "x-agent-tool"
 STATE_CHANGING = frozenset({"POST", "PUT", "PATCH", "DELETE"})
 
 
@@ -79,6 +85,7 @@ def same_origin(request: Request) -> bool:
 
 
 async def agent_principal(request: Request) -> Principal:
+    """The token alone. Its agent is only the pinned name; memory_agent settles which agent the request is."""
     auth = request.app.state.token_auth
     try:
         return await auth.authenticate(extract_token(request.headers))
@@ -105,18 +112,28 @@ async def session_principal(request: Request) -> Principal:
 async def any_principal(request: Request) -> Principal:
     """A token when the request carries one, otherwise the browser session (the memory gateway)."""
     if extract_token(request.headers) is not None:
-        p = await agent_principal(request)
-        if SCOPE_MEMORY not in p.scopes:
-            raise HTTPException(status_code=403, detail="이 토큰에는 기억 권한이 없습니다")
-        return p
+        return await memory_agent(request, await agent_principal(request))
     return await cookie_principal(request)
 
 
-def memory_agent(p: Principal = Depends(agent_principal)) -> Principal:
-    """A token that may read and write memories (every token made before scopes has it)."""
+async def memory_agent(request: Request, p: Principal = Depends(agent_principal)) -> Principal:
+    """A token that may read and write memories (every token made before scopes has it), as the agent this request is.
+
+    Tokens are cached and one token may serve many agents, so the agent is settled here for every request.
+    """
     if SCOPE_MEMORY not in p.scopes:
         raise HTTPException(status_code=403, detail="이 토큰에는 기억 권한이 없습니다")
-    return p
+    agents: Agents = request.app.state.agents
+    said, tool = request.headers.get(AGENT_HEADER), request.headers.get(TOOL_HEADER)
+    try:
+        name = await agents.resolve(p.account_id, p.token_id, p.agent, said, tool)
+    except AgentRefused as e:
+        raise HTTPException(status_code=e.status, detail=e.detail) from None
+    except StoreUnavailable:
+        raise HTTPException(
+            status_code=503, detail="인증 서버에 연결할 수 없습니다", headers={"Retry-After": RETRY_AFTER_SECONDS}
+        ) from None
+    return replace(p, agent=name)
 
 
 def jobs_agent(p: Principal = Depends(agent_principal)) -> Principal:

@@ -49,6 +49,17 @@ class AgentCard(BaseModel):
     check_ok: bool | None = None
     check_detail: str | None = None
     webhook: WebhookOut | None
+    retired: bool = Field(default=False, description="Switched off by the owner: no letters, no requests")
+    last_seen_at: str | None = Field(default=None, description="When a request last came as this agent")
+    tool: str | None = Field(default=None, description="The program it last said it runs in")
+    last_token: str | None = Field(default=None, description="The name of the token it last used, revoked or not")
+
+
+class AgentState(BaseModel):
+    """The answer to making an agent and switching it off or on."""
+
+    name: str
+    retired: bool
 
 
 class Link(BaseModel):

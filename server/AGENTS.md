@@ -10,6 +10,7 @@ Folio의 바깥 문(`folio-server`). 로그인·토큰·권한, 우편함, 예�
 | `src/folio_server/main.py` · `config.py` | 앱 조립 · 환경 변수 |
 | `db/` | 비동기 엔진(psycopg 3, `search_path=app,public`) · 모델 · Alembic (기록표도 schema app) |
 | `auth/` | Google 로그인(code+PKCE), Google 키가 없으면 아이디·비밀번호(`password_router.py` · `passwords.py` · `throttle.py`) · 쿠키 세션 · API 토큰 · 권한 · `/api/me` · `/api/tokens` |
+| `agents/` | 에이전트 표(`app.agents`) · 이름 형식 · 요청의 에이전트 정하기(`X-Agent-Id`, `auth/deps.py`의 `memory_agent`가 부른다) · 끄기·켜기 · 마지막 접속 |
 | `accounts/` | 계정 목록 · 역할 바꾸기 · 마스터 지정 (`python -m folio_server.accounts.bootstrap EMAIL`) |
 | `memory_gateway/` | `/memory/{path}` → memory, 서비스 머리글(`X-Folio-*`) 붙이기 |
 | `inbox/` | 에이전트 우편함 (`/mcp/inbox*`, `/api/inbox/*`, 웹훅) |

@@ -228,7 +228,11 @@ export interface paths {
         /** Web Agents */
         get: operations["web_agents_api_inbox_agents_get"];
         put?: never;
-        post?: never;
+        /**
+         * Web Create Agent
+         * @description A name made ahead of its first request: it can be written to at once.
+         */
+        post: operations["web_create_agent_api_inbox_agents_post"];
         delete?: never;
         options?: never;
         head?: never;
@@ -249,6 +253,43 @@ export interface paths {
          */
         put: operations["web_put_profile_api_inbox_agents__agent__profile_put"];
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/inbox/agents/{agent}/restore": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Web Restore Agent */
+        post: operations["web_restore_agent_api_inbox_agents__agent__restore_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/inbox/agents/{agent}/retire": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Web Retire Agent
+         * @description Switches an agent off: out of the address book, and requests under its name are refused. Its letters stay.
+         */
+        post: operations["web_retire_agent_api_inbox_agents__agent__retire_post"];
         delete?: never;
         options?: never;
         head?: never;
@@ -686,6 +727,16 @@ export interface components {
             handoff_version?: number | null;
             /** Is Me */
             is_me: boolean;
+            /**
+             * Last Seen At
+             * @description When a request last came as this agent
+             */
+            last_seen_at?: string | null;
+            /**
+             * Last Token
+             * @description The name of the token it last used, revoked or not
+             */
+            last_token?: string | null;
             /** Last Used At */
             last_used_at: string | null;
             /** Name */
@@ -699,12 +750,23 @@ export interface components {
             receives: "webhook" | "pull" | "search" | "unknown";
             /** Reply Speed */
             reply_speed: string;
+            /**
+             * Retired
+             * @description Switched off by the owner: no letters, no requests
+             * @default false
+             */
+            retired?: boolean;
             /** Role */
             role: string;
             /** Sent */
             sent: number;
             /** Token Count */
             token_count: number;
+            /**
+             * Tool
+             * @description The program it last said it runs in
+             */
+            tool?: string | null;
             /** Unread */
             unread: number;
             /**
@@ -713,6 +775,16 @@ export interface components {
              */
             version?: string | null;
             webhook: components["schemas"]["WebhookOut"] | null;
+        };
+        /**
+         * AgentState
+         * @description The answer to making an agent and switching it off or on.
+         */
+        AgentState: {
+            /** Name */
+            name: string;
+            /** Retired */
+            retired: boolean;
         };
         /** AgentsOverview */
         AgentsOverview: {
@@ -1090,6 +1162,11 @@ export interface components {
              * @enum {string}
              */
             role?: "admin" | "member";
+        };
+        /** NewAgent */
+        NewAgent: {
+            /** Name */
+            name: string;
         };
         /** PasswordReset */
         PasswordReset: {
@@ -1792,6 +1869,39 @@ export interface operations {
             };
         };
     };
+    web_create_agent_api_inbox_agents_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["NewAgent"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AgentState"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     web_put_profile_api_inbox_agents__agent__profile_put: {
         parameters: {
             query?: never;
@@ -1814,6 +1924,68 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ProfileOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    web_restore_agent_api_inbox_agents__agent__restore_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                agent: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AgentState"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    web_retire_agent_api_inbox_agents__agent__retire_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                agent: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AgentState"];
                 };
             };
             /** @description Validation Error */

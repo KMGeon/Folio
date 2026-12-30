@@ -5,6 +5,8 @@ from typing import Annotated, Literal
 from fastapi import APIRouter, Depends, HTTPException, Request, Response
 from pydantic import BaseModel, StringConstraints, field_validator
 
+from folio_server.agents import service as agents
+from folio_server.agents.names import checked_name
 from folio_server.auth import repo
 from folio_server.auth.deps import account_owner
 from folio_server.auth.principal import Principal
@@ -13,6 +15,7 @@ from folio_server.auth.schemas import CreatedToken, TokenInfo
 from folio_server.auth.tokens import (
     DEFAULT_SCOPES,
     SCOPE_JOBS_REPORT,
+    SCOPE_MEMORY,
     generate_token,
     hash_token,
     normalize_scopes,
@@ -28,6 +31,7 @@ _Profile = Annotated[str, StringConstraints(strip_whitespace=True, pattern=r"^[a
 
 class CreateToken(BaseModel):
     name: _Name
+    # 고정: 적으면 이 토큰은 그 에이전트 이름으로만 쓴다.
     agent: Annotated[str | None, StringConstraints(strip_whitespace=True, max_length=60)] = None
     scopes: list[Literal["memory", "jobs:report"]] | None = None
     # memory 키와 같은 뜻: 잠근 profile (없으면 잠그지 않음), 공유 profile 읽기, 브리프 넣기.
@@ -38,7 +42,7 @@ class CreateToken(BaseModel):
     @field_validator("agent")
     @classmethod
     def _blank_agent_is_none(cls, v: str | None) -> str | None:
-        return v or None
+        return checked_name(v) if v else None
 
     @field_validator("profile", mode="before")
     @classmethod
@@ -93,6 +97,10 @@ async def create_token(body: CreateToken, request: Request, response: Response, 
                 reads_shared=body.reads_shared,
                 inject_briefs=body.inject_briefs,
             )
+            if body.agent and SCOPE_MEMORY in scopes:
+                await agents.pin(s, p.account_id, body.agent)
+    except agents.AgentRetired:
+        raise HTTPException(status_code=409, detail=f"'{body.agent}'은(는) 꺼 둔 에이전트입니다. 먼저 다시 켜 주세요") from None
     except StoreUnavailable:
         raise _unavailable() from None
     request.app.state.token_auth.forget_negative(hash_token(raw))

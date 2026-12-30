@@ -13,7 +13,8 @@ class Principal:
     token_id: str | None = None
     # What a token may do ("memory", "jobs:report"). Empty for browser sessions.
     scopes: frozenset[str] = frozenset()
-    # The token's agent name ("claude-code", "muse"). None for sessions and unnamed tokens.
+    # The agent: the name the token is pinned to, or the one the request said (auth/deps.py memory_agent).
+    # None for sessions and requests that say no name.
     agent: str | None = None
     # memory 서비스 쪽 계정 문자열 (accounts.memory_account). CONTRACTS 2장 X-Folio-Account.
     memory_account: str = ""
