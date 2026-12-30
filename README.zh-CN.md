@@ -42,7 +42,7 @@ Folio 像捡橡果一样拾起对话中掉落的事实，收进树中的图书�
   <img src="docs/assets/agents.png" width="100%" alt="Claude Code、Codex、Antigravity 和 MCP 代理共用一座树中图书馆。一只松鼠搬进橡果，另一只送出简报">
 </p>
 
-Claude Code、Codex 和 Antigravity 通过插件接入，其他代理通过 MCP 接入。
+Claude Code、Codex、Antigravity 和 Hermes 通过插件接入，其他代理通过 MCP 接入。
 
 ## 种下它
 
@@ -76,9 +76,9 @@ claude plugin install folio-memory@folio-memory
 | | 在森林里 | 在 Folio 里 |
 |---|---|---|
 | **1. 收集** | 倾听对话 | 代理每次回复结束后，把新的对话发送到服务器 |
-| **2. 提取** | 捡起橡果 | 对话停下来后，把事实、决定和问题提取成一行一条的**笔记** |
+| **2. 提取** | 捡起橡果 | 每隔几轮对话，以及对话停下来后，把事实、决定和问题提取成一行一条的**笔记** |
 | **3. 整理** | 装订成书 | 阅读笔记并修订各主题的**页面**。我们把这一步称为**梦境** |
-| **4. 取出** | 递上一页 | 会话开始时提供一页摘要，即**简报**；每次提问时只提供几条相关记忆 |
+| **4. 取出** | 递上一页 | 会话开始时提供一页关于你和你的偏好的**简报**；每次提问时只提供几条相关记忆 |
 
 用于整理和搜索的 AI 可从 OpenAI、Anthropic、Gemini 和 Voyage 中选择。详情见[层级图](docs/assets/memory-layers.zh-CN.png)和[工作原理文档](docs/guide/how-it-works.md)。
 
