@@ -131,6 +131,15 @@ def test_turn_started_by_a_notification_uploads_only_the_answer(env):
     assert [x["role"] for x in folio.uploads()[0]["lines"]] == ["assistant"]
 
 
+def test_scheduled_report_in_the_chat_is_not_the_users_words(env):
+    ctx, folio = env
+    report = {"role": "user", "content": "보고", "display_kind": "internal_notification"}
+    answer = {"role": "assistant", "content": "월요일입니다"}
+    _say(ctx, "t1", conversation_history=[report, answer])
+    _say(ctx, "t2", conversation_history=[report, answer, {"role": "user", "content": "배포는 언제?"}, answer])
+    assert [[x["role"] for x in b["lines"]] for b in folio.uploads()] == [["assistant"], ["user", "assistant"]]
+
+
 def test_failed_turn_is_sent_with_the_next_one(env):
     ctx, folio = env
     folio.fail = True
