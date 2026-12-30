@@ -47,10 +47,10 @@ repos:
         language: system
       - id: boundaries-check
         name: 패키지·층 경계 검사
-        entry: python3 scripts/check_boundaries.py
+        entry: make check-boundaries
         language: system
         pass_filenames: false
-        files: ^(server/(src|tests)/|memory/(src|tests|sdk/src)/|integrations/hermes/|web/src/|scripts/check_boundaries\.py)
+        files: ^(server/(src|tests)/|memory/(src|tests|sdk/src)/|integrations/hermes/|web/src/|scripts/)
       - id: ruff-memory
         name: ruff (memory)
         entry: uv run --frozen --project memory ruff check --fix --force-exclude
