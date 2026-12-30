@@ -4,7 +4,7 @@
 #
 #   FOLIO_JOBS_FILE=<jobs.toml> server/host/apply-jobs.sh <machine> [--check]
 #
-#   <machine>  the machine's key in the job table (oracle, macmini)
+#   <machine>  the machine's key in the job table (server1, mac1)
 #   --check    only show what would be installed and when each job runs next
 #
 # It generates the timer files from the job table, shows the next run times, copies the files

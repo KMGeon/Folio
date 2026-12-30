@@ -64,7 +64,7 @@ def test_a_single_copy_is_always_active(tmp_path):
 def test_a_slot_that_cannot_read_the_map_does_nothing(tmp_path):
     blind = make_settings(tmp_path, folio_slot="blue", folio_router_map=str(tmp_path / "nowhere.map"))
     assert slot.is_active(blind) is False
-    # The old one-line format ("active blue"), or only another service's line: this copy is not named.
+    # No line for this service: this copy is not named.
     (tmp_path / "empty.map").write_text("active blue\nweb blue\n")
     assert slot.is_active(make_settings(tmp_path, folio_slot="blue", folio_router_map=str(tmp_path / "empty.map"))) is False
 
@@ -126,15 +126,15 @@ async def test_a_cleanup_that_was_missed_is_still_done_late(app, monkeypatch):
 async def test_the_cleanup_drops_old_records_and_what_left_the_job_table(app):
     store = app.state.job_store
     now = CLEANUP_SLOT + MIN
-    backup = CATALOG.jobs_by_key["mem0-backup"]
-    await store.open_run(backup, now - timedelta(days=120), "oracle")
-    await store.open_run(backup, now - timedelta(days=5), "oracle")
-    await store.ensure_states(["mem0-backup", "a-job-that-was-removed"], now)
-    await store.ensure_hosts(["oracle", "a-machine-that-was-removed"], now)
+    backup = CATALOG.jobs_by_key["folio-backup"]
+    await store.open_run(backup, now - timedelta(days=120), "server1")
+    await store.open_run(backup, now - timedelta(days=5), "server1")
+    await store.ensure_states(["folio-backup", "a-job-that-was-removed"], now)
+    await store.ensure_hosts(["server1", "a-machine-that-was-removed"], now)
 
     assert await scheduler.daily_cleanup(app, now) == (True, "끝난 로그인 0개 정리")
     assert len(store.runs) == 1
-    assert list(store.job_states) == ["mem0-backup"] and list(store.job_hosts) == ["oracle"]
+    assert list(store.job_states) == ["folio-backup"] and list(store.job_hosts) == ["server1"]
 
 
 # ---------- jobs side by side ----------

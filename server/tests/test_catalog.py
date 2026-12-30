@@ -22,11 +22,11 @@ JOB = {"key": "backup", "name": "백업", "cron": "0 3 * * *", "tz": "Asia/Seoul
 
 
 def test_the_example_file_holds_together():
-    assert [h.key for h in CATALOG.hosts] == ["oracle", "macmini"]
-    assert [j.key for j in CATALOG.jobs] == ["mem0-backup", "mem0-consolidate", "mem0-offsite-backup", "daily-cleanup"]
-    backup = CATALOG.jobs_by_key["mem0-backup"]
+    assert [h.key for h in CATALOG.hosts] == ["server1", "mac1"]
+    assert [j.key for j in CATALOG.jobs] == ["folio-backup", "disk-check", "offsite-backup", "daily-cleanup"]
+    backup = CATALOG.jobs_by_key["folio-backup"]
     assert (backup.timeout.total_seconds(), backup.retries, backup.retry_delay.total_seconds()) == (1800, 2, 300)
-    assert CATALOG.jobs_on("macmini")[0].command == ("/Users/example/mem0-backup/backup.sh",)
+    assert CATALOG.jobs_on("mac1")[0].command == ("/Users/example/offsite-backup/backup.sh",)
 
 
 def test_without_a_jobs_file_only_the_jobs_inside_folio_run():

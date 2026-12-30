@@ -21,10 +21,10 @@ from folio_server.jobs.table import (
 )
 
 UTC = UTC
-BACKUP = CATALOG.jobs_by_key["mem0-backup"]  # 03:15, 09:15, 15:15, 21:15 in Korea
-# A weekly job for the time math (the old weekly dream analysis is gone from the table).
+BACKUP = CATALOG.jobs_by_key["folio-backup"]  # 03:15, 09:15, 15:15, 21:15 in Korea
+# A weekly job for the time math; the example file has none.
 DREAM = Job(key="weekly", name="주간", cron="0 4 * * 1", tz="Asia/Seoul", host=API)  # Monday 04:00 in Korea
-OFFSITE = CATALOG.jobs_by_key["mem0-offsite-backup"]  # every hour at :30
+OFFSITE = CATALOG.jobs_by_key["offsite-backup"]  # every hour at :30
 
 
 def at(text: str) -> datetime:
@@ -89,9 +89,9 @@ def test_a_run_belongs_to_its_slot_until_the_grace_is_over():
 
 def test_every_job_reads_naturally_in_korean_time():
     assert {job.key: describe(job) for job in CATALOG.jobs} == {
-        "mem0-backup": "매일 03:15, 09:15, 15:15, 21:15",
-        "mem0-consolidate": "매일 12:00, 18:00",
-        "mem0-offsite-backup": "매시 30분",
+        "folio-backup": "매일 03:15, 09:15, 15:15, 21:15",
+        "disk-check": "매일 12:00, 18:00",
+        "offsite-backup": "매시 30분",
         "daily-cleanup": "매일 04:30",
     }
 
@@ -147,7 +147,7 @@ def test_no_job_can_run_into_its_own_next_slot():
 
 
 def test_jobs_on_a_machine():
-    assert [job.key for job in CATALOG.jobs_on("oracle")] == ["mem0-backup", "mem0-consolidate"]
-    assert [job.key for job in CATALOG.jobs_on("macmini")] == ["mem0-offsite-backup"]
+    assert [job.key for job in CATALOG.jobs_on("server1")] == ["folio-backup", "disk-check"]
+    assert [job.key for job in CATALOG.jobs_on("mac1")] == ["offsite-backup"]
     assert [job.key for job in CATALOG.jobs_on(API)] == ["daily-cleanup"]
     assert describe(DREAM) == "매주 월요일 04:00"

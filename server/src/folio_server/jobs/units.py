@@ -6,7 +6,7 @@
 
 writes one timer per job (systemd units or launchd agents), a five-minute
 heartbeat, and manifest.json for server/host/apply-jobs.sh. The files are generated:
-change jobs.py and apply again, never edit them on the machine.
+change the jobs file and apply again, never edit them on the machine.
 """
 
 import argparse
