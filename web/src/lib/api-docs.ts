@@ -39,6 +39,8 @@ export type ApiEndpoint = {
   description?: string;
   /** Only master and admin accounts may call it; members get 403. */
   adminOnly?: boolean;
+  /** Only a signed-in browser may call it: a token gets 401. */
+  webOnly?: boolean;
   query?: ApiParam[];
   body?: ApiParam[];
   /** A request body to show, as JSON text. */
@@ -69,23 +71,23 @@ export const API_SECTIONS: ApiSection[] = [
   {
     id: "write",
     title: "기억 넣기",
-    summary: "노트와 대화를 올립니다",
+    summary: "기억 한 줄이나 대화를 올립니다",
     endpoints: [
       {
         id: "episode-add",
         method: "POST",
         path: "/memory/api/memory/episodes",
-        summary: "노트(note)나 사건(event) 하나를 덧붙입니다. 지우거나 고치는 주소는 없습니다.",
+        summary: "기억 하나를 덧붙입니다. 지우거나 고치는 주소는 없습니다.",
         description:
-          "같은 idempotency_key로 다시 보내면 새로 만들지 않고 created=false를 돌려줍니다. event를 넣으면 몇 분 뒤 드림이 주제 페이지를 고칩니다.",
+          "같은 idempotency_key로 다시 보내면 새로 만들지 않고 created=false를 돌려줍니다. 직접 남긴 기억(event)을 넣으면 몇 분 뒤 드림이 주제 페이지를 고칩니다.",
         body: [
           { name: "body", type: "string", required: true, description: "내용. 20,000자까지. 비밀값처럼 보이는 글은 가려서 저장합니다." },
           { name: "idempotency_key", type: "string", required: true, description: "중복을 막는 고유 키. 300자까지." },
-          { name: "kind", type: "string", description: "event(기본) · note · legacy." },
+          { name: "kind", type: "string", description: "event(직접 남긴 기억, 기본) · note(뽑은 기억) · legacy(옮긴 기억)." },
           { name: "occurred_at", type: "string", description: "일이 있었던 때(ISO 8601)." },
           { name: "origin", type: "string", description: "user(사용자가 직접 한 말) · inferred(AI가 정리하거나 짐작한 것). 비우면 모름." },
           { name: "session_id", type: "string", description: "묶을 세션 ID." },
-          { name: "agent", type: "string", description: "남긴 에이전트 이름. 비우면 토큰의 이름." },
+          { name: "agent", type: "string", description: "기억을 남긴 도구 이름 (예: claude-code). 누가 남겼는지는 X-Agent-Id의 이름으로 적습니다." },
           ...SCOPE_PARAMS,
         ],
         example: `{
@@ -102,7 +104,7 @@ export const API_SECTIONS: ApiSection[] = [
         description: "같은 uuid의 줄은 한 번만 저장합니다. 한 번에 2,000줄까지.",
         body: [
           { name: "lines", type: "array", required: true, description: "줄 목록: uuid, role(user·assistant), text, ts." },
-          { name: "agent", type: "string", description: "에이전트 이름." },
+          { name: "agent", type: "string", description: "대화가 오간 도구 이름 (예: claude-code). 누구의 대화인지는 X-Agent-Id의 이름으로 적습니다." },
           ...SCOPE_PARAMS,
         ],
         example: `{
@@ -169,8 +171,8 @@ export const API_SECTIONS: ApiSection[] = [
         id: "brief",
         method: "GET",
         path: "/memory/api/memory/brief",
-        summary: "세션을 시작할 때 읽는 브리프(공용 + 이 에이전트 칸)를 받습니다. agent를 안 주면 토큰의 에이전트.",
-        query: [{ name: "agent", type: "string", description: "에이전트 이름 (예: claude-code)." }],
+        summary: "세션을 시작할 때 읽는 브리프(공용 + 이 에이전트 칸)를 받습니다. agent를 안 주면 이 요청의 에이전트.",
+        query: [{ name: "agent", type: "string", description: "에이전트 이름 (예: laptop)." }],
       },
       {
         id: "briefs",
@@ -207,11 +209,11 @@ export const API_SECTIONS: ApiSection[] = [
         id: "episodes",
         method: "GET",
         path: "/memory/api/memory/episodes",
-        summary: "넣은 노트·사건을 최신순으로 50개씩 봅니다.",
+        summary: "쌓인 기억을 최신순으로 50개씩 봅니다. agent는 남긴 에이전트, tool은 그때 쓴 도구입니다.",
         description: "다음 쪽은 응답의 next_before_id를 before_id로 넘깁니다.",
         query: [
           { name: "profile", type: "string", description: "기억 칸으로 좁힙니다." },
-          { name: "kind", type: "string", description: "event · note · legacy." },
+          { name: "kind", type: "string", description: "event(직접 남긴 기억) · note(뽑은 기억) · legacy(옮긴 기억)." },
           { name: "q", type: "string", description: "내용에 이 글자가 든 것만." },
           { name: "before_id", type: "number", description: "이 번호보다 오래된 것부터." },
           { name: "limit", type: "number", description: "한 번에 받을 개수(기본 50)." },
@@ -221,7 +223,7 @@ export const API_SECTIONS: ApiSection[] = [
         id: "episode",
         method: "GET",
         path: "/memory/api/memory/episodes/{id}",
-        summary: "노트·사건 하나. 가려졌는지(redacted)도 알려 줍니다.",
+        summary: "기억 하나. 가려졌는지(redacted)도 알려 줍니다.",
       },
       {
         id: "stats",
@@ -269,8 +271,8 @@ export const API_SECTIONS: ApiSection[] = [
         id: "inbox-send",
         method: "POST",
         path: "/mcp/inbox",
-        summary: "다른 에이전트에게 편지를 넣습니다. 보낸 이는 토큰의 에이전트 이름입니다.",
-        description: "에이전트 이름이 있는 토큰이 필요합니다. 받는 쪽에 웹훅이 있으면 folio가 바로 보냅니다.",
+        summary: "다른 에이전트에게 편지를 넣습니다. 보낸 이는 이 요청의 에이전트 이름입니다.",
+        description: "우편함의 주소는 모두 에이전트 이름을 밝힌 요청(X-Agent-Id)만 부를 수 있습니다. 받는 쪽에 웹훅이 있으면 folio가 바로 보냅니다.",
         body: [
           { name: "to", type: "string", required: true, description: "받는 에이전트 이름 (주소록에 있는 이름)." },
           { name: "body", type: "string", required: true, description: "내용. 16,000자까지." },
@@ -316,9 +318,58 @@ export const API_SECTIONS: ApiSection[] = [
           { name: "receives", type: "string", description: "편지를 받는 방식: pull(몇 초마다 확인). null이면 지웁니다." },
         ],
         example: `{
-  "role": "맥북 코딩 세션. 저장소 작업과 PR",
+  "role": "코드를 고치고 시험한다. 저장소 작업과 PR",
   "receives": "pull"
 }`,
+      },
+    ],
+  },
+  {
+    id: "web",
+    title: "웹 전용",
+    summary: "토큰 만들기, 에이전트 만들기·끄기·켜기",
+    endpoints: [
+      {
+        id: "token-create",
+        method: "POST",
+        path: "/api/tokens",
+        summary: "토큰을 만듭니다. 토큰 글자는 이 응답에서 한 번만 보입니다.",
+        description: "agent를 비우면 토큰 하나를 여러 프로그램이 저마다의 이름으로 같이 씁니다.",
+        webOnly: true,
+        body: [
+          { name: "name", type: "string", required: true, description: "알아보기 위한 토큰 이름. 60자까지." },
+          { name: "agent", type: "string", description: "에이전트 고정. 적으면 이 토큰은 그 이름으로만 쓸 수 있고, 다른 X-Agent-Id는 403입니다." },
+          { name: "profile", type: "string", description: "칸 잠금. 적으면 그 칸의 기억만 읽고 씁니다." },
+        ],
+        example: `{
+  "name": "내 토큰"
+}`,
+      },
+      {
+        id: "agent-create",
+        method: "POST",
+        path: "/api/inbox/agents",
+        summary: "에이전트 이름을 미리 만듭니다. 새 이름은 처음 접속할 때 저절로 올라오므로 꼭 부르지 않아도 됩니다.",
+        description: "이미 있는 이름이면 409, 이름 모양이 틀리면 422입니다.",
+        webOnly: true,
+        body: [{ name: "name", type: "string", required: true, description: "영어 소문자·숫자·하이픈으로 40자까지. me와 shared는 쓸 수 없습니다." }],
+        example: `{
+  "name": "research-bot"
+}`,
+      },
+      {
+        id: "agent-retire",
+        method: "POST",
+        path: "/api/inbox/agents/{agent}/retire",
+        summary: "에이전트를 끕니다. 그 이름으로 온 요청은 403이 되고 주소록에서 빠집니다. 편지와 기억은 남습니다.",
+        webOnly: true,
+      },
+      {
+        id: "agent-restore",
+        method: "POST",
+        path: "/api/inbox/agents/{agent}/restore",
+        summary: "꺼 둔 에이전트를 다시 켭니다.",
+        webOnly: true,
       },
     ],
   },
@@ -348,7 +399,7 @@ export const API_SECTIONS: ApiSection[] = [
         path: "/memory/api/memory/brief",
         summary: "브리프 칸 하나를 직접 고칩니다. 에이전트 칸은 6,000자, 나 프로필이 시작된 공용 칸은 3,000자까지.",
         description:
-          "공용 칸에 다 들어가지 않으면 저장하지 않고 422와 넘친 글자 수를 돌려줍니다. 에이전트 이름이 있는 토큰은 관리자 것이라도 자기 칸만 고칩니다. 공용 칸과 다른 칸은 이름 없는 관리자 토큰이나 웹에서 고칩니다. base_version을 줬는데 그 사이 바뀌었으면 고치지 않고 status가 stale로 옵니다.",
+          "공용 칸에 다 들어가지 않으면 저장하지 않고 422와 넘친 글자 수를 돌려줍니다. 에이전트 이름을 밝힌 요청은 관리자 것이라도 자기 칸만 고칩니다. 공용 칸과 다른 칸은 이름을 밝히지 않은 관리자 요청이나 웹에서 고칩니다. base_version을 줬는데 그 사이 바뀌었으면 고치지 않고 status가 stale로 옵니다.",
         body: [
           { name: "scope", type: "string", required: true, description: "shared(모든 에이전트) 또는 에이전트 이름." },
           { name: "body", type: "string", required: true, description: "고친 뒤 칸 전체 내용. 기존 글을 바꿔 씁니다." },
@@ -382,24 +433,28 @@ export const API_SECTIONS: ApiSection[] = [
 
 export const ERROR_CODES: { status: number; meaning: string }[] = [
   { status: 401, meaning: "토큰이 없거나, 틀렸거나, 폐기되었습니다." },
-  { status: 403, meaning: "관리자 전용 주소이거나, 토큰이 잠긴 칸 밖을 읽으려 했습니다." },
+  { status: 403, meaning: "관리자 전용 주소이거나, 토큰이 잠긴 칸 밖을 읽으려 했거나, 에이전트 이름이 없거나 토큰에 고정된 이름과 다르거나 꺼져 있습니다. detail에 고치는 법이 있습니다." },
   { status: 404, meaning: "없는 주소이거나 내 기억이 아닙니다." },
   { status: 409, meaning: "카드가 없거나 이미 처리되었습니다." },
-  { status: 422, meaning: "본문 모양이 틀렸습니다(빠진 칸, 너무 긴 글). 이때 detail은 어느 칸이 왜 틀렸는지 적은 목록입니다." },
+  { status: 422, meaning: "본문 모양이 틀렸습니다(빠진 칸, 너무 긴 글). 이때 detail은 어느 칸이 왜 틀렸는지 적은 목록입니다. X-Agent-Id의 이름 모양이 틀려도 422이고, 이때 detail은 글입니다." },
   { status: 502, meaning: "기억 엔진에 연결할 수 없습니다. 잠시 뒤 다시 시도하세요." },
 ];
 
 export const authRules = (origin: string) => [
   `토큰은 folio 웹의 토큰 화면(${origin}/tokens)에서 만듭니다. 만들 때 한 번만 보여 줍니다.`,
   "헤더에 `Authorization: Bearer <토큰>` 또는 `X-API-Key: <토큰>`을 붙입니다.",
+  "토큰은 열쇠일 뿐이고, 누가 보냈는지는 `X-Agent-Id: <에이전트 이름>`으로 밝힙니다(예: laptop). 토큰 하나를 여러 프로그램이 저마다의 이름으로 같이 씁니다. 처음 온 이름은 저절로 등록됩니다.",
+  "이름은 영어 소문자·숫자·하이픈으로 40자까지이고 me와 shared는 쓸 수 없습니다. 밝히지 않아도 기억은 쓸 수 있지만 우편함은 쓸 수 없습니다. 에이전트가 고정된 토큰은 밝히지 않으면 고정된 이름이 됩니다.",
+  "`X-Agent-Tool: <도구 이름>`(예: claude-code)은 어느 프로그램인지 남기는 기록용이고 없어도 됩니다.",
   "토큰은 내 계정의 기억만 봅니다. 칸(profile)을 잠근 토큰은 그 칸만 읽고 쓰며, 나 프로필(공용 브리프)은 함께 받습니다.",
   "관리자(master·admin) 계정의 토큰만 관리자 전용 주소를 부를 수 있습니다.",
   "기억 주소는 모두 /memory 아래, 우편함은 /mcp/inbox 아래에 있습니다. 끝에 /를 붙이지 않습니다.",
 ];
 
-/** A ready-to-run curl line for one endpoint. `<토큰>` marks where the token goes. */
+/** A curl line for one endpoint. `<토큰>` marks where the token goes, `<이름>` the agent's name where the address needs one. */
 export function curlFor(endpoint: ApiEndpoint, origin: string): string {
   const lines = [`curl -X ${endpoint.method} ${origin}${endpoint.path}`, `  -H "Authorization: Bearer <토큰>"`];
+  if (endpoint.path.startsWith("/mcp/inbox")) lines.push(`  -H "X-Agent-Id: <이름>"`);
   if (endpoint.example) {
     const compact = JSON.stringify(JSON.parse(endpoint.example));
     lines.push(`  -H "Content-Type: application/json"`, `  -d '${compact}'`);
@@ -419,10 +474,10 @@ function paramLines(title: string, params: ApiParam[] | undefined): string[] {
 export function sectionLines(section: ApiSection, origin: string): string[] {
   const out = [`## ${section.title}`, ""];
   for (const ep of section.endpoints) {
-    out.push(`### ${ep.method} ${ep.path}${ep.adminOnly ? " (관리자 전용)" : ""}`, ep.summary);
+    out.push(`### ${ep.method} ${ep.path}${ep.adminOnly ? " (관리자 전용)" : ""}${ep.webOnly ? " (웹 전용: 토큰으로는 부를 수 없음)" : ""}`, ep.summary);
     if (ep.description) out.push(ep.description);
     out.push(...paramLines("Query", ep.query), ...paramLines("Body (JSON)", ep.body));
-    if (ep.example) out.push("", curlFor(ep, origin));
+    if (ep.example && !ep.webOnly) out.push("", curlFor(ep, origin));
     out.push("", "응답:", API_RESPONSES[ep.id], "");
   }
   return out;

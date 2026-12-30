@@ -8,8 +8,8 @@ const ORIGIN = "https://folio.example.com";
 const endpoints = API_SECTIONS.flatMap((s) => s.endpoints);
 
 describe("API docs", () => {
-  test("every address is the memory API through the server, or the inbox", () => {
-    for (const ep of endpoints) {
+  test("every address a token may call is the memory API through the server, or the inbox", () => {
+    for (const ep of endpoints.filter((e) => !e.webOnly)) {
       expect(ep.path.startsWith("/memory/") || ep.path.startsWith("/mcp/inbox")).toBe(true);
     }
   });
@@ -54,6 +54,21 @@ describe("API docs", () => {
     expect(curlFor(recall, ORIGIN)).toContain(`-H "Authorization: Bearer <토큰>"`);
   });
 
+  test("an inbox call says who is asking; a memory call may leave it out", () => {
+    const curl = (id: string) => curlFor(endpoints.find((e) => e.id === id)!, ORIGIN);
+    expect(curl("inbox-send")).toContain('-H "X-Agent-Id: <이름>"');
+    expect(curl("recall")).not.toContain("X-Agent-Id");
+  });
+
+  test("the addresses only a browser may call are the ones the server keeps from tokens", () => {
+    expect(endpoints.filter((e) => e.webOnly).map((e) => `${e.method} ${e.path}`)).toEqual([
+      "POST /api/tokens",
+      "POST /api/inbox/agents",
+      "POST /api/inbox/agents/{agent}/retire",
+      "POST /api/inbox/agents/{agent}/restore",
+    ]);
+  });
+
   test("admin-only addresses are the ones the memory service guards", () => {
     expect(endpoints.filter((e) => e.adminOnly).map((e) => `${e.method} ${e.path}`)).toEqual([
       "GET /memory/api/memory/cards",
@@ -73,6 +88,12 @@ describe("buildLlmsTxt", () => {
 
   test("mentions every endpoint", () => {
     for (const ep of endpoints) expect(text).toContain(`### ${ep.method} ${ep.path}`);
+  });
+
+  test("tells an agent to say its name, and shows no curl for what a token cannot call", () => {
+    expect(text).toContain("X-Agent-Id");
+    expect(text).toContain("X-Agent-Tool");
+    expect(text).not.toContain(`curl -X POST ${ORIGIN}/api/`);
   });
 
   test("only ever holds the token placeholder, and no address but the given site", () => {

@@ -70,7 +70,8 @@ function ParamTable({ title, params }: { title: string; params?: ApiParam[] }) {
 }
 
 function EndpointCard({ endpoint, origin }: { endpoint: ApiEndpoint; origin: string }) {
-  const detailed = Boolean(endpoint.query || endpoint.body || endpoint.example);
+  // No curl for an address that takes no token.
+  const detailed = !endpoint.webOnly && Boolean(endpoint.query || endpoint.body || endpoint.example);
   return (
     <article
       id={endpoint.id}
@@ -80,6 +81,7 @@ function EndpointCard({ endpoint, origin }: { endpoint: ApiEndpoint; origin: str
         <Badge variant={METHOD_VARIANT[endpoint.method]}>{endpoint.method}</Badge>
         <code className="font-mono text-sm break-all text-fg">{endpoint.path}</code>
         {endpoint.adminOnly ? <Badge>관리자 전용</Badge> : null}
+        {endpoint.webOnly ? <Badge>웹 전용</Badge> : null}
       </div>
       <p className="text-sm text-fg">{endpoint.summary}</p>
       {endpoint.description ? <p className="text-sm text-fg-muted">{endpoint.description}</p> : null}
