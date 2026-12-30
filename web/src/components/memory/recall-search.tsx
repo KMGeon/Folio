@@ -156,11 +156,11 @@ function Score({ result: r }: { result: RecallResult }) {
 /** The notes a page was found by. The page is a summary: the exact number or date is often only in these. */
 function EvidenceNotes({ notes }: { notes: RecallEvidence[] }) {
   return (
-    <ul aria-label="근거 메모" className="flex flex-col gap-1.5 border-l border-line pl-3">
+    <ul aria-label="근거 노트" className="flex flex-col gap-1.5 border-l border-line pl-3">
       {notes.map((n) => (
         <li key={n.id} className="flex flex-col gap-0.5">
           {/* The day in the server's time zone, like every other time on screen. */}
-          <span className="text-[12px] text-fg-faint">근거 메모{n.date ? ` · ${formatDateTime(n.date).slice(0, 10)}` : ""}</span>
+          <span className="text-[12px] text-fg-faint">근거 노트{n.date ? ` · ${formatDateTime(n.date).slice(0, 10)}` : ""}</span>
           <span className="text-sm">{n.text}</span>
         </li>
       ))}

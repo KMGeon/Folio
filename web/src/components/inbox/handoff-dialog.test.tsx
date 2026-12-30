@@ -32,7 +32,7 @@ describe("HandoffDialog", () => {
     render(<HandoffDialog open onOpenChange={vi.fn()} agents={AGENTS} initialAgent="muse" signalUrl={null} />);
     expect(screen.queryByRole("radio", { name: "가져가기 훅" })).not.toBeInTheDocument();
     expect(screen.getByText(/FOLIO_INBOX_SIGNAL_URL/)).toBeInTheDocument();
-    // Muse would suit the pull hook; without it the dialog starts from the first style offered.
+    // An unknown agent would start from the pull hook; without it the dialog starts from the first style offered.
     expect(doc()).toContain("(muse · Claude Code 플러그인)");
     expect(screen.getAllByRole("radio").map((r) => r.textContent)).toEqual(["Claude Code 플러그인", "Codex 플러그인", "웹훅"]);
   });
@@ -60,14 +60,14 @@ describe("HandoffDialog", () => {
     expect(doc()).toContain("folio-inbox");
   });
 
-  test("a Mac's Claude Code starts from the plugin guide", async () => {
+  test("a computer's Claude Code can take the plugin guide", async () => {
     render(<HandoffDialog open onOpenChange={vi.fn()} agents={AGENTS} initialAgent={null} signalUrl={SIGNAL} />);
     const name = screen.getByRole("textbox", { name: "에이전트 이름" });
     await userEvent.clear(name);
-    await userEvent.type(name, "macbook");
+    await userEvent.type(name, "laptop");
     await userEvent.click(screen.getByRole("radio", { name: "Claude Code 플러그인" }));
-    expect(doc()).toContain("(macbook · Claude Code 플러그인)");
-    expect(doc()).toContain("맥북의 Claude Code");
+    expect(doc()).toContain("(laptop · Claude Code 플러그인)");
+    expect(doc()).toContain("이 컴퓨터의 Claude Code");
   });
 
   test("the copy button copies the whole document", async () => {

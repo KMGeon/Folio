@@ -6,7 +6,6 @@ import {
   displayName,
   firstLine,
   lastReadVia,
-  matchesAgent,
   orderAgents,
   statusLabel,
   suggestStyle,
@@ -64,16 +63,6 @@ describe("statusLabel", () => {
   });
 });
 
-describe("matchesAgent", () => {
-  test("keeps letters from or to the agent, everything without one", () => {
-    const m = { from_agent: "me", to_agent: "muse" };
-    expect(matchesAgent(m, null)).toBe(true);
-    expect(matchesAgent(m, "me")).toBe(true);
-    expect(matchesAgent(m, "muse")).toBe(true);
-    expect(matchesAgent(m, "hermes")).toBe(false);
-  });
-});
-
 describe("summarize", () => {
   test("adds up unread letters, live agents and webhooks", () => {
     const s = summarize({
@@ -104,7 +93,6 @@ describe("suggestStyle", () => {
   test("a webhook wins, then the name, then the search badge", () => {
     const hook = { url: "https://h", created_at: "", last_status: null, last_delivered_at: null };
     expect(suggestStyle({ name: "claude-code", webhook: hook })).toBe("webhook");
-    expect(suggestStyle({ name: "Muse", webhook: null })).toBe("pull");
     expect(suggestStyle({ name: "hermes-mini", webhook: null })).toBe("webhook");
     expect(suggestStyle({ name: "claude-code", webhook: null })).toBeNull();
   });
