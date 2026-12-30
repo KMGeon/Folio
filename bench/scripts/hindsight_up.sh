@@ -14,6 +14,6 @@ sh -c '
     -e HINDSIGHT_API_LLM_PROVIDER=openai -e HINDSIGHT_API_LLM_API_KEY="$OPENAI_API_KEY" \
     -e HINDSIGHT_API_LLM_MODEL=gpt-4.1-mini \
     -v '"$ROOT"'/bench/.state/hindsight-pg0:/home/hindsight/.pg0 `# allow-public: Hindsight 이미지 안 경로` \
-    images.hindsight.ai/hindsight:latest >/dev/null'
+    images.hindsight.ai/hindsight:1.3.3 >/dev/null'
 for _ in $(seq 180); do curl -sf http://127.0.0.1:8888/health >/dev/null 2>&1 && break; sleep 2; done
 curl -sf http://127.0.0.1:8888/health >/dev/null && echo "hindsight: up at http://127.0.0.1:8888" || { echo "hindsight: not healthy, docker logs $NAME"; exit 1; }
