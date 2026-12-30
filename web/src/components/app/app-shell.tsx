@@ -18,7 +18,7 @@ import { isSignedOut } from "@/lib/api/client";
 import { useInboxUnread } from "@/lib/api/inbox";
 import { useLoginMethods } from "@/lib/api/auth";
 import { logout as endSession, useMeQuery, type Me } from "@/lib/api/me";
-import { BRIEF_LIMIT, SHARED_SCOPE, useBriefs, useMemoryStats } from "@/lib/api/memory";
+import { SHARED_SCOPE, briefLimit, useBriefs, useMemoryStats } from "@/lib/api/memory";
 import { HOME_PATH } from "@/lib/auth-routes";
 import { formatNumber, formatRelative } from "@/lib/format";
 import { carryProfile, hasProfileParam } from "@/lib/profile-param";
@@ -287,8 +287,9 @@ function MemoryStatus() {
   // The cache may hold both before this part hydrates; the server render never does.
   const hydrated = useHydrated();
   if (!hydrated || (!briefs && !stats)) return null;
-  const used = briefs?.scopes.find((s) => s.scope === SHARED_SCOPE)?.body.length ?? 0;
-  const limit = briefs?.limit ?? BRIEF_LIMIT;
+  const shared = briefs?.scopes.find((s) => s.scope === SHARED_SCOPE);
+  const used = shared?.body.length ?? 0;
+  const limit = briefLimit(briefs, shared);
   return (
     <div className="shrink-0">
       {/* As tall as the window leaves room for: at 640px nothing scrolls. */}

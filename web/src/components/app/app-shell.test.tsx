@@ -18,6 +18,7 @@ const state = vi.hoisted(() => ({
   total: 7366 as number | null,
   unread: undefined as number | undefined,
   password: false,
+  sharedLimit: undefined as number | undefined,
 }));
 
 const spies = vi.hoisted(() => ({
@@ -44,10 +45,10 @@ vi.mock("@/lib/api/auth", () => ({
   useLoginMethods: () => ({ isPending: false, isError: false, data: { google: !state.password, password: state.password, setup_required: false } }),
 }));
 
-vi.mock("@/lib/api/memory", () => ({
-  BRIEF_LIMIT: 6000,
+vi.mock("@/lib/api/memory", async (original) => ({
   SHARED_SCOPE: "shared",
-  useBriefs: () => ({ data: { limit: 6000, scopes: [{ scope: "shared", body: "가".repeat(3000) }] } }),
+  briefLimit: (await original<typeof import("@/lib/api/memory")>()).briefLimit,
+  useBriefs: () => ({ data: { limit: 6000, scopes: [{ scope: "shared", body: "가".repeat(1500), limit: state.sharedLimit }] } }),
   useProfiles: () => ({ data: state.profiles }),
   useMemoryStats: () => {
     spies.summary();
@@ -324,8 +325,14 @@ describe("AppShell", () => {
   });
 
   test("the foot of the side menu says how full the shared brief is", () => {
-    renderShell();
+    state.sharedLimit = 3000;
+    const { unmount } = renderShell();
     expect(screen.getByText("공용 브리프").parentElement).toHaveTextContent("50%");
+    unmount();
+    // An older memory server sends no limit per scope: the common one is used.
+    state.sharedLimit = undefined;
+    renderShell();
+    expect(screen.getByText("공용 브리프").parentElement).toHaveTextContent("25%");
   });
 
   test("the top bar looks a word up in the memories, except on the memory screen", async () => {
