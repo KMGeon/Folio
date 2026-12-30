@@ -22,10 +22,12 @@ def test_problems_names_a_broken_case():
         "kind": "틀린 사례",
         "set": "tune",
         "use": [["없는-페이지", 100]],
+        "hide": ["work/없음"],
         "dreams": [{"notes": [{}], "marks": [], "where": [["(", "x"]], "ㅁ": 1}],
     }
     got = "\n".join(dream_eval.problems([case], {}, [{}] * 20))
     assert "선반에 없는 페이지" in got and "모르는 칸 ㅁ" in got and "marks는 노트마다" in got and "정규식이 틀렸다" in got
+    assert "hide에 적은 work/없음" in got and "hide는 페이지가" in got
 
 
 def test_cut_keeps_whole_lines_and_drops_a_trailing_heading():
@@ -66,18 +68,22 @@ def test_every_page_case_runs_to_the_end_with_the_fake_model(app, monkeypatch):
     mine = [c for c in cases if c["area"] == "pages" and c["set"] != "facts"]
     real, recorder = app.llm.dream, SimpleNamespace(mine=SimpleNamespace(calls=[]))  # 실제 평가에서는 ClaudeCli가 부른 기록을 남긴다
 
-    def recording(*a, **k):
-        out, usage = real(*a, **k)
-        recorder.mine.calls.append(
-            {"models": ["fake"], "session": "", "tries": 1, "answer": out.model_dump(), "in": 0, "out": 0, "asked": 0}
-        )
+    def recording(profile, eps, pages, *a, **k):
+        out, usage = real(profile, eps, pages, *a, **k)
+        shown = [f"{p['type']}/{p['slug']}" for p in pages if p["full"]]
+        call = {"models": ["fake"], "session": "", "tries": 1, "answer": out.model_dump(), "in": 0, "out": 0, "asked": 0, "shown": shown}
+        recorder.mine.calls.append(call)
         return out, usage
 
     monkeypatch.setattr(app.llm, "dream", recording)
+    monkeypatch.setattr(dream_eval.dream, "_near_pages", dream_eval.dream._near_pages)  # hide_pages가 바꿔 끼운 것을 시험 뒤에 되돌린다
+    dream_eval.hide_pages()
     runs = [dream_eval.run_case(app, recorder, c, f"t{i}", shelf, library) for i, c in enumerate(mine)]
     assert runs and not [r["error"] for r in runs if "error" in r]
     many = [r for r, c in zip(runs, mine, strict=True) if c.get("library")]
     assert many and all(len(r["steps"][-1]["pages"]) > 15 for r in many)
     assert all(r["unread"] == 0 for r in runs)
+    blind = [(r, c["hide"]) for r, c in zip(runs, mine, strict=True) if c.get("hide")]
+    assert blind and all(not set(hide) & set(r["calls"][0]["shown"]) for r, hide in blind)  # hide에 적은 페이지는 본문 없이 보였다
     text = dream_eval.report(runs)
     assert "페이지 사례 맞음" in text and "옛 줄" in text

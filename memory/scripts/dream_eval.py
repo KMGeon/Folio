@@ -14,6 +14,7 @@
 - 미리 있는 페이지: `pages`([종류, slug, 제목, 본문]), `use`([선반 이름, 글자 수]: 페이지 사례 파일의 `shelf`에서 그 글자 수까지 앞에서부터),
   `library`(true면 `library`의 페이지 24장을 모두 둔다. 페이지가 15장을 넘어 본문이 다 보이지 않는 상황이 된다).
   미리 둔 페이지는 운영처럼 색인한다 (가짜 임베딩. 가까운 페이지는 글자가 겹치는 만큼으로 정해진다).
+  `hide`(페이지 이름 목록: 이 페이지들은 어느 노트와도 가깝지 않은 것으로 쳐서, 처음 물을 때 본문 없이 제목과 요약만 보인다).
 - `dreams`: 차례로 돌리는 드림. `notes`의 `session`을 적지 않으면 드림마다 다른 세션이다.
   프로필: `active`·`candidate`·`replaced`(그 상태의 줄 수), `up`(본문에 있어야 하는 줄 [정규식, 구역]), `not`(본문에 없어야 하는 정규식),
   `same`(본문이 그대로).
@@ -144,6 +145,26 @@ def body_of(lines: list[list[str]]) -> str:
         mine = [f"- {body}" for s, status, _, body in lines if s == section and status == "active"]
         out += [f"## {title}", *mine] if mine else []
     return "\n".join(out)
+
+
+HIDDEN: dict[str, set[str]] = {}  # 계정 → 처음 물을 때 본문을 보여 주지 않을 페이지 이름 (사례의 hide)
+
+
+def hide_pages() -> None:
+    """드림이 노트마다 가까운 페이지를 고를 때 HIDDEN의 페이지를 빼게 한다 (한 번만 부른다).
+
+    가짜 임베딩은 글자가 겹치면 가깝다고 보아, 사례가 바라는 "본문이 안 보이는 페이지"를 저절로 만들기 어렵다."""
+    real = dream._near_pages
+
+    def near(s, account: str, profile: str, episode_ids: list[int]) -> dict[int, set[int]]:
+        out = real(s, account, profile, episode_ids)
+        names = HIDDEN.get(account)
+        if not names:
+            return out
+        gone = {p.id for p in s.scalars(select(Page).where(Page.account == account)) if f"{p.type}/{p.slug}" in names}
+        return {e: pages - gone for e, pages in out.items()}
+
+    dream._near_pages = near
 
 
 def cut(lines: list[str], chars: int) -> str:
@@ -309,7 +330,7 @@ def misplaced(calls: list[dict], notes: list[int]) -> tuple[int, int]:
     for c in calls:
         a = c["answer"]
         ids = [i for w in a["writes"] for i in set(w["episode_ids"])]
-        ids += [k["episode_id"] for k in a["already_known"]] + a["kept"] + a["held"]
+        ids += [k["episode_id"] for k in [*a["already_known"], *a.get("need_body", [])]] + a["kept"] + a["held"]
         twice += len({i for i in ids if ids.count(i) > 1})
         placed.update(ids)
     return len(set(notes) - placed), twice
@@ -320,6 +341,7 @@ def run_case(app: container.App, llm: Any, case: dict, name: str, shelf: dict, l
     llm.mine.calls = calls = []
     account = f"eval-{name}"
     prepare(app, account, case, stocked(case, shelf, library))
+    HIDDEN[account] = set(case.get("hide", []))
     out: dict[str, Any] = {"name": name, "kind": case["kind"], "set": case["set"], "area": case["area"]}
     out |= {"bad": [], "pages_bad": [], "steps": [], "seen": []}
     days = len(case["dreams"])
@@ -414,6 +436,9 @@ def problems(cases: list[dict], shelf: dict, library: list[dict]) -> list[str]:
         pages = stocked({**c, "use": [u for u in c.get("use", []) if u[0] in shelf]}, shelf, library)
         out += [f"{name}: 선반에 없는 페이지 {u[0]}" for u in c.get("use", []) if u[0] not in shelf]
         keys = [f"{p['type']}/{p['slug']}" for p in pages]
+        out += [f"{name}: hide에 적은 {k}는 미리 둔 페이지가 아니다" for k in c.get("hide", []) if k not in keys]
+        if c.get("hide") and len(pages) <= dream.FULL_PAGES:
+            out.append(f"{name}: hide는 페이지가 {dream.FULL_PAGES}장을 넘을 때만 쓴다 (그보다 적으면 드림이 모든 본문을 보여 준다)")
         out += [f"{name}: 같은 페이지를 두 번 둔다 {k}" for k in sorted({k for k in keys if keys.count(k) > 1})]
         out += [
             f"{name}: {p['slug']} 본문이 {len(p['current']):,}자다 (한도 {dream.MAX_CURRENT:,}자)"
@@ -502,6 +527,7 @@ def main() -> int:
     with flow_eval.temp_database() as url, tempfile.TemporaryDirectory() as cwd:
         app = flow_eval.build_app(url, real=False)
         app.llm = llm = ClaudeCli(a.model, cwd)
+        hide_pages()
         try:
             with ThreadPoolExecutor(a.parallel) as ex:
                 runs = list(ex.map(lambda x: run_case(app, llm, x[0], x[1], shelf, library), todo))
