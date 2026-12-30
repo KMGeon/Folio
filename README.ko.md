@@ -62,7 +62,7 @@ claude plugin marketplace add KMGeon/Folio
 claude plugin install folio-memory@folio-memory
 ```
 
-**3. 토큰을 만들어 로그인합니다.** 방법은 [빠른 시작](docs/guide/quickstart.md)에 이어집니다. 다른 에이전트는 [에이전트 붙이기](docs/guide/integrations.md)를 보세요.
+**3. 토큰을 만들어 로그인합니다.** 방법은 [빠른 시작](docs/guide/quickstart.md)에 이어집니다. 토큰은 하나면 됩니다. 에이전트를 더 붙일 때는 같은 토큰을 쓰고 이름만 다르게 정합니다. 방법은 [에이전트 붙이기](docs/guide/integrations.md)를 보세요.
 
 > [!IMPORTANT]
 > 기억은 내 서버에 저장되지만, 정리와 검색을 위해 **대화와 기억의 글이 내가 고른 AI 회사로 전송됩니다**.
@@ -88,9 +88,9 @@ claude plugin install folio-memory@folio-memory
   <img src="docs/assets/inbox.gif" width="100%" alt="두 에이전트의 우편함 사이를 다람쥐가 편지를 들고 오가는 움직이는 그림">
 </p>
 
-복사해서 나르던 내용을 [우편함](docs/guide/inbox.md)으로 보냅니다. 답장이 오면 쉬던 세션이 이어서 일합니다.
+복사해서 나르던 내용을 [우편함](docs/guide/inbox.md)으로 보냅니다. 에이전트의 이름이 곧 주소입니다. 답장이 오면 쉬던 세션이 이어서 일합니다.
 
-> "hermes한테 배포 설정 바뀐 거 확인해 달라고 보내줘"
+> "home-server한테 배포 설정 바뀐 거 확인해 달라고 보내줘"
 
 ## mem0와 무엇이 다른가
 

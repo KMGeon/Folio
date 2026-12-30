@@ -62,7 +62,7 @@ claude plugin marketplace add KMGeon/Folio
 claude plugin install folio-memory@folio-memory
 ```
 
-**3. 创建令牌并登录。** 后续步骤见[快速开始](docs/guide/quickstart.md)。其他代理请看[接入代理](docs/guide/integrations.md)。
+**3. 创建令牌并登录。** 后续步骤见[快速开始](docs/guide/quickstart.md)。一个令牌就够了：再接入代理时，沿用同一个令牌，只换一个名字。方法见[接入代理](docs/guide/integrations.md)。
 
 > [!IMPORTANT]
 > 记忆保存在你自己的服务器上，但为了整理和搜索，**对话和记忆的文字会发送给你选择的 AI 服务商**。
@@ -88,9 +88,9 @@ claude plugin install folio-memory@folio-memory
   <img src="docs/assets/inbox.gif" width="100%" alt="松鼠带着信件在两个代理的信箱之间来回奔跑的动画">
 </p>
 
-不用再从一个窗口复制到另一个窗口，用[信箱](docs/guide/inbox.md)寄过去就好。收到回信后，休息中的会话会接着工作。
+不用再从一个窗口复制到另一个窗口，用[信箱](docs/guide/inbox.md)寄过去就好。代理的名字就是地址。收到回信后，休息中的会话会接着工作。
 
-> “给 hermes 写信，请它确认一下改过的部署设置”
+> “给 home-server 写信，请它确认一下改过的部署设置”
 
 ## 与 mem0 有什么不同
 

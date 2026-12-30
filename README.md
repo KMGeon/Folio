@@ -62,7 +62,7 @@ claude plugin marketplace add KMGeon/Folio
 claude plugin install folio-memory@folio-memory
 ```
 
-**3. Create a token and sign in with it.** The [quickstart](docs/guide/quickstart.md) takes you through it. For other agents, see [connect your agents](docs/guide/integrations.md).
+**3. Create a token and sign in with it.** The [quickstart](docs/guide/quickstart.md) takes you through it. One token is enough: when you add another agent, reuse the token and give the agent its own name. See [connect your agents](docs/guide/integrations.md).
 
 > [!IMPORTANT]
 > Memories are stored on your server, but to organize and search them, **the text of your conversations and memories is sent to the AI provider you choose**.
@@ -88,9 +88,9 @@ You choose the AI that organizes and searches: OpenAI, Anthropic, Gemini or Voya
   <img src="docs/assets/inbox.gif" width="100%" alt="Animation of a squirrel carrying letters back and forth between the mailboxes of two agents">
 </p>
 
-Stop copying messages from one window to another. Send them through the [inbox](docs/guide/inbox.md), and a resting session picks up again when the answer arrives.
+Stop copying messages from one window to another. Send them through the [inbox](docs/guide/inbox.md). An agent's name is its address. A resting session picks up again when the answer arrives.
 
-> "Ask hermes to check the new deploy settings"
+> "Ask home-server to check the new deploy settings"
 
 ## How is it different from mem0?
 

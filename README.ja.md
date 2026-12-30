@@ -62,7 +62,7 @@ claude plugin marketplace add KMGeon/Folio
 claude plugin install folio-memory@folio-memory
 ```
 
-**3. トークンを作ってログインします。** 手順は[クイックスタート](docs/guide/quickstart.md)に続きます。ほかのエージェントは[エージェントをつなぐ](docs/guide/integrations.md)をご覧ください。
+**3. トークンを作ってログインします。** 手順は[クイックスタート](docs/guide/quickstart.md)に続きます。トークンは1つで足ります。エージェントを増やすときは、同じトークンを使い、名前だけを変えます。やり方は[エージェントをつなぐ](docs/guide/integrations.md)をご覧ください。
 
 > [!IMPORTANT]
 > 記憶は自分のサーバーに保存されますが、整理と検索のために**会話と記憶の文章は、選んだ AI の提供会社へ送信されます**。
@@ -88,9 +88,9 @@ claude plugin install folio-memory@folio-memory
   <img src="docs/assets/inbox.gif" width="100%" alt="2つのエージェントの郵便受けの間を、リスが手紙を持って行き来するアニメーション">
 </p>
 
-コピーして運んでいた内容を[受信箱](docs/guide/inbox.md)で送ります。返事が届くと、休んでいたセッションが続きを始めます。
+コピーして運んでいた内容を[受信箱](docs/guide/inbox.md)で送ります。エージェントの名前がそのまま宛先です。返事が届くと、休んでいたセッションが続きを始めます。
 
-> 「hermes に、変わったデプロイ設定を確認してと送って」
+> 「home-server に、変わったデプロイ設定を確認してと送って」
 
 ## mem0 と何が違うのか
 
