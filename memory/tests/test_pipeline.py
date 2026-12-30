@@ -62,9 +62,9 @@ def test_full_flow(client, app, admin_h):
         "/api/sessions/s1/lines",
         headers=admin_h,
         json={
-            "repo": "folio-ai",
+            "repo": "shop",
             "lines": lines(
-                "[work/folio-deploy] folio 배포는 oracle 서버에서 docker compose로 한다",
+                "[work/folio-deploy] folio 배포는 main 서버에서 docker compose로 한다",
                 "[entity/me] 사용자님은 한국어 답변을 선호한다",
                 "이거 어떻게 하지?",
                 "일회성: 어제 빌드 캐시 오류는 재시도로 해결",
@@ -78,7 +78,7 @@ def test_full_flow(client, app, admin_h):
         client.post(
             "/api/sessions/s1/lines",
             headers=admin_h,
-            json={"repo": "folio-ai", "lines": lines("[work/folio-deploy] folio 배포는 oracle 서버에서 docker compose로 한다")},
+            json={"repo": "shop", "lines": lines("[work/folio-deploy] folio 배포는 main 서버에서 docker compose로 한다")},
         ).json()["inserted"]
         == 0
     )
@@ -99,11 +99,11 @@ def test_full_flow(client, app, admin_h):
     assert {m["outcome"]: m["n"] for m in marks} == {"held": 1, "kept": 1, "used": 2}
 
     # 기본 검색: 페이지가 나오고, used 노트는 숨김, kept·held 노트는 나옴
-    res = q(app, "folio 배포 oracle docker compose")
+    res = q(app, "folio 배포 main docker compose")
     assert res[0]["source_type"] == "page" and res[0]["page"] == "work/folio-deploy"
     assert not any(r["source_type"] == "episode" and "docker compose" in r["text"] for r in res)
     assert any(r["include"] for r in [{"include": "근거" not in x["text"]} for x in res])
-    evid = q(app, "folio 배포 oracle docker compose", include_evidence=True, top_k=10)
+    evid = q(app, "folio 배포 main docker compose", include_evidence=True, top_k=10)
     assert any(r["source_type"] == "episode" and "docker compose" in r["text"] for r in evid)
     kept = q(app, "빌드 캐시 오류 재시도", top_k=10)
     assert any(r["kept"] for r in kept)
@@ -112,7 +112,7 @@ def test_full_flow(client, app, admin_h):
     client.post(
         "/api/sessions/s2/lines",
         headers=admin_h,
-        json={"repo": "folio-ai", "lines": lines("[work/folio-deploy] folio 배포 전에 alembic upgrade를 먼저 돌린다", start=10)},
+        json={"repo": "shop", "lines": lines("[work/folio-deploy] folio 배포 전에 alembic upgrade를 먼저 돌린다", start=10)},
     )
     worker.drain(app)
     page = client.get("/api/memory/pages/work/folio-deploy", headers=admin_h).json()

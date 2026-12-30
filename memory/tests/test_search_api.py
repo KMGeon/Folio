@@ -59,8 +59,8 @@ def test_keyword_search_ignores_case(app):
 
 def test_repo_boost(app):
     ep(app, "배포 스크립트는 deploy.sh 를 쓴다", "a", repo="other-repo")
-    b = ep(app, "배포 스크립트는 deploy.sh 를 쓴다 ", "b", repo="folio-ai")
-    res = search.search(app, account="acct", profiles=["personal"], include_shared=False, query="배포 스크립트 deploy.sh", repo="folio-ai")[
+    b = ep(app, "배포 스크립트는 deploy.sh 를 쓴다 ", "b", repo="shop")
+    res = search.search(app, account="acct", profiles=["personal"], include_shared=False, query="배포 스크립트 deploy.sh", repo="shop")[
         "results"
     ]
     assert res[0]["source_id"] == b
@@ -75,7 +75,7 @@ def test_profile_isolation_and_lock(client, app, admin_h, make_key):
     open_key = make_key()
     r = client.post("/api/memory/recall", headers=open_key, json={"query": "코드명 블루버드", "repo": "acme-admin-back"}).json()
     assert r["profile"] == "work"
-    r = client.post("/api/memory/recall", headers=open_key, json={"query": "코드명 블루버드", "repo": "folio-ai"}).json()
+    r = client.post("/api/memory/recall", headers=open_key, json={"query": "코드명 블루버드", "repo": "shop"}).json()
     assert r["profile"] == "personal" and all(x["profile"] == "personal" for x in r["results"])
     assert client.post("/api/memory/recall", headers=open_key, json={"query": "x", "profile": "Bad!"}).status_code == 422
 
@@ -83,13 +83,13 @@ def test_profile_isolation_and_lock(client, app, admin_h, make_key):
 def test_shared_pages_need_reads_shared(client, app, make_key):
     with app.db.raw_tx() as conn:
         pid = conn.execute("""insert into memory_pages (account, profile, type, slug, title, summary, current)
-                              values ('acct', null, 'playbook', 'oracle-ssh', 'oracle ssh', '접속법', 'ssh oracle 로 접속한다') returning id""").fetchone()[
+                              values ('acct', null, 'playbook', 'server-ssh', 'server ssh', '접속법', 'ssh main 로 접속한다') returning id""").fetchone()[
             "id"
         ]
     reindex_mod.reindex(app, "acct")
     no = make_key()
     yes = make_key(reads_shared=True)
-    body = {"query": "oracle ssh 접속"}
+    body = {"query": "server ssh 접속"}
     assert not client.post("/api/memory/recall", headers=no, json=body).json()["results"]
     assert client.post("/api/memory/recall", headers=yes, json=body).json()["results"][0]["source_id"] == pid
 
@@ -144,25 +144,25 @@ def _service(agent=None, admin=True):
 
 def test_agent_manages_only_its_own_brief(client, app):
     """에이전트 토큰(관리자 계정이어도)은 자기 칸만 고친다. 공용·남의 칸은 사람(에이전트 이름 없는 세션)만."""
-    person, macbook, macmini = _service(), _service("macbook"), _service("macmini", admin=False)
+    person, laptop, home = _service(), _service("laptop"), _service("home-server", admin=False)
 
     def put(h, scope, body, base=None):
         return client.put("/api/memory/brief", headers=h, json={"scope": scope, "body": body, "base_version": base})
 
     assert put(person, "shared", "사용자님").json()["status"] == "applied"
-    assert put(macbook, "shared", "몰래 고침").status_code == 403
-    assert put(macbook, "macmini", "남의 칸").status_code == 403
-    assert put(macmini, "macmini", "맥미니는 ~/geon-lab 아래").json() == {"status": "applied", "brief_version": 1}
-    assert put(macbook, "macbook", "orca 워크트리", 0).json()["brief_version"] == 1
-    assert put(macbook, "macbook", "옛 판을 보고 고침", 0).json() == {"status": "stale"}  # 그사이 바뀜 → 덮어쓰지 않는다
+    assert put(laptop, "shared", "몰래 고침").status_code == 403
+    assert put(laptop, "home-server", "남의 칸").status_code == 403
+    assert put(home, "home-server", "집 서버는 ~/projects 아래").json() == {"status": "applied", "brief_version": 1}
+    assert put(laptop, "laptop", "워크트리마다 따로", 0).json()["brief_version"] == 1
+    assert put(laptop, "laptop", "옛 판을 보고 고침", 0).json() == {"status": "stale"}  # 그사이 바뀜 → 덮어쓰지 않는다
 
     # 칸 목록: 브리프를 받아 간 에이전트 칸이 생긴다 (memory는 server 토큰 목록을 모른다)
-    assert client.get("/api/memory/brief", headers=_service("hermes", admin=False)).json()["agent_body"] == ""
+    assert client.get("/api/memory/brief", headers=_service("research-bot", admin=False)).json()["agent_body"] == ""
     listed = {s["scope"]: s for s in client.get("/api/memory/briefs", headers=person).json()["scopes"]}
-    assert list(listed) == ["shared", "hermes", "macbook", "macmini"]
-    assert (listed["shared"]["edited_by"], listed["macbook"]["edited_by"], listed["hermes"]["edited_by"]) == ("person", "macbook", None)
-    got = client.get("/api/memory/brief", headers=macbook).json()
-    assert got == {"shared": "사용자님", "agent": "macbook", "agent_body": "orca 워크트리", "agent_version": 1}
+    assert list(listed) == ["shared", "home-server", "laptop", "research-bot"]
+    assert (listed["shared"]["edited_by"], listed["laptop"]["edited_by"], listed["research-bot"]["edited_by"]) == ("person", "laptop", None)
+    got = client.get("/api/memory/brief", headers=laptop).json()
+    assert got == {"shared": "사용자님", "agent": "laptop", "agent_body": "워크트리마다 따로", "agent_version": 1}
     with app.db.raw_tx() as conn:
         assert conn.execute("select body from memory_briefs where scope='shared' order by version desc").fetchone()["body"] == "사용자님"
 
@@ -174,7 +174,7 @@ def test_mcp_tells_the_installed_version(client, make_key):
 
 
 def test_mcp_brief_update_own_scope(client, app):
-    h = _service("macbook")
+    h = _service("laptop")
 
     def call(name, args):
         msg = {"jsonrpc": "2.0", "id": 1, "method": "tools/call", "params": {"name": name, "arguments": args}}
@@ -186,16 +186,16 @@ def test_mcp_brief_update_own_scope(client, app):
     ]
     assert {"memory_brief", "memory_brief_update"} <= set(names)
     first = json.loads(call("memory_brief", {})["content"][0]["text"])
-    assert (first["agent"], first["agent_version"]) == ("macbook", 0)
-    ok = call("memory_brief_update", {"body": "- 브라우저는 Aside", "base_version": 0})
-    assert not ok["isError"] and json.loads(ok["content"][0]["text"])["scope"] == "macbook"
+    assert (first["agent"], first["agent_version"]) == ("laptop", 0)
+    ok = call("memory_brief_update", {"body": "- 브라우저는 Firefox", "base_version": 0})
+    assert not ok["isError"] and json.loads(ok["content"][0]["text"])["scope"] == "laptop"
     stale = call("memory_brief_update", {"body": "옛 판", "base_version": 0})
     assert stale["isError"] and "다시 읽고" in stale["content"][0]["text"]
-    assert json.loads(call("memory_brief", {})["content"][0]["text"])["agent_body"] == "- 브라우저는 Aside"
+    assert json.loads(call("memory_brief", {})["content"][0]["text"])["agent_body"] == "- 브라우저는 Firefox"
 
 
 def test_episodes_api_idempotent_and_dream_scheduled(client, admin_h, app):
-    body = {"body": "postgres 는 17 버전을 쓴다", "idempotency_key": "x1", "repo": "folio-ai"}
+    body = {"body": "postgres 는 17 버전을 쓴다", "idempotency_key": "x1", "repo": "shop"}
     a = client.post("/api/memory/episodes", headers=admin_h, json=body).json()
     b = client.post("/api/memory/episodes", headers=admin_h, json=body).json()
     assert a["created"] and not b["created"] and a["id"] == b["id"]
@@ -267,10 +267,10 @@ def _related(client, key, **body):
 
 
 def test_related_neighbors_exclude_self_and_other_profiles(client, app, make_key):
-    a = ep(app, "오라클 서버 배포는 deploy.sh 스크립트로 한다", "d1")
-    b = ep(app, "오라클 서버 배포 스크립트 deploy.sh 는 CI 뒤에 돈다", "d2")
+    a = ep(app, "메인 서버 배포는 deploy.sh 스크립트로 한다", "d1")
+    b = ep(app, "메인 서버 배포 스크립트 deploy.sh 는 CI 뒤에 돈다", "d2")
     ep(app, "점심 메뉴는 김치찌개와 된장찌개", "l1")
-    ep(app, "오라클 서버 배포 deploy.sh 회사 쪽", "w1", profile="work")
+    ep(app, "메인 서버 배포 deploy.sh 회사 쪽", "w1", profile="work")
     k = make_key()
     r = _related(client, k, id=f"episode:{a}", top_k=3).json()
     assert r["source"] == f"episode:{a}" and r["profile"] == "personal"
@@ -295,13 +295,13 @@ def test_related_hidden_or_missing_source_is_404(client, app, make_key):
 def test_related_by_page_slug_and_mcp(client, app, make_key):
     with app.db.raw_tx() as conn:
         pid = conn.execute("""insert into memory_pages (account, profile, type, slug, title, summary, current)
-                              values ('acct', 'personal', 'playbook', 'oracle-ssh', 'oracle ssh', '접속법',
-                                      'ssh oracle 로 오라클 서버에 접속한다') returning id""").fetchone()["id"]
+                              values ('acct', 'personal', 'playbook', 'server-ssh', 'server ssh', '접속법',
+                                      'ssh main 로 메인 서버에 접속한다') returning id""").fetchone()["id"]
     reindex_mod.reindex(app, "acct")
-    near = ep(app, "오라클 서버 ssh 접속은 ssh oracle 별칭을 쓴다", "n")
+    near = ep(app, "메인 서버 ssh 접속은 ssh main 별칭을 쓴다", "n")
     ep(app, "주말 등산 코스는 북한산", "far")
     k = make_key()
-    r = _related(client, k, type="playbook", slug="oracle-ssh", top_k=2).json()
+    r = _related(client, k, type="playbook", slug="server-ssh", top_k=2).json()
     assert r["source"] == f"page:{pid}" and r["results"][0]["id"] == f"episode:{near}"
     msg = {"jsonrpc": "2.0", "id": 1, "method": "tools/call", "params": {"name": "memory_related", "arguments": {"id": f"page:{pid}"}}}
     out = client.post("/mcp", headers=k, json=msg).json()["result"]
@@ -337,7 +337,7 @@ def _use(app, eid, pid):
 
 def test_used_note_lifts_its_page(app):
     """페이지 요약에 없는 세부 낱말로 물어도, 그 노트를 담은 페이지가 나오고 노트 자체는 숨는다."""
-    pid = _page(app, "deploy-notes", "오라클 배포 절차를 정리한 페이지")
+    pid = _page(app, "deploy-notes", "서버 배포 절차를 정리한 페이지")
     for i in range(5):
         _page(app, f"other-{i}", f"전혀 다른 주제 {i} 점심 메뉴 기록")
     eid = ep(app, "배포 실패 코드 ZK-4471 은 헬스 체크 타임아웃", "d")
@@ -695,8 +695,8 @@ def test_a_reranked_request_is_gated_by_the_number_alone(app):
 
 
 def test_related_scores_are_similarities(client, app, make_key):
-    a = ep(app, "오라클 서버 배포는 deploy.sh 스크립트로 한다", "d1")
-    b = ep(app, "오라클 서버 배포 스크립트 deploy.sh 는 CI 뒤에 돈다", "d2")
+    a = ep(app, "메인 서버 배포는 deploy.sh 스크립트로 한다", "d1")
+    b = ep(app, "메인 서버 배포 스크립트 deploy.sh 는 CI 뒤에 돈다", "d2")
     (top, *_) = _related(client, make_key(), id=f"episode:{a}", top_k=3).json()["results"]
     assert (top["id"], top["score_kind"], top["similarity"]) == (f"episode:{b}", "similarity", top["score"])
     assert (top["keyword_hits"], top["keyword_terms"]) == (0, 0)  # 질문이 없으니 견줄 낱말도 없다
