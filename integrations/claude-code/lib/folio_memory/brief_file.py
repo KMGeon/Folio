@@ -14,6 +14,7 @@ Claude Code는 세션 시작 훅이 끝난 뒤 rules와 CLAUDE.md를 읽으므�
 
 from __future__ import annotations
 
+import contextlib
 import os
 import re
 import shutil
@@ -41,6 +42,17 @@ FILE_AGENTS = ("claude-code", "antigravity", "kimi")  # 스스로 읽는 자리�
 def path(agent: str) -> Path:
     """마지막으로 받은 글. 옛 방식(`@경로` 가져오기)이 읽고, 서버가 안 될 때 훅이 꺼내 쓴다."""
     return state_dir() / "brief" / f"{safe_name(agent)}.md"
+
+
+def copies(agent: str, name: str | None) -> list[Path]:
+    """받은 글을 남기는 우리 파일. 마지막 것이 이 이름의 글이다.
+
+    에이전트 이름을 설정했으면 이름마다 따로 둔다: 한 컴퓨터에서 같은 AI를 다른 이름으로 쓰면 에이전트 칸이 다르다.
+    CLAUDE.md가 `@경로`로 가져오는 파일은 이름이 있어도 함께 쓴다."""
+    if not name:
+        return [path(agent)]
+    mine = path(f"{agent}-{name}")
+    return [path(agent), mine] if instruction_files(agent) else [mine]
 
 
 # ── 글 만들기 ──
@@ -75,10 +87,10 @@ def render(data: dict, agent: str) -> str:
     return f"{HEADER}\n\n{text}\n" if text else HEADER + "\n"
 
 
-def last(agent: str) -> str:
-    """마지막으로 받은 글 (머리글 없이). 없으면 빈 글."""
+def last(agent: str, name: str | None = None) -> str:
+    """이 에이전트 이름으로 마지막에 받은 글 (머리글 없이). 없으면 빈 글: 다른 이름의 글을 대신 쓰지 않는다."""
     try:
-        text = path(agent).read_text("utf-8")
+        text = copies(agent, name)[-1].read_text("utf-8")
     except (OSError, ValueError):
         return ""
     text = text.split("\n", 1)[-1].strip()
@@ -127,11 +139,16 @@ def _replace(file: Path, old: bytes | None, new: bytes) -> bool:
     return True
 
 
-def write(agent: str, data: dict) -> Path:
-    """받은 글을 우리 상태 폴더에 남긴다."""
-    p = path(agent)
-    _replace(p, _read(p), render(data, agent).encode())
-    return p
+def write(agent: str, data: dict, name: str | None = None) -> dict[Path, Exception]:
+    """받은 글을 우리 상태 폴더에 남긴다. 못 쓴 파일과 이유를 돌려준다."""
+    failed: dict[Path, Exception] = {}
+    for p in copies(agent, name):
+        try:
+            _replace(p, _read(p), render(data, agent).encode())
+        except (OSError, ValueError) as e:
+            log(f"{agent} brief copy: {type(e).__name__}: {e}")
+            failed[p] = e
+    return failed
 
 
 # ── AI마다 읽는 자리 ──
@@ -168,25 +185,22 @@ def in_place(agent: str) -> bool:
         return False
 
 
-def deliver(agent: str, data: dict) -> tuple[Path | None, bool]:
+def deliver(agent: str, data: dict, name: str | None = None) -> tuple[Path | None, bool]:
     """이 AI가 읽는 자리에 쓴다. (파일, 바뀌었나). 파일이 None이면 훅이 대화에 넣어야 한다.
 
-    쓰면 안 되는 자리면 ValueError나 OSError로 이유를 알리고, 그 파일은 그대로 둔다."""
-    cache, before, failed = path(agent), None, None
-    try:
+    name: 설정한 에이전트 이름. 쓰면 안 되는 자리면 ValueError나 OSError로 이유를 알리고, 그 파일은 그대로 둔다."""
+    cache, before = path(agent), None
+    with contextlib.suppress(OSError, ValueError):
         before = _read(cache)
-        write(agent, data)
-    except (OSError, ValueError) as e:  # 상태 폴더에 못 써도 AI가 읽는 파일에는 쓴다
-        log(f"{agent} brief copy: {type(e).__name__}: {e}")
-        failed = e
+    failed = write(agent, data, name)  # 상태 폴더에 못 써도 AI가 읽는 파일에는 쓴다
     if agent not in FILE_AGENTS:
         return None, False
     file = profile_file(agent)
     if agent == "kimi":
         return file, _write_section(file, body(data, agent))
     if agent == "claude-code" and imported(agent):
-        if failed:  # 이때는 상태 폴더의 글이 AI가 읽는 파일이다
-            raise failed
+        if cache in failed:  # 이때는 상태 폴더의 글이 AI가 읽는 파일이다
+            raise failed[cache]
         if _is_ours(_read(file)):
             file.unlink()
         return cache, _read(cache) != before

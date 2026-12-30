@@ -188,9 +188,9 @@ def on_session_start(client: MemoryClient, agent: str, inp: dict) -> str | None:
         context = format_brief(data, agent)
     except (FolioMemoryError, OSError, ValueError) as e:  # 파일은 그대로 두고, 파일이 없는 에이전트에는 마지막 글을 넣는다
         log(f"{agent} brief: {type(e).__name__}: {e}")
-        return None if brief_file.in_place(agent) else _once(agent, inp, _wrap_brief(brief_file.last(agent)))
+        return None if brief_file.in_place(agent) else _once(agent, inp, _wrap_brief(brief_file.last(agent, client.config.agent)))
     try:
-        file, _ = brief_file.deliver(agent, data)
+        file, _ = brief_file.deliver(agent, data, client.config.agent)
         if file:  # 에이전트가 스스로 읽는다 → 같은 글을 두 번 넣지 않는다
             return None
     except (OSError, ValueError) as e:

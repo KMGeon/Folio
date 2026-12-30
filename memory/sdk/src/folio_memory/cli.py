@@ -88,7 +88,9 @@ def _brief(c: MemoryClient, a) -> None:
         try:
             target, added = brief_file.install(plugin, a.file)
             data = hooks.brief_for(c, plugin)
-            written = brief_file.write(plugin, data)
+            written = brief_file.path(plugin)
+            for error in brief_file.write(plugin, data).values():
+                raise error
             if brief_file.imported(plugin):
                 brief_file.deliver(plugin, data)  # 이제 CLAUDE.md로 읽으니 rules 파일을 치운다
         except (OSError, ValueError) as e:
@@ -99,7 +101,7 @@ def _brief(c: MemoryClient, a) -> None:
 
 def _profile_sync(c: MemoryClient, agent: str, as_json: bool) -> None:
     try:
-        file, changed = brief_file.deliver(agent, hooks.brief_for(c, agent))
+        file, changed = brief_file.deliver(agent, hooks.brief_for(c, agent), c.config.agent)
     except (OSError, ValueError) as e:
         raise SystemExit(f"오류: {e}") from None
     out = {"agent": agent, "file": str(file), "changed": changed}

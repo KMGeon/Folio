@@ -32,8 +32,8 @@ def home(tmp_path, monkeypatch):
 
 
 class Server(MemoryClient):
-    def __init__(self, data):
-        super().__init__(config=Config("http://x", "k"))
+    def __init__(self, data, name=None):
+        super().__init__(config=Config("http://x", "k", agent=name))
         self.data = data
 
     def brief(self, agent=None):
@@ -42,10 +42,10 @@ class Server(MemoryClient):
         return self.data
 
 
-def start(agent, data=DATA, source="startup", session="s1", **extra):
+def start(agent, data=DATA, source="startup", session="s1", name=None, **extra):
     """세션 시작 훅을 돌리고, 대화에 들어간 글을 돌려준다 (없으면 None)."""
     ids = {"conversationId": session} if agent == "antigravity" else {"session_id": session, "source": source}
-    out = hooks.run("session-start", agent, json.dumps({**ids, **extra}), Server(data))
+    out = hooks.run("session-start", agent, json.dumps({**ids, **extra}), Server(data, name))
     if agent == "antigravity":
         return out["injectSteps"][0]["systemMessage"]["systemMessage"] if out else None
     return out["hookSpecificOutput"]["additionalContext"] if out else None
@@ -194,6 +194,36 @@ def test_codex_gets_the_last_text_when_the_server_fails(answer):
     assert start("codex", answer) is None  # 받은 적이 없으면 넣을 것도 없다
     first = start("codex")
     assert start("codex", answer, session="s2") == first
+
+
+def _own(name):
+    return {"shared": SHARED, "agent": name, "agent_body": f"{name}의 지침", "agent_version": 1}
+
+
+@pytest.mark.parametrize("agent", [*FILE_AGENTS, "codex"])
+def test_two_names_of_one_tool_get_only_their_own_last_text(home, agent):
+    if agent != "codex":  # 사용자가 만든 파일이 있으면 이 AI도 대화로 받는다
+        rules(home, agent).parent.mkdir(parents=True)
+        rules(home, agent).write_text("내가 쓴 규칙\n")
+    first = {name: start(agent, _own(name), name=name) for name in ("laptop", "home-server")}
+    for name, text in first.items():
+        assert f"{name}의 지침" in text and start(agent, DOWN, session="s2", name=name) == text
+    assert start(agent, DOWN, session="s2", name="research-bot") is None  # 받아 둔 글이 없으면 남의 글을 넣지 않는다
+
+
+def test_a_name_does_not_take_the_text_kept_without_one():
+    unnamed = start("codex")
+    assert start("codex", DOWN, session="s2", name="laptop") is None
+    start("codex", _own("laptop"), name="laptop")
+    assert start("codex", DOWN, session="s3") == unnamed  # 이름을 정하지 않은 설치는 전에 받은 글 그대로
+
+
+def test_the_imported_file_is_written_with_a_name_too(home):
+    (home / ".claude").mkdir()
+    (home / ".claude" / "CLAUDE.md").write_text(f"@{brief_file.path('claude-code')}\n")
+    assert start("claude-code", _own("laptop"), name="laptop") is None
+    assert "laptop의 지침" in brief_file.path("claude-code").read_text()
+    assert not rules(home, "claude-code").exists()
 
 
 @pytest.mark.parametrize("agent", FILE_AGENTS)
