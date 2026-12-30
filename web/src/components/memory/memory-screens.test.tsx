@@ -69,7 +69,7 @@ function episode(id: number, over: Partial<Episode> = {}): Episode {
     id,
     profile: "personal",
     kind: "note",
-    body: `메모 ${id}`,
+    body: `노트 ${id}`,
     repo: null,
     agent: "claude-code",
     source: null,
@@ -126,13 +126,13 @@ describe("EpisodesView", () => {
     show({ profile: "work", kind: "note", q: "배포" });
 
     const list = await screen.findByRole("region", { name: "기억 목록" });
-    expect(await within(list).findByText("메모 4")).toBeInTheDocument();
+    expect(await within(list).findByText("노트 4")).toBeInTheDocument();
     const first = calls("GET", "/memory/api/memory/episodes")[0].url.searchParams;
     expect(Object.fromEntries(first)).toEqual({ profile: "work", kind: "note", q: "배포", limit: "50" });
     expect(calls("GET", "/memory/api/memory/episodes")[0].init.credentials).toBe("include");
 
     await userEvent.click(within(list).getByRole("button", { name: "더 보기" }));
-    expect(await within(list).findByText("메모 1")).toBeInTheDocument();
+    expect(await within(list).findByText("노트 1")).toBeInTheDocument();
     expect(calls("GET", "/memory/api/memory/episodes")[1].url.searchParams.get("before_id")).toBe("3");
     expect(within(list).getByText("마지막 기억입니다")).toBeInTheDocument();
     expect(within(list).queryByRole("button", { name: "더 보기" })).not.toBeInTheDocument();
@@ -156,11 +156,11 @@ describe("EpisodesView", () => {
   test("picking one opens it beside the list, with whether it was redacted", async () => {
     serve({
       "GET /memory/api/memory/profiles": () => PROFILES,
-      "GET /memory/api/memory/episodes": () => ({ episodes: [episode(7, { body: "비밀 메모" })], next_before_id: null }),
+      "GET /memory/api/memory/episodes": () => ({ episodes: [episode(7, { body: "비밀 노트" })], next_before_id: null }),
       "GET /memory/api/memory/episodes/7": () => ({ ...episode(7, { body: "비밀 [가림]", repo: "folio" }), redacted: true }),
     });
     const onChange = show();
-    await userEvent.click(await screen.findByRole("button", { name: /비밀 메모/ }));
+    await userEvent.click(await screen.findByRole("button", { name: /비밀 노트/ }));
     expect(onChange).toHaveBeenLastCalledWith({ id: 7 });
 
     wrap(<EpisodesView params={{ id: 7 }} onChange={vi.fn()} />);
@@ -237,13 +237,13 @@ describe("RecallSearch", () => {
     const found = await screen.findByRole("region", { name: "찾은 기억" });
     const rows = within(found).getAllByRole("listitem").filter((li) => li.parentElement?.tagName === "OL");
     expect(rows).toHaveLength(3);
-    const notes = within(within(rows[0]).getByRole("list", { name: "근거 메모" })).getAllByRole("listitem");
+    const notes = within(within(rows[0]).getByRole("list", { name: "근거 노트" })).getAllByRole("listitem");
     expect(notes.map((n) => n.textContent)).toEqual([
-      "근거 메모 · 2026-03-08결제 타임아웃은 3월 7일 장애 때문에 30초에서 47초로 바꿨다",
-      "근거 메모결제 재시도는 3번까지",
+      "근거 노트 · 2026-03-08결제 타임아웃은 3월 7일 장애 때문에 30초에서 47초로 바꿨다",
+      "근거 노트결제 재시도는 3번까지",
     ]);
-    expect(within(rows[1]).queryByRole("list", { name: "근거 메모" })).toBeNull();
-    expect(within(rows[2]).queryByRole("list", { name: "근거 메모" })).toBeNull();
+    expect(within(rows[1]).queryByRole("list", { name: "근거 노트" })).toBeNull();
+    expect(within(rows[2]).queryByRole("list", { name: "근거 노트" })).toBeNull();
   });
 
   test("a score made from the rank alone is not shown as a percentage", async () => {
@@ -327,11 +327,11 @@ describe("pages", () => {
     });
     wrap(<PagesView />);
     // The pages answer names the profile; the notes tile and table follow it.
-    const notesTab = await screen.findByRole("tab", { name: /1층 · 메모\s*1,000/ });
+    const notesTab = await screen.findByRole("tab", { name: /1층 · 노트\s*1,000/ });
     expect(screen.getByRole("tab", { name: /3층 · 브리프\s*8/ })).toBeInTheDocument();
 
     await userEvent.click(notesTab);
-    const notes = await screen.findByRole("table", { name: "메모 목록" });
+    const notes = await screen.findByRole("table", { name: "노트 목록" });
     expect(within(notes).getByRole("link", { name: /배포는 Actions로 바꿈/ })).toHaveAttribute("href", "/memories?id=7");
     expect(new URLSearchParams(calls("GET", "/memory/api/memory/episodes").at(-1)!.url.search).get("profile")).toBe("personal");
 
@@ -365,7 +365,7 @@ describe("pages", () => {
     expect(await screen.findByRole("heading", { level: 1, name: "배포" })).toBeInTheDocument();
     expect(calls("GET", "/memory/api/memory/pages/topic/deploy")[0].url.search).toBe("?profile=personal");
     expect(screen.getByText("main에 머지하면 Actions가 배포한다")).toBeInTheDocument();
-    expect(within(screen.getByRole("region", { name: "근거 메모" })).getByRole("link")).toHaveAttribute("href", "/memories?id=5");
+    expect(within(screen.getByRole("region", { name: "근거 노트" })).getByRole("link")).toHaveAttribute("href", "/memories?id=5");
 
     await userEvent.click(screen.getByRole("button", { name: "모든 버전" }));
     const all = await screen.findByRole("list", { name: "모든 버전" });

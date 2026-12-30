@@ -112,7 +112,7 @@ test.describe("기억", () => {
     await page.getByLabel("찾을 말").fill("배포");
     await page.getByRole("button", { name: "찾기" }).click();
     await expect(page.getByRole("link", { name: "주제 페이지 1" })).toBeVisible();
-    await expect(page.getByRole("list", { name: "근거 메모" })).toContainText("달면 5분 안에 나간다");
+    await expect(page.getByRole("list", { name: "근거 노트" })).toContainText("달면 5분 안에 나간다");
     expect(server.sent.at(-1)?.body).toMatchObject({ query: "배포", top_k: 20 });
   });
 
@@ -122,9 +122,9 @@ test.describe("기억", () => {
     await page.keyboard.press("Enter");
     await expect(page.getByRole("option", { name: "모든 종류" })).toBeFocused();
     await page.keyboard.press("ArrowDown");
-    await expect(page.getByRole("option", { name: "메모" })).toBeFocused();
+    await expect(page.getByRole("option", { name: "노트" })).toBeFocused();
     await page.keyboard.press("Enter");
-    await expect(page.getByRole("combobox", { name: "종류" })).toContainText("메모");
+    await expect(page.getByRole("combobox", { name: "종류" })).toContainText("노트");
     await expect(page.getByRole("combobox", { name: "종류" })).toBeFocused();
   });
 });

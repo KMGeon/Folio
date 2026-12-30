@@ -218,7 +218,7 @@ export const INSTALL_WAYS: InstallWay[] = [
             },
             {
               title: "기억 넣기",
-              description: `${KEY} 자리에 이 메모만의 이름을 넣으세요. 같은 키로 다시 보내면 한 번만 저장됩니다.`,
+              description: `${KEY} 자리에 이 노트만의 이름을 넣으세요. 같은 키로 다시 보내면 한 번만 저장됩니다.`,
               ...post("/api/memory/episodes", `{"body":"주말마다 등산을 합니다","idempotency_key":"${KEY}","kind":"note"}`),
             },
             {

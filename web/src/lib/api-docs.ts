@@ -69,13 +69,13 @@ export const API_SECTIONS: ApiSection[] = [
   {
     id: "write",
     title: "기억 넣기",
-    summary: "메모와 대화를 올립니다",
+    summary: "노트와 대화를 올립니다",
     endpoints: [
       {
         id: "episode-add",
         method: "POST",
         path: "/memory/api/memory/episodes",
-        summary: "메모(note)나 사건(event) 하나를 덧붙입니다. 지우거나 고치는 주소는 없습니다.",
+        summary: "노트(note)나 사건(event) 하나를 덧붙입니다. 지우거나 고치는 주소는 없습니다.",
         description:
           "같은 idempotency_key로 다시 보내면 새로 만들지 않고 created=false를 돌려줍니다. event를 넣으면 몇 분 뒤 드림이 주제 페이지를 고칩니다.",
         body: [
@@ -122,9 +122,9 @@ export const API_SECTIONS: ApiSection[] = [
         id: "recall",
         method: "POST",
         path: "/memory/api/memory/recall",
-        summary: "뜻으로 찾습니다. 벡터 + 키워드 검색을 섞고 다시 순위를 매겨 페이지와 메모를 돌려줍니다.",
+        summary: "뜻으로 찾습니다. 벡터 + 키워드 검색을 섞고 다시 순위를 매겨 페이지와 노트를 돌려줍니다.",
         description:
-          "페이지 결과의 evidence에는 그 페이지에 들어간 메모 가운데 질문에 맞은 것이 2개까지 들어 있습니다. 페이지 글에서 빠진 숫자와 날짜는 여기서 읽습니다. " +
+          "페이지 결과의 evidence에는 그 페이지에 들어간 노트 가운데 질문에 맞은 것이 2개까지 들어 있습니다. 페이지 글에서 빠진 숫자와 날짜는 여기서 읽습니다. " +
           "score_kind는 score가 무엇으로 만든 값인지 알려 줍니다. rerank는 재정렬 모델이 매긴 관련도이고, rank는 순위로만 만든 값이라 관련이 없어도 높습니다. " +
           "similarity(뜻이 가까운 정도, 뜻으로 찾지 못했으면 null)와 keyword_hits · keyword_terms(글에 맞은 질문 낱말 수와 질문의 낱말 수)는 min_score 판정에 쓰는 근거입니다.",
         body: [
@@ -138,7 +138,7 @@ export const API_SECTIONS: ApiSection[] = [
           },
           { name: "gate", type: "string", description: "auto(기본) 또는 score. score면 재정렬 모델이 답하지 못한 검색도 min_score와 숫자로 견줍니다(예전 방식)." },
           { name: "type", type: "string", description: "페이지 종류로 좁힙니다." },
-          { name: "include_evidence", type: "boolean", description: "페이지의 근거 메모도 함께 받습니다." },
+          { name: "include_evidence", type: "boolean", description: "페이지의 근거 노트도 함께 받습니다." },
           ...SCOPE_PARAMS,
         ],
         example: `{
@@ -157,7 +157,7 @@ export const API_SECTIONS: ApiSection[] = [
           { name: "type", type: "string", description: "기준 페이지의 종류. slug와 함께 씁니다." },
           { name: "slug", type: "string", description: "기준 페이지의 이름." },
           { name: "top_k", type: "number", description: "결과 수(기본 5, 1~20)." },
-          { name: "include_evidence", type: "boolean", description: "페이지에 들어간 근거 메모도 함께 받습니다." },
+          { name: "include_evidence", type: "boolean", description: "페이지에 들어간 근거 노트도 함께 받습니다." },
           ...SCOPE_PARAMS,
         ],
         example: `{
@@ -193,7 +193,7 @@ export const API_SECTIONS: ApiSection[] = [
         id: "page",
         method: "GET",
         path: "/memory/api/memory/pages/{type}/{slug}",
-        summary: "페이지 하나의 지금 내용, 최근 버전 10개, 근거 메모 20개.",
+        summary: "페이지 하나의 지금 내용, 최근 버전 10개, 근거 노트 20개.",
         query: SCOPE_PARAMS,
       },
       {
@@ -207,7 +207,7 @@ export const API_SECTIONS: ApiSection[] = [
         id: "episodes",
         method: "GET",
         path: "/memory/api/memory/episodes",
-        summary: "넣은 메모·사건을 최신순으로 50개씩 봅니다.",
+        summary: "넣은 노트·사건을 최신순으로 50개씩 봅니다.",
         description: "다음 쪽은 응답의 next_before_id를 before_id로 넘깁니다.",
         query: [
           { name: "profile", type: "string", description: "기억 칸으로 좁힙니다." },
@@ -221,19 +221,19 @@ export const API_SECTIONS: ApiSection[] = [
         id: "episode",
         method: "GET",
         path: "/memory/api/memory/episodes/{id}",
-        summary: "메모·사건 하나. 가려졌는지(redacted)도 알려 줍니다.",
+        summary: "노트·사건 하나. 가려졌는지(redacted)도 알려 줍니다.",
       },
       {
         id: "stats",
         method: "GET",
         path: "/memory/api/memory/stats",
-        summary: "메모·페이지 수, 칸·종류별 수, 검토할 카드 수, 마지막 드림 시각. 보류한 메모, 최근 7일 동안 뽑다가 버린 메모, 실패한 작업, 오래 끝나지 않은 드림의 수도 알려 줍니다.",
+        summary: "노트·페이지 수, 칸·종류별 수, 검토할 카드 수, 마지막 드림 시각. 보류한 노트, 최근 7일 동안 뽑다가 버린 노트, 실패한 작업, 오래 끝나지 않은 드림의 수도 알려 줍니다.",
       },
       {
         id: "profiles",
         method: "GET",
         path: "/memory/api/memory/profiles",
-        summary: "기억 칸 목록과 칸마다 메모·페이지 수.",
+        summary: "기억 칸 목록과 칸마다 노트·페이지 수.",
       },
       {
         id: "trend",
@@ -363,9 +363,9 @@ export const API_SECTIONS: ApiSection[] = [
         id: "episode-redact",
         method: "POST",
         path: "/memory/api/memory/episodes/{id}/redact",
-        summary: "메모 하나와 거기서 옮겨 적힌 페이지, 이력, 카드, 브리프, 대화 원문에서 문구를 가립니다. 되돌릴 수 없습니다.",
+        summary: "노트 하나와 거기서 옮겨 적힌 페이지, 이력, 카드, 브리프, 대화 원문에서 문구를 가립니다. 되돌릴 수 없습니다.",
         description:
-          "phrases를 비우면 그 메모와, 그 메모를 근거로 둔 나 프로필 줄을 통째로 가립니다. 그 줄이 실린 공용 브리프의 판과 카드에서도 가립니다.",
+          "phrases를 비우면 그 노트와, 그 노트를 근거로 둔 나 프로필 줄을 통째로 가립니다. 그 줄이 실린 공용 브리프의 판과 카드에서도 가립니다.",
         adminOnly: true,
         body: [
           { name: "phrases", type: "array", description: "가릴 문구 목록." },
@@ -433,7 +433,7 @@ export function buildLlmsTxt(origin: string): string {
   const base = memoryBaseUrl(origin);
   const out: string[] = [
     "# folio",
-    "> 여러 AI 에이전트가 함께 쓰는 개인 기억 저장소. 메모를 덧붙이면 드림이 주제 페이지로 정리합니다.",
+    "> 여러 AI 에이전트가 함께 쓰는 개인 기억 저장소. 노트를 덧붙이면 드림이 주제 페이지로 정리합니다.",
     "",
     "## For AI agents",
     "",

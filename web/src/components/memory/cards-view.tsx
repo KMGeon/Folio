@@ -35,7 +35,7 @@ export function CardsView() {
         title="드림"
         description={
           <>
-            드림이 새 메모로 페이지를 고치고, 합치기·나누기 같은 큰 변경도 바로 반영합니다. 공용 브리프는 승인 없이 고칩니다. 고정한 페이지는 건드리지 않습니다.
+            드림이 새 노트로 페이지를 고치고, 합치기·나누기 같은 큰 변경도 바로 반영합니다. 공용 브리프는 승인 없이 고칩니다. 고정한 페이지는 건드리지 않습니다.
             {stats.data ? ` 마지막 드림: ${stats.data.last_dream_at ? formatRelative(stats.data.last_dream_at) : "아직 없음"}.` : ""}
           </>
         }
