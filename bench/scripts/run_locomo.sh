@@ -2,9 +2,11 @@
 # OmniMemEval LoCoMo 를 한 기억 시스템에 돌린다. 답변·채점·mem0 추출은 Claude(claude-haiku-5-5), 키는 bench/.env 에서 읽는다.
 #   bench/scripts/run_locomo.sh <folio|mem0oss|hindsight> <version> [run_locomo_eval.sh 옵션...]
 #   LOCOMO_DATA=data/locomo/locomo_pilot1.json bench/scripts/run_locomo.sh folio pilot1 --to-step 1
+# 채점 도구 폴더는 ~/OmniMemEval. 다른 곳에 받았으면 OMNIMEMEVAL_DIR 로 바꾼다.
 set -euo pipefail
 ROOT="$(cd "$(dirname "$0")/../.." && pwd)"
-OMNI="${OMNIMEMEVAL_DIR:-$HOME/orca/bench/OmniMemEval}"
+OMNI="${OMNIMEMEVAL_DIR:-$HOME/OmniMemEval}"
+[[ -d "$OMNI" ]] || { echo "채점 도구 폴더가 없습니다: $OMNI (받은 곳을 OMNIMEMEVAL_DIR 로 정해 주세요)"; exit 1; }
 LIB="$1"; VERSION="$2"; shift 2
 ENV_FILE="$ROOT/bench/omnimemeval/env/.env.$LIB${VARIANT:+-$VARIANT}"
 [[ -f "$ENV_FILE" ]] || { echo "no env file: $ENV_FILE"; exit 1; }
