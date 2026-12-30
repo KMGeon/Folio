@@ -5,8 +5,8 @@
 그런 답이 나온 노트는 그 페이지를 본문으로 보여 주며 같은 실행에서 한 번 더 묻고, 그래도 반영하지 못하면 보류한다.
 
 카드(합치기·나누기·이름 바꾸기·공용 승격)도 드림이 끝나면 바로 반영한다 (`dream_auto_apply`).
-브리프 카드(`brief_edit`)는 서로 다른 노트 5개 이상(`BRIEF_MIN_EVIDENCE`)을 근거로 댄 것만 만들고 (공용 칸은 주인이 직접 한 말만 센다),
-에이전트 칸 카드는 바로 반영하지만 공용 칸 카드는 모든 에이전트가 따르는 주인의 지침이라 사람이 승인해야 반영한다.
+에이전트 칸 브리프 카드(`brief_edit`)는 서로 다른 노트 5개 이상(`BRIEF_MIN_EVIDENCE`)을 근거로 댄 것만 만든다.
+공용 칸은 '나 프로필'이라 카드가 아니라 `profile_ops`로 고친다: 모델은 할 일만 내고, 받을지는 코드가 정한다 (profile_lines.py).
 고정(pinned) 페이지는 드림도 카드도 건드리지 않는다."""
 
 from __future__ import annotations
@@ -27,6 +27,7 @@ from folio_memory_server.db.models import Card, Chunk, Episode, EpisodeMark, Pag
 from folio_memory_server.ingest import chunks
 from folio_memory_server.pages import briefs as brief_ops
 from folio_memory_server.pages import cards as card_ops
+from folio_memory_server.pages import profile_lines, profile_store
 from folio_memory_server.pages.schemas import OWNER_SLUGS, SHARED
 from folio_memory_server.providers.base import OutputTruncated
 from folio_memory_server.providers.llm.schemas import (
@@ -45,7 +46,7 @@ MAX_EPISODES = 150
 FULL_PAGES = 15  # 모델 호출 한 번에 본문까지 보여 주는 페이지 수 (나머지는 제목과 요약만)
 NEAR_CHUNKS = 3  # 노트마다 가까운 페이지로 치는 페이지 조각 수
 EVIDENCE_PER_PAGE = 20  # 브리프 근거로 고를 수 있게 페이지마다 보여 주는 예전 노트 id 수
-BRIEF_PROFILE = "personal"  # 브리프 카드를 낼 수 있는 유일한 프로필 (확정 C4)
+BRIEF_PROFILE = profile_store.PROFILE  # 브리프를 고칠 수 있는 유일한 프로필 (확정 C4)
 
 PageKey = tuple[str, str]  # (type, slug)
 
@@ -134,7 +135,7 @@ def run(app, account: str, profile: str, job_id: int | None = None, include_lega
 
 
 def apply_pending(app, account: str, profile: str) -> dict:
-    """이 프로필의 대기 카드를 오래된 것부터 반영한다 (mem0처럼 승인 없이). 공용 칸 브리프 카드는 사람 몫이라 빼고.
+    """이 프로필의 대기 카드를 오래된 것부터 반영한다 (mem0처럼 승인 없이). 예전에 쌓인 공용 칸 카드는 사람이 정하게 둔다.
 
     모양이 틀린 카드는 invalid, 그사이 페이지가 바뀐 카드는 stale로 닫는다.
     임베딩 실패 같은 일시 오류는 pending으로 두고 다음 드림에서 다시 한다."""
@@ -173,7 +174,7 @@ def _run(app, account, profile, run_id, job_id, include_legacy=False) -> dict:
             ).mappings()
         ]
         if not episodes:
-            return {"notes_read": 0, "pages_changed": 0, "cards": 0, "summary": "nothing to do"}
+            return {"notes_read": 0, "pages_changed": 0, "cards": 0, "profile_changed": False, "summary": "nothing to do"}
         pages = [
             dict(r)
             for r in s.execute(
@@ -197,8 +198,13 @@ def _run(app, account, profile, run_id, job_id, include_legacy=False) -> dict:
     if briefs is not None:
         evidence = _page_evidence(app, [p["id"] for p in page_list if p["full"]])
         page_list = [{**p, "evidence": evidence.get(p["id"], [])} for p in page_list]
+    my_lines = None  # 나 프로필의 줄. None이면 이 드림은 프로필을 고칠 수 없다
+    if profile == BRIEF_PROFILE and app.settings.dream_auto_apply:
+        with app.db.tx() as s:
+            my_lines = profile_store.editable(s, account)
+    shown_lines = None if my_lines is None else profile_lines.shown(my_lines)
     today = datetime.now(UTC).date().isoformat()
-    out, episodes = _ask(app, account, profile, job_id, episodes, page_list, today, briefs)
+    out, episodes = _ask(app, account, profile, job_id, episodes, page_list, today, briefs, shown_lines)
 
     ep_ids = {e["id"] for e in episodes}
     seen_page = {(p["type"], p["slug"]): p for p in pages}
@@ -243,11 +249,13 @@ def _run(app, account, profile, run_id, job_id, include_legacy=False) -> dict:
         if c.kind == "promote_shared" and pg and pg.get("slug") in OWNER_SLUGS:
             continue
         if c.kind == "brief_edit":
-            ids = _real_evidence(app, account, payload["evidence_episode_ids"], payload["scope"])
+            if payload["scope"] == SHARED:  # 공용 칸은 profile_ops로만 고친다
+                continue
+            ids = _real_evidence(app, account, payload["evidence_episode_ids"])
             if len(ids) < BRIEF_MIN_EVIDENCE:  # 되풀이 근거가 모자란 브리프 카드는 버린다
                 log.info("dream brief card dropped: %d/%d evidence notes", len(ids), BRIEF_MIN_EVIDENCE)
                 continue
-            if payload["scope"] not in brief_versions:  # 모르는 칸 (공용·알려진 에이전트만)
+            if payload["scope"] not in brief_versions:  # 모르는 칸 (알려진 에이전트만)
                 continue
             payload["evidence_episode_ids"] = ids
             base = brief_versions[payload["scope"]]  # 승인 전 사람이 브리프를 고치면 stale
@@ -349,10 +357,21 @@ def _run(app, account, profile, run_id, job_id, include_legacy=False) -> dict:
                     base_version=base,
                 )
             )
+        # 노트 표시와 한 트랜잭션이라, 실패하면 노트가 새 노트로 남아 다음 드림이 다시 센다
+        profile_changed = shown_lines is not None and profile_store.dream_edit(
+            s,
+            account,
+            run_id,
+            out.profile_ops,
+            read={e["id"]: e["body"] for e in episodes},
+            fresh=ep_ids - held_before,
+            shown={x["id"]: x["body"] for x in shown_lines},
+        )
     return {
         "notes_read": len(episodes),
         "pages_changed": changed,
         "cards": len(cards),
+        "profile_changed": profile_changed,
         "used": len(ep_ids) - len(kept) - len(held),
         "kept": len(kept),
         "held": len(held),
@@ -403,7 +422,15 @@ def _pick(episodes: list[dict], near: dict[int, set[int]], held: set[int]) -> tu
 
 
 def _ask(
-    app, account, profile, job_id, episodes: list[dict], page_list: list[dict], today: str, briefs: dict[str, str] | None
+    app,
+    account,
+    profile,
+    job_id,
+    episodes: list[dict],
+    page_list: list[dict],
+    today: str,
+    briefs: dict[str, str] | None,
+    my_lines: list[dict] | None,
 ) -> tuple[DreamOutput, list[dict]]:
     """모델을 부르고 쓴 양을 적는다. 답과 함께, 실제로 읽힌 노트를 돌려준다.
 
@@ -411,7 +438,7 @@ def _ask(
     첫 호출에서 뺀 노트는 표시가 없어 다음 드림이 읽는다."""
     while True:
         try:
-            out, usage = app.llm.dream(profile, episodes, page_list, today, briefs=briefs)
+            out, usage = app.llm.dream(profile, episodes, page_list, today, briefs=briefs, profile_lines=my_lines)
         except OutputTruncated as e:
             with app.db.tx() as s:
                 metering.record_usage(s, e.usage, account, profile, job_id)
@@ -501,7 +528,7 @@ def _ask_again(
 ) -> _Assigned:
     """요약만 본 페이지에 대해 답한 노트만 가지고, 그 페이지를 본문으로 보여 주며 한 번 더 묻는다.
 
-    이때도 본문은 FULL_PAGES장까지만 보여 준다 (넘친 노트는 묻지 않는다). 브리프는 주지 않고 이 답의 카드는 받지 않는다.
+    이때도 본문은 FULL_PAGES장까지만 보여 준다 (넘친 노트는 묻지 않는다). 브리프와 프로필 줄은 주지 않고 이 답의 카드와 profile_ops는 받지 않는다.
     여기서 받지 못한 노트(묻지 않은 노트, 또 요약만 본 페이지나 이미 쓰기로 한 페이지를 건드린 노트)는 부르는 쪽이 보류한다."""
     notes: list[dict] = []
     targets: set[PageKey] = set()
@@ -513,7 +540,7 @@ def _ask_again(
         notes.append(e)
     page_list = [{**p, "full": key in targets} for key, p in seen_page.items()]
     try:
-        out, notes = _ask(app, account, profile, job_id, notes, page_list, today, None)
+        out, notes = _ask(app, account, profile, job_id, notes, page_list, today, None, None)
     except OutputTruncated:  # 노트 하나로도 잘린다. 첫 답까지 버리지 않게 이 노트들만 보류로 돌린다
         log.warning("dream %s: second ask cut at the output limit; %d notes held", profile, len(notes))
         return _Assigned([], [], [], set(), {})
@@ -548,12 +575,8 @@ def _page_evidence(app, page_ids: list[int]) -> dict[int, list[int]]:
     return out
 
 
-def _real_evidence(app, account: str, ids: list[int], scope: str) -> list[int]:
-    """드림이 댄 근거 중 실제로 있는 이 계정 personal 노트만 (지어낸 id는 센다고 치지 않는다).
-
-    공용 칸은 주인에 대한 것이라 주인이 직접 한 말만 센다. AI의 짐작을 세면 브리프를 읽고 되풀이한 말이 다시 근거가 된다.
-    에이전트 칸은 기기의 사실도 담으므로 자동 지시만 뺀다."""
-    counted = Episode.origin == "user" if scope == SHARED else Episode.origin.is_distinct_from("automation")
+def _real_evidence(app, account: str, ids: list[int]) -> list[int]:
+    """에이전트 칸 카드의 근거 중 실제로 있는 이 계정 personal 노트만 (지어낸 id와 자동 지시는 세지 않는다)."""
     want = sorted(set(ids))
     if not want:
         return []
@@ -561,7 +584,12 @@ def _real_evidence(app, account: str, ids: list[int], scope: str) -> list[int]:
         return list(
             s.scalars(
                 select(Episode.id)
-                .where(Episode.id.in_(want), Episode.account == account, Episode.profile == BRIEF_PROFILE, counted)
+                .where(
+                    Episode.id.in_(want),
+                    Episode.account == account,
+                    Episode.profile == BRIEF_PROFILE,
+                    Episode.origin.is_distinct_from("automation"),
+                )
                 .order_by(Episode.id)
             ).all()
         )

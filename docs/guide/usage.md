@@ -56,6 +56,7 @@ system_prompt = f"아래 기억을 참고해 답하세요.\n{context}"
 | `kind` | `event`(처음 값)는 5분 뒤 정리를 예약한다. `note`는 다음 정리 때 읽는다 |
 | `idempotency_key` | 중복을 막는 이름. 비우면 저장소와 글로 만든다 |
 | `occurred_at` | 일이 있었던 때 (예: `2026-12-24T09:00:00Z`) |
+| `origin` | 누가 한 말인지. 사용자가 직접 말했으면 `user`, AI가 정리하거나 짐작했으면 `inferred`. 비우면 모름으로 남고, [나 프로필](brief.md#나-프로필이-바뀌는-방식)은 직접 한 말로 치지 않는다 |
 | `session_id` | 묶을 대화의 이름 |
 | `agent` | 남긴 에이전트. 비우면 토큰의 이름 |
 | `profile` | 넣을 칸 |
@@ -98,7 +99,8 @@ system_prompt = f"아래 기억을 참고해 답하세요.\n{context}"
 | `page(type, slug)` | 페이지 하나의 내용, 최근 버전, 근거 |
 | `history(page_id)` | 모든 버전 |
 | `brief()` | 공용 칸과 이 토큰의 칸 |
-| `set_brief(scope, body)` | 브리프 칸 고치기 |
+| `briefs()` | 모든 칸과 판 번호, 글자 한도 (관리자) |
+| `set_brief(scope, body, base_version=None)` | 브리프 칸 고치기. `base_version`에 읽은 판 번호를 주면, 그사이 바뀌었을 때 쓰지 않고 `{"status": "stale"}`을 돌려준다 |
 | `usage(days=30)` | AI를 부른 횟수 |
 | `health()` | 서버가 답하는지 |
 

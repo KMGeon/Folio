@@ -58,7 +58,7 @@ class Settings(BaseSettings):
     dream_delay_seconds: int = 300  # "기억해"로 남긴 기억 → 드림
     # 대화에서 뽑은 노트 → 드림. 노트는 대화 중에도 자주 나오므로 모아서 한 번에 정리한다 (dream_delay_seconds보다 짧게는 못 한다)
     dream_notes_delay_seconds: int = 1800
-    dream_auto_apply: bool = True  # 드림이 낸 카드를 승인 없이 바로 반영 (끄면 웹에서 손으로 승인)
+    dream_auto_apply: bool = True  # 드림이 낸 카드를 바로 반영하고 나 프로필도 고친다 (끄면 카드는 웹에서 손으로 승인, 프로필은 그대로)
     job_lease_seconds: int = Field(900, gt=0)  # 작업자가 죽으면 이만큼 뒤 다른 작업자가 다시 가져간다
     worker_idle_seconds: float = Field(2.0, gt=0)  # 할 일이 없을 때 쉬는 시간
     worker_schedule_seconds: float = Field(60.0, gt=0)  # 추출·드림 예약 주기

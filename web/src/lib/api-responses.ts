@@ -100,14 +100,16 @@ export const API_RESPONSES: Record<string, string> = {
       "body": "- 한국어로 답한다",
       "version": 1,
       "approved_at": "2026-12-24T13:56:00+00:00",
-      "edited_by": "person"
+      "edited_by": "person",
+      "limit": 3000
     },
     {
       "scope": "claude-code",
       "body": "- 이 컴퓨터에서는 pnpm을 쓴다",
       "version": 1,
       "approved_at": "2026-12-24T13:56:00+00:00",
-      "edited_by": "claude-code"
+      "edited_by": "claude-code",
+      "limit": 6000
     }
   ]
 }`,

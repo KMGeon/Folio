@@ -19,6 +19,8 @@ from folio_memory.inbox_watch import WatchSettings
 def _isolated(tmp_path, monkeypatch):
     monkeypatch.setenv("FOLIO_MEMORY_STATE_DIR", str(tmp_path / "state"))
     monkeypatch.setenv("FOLIO_MEMORY_CONFIG", str(tmp_path / "config.json"))
+    monkeypatch.setenv("HOME", str(tmp_path / "home"))  # 세션 시작 훅이 진짜 ~/.claude/rules에 쓰지 않게
+    monkeypatch.delenv("CLAUDE_CONFIG_DIR", raising=False)
     for name in ("FOLIO_MEMORY_URL", "FOLIO_MEMORY_API_KEY", "FOLIO_MEMORY_SERVER_URL", "CLAUDE_CODE_ENTRYPOINT"):
         monkeypatch.delenv(name, raising=False)
 

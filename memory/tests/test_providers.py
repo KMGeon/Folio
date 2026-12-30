@@ -12,7 +12,7 @@ from folio_memory_server.providers.base import DIM, InputTooLong, OutputTruncate
 from folio_memory_server.providers.http import ProviderError
 from folio_memory_server.providers.llm.anthropic import AnthropicLLM
 from folio_memory_server.providers.llm.prompting import PromptLLM, strict_schema
-from folio_memory_server.providers.llm.schemas import DreamOutput, Extraction, StandupOutput
+from folio_memory_server.providers.llm.schemas import DreamOutput, Extraction, ProfileSeed, StandupOutput
 from folio_memory_server.providers.voyage import VoyageEmbedder
 
 LINES = [{"line_uuid": "u1", "role": "user", "text": "배포는 도커로"}]
@@ -51,7 +51,7 @@ def _gemini(text='{"notes": []}', reason="STOP"):
     }
 
 
-@pytest.mark.parametrize("model", [Extraction, DreamOutput, StandupOutput])
+@pytest.mark.parametrize("model", [Extraction, DreamOutput, ProfileSeed, StandupOutput])
 def test_schema_follows_the_strict_rules(model):
     def walk(node, path="$"):
         if isinstance(node, list):

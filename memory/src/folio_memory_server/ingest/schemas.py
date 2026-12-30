@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from datetime import datetime
+from typing import Literal
 
 from pydantic import BaseModel, Field
 
@@ -16,6 +17,8 @@ class EpisodeIn(BaseModel):
     profile: str | None = None
     repo: str | None = None
     agent: str | None = None
+    # 누구 말인가: user(사용자가 직접 말함) · inferred(AI의 짐작). 없으면 모름으로 남고 직접 한 말로 치지 않는다
+    origin: Literal["user", "inferred"] | None = None
 
 
 class Line(BaseModel):

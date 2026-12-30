@@ -6,7 +6,18 @@ import re
 from typing import cast
 
 from ..base import Usage
-from .schemas import DreamOutput, ExtractedNote, Extraction, PageType, PageWrite, StandupItem, StandupOutput, UsedRef
+from .schemas import (
+    DreamOutput,
+    ExtractedNote,
+    Extraction,
+    PageType,
+    PageWrite,
+    ProfileSeed,
+    SeedItem,
+    StandupItem,
+    StandupOutput,
+    UsedRef,
+)
 
 _SLUG_RE = re.compile(r"[^a-z0-9]+")
 
@@ -28,7 +39,7 @@ class FakeLLM:
             notes.append(ExtractedNote(body=t, line_uuids=[line["line_uuid"]]))
         return Extraction(notes=notes), Usage("fake", self.extract_model, "extract", sum(len(x["text"]) for x in lines) // 3, 50)
 
-    def dream(self, profile, episodes, pages, today, briefs=None):
+    def dream(self, profile, episodes, pages, today, briefs=None, profile_lines=None):
         by_key = {(p["type"], p["slug"]): p for p in pages}
         writes: dict[tuple[str, str], PageWrite] = {}
         kept, held, known = [], [], []
@@ -67,6 +78,14 @@ class FakeLLM:
             )
         out = DreamOutput(writes=list(writes.values()), already_known=known, kept=kept, held=held, cards=[], summary=f"{len(writes)} pages")
         return out, Usage("fake", self.dream_model, "dream", sum(len(e["body"]) for e in episodes) // 3, 100)
+
+    def seed_profile(self, source):
+        """'규칙'이 든 줄 = 지침 파일로, '일정'이 든 줄과 제목 = 뺄 것, 나머지 = 선호."""
+        items = []
+        for num, text in re.findall(r"^([SM]\d+)\| (.+)$", source, re.M):
+            to = "rule" if "규칙" in text else "drop" if "일정" in text or text.startswith("#") else "profile"
+            items.append(SeedItem(to=to, section="preference" if to == "profile" else None, body=text, source_ids=[num]))
+        return ProfileSeed(items=items), Usage("fake", self.dream_model, "dream", len(source) // 3, 50)
 
     def standup(self, day, yesterday, today, previous):
         """어제 노트 앞 6개 = 어제 한 일, 오늘 노트 + 지난 '오늘 할 일' = 오늘 할 일, '막힘'이 든 노트 = 막힌 일."""

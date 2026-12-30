@@ -106,7 +106,7 @@ Folio/
 | 항목 | 결정 |
 |---|---|
 | 드림 | **memory 드림 하나만.** 새 노트 → 주제 페이지 최신화. 옛 내용은 지우지 않고 `memory_page_history`에 버전으로 남긴다 |
-| 카드 반영 | 드림 카드(`page_split` · `page_merge` · `page_edit` · `promote_shared` · 에이전트 브리프)는 드림 직후 승인 없이 반영한다(`MEMORY_DREAM_AUTO_APPLY`). **공용 브리프(`shared`) 카드만** 웹 `/dream`에서 사람이 승인한다 |
+| 카드 반영 | 드림 카드(`page_split` · `page_merge` · `page_edit` · `promote_shared` · 에이전트 브리프)는 드림 직후 승인 없이 반영한다(`MEMORY_DREAM_AUTO_APPLY`). 공용 브리프(`shared`, 나 프로필)는 승인 카드 없이 드림이 고친다. 사람이 써 둔 것은 `profile-seed --apply` 전까지 그대로 둔다 |
 | 보호 규칙 | 고정(`pinned`) 페이지는 드림이 수정하지 않는다. 주인 본인 페이지(`entity/me`)는 `personal` 프로필에만 두며 공용 승격을 막는다 |
 
 상세 드림 규칙은 [`memory/docs/dream-rules.md`](../memory/docs/dream-rules.md)에 있다.
@@ -141,7 +141,8 @@ database "folio"
 │   accounts · roles · api_tokens · login_sessions · login_attempts · inbox_* · jobs_* · mem0_compat_calls · library_docs(안 씀) · alembic_version
 └── schema memory   DB 계정 folio_memory
     memory_raw_lines · memory_session_extracts · memory_episodes · memory_chunks · memory_episode_marks ·
-    memory_pages · memory_page_history · memory_briefs · memory_brief_agents · memory_cards ·
+    memory_pages · memory_page_history · memory_briefs · memory_brief_agents ·
+    memory_profile_lines · memory_profile_evidence · memory_cards ·
     memory_dream_runs · memory_jobs · memory_metering · memory_standups · memory_ai_settings · memory_ai_keys · alembic_version
 ```
 

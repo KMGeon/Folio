@@ -83,6 +83,7 @@ export const API_SECTIONS: ApiSection[] = [
           { name: "idempotency_key", type: "string", required: true, description: "중복을 막는 고유 키. 300자까지." },
           { name: "kind", type: "string", description: "event(기본) · note · legacy." },
           { name: "occurred_at", type: "string", description: "일이 있었던 때(ISO 8601)." },
+          { name: "origin", type: "string", description: "user(사용자가 직접 한 말) · inferred(AI가 정리하거나 짐작한 것). 비우면 모름." },
           { name: "session_id", type: "string", description: "묶을 세션 ID." },
           { name: "agent", type: "string", description: "남긴 에이전트 이름. 비우면 토큰의 이름." },
           ...SCOPE_PARAMS,
@@ -324,13 +325,13 @@ export const API_SECTIONS: ApiSection[] = [
   {
     id: "admin",
     title: "관리자 전용",
-    summary: "카드 승인, 브리프 고치기, 가리기",
+    summary: "카드 승인·거절, 브리프 고치기, 가리기",
     endpoints: [
       {
         id: "cards",
         method: "GET",
         path: "/memory/api/memory/cards",
-        summary: "드림이 낸 승인 카드(브리프 고치기 · 페이지 나누기 · 페이지 합치기).",
+        summary: "드림이 낸 카드(에이전트 브리프 고치기 · 페이지 나누기 · 페이지 합치기). 공용 브리프는 승인 카드를 내지 않습니다.",
         adminOnly: true,
         query: [{ name: "status", type: "string", description: "pending(기본) · applied · rejected · stale." }],
       },
@@ -345,9 +346,9 @@ export const API_SECTIONS: ApiSection[] = [
         id: "brief-edit",
         method: "PUT",
         path: "/memory/api/memory/brief",
-        summary: "브리프 칸 하나를 직접 고칩니다. 칸마다 6,000자까지.",
+        summary: "브리프 칸 하나를 직접 고칩니다. 에이전트 칸은 6,000자, 나 프로필이 시작된 공용 칸은 3,000자까지.",
         description:
-          "에이전트 이름이 있는 토큰은 관리자 것이라도 자기 칸만 고칩니다. 공용 칸과 다른 칸은 이름 없는 관리자 토큰이나 웹에서 고칩니다. base_version을 줬는데 그 사이 바뀌었으면 고치지 않고 status가 stale로 옵니다.",
+          "공용 칸에 다 들어가지 않으면 저장하지 않고 422와 넘친 글자 수를 돌려줍니다. 에이전트 이름이 있는 토큰은 관리자 것이라도 자기 칸만 고칩니다. 공용 칸과 다른 칸은 이름 없는 관리자 토큰이나 웹에서 고칩니다. base_version을 줬는데 그 사이 바뀌었으면 고치지 않고 status가 stale로 옵니다.",
         body: [
           { name: "scope", type: "string", required: true, description: "shared(모든 에이전트) 또는 에이전트 이름." },
           { name: "body", type: "string", required: true, description: "고친 뒤 칸 전체 내용. 기존 글을 바꿔 씁니다." },
@@ -363,6 +364,8 @@ export const API_SECTIONS: ApiSection[] = [
         method: "POST",
         path: "/memory/api/memory/episodes/{id}/redact",
         summary: "메모 하나와 거기서 옮겨 적힌 페이지, 이력, 카드, 브리프, 대화 원문에서 문구를 가립니다. 되돌릴 수 없습니다.",
+        description:
+          "phrases를 비우면 그 메모와, 그 메모를 근거로 둔 나 프로필 줄을 통째로 가립니다. 그 줄이 실린 공용 브리프의 판과 카드에서도 가립니다.",
         adminOnly: true,
         body: [
           { name: "phrases", type: "array", description: "가릴 문구 목록." },
@@ -389,7 +392,7 @@ export const ERROR_CODES: { status: number; meaning: string }[] = [
 export const authRules = (origin: string) => [
   `토큰은 folio 웹의 토큰 화면(${origin}/tokens)에서 만듭니다. 만들 때 한 번만 보여 줍니다.`,
   "헤더에 `Authorization: Bearer <토큰>` 또는 `X-API-Key: <토큰>`을 붙입니다.",
-  "토큰은 내 계정의 기억만 봅니다. 칸(profile)을 잠근 토큰은 그 칸만 읽고 씁니다.",
+  "토큰은 내 계정의 기억만 봅니다. 칸(profile)을 잠근 토큰은 그 칸만 읽고 쓰며, 나 프로필(공용 브리프)은 함께 받습니다.",
   "관리자(master·admin) 계정의 토큰만 관리자 전용 주소를 부를 수 있습니다.",
   "기억 주소는 모두 /memory 아래, 우편함은 /mcp/inbox 아래에 있습니다. 끝에 /를 붙이지 않습니다.",
 ];

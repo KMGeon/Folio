@@ -24,7 +24,7 @@ python3 bin/folio-memory status
 
 | 언제 | 하는 일 |
 |---|---|
-| 세션을 열 때 | [브리프](brief.md)를 대화에 넣는다 |
+| 세션을 열 때 | [브리프](brief.md)를 `~/.gemini/config/rules/folio-profile.md`에 쓴다 |
 | 질문할 때 | 관련 기억을 5개까지 찾아 넣는다. 안 읽은 편지가 늘었으면 한 줄로 알린다 |
 | 대답이 끝날 때 | 새 대화만 서버로 올린다 |
 
@@ -50,4 +50,4 @@ python3 bin/folio-memory status
 
 ## 지우기
 
-`agy plugin uninstall folio-memory`를 실행합니다. 전용으로 만든 토큰은 웹에서 폐기합니다. 같은 설정을 쓰는 다른 에이전트가 있는지 먼저 확인하세요.
+`agy plugin uninstall folio-memory`를 실행하고 `~/.gemini/config/rules/folio-profile.md`를 지웁니다. 이 파일이 남으면 옛 프로필을 세션마다 계속 읽습니다. 전용으로 만든 토큰은 웹에서 폐기합니다. 같은 설정을 쓰는 다른 에이전트가 있는지 먼저 확인하세요.

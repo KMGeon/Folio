@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import contextlib
 import os
 import time
 from pathlib import Path
@@ -12,7 +13,8 @@ def state_dir() -> Path:
         os.environ.get("XDG_STATE_HOME") or str(Path.home() / ".local" / "state"), "folio-memory"
     )
     p = Path(root)
-    p.mkdir(parents=True, exist_ok=True)
+    with contextlib.suppress(OSError):  # 만들 수 없으면 쓰는 쪽이 OSError를 받는다. 자리만 물을 때는 실패하지 않는다
+        p.mkdir(parents=True, exist_ok=True)
     return p
 
 

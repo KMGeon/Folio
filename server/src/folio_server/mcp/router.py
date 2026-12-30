@@ -14,6 +14,7 @@ from typing import Any
 from fastapi import APIRouter, Depends, Request, Response
 from fastapi.responses import JSONResponse
 
+from folio_memory.brief_file import NOTICE
 from folio_server.auth.deps import memory_agent
 from folio_server.auth.principal import Principal
 from folio_server.memory_gateway.service import MEMORY_API, MemoryClient, MemoryUnavailable
@@ -53,6 +54,10 @@ TOOLS = [
             "type": "object",
             "properties": {
                 "text": {"type": "string", "description": "The fact to remember, as one or two sentences."},
+                "said_by_user": {
+                    "type": "boolean",
+                    "description": "true if the user said or corrected this themselves, false if you summed it up or guessed it.",
+                },
                 "agent_id": {"type": "string", "description": "Optional project/repository name it belongs to."},
             },
             "required": ["text"],
@@ -61,16 +66,16 @@ TOOLS = [
     },
     {
         "name": "get_brief",
-        "description": "Read the user's standing brief: instructions for every agent (shared) plus this agent's own part. "
-        "Read it once at the start of a conversation.",
+        "description": "Read the user's standing brief: the shared part (who the user is and what they prefer, for reference) "
+        "plus this agent's own part (its instructions). Read it once at the start of a conversation.",
         "inputSchema": {"type": "object", "properties": {}},
         "annotations": {"readOnlyHint": True},
     },
     {
         "name": "update_brief",
         "description": "Rewrite this agent's own part of the brief (rules that fit only this agent: paths, tools, settings), "
-        "the way you would edit your own CLAUDE.md. The shared part is about the user and only they edit it. "
-        "Read get_brief first; `body` is the whole new text of this agent's part: keep the lines you read and "
+        "the way you would edit your own CLAUDE.md. The shared part is updated automatically from the user's conversations, "
+        "not with this tool. Read get_brief first; `body` is the whole new text of this agent's part: keep the lines you read and "
         "change or add only what changed. It applies from the next conversation.",
         "inputSchema": {
             "type": "object",
@@ -151,10 +156,13 @@ def _format_brief(data: Any) -> str:
         return "No brief."
     agent = data.get("agent") or "this agent"
     version = data.get("agent_version") or 0
-    pairs = [("Shared", data.get("shared")), (f"For {agent} (version {version})", data.get("agent_body"))]
-    parts = [f"## {title}\n{body.strip()}" for title, body in pairs if isinstance(body, str) and body.strip()]
-    if data.get("agent") and not (data.get("agent_body") or "").strip():
-        parts.append(f"## For {agent} (version {version})\n(empty: update_brief can fill it)")
+    shared, own = ((data.get(k) or "").strip() for k in ("shared", "agent_body"))
+    # `#` for the parts: the text inside them has `##` headings of its own.
+    parts = [f"# Shared\n{NOTICE}\n\n{shared}"] if shared else []
+    if own:
+        parts.append(f"# For {agent} (version {version})\n{own}")
+    elif data.get("agent"):
+        parts.append(f"# For {agent} (version {version})\n(empty: update_brief can fill it)")
     return "\n\n".join(parts) or "No brief yet."
 
 
@@ -180,8 +188,14 @@ async def _call_tool(request: Request, p: Principal, name: str, args: dict) -> d
         if not text:
             return _tool_text("`text` is required.", True)
         repo = _str_arg(args, "agent_id")
-        key = "mcp:" + hashlib.sha256(f"{repo}|{text}".encode()).hexdigest()[:40]
+        said = args.get("said_by_user")
+        origin = ("user" if said else "inferred") if isinstance(said, bool) else None
+        # The origin is part of the key: the user's own words are not a duplicate of an earlier guess.
+        same = f"{repo}|{text}" + (f"|{origin}" if origin else "")
+        key = "mcp:" + hashlib.sha256(same.encode()).hexdigest()[:40]
         body = {"body": text[:20000], "idempotency_key": key, "kind": "event", "agent": p.agent or DEFAULT_AGENT}
+        if origin:  # an older memory ignores it
+            body["origin"] = origin
         if repo:
             body["repo"] = repo
         status, _ = await _memory(request, p, "POST", "/episodes", body)

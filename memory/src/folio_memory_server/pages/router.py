@@ -7,8 +7,9 @@ from sqlalchemy import func, literal, or_, select, update
 
 from folio_memory_server.admin.auth import Principal
 from folio_memory_server.db.models import Card, Episode, EpisodeMark, Page, PageHistory, to_dict
-from folio_memory_server.pages import briefs, cards
+from folio_memory_server.pages import briefs, cards, profile_store
 from folio_memory_server.pages.schemas import BRIEF_LIMIT, SHARED, BriefIn
+from folio_memory_server.providers.llm.schemas import PROFILE_LIMIT
 from folio_memory_server.shared.deps import admin, principal, resolve
 from folio_memory_server.shared.state import A
 
@@ -140,8 +141,10 @@ def brief(agent: str | None = None, p: Principal = Depends(principal)):
 def list_briefs(p: Principal = Depends(principal)):
     """브리프 화면: 공용 + 에이전트 칸 전부 (없는 칸은 빈 본문, 0판). 브리프 받기가 꺼진 키에는 본문을 비워 준다.
 
+    limit: 칸마다 쓸 수 있는 글자 수. 맨 위의 limit은 칸마다의 값을 모르는 옛 화면을 위해 남긴다.
     edited_by: 마지막 판을 누가 썼나 ('person' · 'dream' · 에이전트 이름, 아직 없으면 null)."""
     with A().db.tx() as s:
+        shared_limit = PROFILE_LIMIT if profile_store.started(s, p.account) else BRIEF_LIMIT
         have = briefs.latest(s, p.account) if p.inject_briefs else {}
         names = [SHARED, *briefs.agents(s, p.account, have)]
         by = briefs.editors(s, list(have.values()))
@@ -153,6 +156,7 @@ def list_briefs(p: Principal = Depends(principal)):
                     "scope": n,
                     "body": b.body if b else "",
                     "version": b.version if b else 0,
+                    "limit": shared_limit if n == SHARED else BRIEF_LIMIT,
                     "approved_at": b.approved_at if b else None,
                     "edited_by": by.get(b.id) if b else None,
                 }
@@ -168,17 +172,25 @@ def write_brief(p: Principal, scope: str, body: str, base_version: int | None = 
         raise HTTPException(403, str(e)) from e
     with A().db.tx() as s:
         cid = briefs.edit_card(s, p.account, scope, body, agent=p.agent, base_version=base_version)
+    applied = False
     try:
-        return cards.decide(A(), p.account, cid, True)
+        out = cards.decide(A(), p.account, cid, True)
+        applied = out["status"] == "applied"
+        return out
     except cards.CardError as e:
         raise HTTPException(422, str(e)) from e
+    finally:
+        if not applied:
+            with A().db.tx() as s:
+                cards.discard(s, cid)
 
 
 @router.put("/brief")
 def put_brief(b: BriefIn, p: Principal = Depends(principal)):
-    """직접 고치기 (카드 없이 바로 반영). 사람은 모든 칸, 에이전트는 자기 칸만. 한 칸 6,000자.
+    """직접 고치기 (카드 없이 바로 반영). 사람은 모든 칸, 에이전트는 자기 칸만. 한 칸 6,000자, 나 프로필이 시작된 shared는 3,000자.
 
-    base_version을 주면 그사이 다른 쪽이 고쳤을 때 덮어쓰지 않고 stale을 돌려준다."""
+    나 프로필은 줄로 다시 적는다. 다 들어가지 않으면 쓰지 않고 422로 몇 자 넘는지 알린다.
+    base_version을 주면 그사이 다른 쪽이 고치거나 가렸을 때 덮어쓰지 않고 stale을 돌려준다."""
     return write_brief(p, b.scope, b.body, b.base_version)
 
 

@@ -1,0 +1,15 @@
+{
+  "name": "folio-memory",
+  "version": "0.11.0",
+  "description": "Folio 나 프로필: 세션을 열 때 전역 AGENTS.md 안의 Folio 구역을 새로 쓴다",
+  "homepage": "https://github.com/KMGeon/Folio",
+  "license": "Apache-2.0",
+  "hooks": [
+    {
+      "event": "SessionStart",
+      "matcher": "startup|resume",
+      "command": "python3 ./bin/folio-memory hook session-start --agent kimi",
+      "timeout": 5
+    }
+  ]
+}

@@ -43,7 +43,7 @@ const ko: LandingText = {
     steps: [
       { level: "1층", name: "노트", what: "대화에서 사실과 결정을 한 줄씩 뽑습니다.", example: ["결제 타임아웃은 30초다", "2026-12-20 기준"] },
       { level: "2층", name: "페이지", what: "같은 주제의 노트를 한 장으로 묶습니다. 고쳐도 이전 버전이 남습니다.", example: ["결제 타임아웃: 30초", "이전 버전: 10초"] },
-      { level: "3층", name: "브리프", what: "지금 중요한 것만 한 장에 추립니다. 에이전트가 일을 시작할 때 먼저 읽습니다.", example: ["결제 타임아웃은 30초", "주문 서비스를 고치는 중"] },
+      { level: "3층", name: "브리프", what: "나와 내 선호를 한 장에 담습니다. 에이전트가 일을 시작할 때 먼저 읽습니다.", example: ["표로 정리한 답을 좋아한다", "선택지를 늘어놓지 않는다"] },
     ],
     source: { level: "0층", name: "원문", what: "모든 층은 대화 원문 위에 서 있습니다. 정리한 기억의 근거를 여기서 다시 찾습니다." },
     more: "기억의 네 층 자세히 보기",
@@ -113,7 +113,7 @@ const en: LandingText = {
     steps: [
       { level: "Layer 1", name: "Notes", what: "Facts and decisions from your chats, one line each.", example: ["Payment timeout 30s", "As of 2026-12-20"] },
       { level: "Layer 2", name: "Pages", what: "Notes on the same topic become one page. Older versions stay when it changes.", example: ["Payment timeout 30s", "Earlier version: 10s"] },
-      { level: "Layer 3", name: "Brief", what: "One sheet with what matters now. An agent reads it first when it starts work.", example: ["Payment timeout 30s", "Working on the order service"] },
+      { level: "Layer 3", name: "Brief", what: "One sheet about you and your preferences. An agent reads it first when it starts work.", example: ["Prefers answers as tables", "Do not list options"] },
     ],
     source: { level: "Layer 0", name: "Originals", what: "Every layer stands on the original chats, so you can go back to where a memory came from." },
     more: "Read about the four layers",

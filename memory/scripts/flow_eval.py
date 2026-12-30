@@ -251,7 +251,15 @@ class ScriptedLLM(PromptLLM):
         ends = [at for at, _ in marks[1:]] + [len(user)]
         return [(uuid, user[at:end]) for (at, uuid), end in zip(marks, ends, strict=True)]
 
-    def dream(self, profile: str, episodes: list[dict], pages: list[dict], today: str, briefs: dict[str, str] | None = None):
+    def dream(
+        self,
+        profile: str,
+        episodes: list[dict],
+        pages: list[dict],
+        today: str,
+        briefs: dict[str, str] | None = None,
+        profile_lines: list[dict] | None = None,
+    ):
         shown = {f"{p['type']}/{p['slug']}": p["current"] for p in pages if p.get("full")}
         writes: dict[str, PageWrite] = {}
         known: list[UsedRef] = []

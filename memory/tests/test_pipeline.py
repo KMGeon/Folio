@@ -479,6 +479,20 @@ def test_note_keeps_who_said_it(client, app, admin_h, monkeypatch, said, cited, 
         assert [r["origin"] for r in conn.execute("select origin from memory_episodes").fetchall()] == [origin]
 
 
+@pytest.mark.parametrize("said, hour", [(True, 15), (False, 9)])
+def test_the_users_words_carry_the_time_they_were_said(client, app, admin_h, monkeypatch, said, hour):
+    """9시의 제안을 15시에 고쳐 줬으면 15시의 말이다. 그사이 다른 곳에서 고친 말보다 나중이어야 한다."""
+    talk = [("u0", "assistant", 9), ("u1", "user", 12), ("u2", "user", 15), ("u3", "assistant", 16)]
+    sent = [{"uuid": u, "role": role, "text": "보고 이야기", "ts": f"2026-12-30T{h:02d}:00:00Z"} for u, role, h in talk]
+    client.post("/api/sessions/s1/lines", headers=admin_h, json={"lines": sent})
+    note = ExtractedNote(body="보고는 글로 한다", line_uuids=["u0", "u1", "u2", "u3"], said_by_user=said)
+    monkeypatch.setattr(app.llm, "extract", lambda *a, **_: (Extraction(notes=[note]), Usage("fake", "fake-extract", "extract")))
+    extract.run(app, "acct", "s1")
+    with app.db.raw_tx() as conn:
+        got = conn.execute("select extract(hour from occurred_at at time zone 'UTC') as h, idempotency_key from memory_episodes").fetchone()
+    assert (got["h"], got["idempotency_key"]) == (hour, "note:s1:u0")
+
+
 def test_old_proposal_alone_does_not_make_a_note_the_users_words(client, app, admin_h, monkeypatch):
     """앞선 대화의 사용자 줄은 이미 센 말이다. 새 줄이 AI의 답뿐이면 직접 말한 것이 아니다."""
     talk(client, admin_h, "보고를 어떻게 할까")
@@ -552,7 +566,7 @@ def test_dream_skips_changed_page(app):
     episodes.add_episode(app, account="acct", profile="personal", kind="event", body="[work/a-b] 사실 둘 입니다", idempotency_key="e2")
     orig = app.llm.dream
 
-    def racing(profile, episodes, pages, today, briefs=None):
+    def racing(profile, episodes, pages, today, briefs=None, profile_lines=None):
         out = orig(profile, episodes, pages, today, briefs=briefs)
         with app.db.raw_tx() as conn:
             conn.execute("update memory_pages set version = version + 1")

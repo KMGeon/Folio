@@ -11,7 +11,7 @@ import { PageHeader } from "@/components/app/page-header";
 import { Section } from "@/components/app/section";
 import { ErrorState, LoadingState, errorMessage } from "@/components/app/states";
 import { useMe } from "@/lib/api/me";
-import { BRIEF_LIMIT, SHARED_SCOPE, briefTitle, memoryKeys, saveBrief, useBriefs, type BriefScope } from "@/lib/api/memory";
+import { SHARED_SCOPE, briefLimit, briefTitle, memoryKeys, saveBrief, useBriefs, type BriefScope } from "@/lib/api/memory";
 import { useHydrated } from "@/lib/use-hydrated";
 import { formatNumber } from "@/lib/format";
 import { permits } from "@/lib/rbac";
@@ -20,11 +20,11 @@ function describe(scope: string): { title: string; blurb: string } {
   return scope === SHARED_SCOPE
     ? {
         title: briefTitle(scope),
-        blurb: "모든 에이전트가 세션마다 읽습니다. 나에 대한 것(호칭, 말투, 비밀값 규칙)만 둡니다. 나만 고칩니다.",
+        blurb: "나 프로필입니다. 나, 선호, 교정받은 것만 담고, 드림이 대화를 보고 3,000자 안에서 알아서 고칩니다. 직접 고칠 수도 있습니다. 꼭 지킬 규칙은 각 AI의 지침 파일에 두며, 부딪히면 지침 파일이 이깁니다.",
       }
     : {
         title: briefTitle(scope),
-        blurb: `${scope}가 자기 CLAUDE.md처럼 직접 관리합니다. 이 기기에만 맞는 경로·도구·설정. 드림 제안도 바로 반영됩니다.`,
+        blurb: `${scope}가 자기 CLAUDE.md처럼 직접 관리합니다. 이 기기에만 맞는 경로·도구·설정. 드림이 고친 것도 바로 반영됩니다.`,
       };
 }
 
@@ -43,9 +43,9 @@ function editedLine(brief: BriefScope): string | null {
 }
 
 /**
- * The briefs every agent session starts with, loaded like the user's CLAUDE.md
- * (`GET /memory/api/memory/briefs`): `shared` for every agent, then one scope per agent.
- * Admins edit them directly (`PUT /memory/api/memory/brief`), up to 6,000 characters each.
+ * The briefs every agent session starts with
+ * (`GET /memory/api/memory/briefs`): `shared` (the profile the dream keeps) for every agent, then one scope per agent.
+ * Admins edit them directly (`PUT /memory/api/memory/brief`), up to the API's `limit` each.
  */
 export function BriefView() {
   const briefs = useBriefs();
@@ -57,7 +57,7 @@ export function BriefView() {
     <>
       <PageHeader
         title="브리프"
-        description="에이전트가 세션마다 CLAUDE.md처럼 읽는 지침입니다. 공용 + 자기 칸을 받고, 칸마다 6,000자까지 씁니다. 칸은 에이전트가 처음 브리프를 받아 가면 생깁니다."
+        description="에이전트가 세션마다 먼저 읽는 글입니다. 공용 + 자기 칸을 받습니다. 칸은 에이전트가 처음 브리프를 받아 가면 생깁니다."
       />
       {!hydrated || briefs.isPending ? (
         <LoadingState />
@@ -70,7 +70,7 @@ export function BriefView() {
             (column, i) => (
               <div key={i} className="flex min-w-0 flex-col gap-3">
                 {column.map((b) => (
-                  <BriefCard key={b.scope} brief={b} limit={briefs.data.limit || BRIEF_LIMIT} canEdit={canEdit} />
+                  <BriefCard key={b.scope} brief={b} limit={briefLimit(briefs.data, b)} canEdit={canEdit} />
                 ))}
               </div>
             ),
@@ -84,6 +84,7 @@ export function BriefView() {
 function BriefCard({ brief, limit, canEdit }: { brief: BriefScope; limit: number; canEdit: boolean }) {
   const queryClient = useQueryClient();
   const [draft, setDraft] = useState<string | null>(null);
+  const [baseVersion, setBaseVersion] = useState(brief.version);
   const { title, blurb } = describe(brief.scope);
   const edited = editedLine(brief);
   const body = brief.body;
@@ -91,12 +92,14 @@ function BriefCard({ brief, limit, canEdit }: { brief: BriefScope; limit: number
   const tooLong = total > limit;
 
   const save = useMutation({
-    mutationFn: (text: string) => saveBrief(brief.scope, text),
+    mutationFn: (text: string) => saveBrief(brief.scope, text, baseVersion),
     onSuccess: async () => {
       notify.success(`${title}을 저장했습니다`);
       setDraft(null);
       await queryClient.invalidateQueries({ queryKey: memoryKeys.briefs });
     },
+    // The scope may have changed meanwhile: show the new text once the edit is cancelled.
+    onError: () => queryClient.invalidateQueries({ queryKey: memoryKeys.briefs }),
   });
 
   return (
@@ -104,7 +107,15 @@ function BriefCard({ brief, limit, canEdit }: { brief: BriefScope; limit: number
       title={title}
       action={
         canEdit && draft === null ? (
-          <Button variant="outline" size="sm" onClick={() => setDraft(body)}>
+          <Button
+            variant="outline"
+            size="sm"
+            onClick={() => {
+              save.reset();
+              setBaseVersion(brief.version);
+              setDraft(body);
+            }}
+          >
             <Pencil aria-hidden />
             고치기
           </Button>

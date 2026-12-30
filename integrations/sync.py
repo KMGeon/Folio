@@ -17,11 +17,12 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 SDK = ROOT / "memory" / "sdk" / "src" / "folio_memory"
-PLUGINS = ["claude-code", "codex", "antigravity", "hermes"]
+PLUGINS = ["claude-code", "codex", "antigravity", "hermes", "kimi"]
 MARKETPLACE = ROOT / ".claude-plugin" / "marketplace.json"
 # server 가 아는 최신 플러그인 판 (우편함 버전 동기화의 [모두 업데이트]가 이 판을 원하는 판으로 정한다).
 SERVER_RELEASE = ROOT / "server" / "src" / "folio_server" / "inbox" / "release.py"
 PLUGIN_MANIFEST = ROOT / "integrations" / "claude-code" / ".claude-plugin" / "plugin.json"
+KIMI_MANIFEST = ROOT / "integrations" / "kimi" / "kimi.plugin.json"  # 판은 여기서 PLUGIN_MANIFEST에 맞춘다
 LAUNCHER = '''#!/usr/bin/env python3
 """플러그인에 묶인 folio-memory CLI (lib/folio_memory 사용, 설치 필요 없음)."""
 import os
@@ -66,6 +67,9 @@ def check() -> list[str]:
         for entry, version in _marketplace_versions()[1]
         if entry.get("version") != version
     ]
+    plugin, kimi = (json.loads(p.read_text())["version"] for p in (PLUGIN_MANIFEST, KIMI_MANIFEST))
+    if kimi != plugin:
+        problems.append(f"kimi.plugin.json {kimi} != plugin.json {plugin}")
     for name in PLUGINS:
         lib = ROOT / "integrations" / name / "lib" / "folio_memory"
         if _files(lib) != _files(SDK):
@@ -93,6 +97,8 @@ def sync() -> None:
     for entry, version in pairs:
         entry["version"] = version
     MARKETPLACE.write_text(json.dumps(market, ensure_ascii=False, indent=2) + "\n")
+    kimi = {**json.loads(KIMI_MANIFEST.read_text()), "version": json.loads(PLUGIN_MANIFEST.read_text())["version"]}
+    KIMI_MANIFEST.write_text(json.dumps(kimi, ensure_ascii=False, indent=2) + "\n")
 
 
 if __name__ == "__main__":

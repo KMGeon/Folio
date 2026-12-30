@@ -27,7 +27,8 @@
 | `X-Folio-Admin` | 아니오 | `1`이면 관리자 (server 권한이 admin·master일 때만 보냄) |
 
 - 서비스 키가 틀리면(또는 memory에 `MEMORY_SERVICE_KEY`가 없으면) 401. `X-Folio-Account`가 없거나 `X-Folio-Profile-Lock` 형식이 틀려도 401. 서비스 키 없이 `X-Folio-*`만 오면 무시.
-- 잠긴 토큰으로 다른 profile을 `?profile=`로 읽으면 403.
+- 잠긴 토큰으로 다른 profile을 `?profile=`로 읽으면 403. 예외: 브리프의 `shared`(나 프로필)는 잠긴 토큰도 받는다. `personal` 노트에서 나오지만 여러 칸에 공통인 선호이기 때문이다.
+- `X-Folio-Inject-Briefs: 0`이면 `GET /brief`와 MCP `memory_brief`가 브리프 글을 비워 준다. 프로필을 주지 않으려면 이것을 끈다.
 - memory는 바깥 포트를 열지 않는다 (compose 내부망만).
 
 ## 3. memory 읽기 API (웹 화면용, 새로 추가)
@@ -49,6 +50,14 @@
 | `GET /activity?day=` | `{"day", "timezone": "Asia/Seoul", "agents":[{agent, hours:[24], total}], "total"}` 그날 시간마다 에이전트별 기억 수 (옛 기억 제외) |
 
 기존: `GET/PUT /brief`, `POST /recall`, `POST /related`, `POST /episodes`, `GET /pages`, `GET /pages/{id}/history`, `GET /pages/{type}/{slug}`, `POST /pages/{id}/{pin|unpin}`, `GET /cards`, `POST /cards/{id}/{approve|reject}`, `POST /episodes/{id}/redact`, `POST /api/sessions/{id}/lines`, `POST /mcp`, `GET /health`.
+
+브리프의 `shared` 칸은 '나 프로필'이다.
+
+- 드림이 승인 카드를 기다리지 않고 고친다. 사람은 `PUT /brief`로 직접 고친다. 사람이 써 둔 `shared`는 `profile-seed`로 옮기기 전까지 드림이 바꾸지 않는다 ([옮기는 방법](guide/brief.md#써-둔-공용-브리프-옮기기)).
+- `GET /briefs`의 `scopes[].limit`이 그 칸의 글자 한도다: 프로필이 시작된 `shared`는 3,000, 나머지는 6,000. 맨 위 `limit`(6,000)은 옛 화면을 위해 남긴다. 옛 서버는 `scopes[].limit`을 주지 않는다.
+- `PUT /brief`: 프로필이 시작된 `shared`에 다 들어가지 않으면 쓰지 않고 422와 넘친 글자 수(`detail`)를 준다. `base_version` 뒤에 바뀌었으면 쓰지 않고 `{"status": "stale"}`을 준다.
+
+`POST /episodes`의 `origin`(선택): `user`는 사용자가 직접 한 말, `inferred`는 AI가 정리하거나 짐작한 것. 비우면 모름으로 두고 직접 한 말로 치지 않는다. MCP `memory_remember`와 커넥터 `add_memory`에서는 `said_by_user`(`true`/`false`)로 받는다. 옛 서버는 두 칸을 모두 무시한다.
 
 `POST /api/sessions/{id}/lines`의 `flush: true`(기본 `false`)는 "이 세션이 끝났거나 대화를 압축한다"는 알림이다. 서버는 기다리지 않고 남은 줄에서 노트를 뽑는다. `lines`가 비어 있어도 된다. 이 칸을 모르는 옛 서버는 무시하고 조용해진 뒤에 뽑는다.
 
