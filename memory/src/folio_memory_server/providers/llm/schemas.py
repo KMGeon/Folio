@@ -26,12 +26,22 @@ class Extraction(BaseModel):
 # ── 드림 결과 ──
 
 
+class LineEdit(BaseModel):
+    """있는 페이지에서 고칠 곳 하나. 반영은 pages/page_edits.py가 한다."""
+
+    op: Literal["add", "replace", "remove"]
+    old: str | None = Field(default=None, description="replace·remove: 바꾸거나 뺄 줄을 본문에서 글자 그대로 (한 줄 전체). add는 null")
+    new: str | None = Field(default=None, description="add·replace: 새 줄. remove는 null")
+    under: str | None = Field(default=None, description="add만: 이 줄을 넣을 소제목 줄을 그대로 (예: '## 결제'). 본문 끝에 넣으면 null")
+
+
 class PageWrite(BaseModel):
     type: PageType
     slug: str
     title: str
     summary: str = Field(description="200자 이하 한 줄 요약")
-    current: str = Field(description="페이지 Current 전체 본문 (고친 뒤 전체)")
+    current: str | None = Field(default=None, description="새 페이지를 만들 때만: 전체 본문. 있는 페이지를 고칠 때는 null")
+    edits: list[LineEdit] = Field(default_factory=list, description="있는 페이지를 고칠 때만: 고칠 곳. 새 페이지는 빈 배열")
     repo: str | None = None
     change: str = Field(description="무엇이 바뀌었나: 'A → B (언제, 근거)' 또는 '추가: ...'")
     episode_ids: list[int] = Field(description="이 변경의 근거 노트 id")

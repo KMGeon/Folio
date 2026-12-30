@@ -31,7 +31,7 @@ from folio_memory_server.db.models import Card, Chunk, Episode, EpisodeMark, Pag
 from folio_memory_server.ingest import chunks
 from folio_memory_server.pages import briefs as brief_ops
 from folio_memory_server.pages import cards as card_ops
-from folio_memory_server.pages import marks, profile_lines, profile_store
+from folio_memory_server.pages import marks, page_edits, profile_lines, profile_store
 from folio_memory_server.pages.marks import HELD_LIMIT, HELD_WAIT, PINNED, SOON, WHY_HELD, Hold, mark
 from folio_memory_server.pages.schemas import OWNER_SLUGS, SHARED
 from folio_memory_server.providers.base import OutputTruncated
@@ -237,11 +237,11 @@ def _run(app, account, profile, run_id, job_id, include_legacy=False, reread_hel
     shown = {(p["type"], p["slug"]) for p in page_list if p["full"]}
     writes, known, kept, held, unseen, on_pinned = _assign(out, ep_ids, profile, seen_page, shown)
     if unseen:  # 요약만 본 페이지에 대한 답이 있었다 → 그 페이지를 본문으로 보여 주며 이 실행에서 한 번만 더 묻는다
-        taken = {(w.type, w.slug) for w, _ in writes}
+        taken = {(w.type, w.slug) for w, _, _ in writes}
         again = _ask_again(app, account, profile, job_id, episodes, seen_page, today, unseen, taken)
         writes, known, kept = writes + again.writes, known + again.known, kept + again.kept
         on_pinned |= again.on_pinned
-        settled = {i for _, used in again.writes for i in used} | {i for i, _ in again.known} | set(again.kept)
+        settled = {i for _, used, _ in again.writes for i in used} | {i for i, _ in again.known} | set(again.kept)
         for i in set(unseen) - settled:  # 다시 물어도 반영하지 못한 노트는 보류
             held[i] = again.held.get(i) or Hold("unseen", seen_page[unseen[i]]["id"])
         log.info(
@@ -249,7 +249,7 @@ def _run(app, account, profile, run_id, job_id, include_legacy=False, reread_hel
         )
 
     pinned = {k for k, p in seen_page.items() if p["pinned"]}
-    written = {(w.type, w.slug) for w, _ in writes}
+    written = {(w.type, w.slug) for w, _, _ in writes}
     hidden = set(seen_page) - shown  # 이미 있는데 첫 호출에서 요약만 보여 준 페이지
     cards = []
     for c in out.cards:
@@ -300,8 +300,8 @@ def _run(app, account, profile, run_id, job_id, include_legacy=False, reread_hel
 
     # 1) 임베딩 먼저 (실패하면 아무것도 쓰지 않고 작업 재시도)
     plans = []
-    for w, ids in writes:
-        page = {"type": w.type, "slug": w.slug, "title": w.title[:200], "summary": w.summary[:200], "current": w.current}
+    for w, ids, body in writes:
+        page = {"type": w.type, "slug": w.slug, "title": w.title[:200], "summary": w.summary[:200], "current": body}
         plans.append((w, ids, page, chunks.page_chunk_texts(page)))
     flat = [t for *_, ts in plans for t in ts]
     vecs = metering.embed(app, flat, "document", account, profile, job_id)
@@ -489,10 +489,18 @@ def _ask(
         return out, episodes
 
 
+class Planned(NamedTuple):
+    """받기로 한 쓰기 하나."""
+
+    write: PageWrite
+    notes: list[int]  # 근거 노트
+    body: str  # 고친 뒤의 전체 본문 (새 페이지는 모델이 쓴 본문, 있는 페이지는 고칠 곳을 반영한 본문)
+
+
 class _Assigned(NamedTuple):
     """모델의 답 하나에서 노트마다 정한 갈 곳. 노트 번호는 이 가운데 한 곳에만 있다."""
 
-    writes: list[tuple[PageWrite, list[int]]]  # 반영할 쓰기와 그 근거 노트
+    writes: list[Planned]
     known: list[tuple[int, dict]]  # 이미 있는 사실: (노트, 그 사실이 있는 페이지)
     kept: list[int]
     held: dict[int, Hold]
@@ -509,7 +517,7 @@ def _assign(
     그 페이지에 대한 쓰기(쓴 본문이 기존 본문을 통째로 대신한다)와 "이미 있음"(노트가 기본 검색에서 숨는다)은 받지 않는다.
     taken: 이 실행이 앞선 답으로 이미 쓰기로 한 페이지. 한 실행에서 한 페이지는 한 번만 쓰므로 또 쓰려는 노트는 보류한다."""
     assigned: set[int] = set()
-    writes: list[tuple[PageWrite, list[int]]] = []
+    writes: list[Planned] = []
     known: list[tuple[int, dict]] = []
     on_pinned: dict[int, int] = {}
     held: dict[int, Hold] = {}
@@ -540,10 +548,19 @@ def _assign(
         if page and key not in shown:
             unseen.update(dict.fromkeys(claim(ids), key))
             continue
-        if len(w.current) > MAX_CURRENT:  # 다음 드림에서 page_split 카드로 다시 (지시문)
+        try:
+            body = _body_after(w, page)
+        except page_edits.EditError as e:
+            log.info("dream write to %s/%s dropped: %s", w.type, w.slug, e)
+            hold(claim(ids), "bad_edit", page)
+            continue
+        if page and body == page["current"]:  # 더하려던 줄이 이미 있다 → 고칠 것이 없으니 이미 있는 사실이다
+            known.extend((i, page) for i in claim(ids))
+            continue
+        if len(body) > MAX_CURRENT:  # 다음 드림에서 page_split 카드로 다시 (지시문)
             hold(claim(ids), "page_full", page)
             continue
-        writes.append((w, claim(ids)))
+        writes.append(Planned(w, claim(ids), body))
     for k in out.already_known:
         key = (k.type, k.slug)
         if key not in seen_page:
@@ -560,6 +577,20 @@ def _assign(
     hold(claim(out.held), "unsure")
     hold(ep_ids - assigned, "missed")  # 모델이 빠뜨린 노트는 보류
     return _Assigned(writes, known, kept, held, unseen, on_pinned)
+
+
+def _body_after(w: PageWrite, page: dict | None) -> str:
+    """이 쓰기를 반영한 뒤의 본문. 새 페이지는 모델이 쓴 본문, 있는 페이지는 고칠 곳만 반영한 본문이다.
+
+    있는 페이지의 본문을 통째로 다시 써 온 답은 받지 않는다. 받으면 모델이 옮겨 적지 않은 줄이 조용히 사라진다."""
+    if page is None:
+        body = (w.current or "").strip("\n")
+        if not body.strip():
+            raise page_edits.EditError("새 페이지에 본문이 없다")
+        return body
+    if not w.edits:
+        raise page_edits.EditError("있는 페이지인데 고칠 곳(edits)이 없다")
+    return page_edits.apply(page["current"], w.edits)
 
 
 def _ask_again(
