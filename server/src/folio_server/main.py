@@ -34,7 +34,6 @@ from folio_server.jobs.catalog import load_catalog
 from folio_server.jobs.repo import JobStore
 from folio_server.jobs.router import router as jobs_router
 from folio_server.mcp.router import router as mcp_router
-from folio_server.mem0_compat.router import router as mem0_compat_router
 from folio_server.memory_gateway.router import router as memory_router
 from folio_server.memory_gateway.service import MemoryClient
 from folio_server.usage.router import router as usage_router
@@ -58,7 +57,6 @@ ROUTERS = (
     jobs_router,
     inbox_router,  # before mcp: /mcp/inbox* is the inbox's
     mcp_router,
-    mem0_compat_router,  # DEPRECATED: mem0 MemoryClient routes under /mcp (mem0_compat/__init__.py)
     memory_router,
     usage_router,
 )

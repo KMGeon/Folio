@@ -7,10 +7,10 @@
 from __future__ import annotations
 
 import uuid
-from datetime import date, datetime
+from datetime import datetime
 from typing import Any
 
-from sqlalchemy import BigInteger, Boolean, Date, DateTime, ForeignKey, Integer, MetaData, Text, func
+from sqlalchemy import BigInteger, Boolean, DateTime, ForeignKey, Integer, MetaData, Text, func
 from sqlalchemy.dialects.postgresql import ARRAY, JSONB, UUID
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column
 
@@ -24,7 +24,6 @@ class Base(DeclarativeBase):
         int: Integer(),
         bool: Boolean(),
         datetime: DateTime(timezone=True),
-        date: Date(),
         uuid.UUID: UUID(as_uuid=True),
         dict[str, Any]: JSONB(),
         list[Any]: JSONB(),
@@ -211,25 +210,3 @@ class InboxRelease(Base):
     handoff_version: Mapped[int]
     released_at: Mapped[datetime] = _now()
     released_by: Mapped[str]
-
-
-class Mem0Event(Base):
-    """One add through the mem0 compatibility layer (mem0_compat), so its event id can be polled."""
-
-    __tablename__ = "mem0_events"
-    id: Mapped[uuid.UUID] = _uuid_pk()
-    account_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("accounts.id", ondelete="CASCADE"))
-    token_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("api_tokens.id", ondelete="SET NULL"))
-    result: Mapped[dict[str, Any]] = mapped_column(server_default="{}")
-    created_at: Mapped[datetime] = _now()
-
-
-class Mem0CompatCall(Base):
-    """How often each mem0-compatible route is still called, per day and agent."""
-
-    __tablename__ = "mem0_compat_calls"
-    day: Mapped[date] = mapped_column(primary_key=True)
-    route: Mapped[str] = mapped_column(primary_key=True)
-    agent: Mapped[str] = mapped_column(primary_key=True)
-    calls: Mapped[int] = mapped_column(server_default="0")
-    last_at: Mapped[datetime] = _now()

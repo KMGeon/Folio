@@ -30,7 +30,7 @@ IMAGE = os.environ.get("SERVER_TEST_IMAGE", "folio-memory-postgres:0.8.7-bigm")
 PUBLIC = "https://folio.test"
 SERVICE_KEY = "service-key-test"  # allow-secret
 TABLES = (
-    "app.mem0_compat_calls, app.mem0_events, app.inbox_agent_profiles, app.inbox_webhooks, app.inbox_messages, app.job_runs, app.job_states, app.job_hosts, "
+    "app.inbox_agent_profiles, app.inbox_webhooks, app.inbox_messages, app.job_runs, app.job_states, app.job_hosts, "
     "app.library_docs, app.login_states, app.login_attempts, app.login_sessions, app.agents, app.api_tokens, app.accounts"
 )
 
