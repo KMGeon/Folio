@@ -75,7 +75,13 @@ def test_private_folders_send_nothing(monkeypatch, tmp_path, claude_fx):
     monkeypatch.setenv("FOLIO_MEMORY_SKIP_DIRS", str(secret))
     client, sent = MemoryClient(config=Config(url="http://x", api_key="k", profile=None, timeout=1)), []
     monkeypatch.setattr(client, "request", lambda m, p, body=None, **kw: sent.append(p) or {"results": [], "inserted": 0, "duplicates": 0})
-    ask = {"prompt": "이 회사 계약 내용을 알려 줘", "subagent": False, "first_invocation": True, "session_id": "s", "cwd": str(secret / "deep")}
+    ask = {
+        "prompt": "이 회사 계약 내용을 알려 줘",
+        "subagent": False,
+        "first_invocation": True,
+        "session_id": "s",
+        "cwd": str(secret / "deep"),
+    }
     stop = {"transcript_path": str(claude_fx), "session_id": "s", "subagent": False, "cwd": str(secret)}
     assert hooks.on_user_prompt(client, "claude-code", ask) is None
     hooks.on_stop(client, "claude-code", stop)
@@ -94,6 +100,24 @@ def test_parse_claude(claude_fx):
     assert fake_secrets.ANTHROPIC not in lines[2]["text"] and MASK in lines[2]["text"]
     again, end2 = transcripts.parse_claude(str(claude_fx), end)
     assert again == [] and end2 == end
+
+
+def test_parse_claude_tells_automation_from_the_person(tmp_path):
+    """작업 알림과 예약 실행의 지시도 사용자 줄로 적힌다. 사람이 한 말로 올리지 않는다."""
+    said = [
+        ("task-notification", "<task-notification>끝남</task-notification>"),
+        ("human", "표로 보여 줘"),
+        (None, "[Orca sent this automation run. No person sent a new message.]\n\n아침 보고를 쓴다"),
+        (None, "그대로 진행해"),
+    ]
+    f = tmp_path / "t.jsonl"
+    rows = [
+        {"type": "user", "uuid": f"u{i}", "message": {"content": text}, **({"origin": {"kind": kind}} if kind else {})}
+        for i, (kind, text) in enumerate(said)
+    ]
+    f.write_text("".join(json.dumps(r, ensure_ascii=False) + "\n" for r in rows))
+    lines, _ = transcripts.parse_claude(str(f))
+    assert [ln["role"] for ln in lines] == ["automation", "user", "automation", "user"]
 
 
 def test_parse_antigravity_ignores_partial_line():

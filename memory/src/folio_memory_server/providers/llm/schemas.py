@@ -16,6 +16,7 @@ PageType = Literal["work", "entity", "playbook", "reference"]
 class ExtractedNote(BaseModel):
     body: str = Field(description="한 가지 사실·결정·방법을 담은 독립된 노트 (한국어, 기술 용어는 원문)")
     line_uuids: list[str] = Field(description="근거가 된 줄 uuid, 첫 줄이 맨 앞")
+    said_by_user: bool = Field(default=False, description="사용자가 직접 말했거나, 받아들였거나, 고쳐 준 것인가. 짐작이면 false")
 
 
 class Extraction(BaseModel):

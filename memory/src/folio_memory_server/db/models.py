@@ -106,6 +106,7 @@ class Episode(Base):
     __table_args__ = (
         UniqueConstraint("account", "idempotency_key"),
         CheckConstraint("kind in ('note','event','legacy')"),
+        CheckConstraint("origin in ('user','inferred','automation')"),
         Index("memory_episodes_scope", "account", "profile", "id"),
         Index("memory_episodes_session", "account", "session_id"),
         Index("memory_episodes_account_id", "account", "id"),
@@ -119,6 +120,7 @@ class Episode(Base):
     agent: Mapped[str | None]
     repo: Mapped[str | None]
     kind: Mapped[str]
+    origin: Mapped[str | None]  # 누구 말에서 나왔나: user(직접 말함)·inferred(짐작)·automation(자동 지시). 비면 모름 (0012)
     body: Mapped[str]
     session_id: Mapped[str | None]
     source_line_uuids: Mapped[list[str]] = mapped_column(ARRAY(Text), server_default=text("'{}'"))

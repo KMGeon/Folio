@@ -152,6 +152,14 @@ def _notes(
     return out.notes
 
 
+def _origin(note: ExtractedNote, fresh: list[dict]) -> str:
+    """노트가 누구 말에서 나왔나. 직접 말했다는 모델의 답은 새 근거에 사용자 줄이 있을 때만 믿는다."""
+    roles = {x["role"] for x in fresh}
+    if "user" in roles:
+        return "user" if note.said_by_user else "inferred"
+    return "automation" if "automation" in roles else "inferred"
+
+
 def _new_notes(
     notes: list[ExtractedNote], group: list[dict], context: list[dict], session_id: str, profile: str, repo: str | None
 ) -> tuple[list[episodes.NewEpisode], int]:
@@ -193,6 +201,7 @@ def _new_notes(
                 session_id=session_id,
                 line_uuids=uuids,
                 occurred_at=first["ts"],
+                origin=_origin(note, [new[u] for u in fresh]),
             )
         )
     return out, dropped

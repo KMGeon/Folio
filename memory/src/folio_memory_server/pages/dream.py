@@ -5,7 +5,7 @@
 그런 답이 나온 노트는 그 페이지를 본문으로 보여 주며 같은 실행에서 한 번 더 묻고, 그래도 반영하지 못하면 보류한다.
 
 카드(합치기·나누기·이름 바꾸기·공용 승격)도 드림이 끝나면 바로 반영한다 (`dream_auto_apply`).
-브리프 카드(`brief_edit`)는 서로 다른 노트 5개 이상(`BRIEF_MIN_EVIDENCE`)을 근거로 댄 것만 만들고,
+브리프 카드(`brief_edit`)는 서로 다른 노트 5개 이상(`BRIEF_MIN_EVIDENCE`)을 근거로 댄 것만 만들고 (공용 칸은 주인이 직접 한 말만 센다),
 에이전트 칸 카드는 바로 반영하지만 공용 칸 카드는 모든 에이전트가 따르는 주인의 지침이라 사람이 승인해야 반영한다.
 고정(pinned) 페이지는 드림도 카드도 건드리지 않는다."""
 
@@ -243,7 +243,7 @@ def _run(app, account, profile, run_id, job_id, include_legacy=False) -> dict:
         if c.kind == "promote_shared" and pg and pg.get("slug") in OWNER_SLUGS:
             continue
         if c.kind == "brief_edit":
-            ids = _real_evidence(app, account, payload["evidence_episode_ids"])
+            ids = _real_evidence(app, account, payload["evidence_episode_ids"], payload["scope"])
             if len(ids) < BRIEF_MIN_EVIDENCE:  # 되풀이 근거가 모자란 브리프 카드는 버린다
                 log.info("dream brief card dropped: %d/%d evidence notes", len(ids), BRIEF_MIN_EVIDENCE)
                 continue
@@ -548,8 +548,12 @@ def _page_evidence(app, page_ids: list[int]) -> dict[int, list[int]]:
     return out
 
 
-def _real_evidence(app, account: str, ids: list[int]) -> list[int]:
-    """드림이 댄 근거 중 실제로 있는 이 계정 personal 노트만 (지어낸 id는 센다고 치지 않는다)."""
+def _real_evidence(app, account: str, ids: list[int], scope: str) -> list[int]:
+    """드림이 댄 근거 중 실제로 있는 이 계정 personal 노트만 (지어낸 id는 센다고 치지 않는다).
+
+    공용 칸은 주인에 대한 것이라 주인이 직접 한 말만 센다. AI의 짐작을 세면 브리프를 읽고 되풀이한 말이 다시 근거가 된다.
+    에이전트 칸은 기기의 사실도 담으므로 자동 지시만 뺀다."""
+    counted = Episode.origin == "user" if scope == SHARED else Episode.origin.is_distinct_from("automation")
     want = sorted(set(ids))
     if not want:
         return []
@@ -557,7 +561,7 @@ def _real_evidence(app, account: str, ids: list[int]) -> list[int]:
         return list(
             s.scalars(
                 select(Episode.id)
-                .where(Episode.id.in_(want), Episode.account == account, Episode.profile == BRIEF_PROFILE)
+                .where(Episode.id.in_(want), Episode.account == account, Episode.profile == BRIEF_PROFILE, counted)
                 .order_by(Episode.id)
             ).all()
         )

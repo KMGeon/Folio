@@ -346,9 +346,11 @@ def test_mark_only_closes_pending(app):
     assert _card_status(app) == {"page_edit": "applied"}
 
 
-def _notes(app, n, key):
+def _notes(app, n, key, origin="user"):
     return [
-        episodes.add_episode(app, account="acct", profile="personal", kind="event", body=f"일회성 기록 {i}", idempotency_key=f"{key}{i}")[0]
+        episodes.add_episode(
+            app, account="acct", profile="personal", kind="note", body=f"일회성 기록 {i}", idempotency_key=f"{key}{i}", origin=origin
+        )[0]
         for i in range(n)
     ]
 
@@ -406,6 +408,19 @@ def test_brief_card_needs_five_real_notes(app):
     ids = _notes(app, 4, "bf")
     r = _dream_with(app, "personal", [_brief_card("shared", "x", ids + [999901, 999902])], kept=ids)
     assert r["cards"] == 0 and _card_status(app) == {}
+
+
+@pytest.mark.parametrize(
+    "origin, scopes", [("user", ["macmini", "shared"]), ("inferred", ["macmini"]), (None, ["macmini"]), ("automation", [])]
+)
+def test_shared_brief_counts_only_what_the_user_said(app, origin, scopes):
+    """공용 칸은 주인이 직접 한 말만 근거로 센다. 자동 지시는 어느 칸에서도 근거가 아니다."""
+    _seen(app, "macmini")
+    ids = _notes(app, 5, "bo", origin)
+    _dream_with(app, "personal", [_brief_card("shared", "x", ids), _brief_card("macmini", "x", ids)], kept=ids)
+    with app.db.raw_tx() as conn:
+        rows = conn.execute("select payload->>'scope' as s from memory_cards order by 1").fetchall()
+    assert [r["s"] for r in rows] == scopes
 
 
 def test_brief_card_from_work_profile_dropped(app):

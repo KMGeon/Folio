@@ -55,6 +55,19 @@ def clip(text: str) -> str:
     return text if len(text) <= MAX_TEXT else text[:MAX_TEXT] + " …(잘림)"
 
 
+# Orca가 예약 실행을 시작할 때 지시 앞에 붙이는 문장
+_ORCA_AUTOMATION = "[Orca sent this automation run."
+
+
+def _claude_role(row: dict, text: str) -> str:
+    """사용자 줄로 적혔어도 사람이 한 말이 아니면(작업 알림, 예약 실행의 지시) automation."""
+    if row["type"] != "user":
+        return row["type"]
+    origin = row.get("origin")
+    kind = origin.get("kind") if isinstance(origin, dict) else None
+    return "automation" if kind not in (None, "human") or text.lstrip().startswith(_ORCA_AUTOMATION) else "user"
+
+
 def parse_claude(path: str, offset: int = 0) -> tuple[list[Line], int]:
     rows, end = _read(path, offset)
     out: list[Line] = []
@@ -69,7 +82,7 @@ def parse_claude(path: str, offset: int = 0) -> tuple[list[Line], int]:
         else:
             text = ""
         if text.strip() and not text.lstrip().startswith(("<command-", "<local-command", "<system-reminder>")):
-            out.append({"uuid": r["uuid"], "role": r["type"], "text": clip(text), "ts": r.get("timestamp")})
+            out.append({"uuid": r["uuid"], "role": _claude_role(r, text), "text": clip(text), "ts": r.get("timestamp")})
     return out, end
 
 
