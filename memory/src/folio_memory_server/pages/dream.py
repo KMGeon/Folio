@@ -255,7 +255,7 @@ def _run(app, account, profile, run_id, job_id, include_legacy=False) -> dict:
             if len(ids) < BRIEF_MIN_EVIDENCE:  # 되풀이 근거가 모자란 브리프 카드는 버린다
                 log.info("dream brief card dropped: %d/%d evidence notes", len(ids), BRIEF_MIN_EVIDENCE)
                 continue
-            if payload["scope"] not in brief_versions:  # 모르는 칸 (알려진 에이전트만)
+            if payload["scope"] not in brief_versions:  # 최근 받아 간 에이전트의 칸이 아니다
                 continue
             payload["evidence_episode_ids"] = ids
             base = brief_versions[payload["scope"]]  # 승인 전 사람이 브리프를 고치면 stale
@@ -548,10 +548,10 @@ def _ask_again(
 
 
 def _briefs(app, account: str) -> tuple[dict[str, str], dict[str, int]]:
-    """칸마다 지금 본문과 판 번호: 공용 + 에이전트 칸 전부 (없는 칸은 빈 본문, 0판)."""
+    """칸마다 지금 본문과 판 번호: 공용 + 최근 브리프를 받아 간 에이전트 칸 (없는 칸은 빈 본문, 0판)."""
     with app.db.tx() as s:
         have = brief_ops.latest(s, account)
-        names = [SHARED, *brief_ops.agents(s, account, have)]
+        names = [SHARED, *brief_ops.readers(s, account)]
     bodies = {n: have[n].body if n in have else "" for n in names}
     versions = {n: have[n].version if n in have else 0 for n in names}
     return bodies, versions

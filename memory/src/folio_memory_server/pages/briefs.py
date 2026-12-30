@@ -16,7 +16,7 @@ from folio_memory_server.db.models import Brief, BriefAgent, Card, Key
 from folio_memory_server.pages.schemas import SCOPE_PATTERN, SHARED
 
 LEGACY = ("USER", "MEMORY")  # 0004 전 칸. 기록으로만 남고 내보내지 않는다
-ACTIVE_DAYS = 30  # 이 기간 안에 브리프를 받아 간 에이전트만 칸이 보인다 (이미 쓴 칸은 늘 보인다)
+ACTIVE_DAYS = 30  # 이 기간 안에 브리프를 받아 간 에이전트의 칸만 드림에게 준다. 화면에는 이미 쓴 칸도 늘 보인다
 AGENT_REASON = "agent:"  # 에이전트가 직접 고친 카드의 reason 머리
 _SCOPE_RE = re.compile(SCOPE_PATTERN)
 
@@ -60,17 +60,23 @@ def seen(s: Session, account: str, agent: str | None) -> None:
     )
 
 
-def agents(s: Session, account: str, have: dict[str, Brief]) -> list[str]:
-    """에이전트 칸: 최근 브리프를 받아 간 에이전트 + (자체 운영) 키에 적힌 에이전트 + 이미 쓴 칸."""
-    recent = s.scalars(
-        select(BriefAgent.agent).where(
-            BriefAgent.account == account, BriefAgent.last_seen > func.now() - func.make_interval(0, 0, 0, ACTIVE_DAYS)
+def readers(s: Session, account: str) -> list[str]:
+    """최근 브리프를 받아 간 에이전트. 드림은 이 칸만 고친다 (아무도 읽지 않는 칸에 쓰지 않게)."""
+    return list(
+        s.scalars(
+            select(BriefAgent.agent)
+            .where(BriefAgent.account == account, BriefAgent.last_seen > func.now() - func.make_interval(0, 0, 0, ACTIVE_DAYS))
+            .order_by(BriefAgent.agent)
         )
-    ).all()
+    )
+
+
+def agents(s: Session, account: str, have: dict[str, Brief]) -> list[str]:
+    """화면에 보일 에이전트 칸: 최근 브리프를 받아 간 에이전트 + (자체 운영) 키에 적힌 에이전트 + 이미 쓴 칸."""
     from_keys = s.scalars(
         select(Key.agent).distinct().where(Key.account == account, Key.agent.is_not(None), Key.revoked_at.is_(None))
     ).all()
-    names = {a for a in (*recent, *from_keys) if a and _SCOPE_RE.match(a)} | (set(have) - {SHARED})
+    names = {a for a in (*readers(s, account), *from_keys) if a and _SCOPE_RE.match(a)} | (set(have) - {SHARED})
     return sorted(names - {SHARED})
 
 

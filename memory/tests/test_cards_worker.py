@@ -473,6 +473,28 @@ def test_brief_card_unknown_scope_dropped_and_agent_scope_kept(app):
         assert conn.execute("select payload->>'scope' as s from memory_cards").fetchone()["s"] == "claude-code"
 
 
+def test_dream_gets_only_briefs_someone_reads(app, client, admin_h, make_key, monkeypatch):
+    """본문이 있어도 30일 안에 아무도 받아 가지 않은 칸은 드림에게 주지 않고, 그 칸의 카드도 버린다. 화면에는 다 보인다."""
+    for scope in ("laptop", "home-server", "research-bot"):
+        assert cards.decide(app, "acct", card(app, "brief_edit", {"scope": scope, "body": f"{scope} 지침"}), True)["status"] == "applied"
+    _seen(app, "laptop")
+    _seen(app, "home-server")
+    make_key(agent="research-bot")  # 키에 이름만 적혀 있고 받아 간 적은 없다
+    with app.db.raw_tx() as conn:
+        conn.execute("update memory_brief_agents set last_seen = now() - interval '29 days' where agent = 'laptop'")
+        conn.execute("update memory_brief_agents set last_seen = now() - interval '31 days' where agent = 'home-server'")
+    ids = _notes(app, 5, "rd")
+    given = []
+    orig = dream._ask
+    monkeypatch.setattr(dream, "_ask", lambda *a: given.append(a[7]) or orig(*a))
+    out = [_brief_card(s, f"{s} 새 지침", ids) for s in ("laptop", "home-server", "research-bot")]
+    r = _dream_with(app, "personal", out, kept=ids)
+    assert given == [{"shared": "", "laptop": "laptop 지침"}]
+    assert r["cards"] == 1 and r["auto_applied"] == {"applied": 1}
+    shown = {s["scope"]: s["body"] for s in client.get("/api/memory/briefs", headers=admin_h).json()["scopes"]}
+    assert shown == {"shared": "", "laptop": "laptop 새 지침", "home-server": "home-server 지침", "research-bot": "research-bot 지침"}
+
+
 # ── 본문을 보지 못한 페이지: 드림은 한 번에 15장까지만 본문을 보여 준다 ──
 
 
