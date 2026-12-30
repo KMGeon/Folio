@@ -21,7 +21,7 @@ python3 integrations/sync.py --check  # 복사본이 원본과 같은지 (통합
 
 | AI | 자리 | 새 글이 보이는 때 |
 |---|---|---|
-| Claude Code | `$CLAUDE_CONFIG_DIR/rules/folio-profile.md` (없으면 `~/.claude/rules/`). `CLAUDE.md`가 옛 브리프 파일을 `@경로`로 가져오면 그 길만 | 그 세션부터 (2.1.358에서 확인) |
+| Claude Code | `$CLAUDE_CONFIG_DIR/rules/folio-profile.md` (없으면 `~/.claude/rules/`). `CLAUDE.md`가 브리프 파일(`…/folio-memory/brief/claude-code.md`)을 `@경로`로 가져오면 그 길만 | 그 세션부터 (2.1.358에서 확인) |
 | Antigravity | `~/.gemini/config/rules/folio-profile.md` | 늦어도 다음 세션 (문서로만 확인) |
 | Codex | 세션 시작 훅이 대화에 | 그 세션부터 |
 | Hermes | 시스템 안내문 | 새 대화부터 |
@@ -43,16 +43,17 @@ python3 integrations/sync.py --check  # 복사본이 원본과 같은지 (통합
 | `agent` | `FOLIO_MEMORY_AGENT` | 이 기기의 에이전트 이름 (예: `laptop`). 우편함 주소이자 브리프 칸 이름이다 |
 
 ```
-folio-memory login --server https://<도메인> --agent laptop   # 주소 둘과 키, 이름 저장: url = 그 주소 + /memory
+folio-memory login --server https://<도메인> --agent laptop   # 주소 둘과 토큰, 이름 저장: url = 그 주소 + /memory
 folio-memory --url http://127.0.0.1:8890 login     # 개발: memory에 바로 (우편함 없음)
-folio-memory set-server https://<도메인>            # 옛 설정에 server_url만 더하기 (키는 그대로)
+folio-memory set-server https://<도메인>            # 우편함 주소만 더하기 (토큰은 그대로)
 folio-memory set-agent laptop                      # 에이전트 이름만 정하기 (지우기: set-agent --clear)
 folio-memory status                                # 기억·우편함·에이전트 이름 확인
 ```
 
 `/memory`는 server가 memory를 넘겨주는 경로(`docs/CONTRACTS.md` 4장)라서 `login --server`가 붙인다.
 거꾸로 `url`에서 `server_url`을 짐작해 만들지는 않는다.
-`login`을 다시 해도 새로 주지 않은 `agent`와 `profile`은 그대로 남는다.
+`set-server`는 우편함이 답하는지 먼저 보고, 닿지 않으면 저장하지 않는다.
+설정 파일은 이 컴퓨터의 내 계정만 읽을 수 있게(권한 600) 저장한다. `login`을 다시 해도 새로 주지 않은 `agent`와 `profile`은 그대로 남는다.
 
 ### 에이전트 이름 정하기
 
@@ -69,30 +70,18 @@ folio-memory status                                # 기억·우편함·에이�
 모든 요청의 머리글 `X-Agent-Id`에 이 이름이, `X-Agent-Tool`에 도구 이름(`claude-code` · `codex` · `antigravity` · `kimi` · `cli` · `mcp` · `hermes`)이 실린다.
 명령의 `--agent`는 두 가지다: `login`·`status`에서는 에이전트 이름, `hook`·`profile sync`에서는 도구 이름이다.
 
-### 0.2.0 설정에서 옮기기
-
-0.2.0의 설정 파일에는 `url`·`api_key`만 있다. 그대로 두어도 기억 기능은 전과 같이 돈다. 우편함만 꺼져 있고,
-`inbox_*` 도구를 부르면 "server_url이 설정되지 않았습니다 … set-server" 안내가 나온다. 한 번만 하면 된다:
-
-```
-python3 ~/.claude/plugins/cache/<마켓>/folio-memory/0.3.0/bin/folio-memory set-server https://<도메인>
-```
-
-`set-server`는 저장하기 전에 `GET /mcp/inbox/agents`로 우편함이 답하는지 본다. 닿지 않으면 저장하지 않는다.
-
 ## 막혀서 멈추려 할 때 (Claude Code · Codex)
 
-에이전트가 "1Password가 잠겨 있습니다. 풀어 주세요"처럼 막혀서 물으며 멈추려 하면, Stop 훅 `unstick`이 그 말로 기억을 찾는다.
+에이전트가 "로그인이 풀렸습니다. 다시 로그인해 주세요"처럼 막혀서 물으며 멈추려 하면, Stop 훅 `unstick`이 그 말로 기억을 찾는다.
 관련 기억이 있으면 전에 푼 방법을 보여 주고 이어 가게 하고, 없으면 그대로 멈춘다.
 
 - 허락을 묻는 말("머지할까요?")과 고르라는 말은 붙잡지 않는다. 기억은 방법이지 허락이 아니다.
 - 사람 말 하나에 3번까지. 이미 보여 준 기억만 나오면 멈춘다.
 - 끄기 `FOLIO_MEMORY_UNSTICK=false`, 보여 줄 기억의 최소 점수 `FOLIO_MEMORY_UNSTICK_SCORE`(기본 0.6).
 
-## folio 우편함 (옛 folio 플러그인에서 옮김)
+## 우편함
 
-에이전트(Claude Code 세션 등)끼리 server의 우편함으로 편지를 주고받는다. 옛 `folio` 플러그인(0.3.4)의 우편함 기능을
-그대로 옮겨서, 옛 플러그인을 지워도 잃는 것이 없다. 옛 플러그인의 기억(mem0) 부분은 이전 뒤로 쓰지 않는다.
+에이전트(Claude Code 세션 등)끼리 server의 우편함으로 편지를 주고받는다.
 
 ```
  다른 에이전트 ──POST /mcp/inbox──▶ server 우편함
@@ -100,11 +89,11 @@ python3 ~/.claude/plugins/cache/<마켓>/folio-memory/0.3.0/bin/folio-memory set
  Claude Code 답이 끝남 ─▶ Stop 훅 inbox-watch (asyncRewake, 뒤에서 최대 6시간)
                            └─ 30초마다 GET /mcp/inbox?limit=50
                                └─ 처음 보는 번호의 편지 ─▶ stderr에 알림 + 종료 코드 2 ─▶ Claude Code가 대화를 깨움
-                                                          └─ "새 편지 1통 (보낸 이: muse)"  (내용은 넣지 않음)
+                                                          └─ "새 편지 1통 (보낸 이: laptop)"  (내용은 넣지 않음)
                                                               └─ 깨어난 대화가 inbox_read ─▶ 처리 ─▶ inbox_reply ─▶ inbox_done
  질문 ─▶ UserPromptSubmit / PreInvocation 훅 ─▶ 안 읽은 수가 이 세션이 들은 것보다 늘었으면 한 줄 알림
  사용자가 "편지 처리해" ─▶ inbox_read ─▶ 처리 ─▶ inbox_reply ─▶ inbox_done
- 사용자가 "hermes한테 보내줘" ─▶ inbox_send
+ 사용자가 "home-server한테 보내줘" ─▶ inbox_send
 ```
 
 | MCP 도구 | 하는 일 |
@@ -113,31 +102,28 @@ python3 ~/.claude/plugins/cache/<마켓>/folio-memory/0.3.0/bin/folio-memory set
 | `inbox_read` | 안 읽은 편지를 오래된 순으로 연다 (최대 10통). 읽음 표시는 안 한다. 처리 규칙(caution)을 함께 준다: 편지마다 처리하고 답장하거나, 사람 확인이 필요하거나 할 수 없는 일이면 까닭을 답장. 답장으로 온 편지에는 답하지 않는다 |
 | `inbox_reply` | 이 세션에서 연 편지에 답장. 받는 이는 그 편지를 보낸 이. 답장에는 다시 답장하지 않는다 |
 | `inbox_done` | 이 세션에서 연 편지 번호까지 읽음 표시 |
-| `inbox_agents` | 주소록: 내 이름, 다른 에이전트(하는 일·받는 때), 우편함 규칙 (새로 더함) |
+| `inbox_agents` | 주소록: 내 이름, 다른 에이전트(하는 일·받는 때), 우편함 규칙 |
 
-도구의 짧은 이름과 규칙은 옛 플러그인과 같다. 전체 이름만 `mcp__plugin_folio_mem0__inbox_read` →
-`mcp__plugin_folio-memory_folio-memory__inbox_read` 처럼 바뀐다. 보내는 편지 본문은 보내기 전에 비밀값을 가린다.
+보내는 편지 본문은 보내기 전에 비밀값을 가린다.
 
-지켜보기 규칙 (옛 0.3.4와 같음)
+지켜보기 규칙
 
 - 한 컴퓨터에서 지켜보는 곳은 에이전트 이름마다 하나: 가장 최근에 답을 마친 세션이 맡고, 앞서 돌던 것은 스스로 멈춘다.
 - 편지 번호마다 한 번만 알린다 (같은 이름의 세션이 함께 쓰는 기록 `~/.local/state/folio-memory/inbox/announced-<이름>`, 이름을 정하지 않았으면 `announced`).
   깨어난 세션은 다음 질문 때 같은 편지를 또 듣지 않는다.
 - 맡지 않는 세션: 하위 에이전트, `claude -p`·Agent SDK(`CLAUDE_CODE_ENTRYPOINT=sdk-*`), `FOLIO_MEMORY_INBOX_WATCH_SKIP`에 적은 폴더 아래. 사람이 보지 않는 자동 실행이 도는 폴더가 있으면 거기에 적는다.
-- 연결이 안 되면 간격을 늘려(최대 10배) 다시 본다. 401·403·404·405·422(키 없음, 에이전트 이름이 없거나 틀림, 우편함 없음)면 끝낸다.
+- 연결이 안 되면 간격을 늘려(최대 10배) 다시 본다. 401·403·404·405·422(토큰이 틀림, 에이전트 이름이 없거나 틀림, 우편함 없음)면 끝낸다.
 - 안 읽은 편지가 50통을 넘으면 "50통이 넘습니다"로 한 번 알린다.
 - macOS 알림 센터에도 한 줄 띄운다.
 - `/clear`·compact 뒤에는 질문 때 알림을 다시 한다.
 
-| 환경 변수 (옛 이름) | 기본 | 뜻 |
+| 환경 변수 | 기본 | 뜻 |
 |---|---|---|
 | `FOLIO_MEMORY_SKIP_DIRS` | (없음) | 기억과 잇지 않을 폴더를 `:`로 이어 적음 (그 아래 폴더도). 대화를 올리지 않고 질문으로 검색하지도 않는다 |
-| `FOLIO_MEMORY_INBOX_WATCH_SECONDS` (`MEM0_CODE_INBOX_WATCH_SECONDS`) | `30` | 확인 간격(초). `0`이면 지켜보지 않는다 |
-| `FOLIO_MEMORY_INBOX_WATCH_LIFETIME` (`MEM0_CODE_INBOX_WATCH_LIFETIME`) | `21600` | 한 번 지켜보는 최대 시간(초). 더 크게 잡아도 21600 |
-| `FOLIO_MEMORY_INBOX_DESKTOP_NOTICE` (`MEM0_CODE_INBOX_DESKTOP_NOTICE`) | `true` | `false`면 macOS 알림 센터에 안 띄움 |
-| `FOLIO_MEMORY_INBOX_WATCH_SKIP` (`MEM0_CODE_INBOX_WATCH_SKIP`) | (없음) | 지켜보기를 맡지 않을 폴더를 `:`로 이어 적음 |
-
-옛 `MEM0_CODE_*` 이름은 읽지 않는다. 설정해 두었다면 새 이름으로 바꾼다.
+| `FOLIO_MEMORY_INBOX_WATCH_SECONDS` | `30` | 확인 간격(초). `0`이면 지켜보지 않는다 |
+| `FOLIO_MEMORY_INBOX_WATCH_LIFETIME` | `21600` | 한 번 지켜보는 최대 시간(초). 더 크게 잡아도 21600 |
+| `FOLIO_MEMORY_INBOX_DESKTOP_NOTICE` | `true` | `false`면 macOS 알림 센터에 안 띄움 |
+| `FOLIO_MEMORY_INBOX_WATCH_SKIP` | (없음) | 지켜보기를 맡지 않을 폴더를 `:`로 이어 적음 |
 
 ### 에이전트별 차이
 
@@ -149,7 +135,7 @@ python3 ~/.claude/plugins/cache/<마켓>/folio-memory/0.3.0/bin/folio-memory set
 
 ### 주소록의 내 줄
 
-옛 플러그인은 주소록 소개(`PUT /mcp/inbox/me`)를 하지 않았다. server는 읽은 방식(`pull`)으로 "받는 때"를 짐작한다.
+server는 읽은 방식(`pull`)으로 "받는 때"를 짐작한다.
 직접 적으려면:
 
 ```
@@ -157,9 +143,3 @@ folio-memory inbox me --role "코딩 (이 Mac의 Claude Code)" --receives pull
 folio-memory inbox agents        # 주소록 보기
 folio-memory inbox list          # 안 읽은 편지 (읽음 표시 안 함)
 ```
-
-### 옛 folio 플러그인 지우기
-
-1. 새 플러그인 0.3.0 설치 뒤 `folio-memory status`에서 `우편함 정상 · 내 이름 …`을 확인한다 (아니면 `set-server`).
-2. `claude plugin uninstall folio@geon-claude-plugins`
-3. 새 세션에서 "편지 처리해"로 `inbox_read`가 도는지 본다.

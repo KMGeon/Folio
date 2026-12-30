@@ -1,6 +1,6 @@
 # folio-memory — Claude Code 플러그인
 
-Claude Code에서 folio-memory(개인 기억 서버)를 쓰게 해 주는 플러그인이다.
+Claude Code에서 Folio 기억과 우편함을 쓰게 해 주는 플러그인이다.
 
 ## 하는 일
 
@@ -15,27 +15,12 @@ Claude Code에서 folio-memory(개인 기억 서버)를 쓰게 해 주는 플러
 | MCP 도구 | `memory_search` · `memory_related` · `memory_page` · `memory_remember` · `memory_history` · `memory_brief` · `memory_brief_update` · `inbox_send` · `inbox_read` · `inbox_reply` · `inbox_done` · `inbox_agents` |
 
 기억 정리(노트 추출, 페이지 드림)는 서버 작업자가 한다. 플러그인은 올리고, 읽기만 한다.
-서버가 꺼져 있거나 키가 없어도 대화를 막지 않는다. 오류는 `~/.local/state/folio-memory/hook.log`에만 남는다.
+서버가 꺼져 있거나 토큰이 없어도 대화를 막지 않는다. 오류는 `~/.local/state/folio-memory/hook.log`에만 남는다.
 
 ## 설치
 
-```
-claude plugin marketplace add <이 저장소>
-claude plugin install folio-memory
-```
-또는 개발 중에는 `claude --plugin-dir integrations/claude-code`.
-
-## 키 설정 (한 번, 모든 에이전트 공통)
-
-```
-python3 bin/folio-memory login --server https://<도메인> --agent laptop
-```
-
-`server_url = https://<도메인>`(우편함), `url = https://<도메인>/memory`(기억) 둘 다 저장한다.
-`laptop` 자리에는 이 기기의 에이전트 이름을 적는다. 우편함 주소이자 브리프 칸 이름이다. 나중에 바꾸려면 `python3 bin/folio-memory set-agent <이름>`.
-키(server 토큰)는 화면에 안 보이게 입력되고 `~/.config/folio-memory/config.json`(권한 600)에 저장된다.
-환경 변수 `FOLIO_MEMORY_URL` · `FOLIO_MEMORY_SERVER_URL` · `FOLIO_MEMORY_API_KEY` · `FOLIO_MEMORY_AGENT`로도 줄 수 있다.
-0.2.0 때 만든 설정(우편함 주소 없음)은 `python3 bin/folio-memory set-server https://<도메인>` 한 번이면 된다. 자세한 것은 `integrations/plugins.md`.
+설치와 로그인은 [Claude Code 안내](../../docs/guide/claude-code.md#설치)에, 이 기기의 에이전트 이름을 정하는 법은 [플러그인 안내](../plugins.md#에이전트-이름-정하기)에 있다.
+개발 중에는 저장소 맨 위에서 `claude --plugin-dir integrations/claude-code`로 연다.
 
 ## 나 프로필이 들어가는 자리
 
@@ -46,8 +31,8 @@ python3 bin/folio-memory login --server https://<도메인> --agent laptop
 | 같은 이름의 파일을 사용자가 만들어 둠 | 덮어쓰지 않고 대화에 넣는다 |
 
 - 공용 칸은 참고 정보다. 지침 파일과 지금 요청이 우선한다는 안내가 그 앞에 붙는다.
-- 서버에 못 닿으면 마지막 파일이 그대로 쓰인다. 지금 바로 다시 쓰려면 `python3 bin/folio-memory profile sync`.
-- 공용 칸은 드림이 대화를 보고 자동으로 고친다. 이 기기 칸은 에이전트가 `memory_brief` → `memory_brief_update` 도구로 고친다("이 기기에선 앞으로 X").
+- 서버에 못 닿으면 마지막 파일이 그대로 쓰인다. 지금 바로 다시 쓰려면 `folio-memory profile sync`.
+- 공용 칸은 드림이 대화를 보고 자동으로 고친다. 에이전트 칸은 에이전트가 `memory_brief` → `memory_brief_update` 도구로 고친다("이 기기에선 앞으로 X").
 
 ## 고치는 법
 

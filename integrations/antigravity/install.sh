@@ -10,4 +10,4 @@ cp -R "$here/bin" "$here/lib" "$stage/"
 find "$stage" -name __pycache__ -type d -prune -exec rm -rf {} +
 agy plugin validate "$stage"
 agy plugin install "$stage"
-echo "키 설정: python3 \"$here/bin/folio-memory\" login"
+echo "다음: python3 \"$here/bin/folio-memory\" login --server <내 Folio 주소> --agent <이 기기의 이름>"
