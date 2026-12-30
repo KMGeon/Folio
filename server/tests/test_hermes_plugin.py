@@ -91,6 +91,7 @@ def env(monkeypatch, tmp_path):
     ctx, folio = Ctx(), Folio()
     package.register(ctx)
     client = sys.modules["hermes_folio_plugin.lib.folio_memory.client"].MemoryClient
+    folio.real_request = client.request
     monkeypatch.setattr(client, "request", lambda self, *a, **kw: folio(self, *a, **kw))
     yield ctx, folio
     ctx.unload()
@@ -114,6 +115,32 @@ def test_question_gets_memory_once_per_session(env):
     assert _recall(ctx) is None  # Hermes replays the first injection with the history
     config = folio.calls[0][2]
     assert (config.url, config.api_key) == ("https://folio.example.com/memory", "test-token")
+
+
+@pytest.mark.parametrize("name", ["research-bot", None])
+def test_every_request_says_which_agent_it_is(env, monkeypatch, name):
+    ctx, folio = env
+    if name:
+        ctx.env["FOLIO_AGENT"] = f" {name} "
+    sent = []
+    client = sys.modules["hermes_folio_plugin.lib.folio_memory.client"].MemoryClient
+
+    def urlopen(req, timeout):
+        sent.append((req.get_header("X-agent-id"), req.get_header("X-agent-tool")))
+        raise OSError("down")
+
+    monkeypatch.setattr("urllib.request.urlopen", urlopen)
+    monkeypatch.setattr(client, "request", folio.real_request)
+    ctx.sections["folio-memory.brief"]({"platform": "tui"})
+    _recall(ctx)
+    ctx.tools["folio_search"][2]({"query": "배포"})
+    _say(ctx)
+    assert len(sent) >= 4 and set(sent) == {(name, "hermes")}
+
+
+def test_agent_name_setting_is_declared():
+    """Hermes hands a plugin only the settings its manifest names."""
+    assert "- name: FOLIO_AGENT\n" in (_ROOT / "plugin.yaml").read_text()
 
 
 def test_turn_is_uploaded_redacted_with_stable_ids(env):
