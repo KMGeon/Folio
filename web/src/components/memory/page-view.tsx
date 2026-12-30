@@ -134,7 +134,7 @@ function Loaded({ detail }: { detail: PageDetail }) {
   );
 }
 
-/** Pin keeps the dream and its cards off this page (like mem0's immutable). Admin only on the server. */
+/** Pin keeps the dream and its cards off this page. Admin only on the server. */
 function PinButton({ page }: { page: Page }) {
   const queryClient = useQueryClient();
   const toggle = useMutation({

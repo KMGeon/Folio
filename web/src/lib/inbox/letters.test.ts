@@ -93,7 +93,6 @@ describe("suggestStyle", () => {
   test("a webhook wins, then the name, then the search badge", () => {
     const hook = { url: "https://h", created_at: "", last_status: null, last_delivered_at: null };
     expect(suggestStyle({ name: "claude-code", webhook: hook })).toBe("webhook");
-    expect(suggestStyle({ name: "Muse", webhook: null })).toBe("pull");
     expect(suggestStyle({ name: "hermes-mini", webhook: null })).toBe("webhook");
     expect(suggestStyle({ name: "claude-code", webhook: null })).toBeNull();
   });

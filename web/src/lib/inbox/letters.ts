@@ -60,12 +60,11 @@ export const RECEIVE_HINTS: Record<ReceiveStyle, string> = {
 
 /**
  * The style that fits an agent: its webhook when it has one; otherwise a guess from its
- * name (Muse runs a polling hook, Hermes takes webhooks). Null when nothing points either way.
+ * name (Hermes takes webhooks). Null when nothing points either way.
  */
 export function suggestStyle(agent: Pick<InboxAgent, "name" | "webhook">): ReceiveStyle | null {
   if (agent.webhook) return "webhook";
   const name = agent.name.toLowerCase();
-  if (name.includes("muse")) return "pull";
   if (name.includes("hermes")) return "webhook";
   return null;
 }

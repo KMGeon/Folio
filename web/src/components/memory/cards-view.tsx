@@ -21,7 +21,7 @@ const TABS: CardStatus[] = ["applied", "pending", "invalid", "stale", "rejected"
 /**
  * 드림: the memory dream reads new notes and keeps topic pages current by itself. The
  * bigger changes (rewrite an agent brief, split or merge pages) are cards that the server applies
- * right after the dream, like mem0; this lists them. Pending ones (server setting off, or a
+ * right after the dream; this lists them. Pending ones (server setting off, or a
  * passing error) can still be approved or rejected (`GET /memory/api/memory/cards`, `POST /memory/api/memory/cards/{id}/approve|reject`).
  */
 export function CardsView() {

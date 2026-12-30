@@ -277,7 +277,7 @@ export const API_SECTIONS: ApiSection[] = [
           { name: "payload", type: "object", description: "덧붙일 자료(JSON). 32KB까지." },
         ],
         example: `{
-  "to": "muse",
+  "to": "research-bot",
   "body": "folio 배포가 끝났어. 확인 부탁해."
 }`,
       },

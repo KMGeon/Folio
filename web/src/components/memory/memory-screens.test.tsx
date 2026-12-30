@@ -20,7 +20,7 @@ vi.mock("next/navigation", () => ({
   usePathname: () => "/memories",
   useSearchParams: () => mocks.search,
 }));
-vi.mock("@/lib/api/me", () => ({ useMe: () => ({ account_id: "a1", handle: "geon", role: mocks.role, email: null }) }));
+vi.mock("@/lib/api/me", () => ({ useMe: () => ({ account_id: "a1", handle: "owner", role: mocks.role, email: null }) }));
 vi.mock("@/components/app/notify", () => ({ notify: mocks.notify }));
 
 import { BriefView } from "./brief-view";
@@ -190,7 +190,7 @@ describe("RecallSearch", () => {
         timing_ms: { embed: 10, db: 5, total: 42.4 },
         results: [
           { id: "page:1", source_type: "page", source_id: 1, text: "main에 머지하면 배포", page: "topic/deploy", title: "배포", episode_kind: null, kept: null, profile: "personal", repo: null, agent: null, date: null, age_days: null, score: 0.91 },
-          { id: "episode:5", source_type: "episode", source_id: 5, text: "배포 키는 1Password", page: null, title: null, episode_kind: "note", kept: true, profile: "personal", repo: "folio", agent: "claude-code", date: null, age_days: null, score: 0.5 },
+          { id: "episode:5", source_type: "episode", source_id: 5, text: "배포 키는 금고 앱에 둔다", page: null, title: null, episode_kind: "note", kept: true, profile: "personal", repo: "folio", agent: "claude-code", date: null, age_days: null, score: 0.5 },
         ],
       }),
     });

@@ -89,7 +89,7 @@ export function HandoffDialog({
           description="토큰의 에이전트 칸에 넣을 이름과 같아야 합니다."
           value={name}
           autoComplete="off"
-          placeholder="예: muse"
+          placeholder="예: research-bot"
           onChange={setName}
         />
         {known.length ? (

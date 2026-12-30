@@ -25,8 +25,13 @@ describe("AgentPanel", () => {
     expect(screen.getByText("받은 편지").nextSibling).toHaveTextContent("5");
     expect(screen.getByText("웹훅 꺼짐")).toBeInTheDocument();
     expect(screen.getByText("가져감")).toBeInTheDocument();
-    expect(screen.getByText("가져가기")).toBeInTheDocument();
+    expect(screen.queryByText(/어울리는 안내문/)).not.toBeInTheDocument();
     expect(screen.getByRole("textbox", { name: "웹훅 주소" })).toBeInTheDocument();
+  });
+
+  test("an agent whose name points to a way of receiving gets a hint", () => {
+    setup("hermes");
+    expect(screen.getByText(/어울리는 안내문/)).toHaveTextContent("웹훅");
   });
 
   test("an agent with a webhook says so", () => {
