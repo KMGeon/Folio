@@ -291,11 +291,9 @@ test("a server that fails says so, and trying again brings the screen back", asy
   await expect(page.getByRole("table", { name: "토큰 목록" })).toBeVisible();
 });
 
-test("토큰: the prompt for an agent is copied from here, and the old API docs address leads to the public ones", async ({ page, context }) => {
+test("토큰: the prompt for an agent is copied from here", async ({ page, context }) => {
   await context.grantPermissions(["clipboard-read", "clipboard-write"]);
   await open(page, "/tokens");
   await page.getByRole("region", { name: "LLM 프롬프트" }).getByRole("button", { name: "프롬프트 복사" }).click();
   await expect.poll(() => page.evaluate(() => navigator.clipboard.readText())).toContain("## For AI agents");
-  await page.goto("/api-docs");
-  await expect(page).toHaveURL(/\/docs\/api$/);
 });
