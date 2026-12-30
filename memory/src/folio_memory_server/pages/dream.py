@@ -38,8 +38,11 @@ from folio_memory_server.providers.base import OutputTruncated
 from folio_memory_server.providers.llm.schemas import (
     BRIEF_MIN_EVIDENCE,
     CARD_PAYLOADS,
+    CardProposal,
     DreamOutput,
+    MergeProposal,
     PageWrite,
+    SplitProposal,
     card_pages,
     card_payload,
 )
@@ -257,9 +260,12 @@ def _run(app, account, profile, run_id, job_id, include_legacy=False, reread_hel
             continue
         shape = CARD_PAYLOADS.get(c.kind)
         try:
-            payload = shape.model_validate(card_payload(c)).model_dump() if shape else None
+            payload = shape.model_validate(_card_content(c, seen_page)).model_dump() if shape else None
         except ValidationError as e:
             log.warning("dream card %s dropped: bad payload (%s)", c.kind, e.error_count())
+            payload = None
+        except page_edits.EditError as e:
+            log.warning("dream card %s dropped: %s", c.kind, e)
             payload = None
         if payload is None or payload.get("target_profile", "same") != "same":  # 공용 합치기는 R1 우회라 드림이 못 낸다
             continue
@@ -577,6 +583,35 @@ def _assign(
     hold(claim(out.held), "unsure")
     hold(ep_ids - assigned, "missed")  # 모델이 빠뜨린 노트는 보류
     return _Assigned(writes, known, kept, held, unseen, on_pinned)
+
+
+def _card_content(c: CardProposal, seen_page: dict[PageKey, dict]) -> dict:
+    """모델이 낸 카드를 저장하는 모양으로 바꾼다. 합치기와 나누기는 모델이 본문을 적지 않고, 여기서 줄을 옮겨 본문을 만든다.
+
+    모델이 옮겨 적다가 줄을 빠뜨릴 일이 없고, 6,000자짜리 본문을 다시 받는 출력도 들지 않는다.
+    모르는 페이지를 가리키면 본문 없이 돌려주어 모양 검사에서 버려진다 (본문을 못 본 페이지를 건드리는 카드는 부르는 쪽이 버린다)."""
+    raw = card_payload(c)
+    if c.kind == "page_merge":
+        if raw.get("target_profile", "same") != "same":  # 공용으로 합치는 카드는 서버(공용 승격)만 만든다
+            return raw
+        m = MergeProposal.model_validate(raw)
+        source, target = seen_page.get((m.source.type, m.source.slug)), seen_page.get((m.target.type, m.target.slug))
+        out: dict = {"source": m.source.model_dump(), "target": m.target.model_dump()}
+        if source and target and source is not target:
+            out["merged_current"] = page_edits.merge(target["current"], source["current"], source["title"])
+        return out
+    if c.kind == "page_split":
+        sp = SplitProposal.model_validate(raw)
+        page = seen_page.get((sp.page.type, sp.page.slug))
+        if page is None:
+            return {"page": sp.page.model_dump(), "new_pages": []}
+        left, bodies = page_edits.split(page["current"], [(p.sections, p.lines) for p in sp.new_pages])
+        news = [
+            {**p.model_dump(include={"type", "slug", "title", "summary"}), "current": b} for p, b in zip(sp.new_pages, bodies, strict=True)
+        ]
+        # 남은 줄이 없으면 원래 페이지는 첫 새 페이지로 합쳐진다
+        return {"page": sp.page.model_dump(), "new_pages": news, "hub_current": left if page_edits.has_facts(left) else None}
+    return raw
 
 
 def _body_after(w: PageWrite, page: dict | None) -> str:

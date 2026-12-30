@@ -224,12 +224,12 @@ def test_dream_cards_auto_applied(app):
 
     a, b = page(app, "a-one", "A 내용"), page(app, "b-two", "B 내용")
     eid = episodes.add_episode(app, account="acct", profile="personal", kind="event", body="일회성 기록", idempotency_key="m1")[0]
-    merge = {"source": {"type": "work", "slug": "a-one"}, "target": {"type": "work", "slug": "b-two"}, "merged_current": "A 내용\nB 내용"}
+    merge = {"source": {"type": "work", "slug": "a-one"}, "target": {"type": "work", "slug": "b-two"}}  # 본문은 서버가 옮긴다
     r = _dream_with(app, "personal", [CardProposal(kind="page_merge", title="t", reason="r", payload_json=json.dumps(merge))], kept=(eid,))
     assert r["cards"] == 1 and r["auto_applied"] == {"applied": 1}
     with app.db.raw_tx() as conn:
         assert conn.execute("select status from memory_pages where id=%s", (a,)).fetchone()["status"] == "merged"
-        assert "A 내용" in conn.execute("select current from memory_pages where id=%s", (b,)).fetchone()["current"]
+        assert conn.execute("select current from memory_pages where id=%s", (b,)).fetchone()["current"] == "B 내용\nA 내용"
 
 
 def test_bad_card_dropped_and_old_bad_card_closed(app):
@@ -297,7 +297,7 @@ def test_card_on_page_written_same_dream_dropped(app):
     w = PageWrite(
         type="work", slug="b-two", title="b", summary="s", edits=[LineEdit(op="add", new="B 새 사실")], change="추가", episode_ids=[eid]
     )
-    merge = {"source": {"type": "work", "slug": "a-one"}, "target": {"type": "work", "slug": "b-two"}, "merged_current": "A 내용\nB 내용"}
+    merge = {"source": {"type": "work", "slug": "a-one"}, "target": {"type": "work", "slug": "b-two"}}
     r = _dream_with(
         app, "personal", [CardProposal(kind="page_merge", title="t", reason="r", payload_json=json.dumps(merge))], writes=[w], kept=()
     )
@@ -688,7 +688,7 @@ def test_already_known_on_a_summary_only_page_does_not_hide_the_note(app, monkey
 
 
 def test_card_touching_a_summary_only_page_is_not_made(app, monkeypatch):
-    """요약만 본 페이지를 합치는 카드는 만들지 않는다 (합친 본문이 대상 본문을 대신한다). 본문을 본 페이지의 카드는 그대로 만든다."""
+    """요약만 본 페이지를 합치는 카드는 만들지 않는다 (보지 못한 본문을 합칠지 정할 수는 없다). 본문을 본 페이지의 카드는 그대로 만든다."""
     before = _twenty_pages(app)
     eid = _note(app, "일회성 기록", "n1")
     seen = {}
@@ -699,8 +699,8 @@ def test_card_touching_a_summary_only_page_is_not_made(app, monkeypatch):
         a, b, c = [p for p in pages if not p["full"]][:3]
         seen.update(read=read["slug"])
         payloads = [
-            ("page_merge", {"source": ref(a), "target": ref(b), "merged_current": "- 요약만 보고 쓴 합친 본문"}),
-            ("page_merge", {"source": ref(read), "target": ref(c), "merged_current": "- 한쪽만 보고 쓴 합친 본문"}),
+            ("page_merge", {"source": ref(a), "target": ref(b)}),
+            ("page_merge", {"source": ref(read), "target": ref(c)}),
             ("page_edit", {"page": ref(read), "title": "새 제목"}),
         ]
         out_cards = [CardProposal(kind=kind, title="t", reason="r", payload_json=json.dumps(payload)) for kind, payload in payloads]
@@ -853,6 +853,62 @@ def test_adding_a_line_that_is_already_there_changes_nothing(app, monkeypatch):
         assert conn.execute("select page_id from memory_episode_marks where episode_id=%s", (eid,)).fetchone()["page_id"] == pid
 
 
+def test_merge_and_split_cards_move_lines_without_the_model_retyping_them(app, monkeypatch):
+    """합치기와 나누기 카드에 모델은 본문을 적지 않는다. 서버가 줄을 그대로 옮기므로 한 줄도 사라지지 않고 바뀌지 않는다."""
+    big = "## 주문\n- 주문 번호는 날짜 8자리다.\n\n## 결제\n- 제한 시간은 30초다.\n### 카드\n- 할부는 12개월까지다.\n\n## 배송\n- 택배사는 세 곳이다."
+    page(app, "shop", big)
+    page(app, "shop-pay-notes", "## 결제\n- 제한 시간은 30초다.\n- 실패하면 세 번까지 다시 시도한다.\n- 머리 없는 줄은 없다.")
+    eid = _note(app, "일회성 기록", "mv1")
+    ref = lambda slug: {"type": "work", "slug": slug}  # noqa: E731
+    merge = CardProposal(
+        kind="page_merge", title="t", reason="r", payload_json=json.dumps({"source": ref("shop-pay-notes"), "target": ref("shop")})
+    )
+    monkeypatch.setattr(app.llm, "dream", lambda *a, **k: (_answer(kept=[eid], cards=[merge]), None))
+    assert dream.run(app, "acct", "personal")["auto_applied"] == {"applied": 1}
+    merged = _bodies(app)["shop"]
+    assert merged == big.replace(
+        "- 제한 시간은 30초다.", "- 제한 시간은 30초다.\n- 실패하면 세 번까지 다시 시도한다.\n- 머리 없는 줄은 없다."
+    ).replace(
+        "- 실패하면 세 번까지 다시 시도한다.\n- 머리 없는 줄은 없다.\n### 카드\n- 할부는 12개월까지다.",
+        "### 카드\n- 할부는 12개월까지다.\n- 실패하면 세 번까지 다시 시도한다.\n- 머리 없는 줄은 없다.",
+    )  # 같은 소제목(## 결제) 구역의 끝에 붙고, 이미 있는 줄은 다시 넣지 않는다
+    part = {**ref("shop-pay"), "title": "결제", "summary": "결제", "sections": ["## 결제"]}
+    split = CardProposal(kind="page_split", title="t", reason="r", payload_json=json.dumps({"page": ref("shop"), "new_pages": [part]}))
+    other = _note(app, "일회성 기록 둘", "mv2")
+    monkeypatch.setattr(app.llm, "dream", lambda *a, **k: (_answer(kept=[other], cards=[split]), None))
+    assert dream.run(app, "acct", "personal")["auto_applied"] == {"applied": 1}
+    after = _bodies(app)
+    assert after["shop"] == "## 주문\n- 주문 번호는 날짜 8자리다.\n\n## 배송\n- 택배사는 세 곳이다."
+    assert after["shop-pay"].startswith("## 결제\n- 제한 시간은 30초다.") and "### 카드\n- 할부는 12개월까지다." in after["shop-pay"]
+    lines = lambda text: sorted(x for x in text.split("\n") if x.strip())  # noqa: E731
+    assert lines(after["shop"] + "\n" + after["shop-pay"]) == lines(merged)  # 나눈 뒤에도 줄은 그대로다
+
+
+@pytest.mark.parametrize(
+    ("kind", "payload"),
+    [
+        ("page_merge", {"source": {"type": "work", "slug": "a-one"}, "target": {"type": "work", "slug": "a-one"}}),
+        ("page_merge", {"source": {"type": "work", "slug": "a-one"}, "target": {"type": "work", "slug": "nowhere"}}),
+        (
+            "page_split",
+            {
+                "page": {"type": "work", "slug": "a-one"},
+                "new_pages": [{"type": "work", "slug": "x", "title": "t", "sections": ["## 없는 소제목"]}],
+            },
+        ),
+        ("page_split", {"page": {"type": "work", "slug": "a-one"}, "new_pages": [{"type": "work", "slug": "x", "title": "t"}]}),
+    ],
+    ids=["merge-into-itself", "merge-into-nothing", "split-unknown-section", "split-nothing"],
+)
+def test_a_merge_or_split_that_cannot_be_done_is_not_made(app, monkeypatch, kind, payload):
+    page(app, "a-one", "## 가\n- 줄 하나")
+    eid = _note(app, "일회성 기록", "nomv")
+    proposal = CardProposal(kind=kind, title="t", reason="r", payload_json=json.dumps(payload))
+    monkeypatch.setattr(app.llm, "dream", lambda *a, **k: (_answer(kept=[eid], cards=[proposal]), None))
+    r = dream.run(app, "acct", "personal")
+    assert r["cards"] == 0 and _bodies(app) == {"a-one": "## 가\n- 줄 하나"}
+
+
 # ── 보류의 끝: 까닭과 횟수를 남기고, 돌아가며 읽고, 세 번이면 닫는다 ──
 
 
@@ -936,11 +992,8 @@ def test_notes_waiting_for_a_split_are_written_right_after_it(app, monkeypatch):
     """페이지가 넘칠 때 모델은 나누기 카드를 내고 노트를 보류한다. 그 노트는 나누기가 반영된 바로 다음 드림이 새 페이지에 쓴다."""
     pid = page(app, "big", "- 원래 줄 하나\n- 원래 줄 둘")
     eid, maybe = _note(app, "큰 페이지에 넣을 새 사실", "split1"), _note(app, "아마 확실하지 않은 이야기", "split2")
-    split = {
-        "page": {"type": "work", "slug": "big"},
-        "new_pages": [{"type": "work", "slug": "big-two", "title": "t", "summary": "s", "current": "- 원래 줄 둘"}],
-        "hub_current": "- 원래 줄 하나",
-    }
+    part = {"type": "work", "slug": "big-two", "title": "t", "summary": "s", "lines": ["- 원래 줄 둘"]}  # 옮길 줄만 가리킨다
+    split = {"page": {"type": "work", "slug": "big"}, "new_pages": [part]}
     card_ = CardProposal(kind="page_split", title="t", reason="r", payload_json=json.dumps(split))
     answers = [
         _answer(cards=[card_], held=[eid, maybe]),
@@ -961,6 +1014,7 @@ def test_notes_waiting_for_a_split_are_written_right_after_it(app, monkeypatch):
     (done,) = worker.drain(app)  # 나누기가 반영됐으니 하루를 기다리지 않고 바로 이어서 돈다
     assert asked == [[eid, maybe], [eid, maybe]] and done["result"]["used"] == 1
     assert _marks(app, eid) == ["used"] and _bodies(app)["big-two"] == "- 원래 줄 둘\n- 새 사실"
+    assert _bodies(app)["big"] == "- 원래 줄 하나"  # 옮기지 않은 줄은 원래 페이지에 남는다
     assert worker.drain(app) == []  # 모델이 빠뜨려 다시 보류된 노트로는 더 잇지 않는다
 
 

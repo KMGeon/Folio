@@ -146,6 +146,28 @@ class PageSplitPayload(BaseModel):
     hub_current: str | None = Field(None, max_length=MAX_CURRENT)
 
 
+# ── 드림이 내는 합치기 · 나누기 카드의 모양. 본문은 적지 않는다: 옮기는 일은 pages/page_edits.py가 하고, 그 결과를 위의 모양으로 저장한다 ──
+
+
+class MergeProposal(BaseModel):
+    source: PageRef
+    target: PageRef
+
+
+class SplitPart(BaseModel):
+    type: PageType
+    slug: str = Field(pattern=r"^[a-z0-9][a-z0-9-]{0,79}$")
+    title: str = Field(max_length=200)
+    summary: str = Field("", max_length=200)
+    sections: list[str] = Field(default_factory=list)  # 옮길 소제목 줄 (그 아래 줄이 함께 간다)
+    lines: list[str] = Field(default_factory=list)  # 소제목 없이 옮길 줄 (본문의 줄 그대로)
+
+
+class SplitProposal(BaseModel):
+    page: PageRef
+    new_pages: list[SplitPart] = Field(min_length=1)
+
+
 BRIEF_MIN_EVIDENCE = 5  # 에이전트 칸은 서로 다른 노트 5개 이상에서 되풀이된 것만 (드림 카드)
 
 

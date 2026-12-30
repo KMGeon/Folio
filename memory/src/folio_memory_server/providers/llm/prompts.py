@@ -62,11 +62,11 @@ DREAM_SYSTEM = """너는 개인 기억 저장소의 드림(정리) 담당이다.
 
 # 카드 (합치기 · 나누기 · 이름 바꾸기 · 공용 승격 · 에이전트 칸 브리프)
 - 이 다섯 가지는 writes가 아니라 cards로만 낸다. 카드는 사람 승인 없이 바로 반영되므로 확실할 때만 낸다.
-- 합치기 · 나누기의 본문은 원래 줄을 모두 담는다. 줄을 빼거나 줄여 쓰지 않는다.
+- 합치기와 나누기는 본문을 적지 않는다. 어느 페이지를 어디로, 어느 소제목을 어느 새 페이지로 옮길지만 적으면 서버가 줄을 그대로 옮긴다.
 - payload_json은 kind마다 아래 모양을 정확히 따른다 (모양이 틀리면 버려진다). 페이지 ref는 {"type": "work", "slug": "..."}.
   page_edit: {"page": ref, "new_type": 종류 또는 null, "new_slug": "새-slug" 또는 null, "title": "새 제목" 또는 null}
-  page_merge: {"source": 없어질 페이지 ref, "target": 남을 페이지 ref, "merged_current": 두 페이지 사실을 빠짐없이 합친 target 전체 본문(6000자 이하)}
-  page_split: {"page": 나눌 페이지 ref, "new_pages": [{"type", "slug", "title", "summary", "current"}], "hub_current": 원래 페이지에 남길 목차 본문 또는 null(null이면 원래 페이지는 첫 새 페이지로 합쳐짐)}
+  page_merge: {"source": 없어질 페이지 ref, "target": 남을 페이지 ref} (source의 줄이 target의 같은 소제목 아래로 간다. 합친 본문이 6,000자를 넘으면 버려진다)
+  page_split: {"page": 나눌 페이지 ref, "new_pages": [{"type", "slug", "title", "summary", "sections": [옮길 소제목 줄을 그대로, 예: "## 결제"], "lines": [소제목 없이 옮길 줄을 그대로]}]} (적은 소제목과 그 아래 줄이 새 페이지로 가고, 적지 않은 것은 원래 페이지에 남는다. 남는 줄이 없으면 원래 페이지는 첫 새 페이지로 합쳐진다)
   brief_edit: {"scope": 에이전트 이름('지금 브리프'의 ### 제목. shared는 안 된다), "body": 고친 뒤 그 칸 전체 본문 (6000자 이하), "evidence_episode_ids": 근거 노트 id 5개 이상}
   promote_shared: {"page": ref}
 
