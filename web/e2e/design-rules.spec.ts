@@ -99,6 +99,13 @@ for (const mode of ["dark", "light"] as const) {
         await expect(page.locator("html")).toHaveAttribute("data-theme", mode);
         expect.soft(await breaches(page), path).toEqual([]);
       }
+      // What one agent looks like, on and switched off.
+      for (const name of ["laptop", "home-server, 꺼짐"]) {
+        await open(page, "/inbox");
+        await page.getByRole("button", { name, exact: true }).click();
+        await page.getByRole("button", { name: "자세히" }).click();
+        expect.soft(await breaches(page), `/inbox ${name}`).toEqual([]);
+      }
     });
   }
 }
