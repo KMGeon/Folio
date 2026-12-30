@@ -78,6 +78,12 @@ def _text(message: Any) -> str:
     return ""
 
 
+def _is_notification(history: Any) -> bool:
+    """이 차례를 연 말이 Hermes가 스스로 넣은 알림(예약 작업의 보고, 하위 작업의 결과)인가. Hermes가 그 줄에 적어 둔 표시를 읽는다."""
+    asked = next((m for m in reversed(history or []) if isinstance(m, dict) and m.get("role") == "user"), {})
+    return asked.get("display_kind") == "internal_notification"
+
+
 class FolioPlugin:
     def __init__(self, ctx: Any, uploader: Uploader | None = None):
         self.ctx = ctx
@@ -162,14 +168,15 @@ class FolioPlugin:
         turn_id: str = "",
         platform: str = "",
         side_question_token: Any = None,
+        conversation_history: Any = None,
         **_: Any,
     ) -> None:
         client, cwd = self.client(), self.ctx.session_cwd()
         if client is None or not session_id or not turn_id or side_question_token or not self._mine(platform) or hooks.private(cwd):
             return
         now = datetime.now(UTC).isoformat()
-        # 하위 작업의 결과나 프로세스 알림으로 시작한 차례는 사용자가 한 말이 아니다. 답만 올린다
-        asked = "" if self.ctx.turn_origin() else _text(user_message)
+        # 알림으로 시작한 차례는 사용자가 한 말이 아니다. 답만 올린다
+        asked = "" if self.ctx.turn_origin() or _is_notification(conversation_history) else _text(user_message)
         said = (("user", asked), ("assistant", _text(assistant_response)))
         # 같은 차례는 늘 같은 uuid라 다시 올려도 서버가 한 번만 저장한다
         lines = [
