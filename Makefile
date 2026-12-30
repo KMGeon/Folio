@@ -14,8 +14,9 @@ hooks:            ## git 훅. 워크트리를 지워도 훅이 남게 pre-commit
 public:           ## 공개 저장소 검사
 	scripts/python.sh scripts/check_public.py
 
-check-boundaries: ## 패키지·층 경계 정적 검사
+check-boundaries: ## 패키지·층 경계와 memory 안쪽 구조(순환·router 조회) 정적 검사
 	scripts/python.sh scripts/check_boundaries.py
+	./scripts/check_memory_structure.sh
 
 check-changed:    ## 바뀐 파일에 해당하는 검사만 빠르게 실행
 	scripts/python.sh scripts/check_changed.py
