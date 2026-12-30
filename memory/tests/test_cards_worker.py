@@ -355,11 +355,11 @@ def _notes(app, n, key, origin="user"):
     ]
 
 
-def _seen(app, agent):
+def _seen(app, agent, account="acct"):
     from folio_memory_server.pages import briefs
 
     with app.db.tx() as s:
-        briefs.seen(s, "acct", agent)
+        briefs.seen(s, account, agent)
 
 
 def test_agent_scope_brief_card_applied_without_human(app):
@@ -479,6 +479,7 @@ def test_dream_gets_only_briefs_someone_reads(app, client, admin_h, make_key, mo
         assert cards.decide(app, "acct", card(app, "brief_edit", {"scope": scope, "body": f"{scope} 지침"}), True)["status"] == "applied"
     _seen(app, "laptop")
     _seen(app, "home-server")
+    _seen(app, "other-laptop", account="acct2")  # 다른 계정이 받아 간 이름은 섞이지 않는다
     make_key(agent="research-bot")  # 키에 이름만 적혀 있고 받아 간 적은 없다
     with app.db.raw_tx() as conn:
         conn.execute("update memory_brief_agents set last_seen = now() - interval '29 days' where agent = 'laptop'")
