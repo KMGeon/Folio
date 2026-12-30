@@ -1,0 +1,203 @@
+"""The Hermes plugin (integrations/hermes): context in, turns out, and nothing on surfaces other people can read."""
+
+import importlib.util
+import json
+import sys
+from pathlib import Path
+
+import pytest
+
+_ROOT = Path(__file__).resolve().parents[2] / "integrations" / "hermes"
+HIT = {"id": "page:1", "text": "배포는 금요일에 하지 않는다", "score": 0.9, "source_type": "page", "page": "work/shop"}
+
+
+class Ctx:
+    """The part of Hermes' plugin context the plugin uses."""
+
+    def __init__(self):
+        self.env = {"FOLIO_BASE_URL": "https://folio.example.com/", "FOLIO_INBOX_TOKEN": "test-token"}
+        self.settings, self.hooks, self.tools, self.sections = {}, {}, {}, {}
+        self.surface, self.child, self.fork, self.origin = "tui", False, "", None
+
+    def declared_secret(self, name):
+        return self.env.get(name)
+
+    def get_config(self, key, default=None):
+        return self.settings.get(key, default)
+
+    def secret_location(self):
+        return "~/.hermes/.env"
+
+    def session_cwd(self):
+        return ""
+
+    def session_surface(self):
+        return self.surface
+
+    def in_delegated_child(self):
+        return self.child
+
+    def fork_origin(self):
+        return self.fork
+
+    def turn_origin(self):
+        return self.origin
+
+    def register_hook(self, name, fn):
+        self.hooks[name] = fn
+
+    def register_tool(self, name, toolset, schema, handler, **kw):
+        self.tools[name] = (toolset, schema, handler, kw)
+
+    def register_system_prompt_section(self, id, content):
+        self.sections[id] = content
+
+    def on_unload(self, fn):
+        self.unload = fn
+
+
+class Folio:
+    """Answers the SDK's calls and remembers them."""
+
+    def __init__(self):
+        self.calls, self.fail = [], False
+
+    def __call__(self, client, method, path, body=None, query=None, timeout=None):
+        if self.fail:
+            raise RuntimeError("down")
+        self.calls.append((path, body, client.config))
+        if path.endswith("/brief"):
+            return {"shared": "한국어로 답한다", "agent": "hermes", "agent_body": ""}
+        if path.endswith("/recall"):
+            return {"results": [HIT]}
+        if path.endswith("/lines"):
+            return {"inserted": len(body["lines"]), "duplicates": 0, "profile": "personal"}
+        return {"result": {"content": [{"type": "text", "text": "찾은 기억"}]}}
+
+    def uploads(self):
+        return [body for path, body, _ in self.calls if path.endswith("/lines")]
+
+
+@pytest.fixture
+def env(monkeypatch, tmp_path):
+    monkeypatch.setenv("FOLIO_MEMORY_STATE_DIR", str(tmp_path))
+    monkeypatch.delenv("FOLIO_MEMORY_SKIP_DIRS", raising=False)
+    # Hermes loads the folder as a package of its own name
+    spec = importlib.util.spec_from_file_location("hermes_folio_plugin", _ROOT / "__init__.py", submodule_search_locations=[str(_ROOT)])
+    package = importlib.util.module_from_spec(spec)
+    monkeypatch.setitem(sys.modules, "hermes_folio_plugin", package)
+    spec.loader.exec_module(package)
+    ctx, folio = Ctx(), Folio()
+    package.register(ctx)
+    client = sys.modules["hermes_folio_plugin.lib.folio_memory.client"].MemoryClient
+    monkeypatch.setattr(client, "request", lambda self, *a, **kw: folio(self, *a, **kw))
+    yield ctx, folio
+    ctx.unload()
+    for name in [n for n in sys.modules if n.startswith("hermes_folio_plugin.")]:
+        del sys.modules[name]
+
+
+def _recall(ctx, **kw):
+    return ctx.hooks["pre_llm_call"](**{"user_message": "배포는 언제 하기로 했지?", "session_id": "s1", "platform": "tui", **kw})
+
+
+def _say(ctx, turn="t1", **kw):
+    said = {"user_message": "배포는 언제?", "assistant_response": "월요일입니다", "session_id": "s1", "turn_id": turn, "platform": "tui"}
+    ctx.hooks["post_llm_call"](**{**said, **kw})
+    ctx.unload()
+
+
+def test_question_gets_memory_once_per_session(env):
+    ctx, folio = env
+    assert HIT["text"] in _recall(ctx)["context"]
+    assert _recall(ctx) is None  # Hermes replays the first injection with the history
+    config = folio.calls[0][2]
+    assert (config.url, config.api_key) == ("https://folio.example.com/memory", "test-token")
+
+
+def test_turn_is_uploaded_redacted_with_stable_ids(env):
+    ctx, folio = env
+    _say(ctx, user_message=[{"type": "text", "text": "password=hunter2hunter2"}, {"type": "image_url"}])
+    (body,) = folio.uploads()
+    assert [(x["uuid"], x["role"]) for x in body["lines"]] == [("hermes:s1:t1:user", "user"), ("hermes:s1:t1:assistant", "assistant")]
+    assert "hunter2" not in body["lines"][0]["text"]
+    assert body["agent"] == "hermes"
+
+
+def test_turn_started_by_a_notification_uploads_only_the_answer(env):
+    ctx, folio = env
+    ctx.origin = "delegation_result"
+    _say(ctx)
+    assert [x["role"] for x in folio.uploads()[0]["lines"]] == ["assistant"]
+
+
+def test_failed_turn_is_sent_with_the_next_one(env):
+    ctx, folio = env
+    folio.fail = True
+    _say(ctx, "t1")
+    folio.fail = False
+    _say(ctx, "t2")
+    assert [b["lines"][0]["uuid"] for b in folio.uploads()] == ["hermes:s1:t1:user", "hermes:s1:t2:user"]
+
+
+def test_session_end_flushes_only_sessions_it_uploaded(env):
+    ctx, folio = env
+    ctx.hooks["on_session_finalize"](session_id="other")
+    _say(ctx)
+    ctx.hooks["on_session_finalize"](session_id="s1")
+    ctx.unload()
+    assert [b.get("flush") for b in folio.uploads()] == [None, True]
+
+
+@pytest.mark.parametrize("platform", ["telegram", "cron", "webhook", "subagent", ""])
+def test_other_surfaces_neither_read_nor_write(env, platform):
+    ctx, folio = env
+    assert _recall(ctx, platform=platform) is None
+    _say(ctx, platform=platform)
+    assert ctx.sections["folio-memory.brief"]({"platform": platform or "telegram"}) == ""
+    ctx.surface = "telegram"
+    assert "error" in json.loads(ctx.tools["folio_search"][2]({"query": "배포"}))
+    assert folio.calls == []
+
+
+def test_setting_adds_a_surface(env):
+    ctx, folio = env
+    ctx.settings["platforms"] = "discord, telegram"
+    assert _recall(ctx, platform="telegram")
+    _say(ctx, platform="telegram")
+    assert len(folio.uploads()) == 1
+
+
+def test_children_and_side_questions_are_not_uploaded(env):
+    ctx, folio = env
+    _say(ctx, side_question_token="x")
+    ctx.child = True
+    _say(ctx)
+    ctx.child, ctx.fork = False, "background_review"
+    _say(ctx)
+    assert folio.calls == []
+
+
+def test_brief_and_tools(env):
+    ctx, folio = env
+    assert "한국어로 답한다" in ctx.sections["folio-memory.brief"]({"platform": "tui"})
+    toolset, _, call, kw = ctx.tools["folio_search"]
+    assert (toolset, kw["check_fn"]()) == ("folio", True)
+    assert {"cli", "tui", "desktop", "local"} <= set(kw["default_platforms"])  # apps that talk through the gateway are "local"
+    assert "telegram" not in kw["default_platforms"]
+    assert call({"query": "배포"}) == "찾은 기억"
+    assert folio.calls[-1][1]["params"] == {"name": "memory_search", "arguments": {"query": "배포"}}
+
+
+def test_without_settings_or_server_the_chat_goes_on(env):
+    ctx, folio = env
+    folio.fail = True
+    assert _recall(ctx) is None
+    assert ctx.sections["folio-memory.brief"]({"platform": "tui"}) == ""
+    assert "error" in json.loads(ctx.tools["folio_search"][2]({"query": "배포"}))
+    folio.fail = False
+    ctx.env.clear()
+    assert _recall(ctx) is None
+    _say(ctx)
+    assert ctx.tools["folio_search"][3]["check_fn"]() is False
+    assert folio.calls == []

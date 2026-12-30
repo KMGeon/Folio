@@ -1,0 +1,28 @@
+manifest_version: 2
+name: folio-memory
+version: "0.11.0"
+kind: standalone
+description: "Folio 기억: 질문에 관련 기억을 붙이고, 대화를 저장하고, 기억 도구 세 개를 더한다. memory.provider 자리는 쓰지 않는다."
+author: Folio
+license: Apache-2.0
+homepage: https://github.com/KMGeon/Folio
+optional_env:
+  - name: FOLIO_BASE_URL
+    description: "Folio 서버 주소 (예: https://folio.example.com)"
+  - name: FOLIO_INBOX_TOKEN
+    description: "이 Hermes 전용 Folio 토큰"
+    secret: true
+provides_tools:
+  - folio_page
+  - folio_remember
+  - folio_search
+provides_hooks:
+  - on_session_finalize
+  - on_session_reset
+  - post_llm_call
+  - pre_llm_call
+config_schema:
+  platforms:
+    type: string
+    default: ""
+    description: "기억을 쓸 곳을 더한다 (쉼표로 이음, 예: telegram). 처음 값은 이 컴퓨터에서 연 대화만"

@@ -48,7 +48,7 @@ main.py ──▶ <기능>/router.py ──▶ <기능>/service.py ──▶ <�
 | 바꾼 원본 | 실행 명령 (루트) | 자동 생성 파일 (수동 편집 금지) | 막는 검사 |
 |---|---|---|---|
 | `server/`·`memory/` API 스키마·경로 | `make api-types` | `web/src/lib/api/schema.gen.ts`, `memory-schema.gen.ts` | `make check-api-types` |
-| `memory/sdk/src/folio_memory/**` | `make sync` | `integrations/{claude-code,codex,antigravity}/lib/` | `python3 integrations/sync.py --check` |
+| `memory/sdk/src/folio_memory/**` | `make sync` | `integrations/{claude-code,codex,antigravity,hermes}/lib/` | `python3 integrations/sync.py --check` |
 | `docs/guide/*.md`, `selfhost/README.md`, `integrations/hermes/README.md`, `CHANGELOG.md`, `integrations/CHANGELOG.md` | `make site-docs` | `web/src/content/docs.gen.ts`, `web/public/docs/assets/` | `python3 scripts/sync_site_docs.py --check` |
 
 ## 5. 기계 검사 실행

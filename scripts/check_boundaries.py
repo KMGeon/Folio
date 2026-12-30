@@ -212,7 +212,7 @@ def check(root: Path = ROOT) -> list[str]:
     problems: list[str] = []
     _check_cross_package(root, problems)
     _check_stdlib_only(root, "memory/sdk/src/folio_memory", "folio_memory", problems)
-    _check_stdlib_only(root, "integrations/hermes", None, problems)
+    _check_stdlib_only(root, "integrations/hermes", "hermes", problems)  # Hermes가 폴더째 패키지로 읽어 상대 import를 쓴다
     _check_layers(root, "server", "server/src/folio_server", "folio_server", problems)
     _check_layers(root, "memory", "memory/src/folio_memory_server", "folio_memory_server", problems)
     _check_web_boundaries(root, problems)
