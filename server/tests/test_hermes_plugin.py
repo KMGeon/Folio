@@ -4,6 +4,7 @@ import importlib.util
 import json
 import sys
 from pathlib import Path
+from types import SimpleNamespace
 
 import pytest
 
@@ -138,6 +139,18 @@ def test_scheduled_report_in_the_chat_is_not_the_users_words(env):
     _say(ctx, "t1", conversation_history=[report, answer])
     _say(ctx, "t2", conversation_history=[report, answer, {"role": "user", "content": "배포는 언제?"}, answer])
     assert [[x["role"] for x in b["lines"]] for b in folio.uploads()] == [["assistant"], ["user", "assistant"]]
+
+
+def test_kanban_instruction_is_not_the_users_words(env, monkeypatch):
+    ctx, folio = env
+    monkeypatch.setenv("HERMES_KANBAN_TASK", "t_1")
+    _say(ctx, "t1", user_message="work kanban task t_1", platform="cli")  # 작업 번호를 묻는 길이 없는 옛 Hermes
+    monkeypatch.delenv("HERMES_KANBAN_TASK")
+    ctx.sessions = SimpleNamespace(kanban_task=lambda: "t_2")  # 플러그인을 따로 띄우면 환경 변수가 오지 않는다
+    _say(ctx, "t2", user_message="work kanban task t_2", platform="cli")
+    ctx.sessions = SimpleNamespace(kanban_task=lambda: None)
+    _say(ctx, "t3", platform="cli")
+    assert [[x["role"] for x in b["lines"]] for b in folio.uploads()] == [["assistant"], ["assistant"], ["user", "assistant"]]
 
 
 def test_failed_turn_is_sent_with_the_next_one(env):

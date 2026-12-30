@@ -7,6 +7,7 @@ from __future__ import annotations
 
 import atexit
 import json
+import os
 from collections.abc import Callable, Mapping
 from datetime import UTC, datetime
 from typing import Any
@@ -82,6 +83,14 @@ def _is_notification(history: Any) -> bool:
     """이 차례를 연 말이 Hermes가 스스로 넣은 알림(예약 작업의 보고, 하위 작업의 결과)인가. Hermes가 그 줄에 적어 둔 표시를 읽는다."""
     asked = next((m for m in reversed(history or []) if isinstance(m, dict) and m.get("role") == "user"), {})
     return asked.get("display_kind") == "internal_notification"
+
+
+def _is_kanban_worker(ctx: Any) -> bool:
+    """칸반 작업자인가. 그 대화의 지시는 배정기가 쓴 것이다.
+
+    Hermes에 묻는다. 플러그인을 따로 띄우는 설정(plugins.isolation: host)에서는 환경 변수가 오지 않는다. 물을 길이 없는 옛 판만 환경 변수를 본다."""
+    ask = getattr(getattr(ctx, "sessions", None), "kanban_task", None)
+    return bool(ask() if ask else os.environ.get("HERMES_KANBAN_TASK", "").strip())
 
 
 class FolioPlugin:
@@ -175,8 +184,9 @@ class FolioPlugin:
         if client is None or not session_id or not turn_id or side_question_token or not self._mine(platform) or hooks.private(cwd):
             return
         now = datetime.now(UTC).isoformat()
-        # 알림으로 시작한 차례는 사용자가 한 말이 아니다. 답만 올린다
-        asked = "" if self.ctx.turn_origin() or _is_notification(conversation_history) else _text(user_message)
+        # 알림이나 칸반 지시로 시작한 차례는 사용자가 한 말이 아니다. 답만 올린다
+        automated = self.ctx.turn_origin() or _is_notification(conversation_history) or _is_kanban_worker(self.ctx)
+        asked = "" if automated else _text(user_message)
         said = (("user", asked), ("assistant", _text(assistant_response)))
         # 같은 차례는 늘 같은 uuid라 다시 올려도 서버가 한 번만 저장한다
         lines = [
