@@ -14,7 +14,7 @@ python3 bin/folio-memory login --server https://folio.example.com --agent laptop
 python3 bin/folio-memory status
 ```
 
-`login`이 토큰을 묻습니다. 이 컴퓨터의 다른 플러그인에서 이미 로그인했다면 그 줄은 건너뜁니다. `status`로 에이전트 이름까지 확인한 뒤 `agy`를 다시 여세요.
+`login`이 토큰을 묻습니다. 이 컴퓨터의 다른 플러그인에서 이미 로그인했다면 그 줄은 건너뜁니다. 이름을 아직 정하지 않았다면 `python3 bin/folio-memory set-agent <이름>`만 돌립니다. `status`로 에이전트 이름까지 확인한 뒤 `agy`를 다시 여세요.
 
 ## 연결 확인하기
 

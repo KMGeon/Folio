@@ -21,7 +21,7 @@ Hermes를 쓴다면 [Hermes에 우편함 붙이기](../../integrations/hermes/RE
   "message": {
     "id": 42,
     "from_agent": "laptop",
-    "to_agent": "home-server",
+    "to_agent": "research-bot",
     "body": "어제 배포 기록 확인해 줘",
     "payload": {},
     "created_at": "2026-12-24T09:00:00+09:00",
@@ -69,7 +69,7 @@ def is_from_folio(secret: str, headers: dict, body: bytes) -> bool:
 ```bash
 curl -X POST https://folio.example.com/mcp/inbox \
   -H "Authorization: Bearer <토큰>" \
-  -H "X-Agent-Id: home-server" \
+  -H "X-Agent-Id: research-bot" \
   -H "Content-Type: application/json" \
   -d '{"to":"laptop","body":"문제없이 끝났어","payload":{"reply_to":42}}'
 ```

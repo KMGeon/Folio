@@ -28,13 +28,13 @@
 
 ## 프로그램마다 이름 정하기
 
-토큰은 어디서나 같은 것을 넣고, 이름만 다르게 정합니다. `laptop`, `home-server`는 예시입니다.
+토큰은 어디서나 같은 것을 넣고, 이름만 다르게 정합니다. `laptop`, `research-bot`은 예시입니다.
 
 | 프로그램 | 주소와 토큰 | 에이전트 이름 |
 |---|---|---|
 | Claude Code · Codex · Antigravity · Kimi | `folio-memory login --server <주소>` | 같은 명령에 `--agent laptop`. 나중에는 `folio-memory set-agent laptop` |
 | 명령줄 · 파이썬 · 명령으로 붙인 MCP | 위와 같음 | 위와 같음 |
-| Hermes | `~/.hermes/.env`의 `FOLIO_BASE_URL`과 `FOLIO_INBOX_TOKEN` | 같은 파일에 `FOLIO_AGENT=home-server` |
+| Hermes | `~/.hermes/.env`의 `FOLIO_BASE_URL`과 `FOLIO_INBOX_TOKEN` | 같은 파일에 `FOLIO_AGENT=research-bot` |
 | 주소로 붙인 MCP · HTTP | 주소와 `Authorization` 머리글 | 머리글 `X-Agent-Id: laptop` |
 
 플러그인만 설치했다면 `folio-memory` 자리에 아래 설치 예시의 `python3 "$folio"`나 `python3 bin/folio-memory`를 씁니다.
@@ -49,11 +49,17 @@
 export FOLIO_MEMORY_AGENT=research-bot
 ```
 
+이름이 다른 Claude Code 둘을 한 컴퓨터에서 함께 쓰려면 `CLAUDE_CONFIG_DIR`도 다르게 줍니다. [브리프](brief.md) 파일이 그 폴더에 하나씩 있어서, 나누지 않으면 나중에 연 세션의 칸으로 덮입니다.
+
+### 이름을 바꿔 쓸 때
+
+`folio-memory set-agent <새 이름>`을 돌리면 열려 있는 세션도 다음 요청부터 새 이름을 씁니다. 환경 변수로 준 이름은 그 프로그램을 다시 열어야 바뀝니다. 우편함도 새 이름의 것으로 바뀌므로, 전 이름으로 열어 둔 편지에는 답할 수 없습니다. 답할 편지를 먼저 처리하고 바꾸세요. 바꾼 뒤에는 `folio-memory status`로 확인합니다.
+
 기억의 범위는 이름이 아니라 [칸](profiles.md)으로 나눕니다.
 
 ## 플러그인으로 대화 이어 가기
 
-설치할 플러그인 하나를 골라 실행하세요. 세 플러그인에는 명령줄과 MCP 도구가 들어 있습니다. 이 컴퓨터에서 이미 로그인했다면 `login` 줄은 건너뛰세요.
+설치할 플러그인 하나를 골라 실행하세요. 세 플러그인에는 명령줄과 MCP 도구가 들어 있습니다. 이 컴퓨터에서 이미 로그인했다면 `login` 줄은 건너뛰세요. 이름을 아직 정하지 않았다면 그 자리에 `set-agent <이름>`만 돌립니다.
 
 ### Claude Code
 
@@ -110,10 +116,10 @@ Kimi는 이 컴퓨터의 로그인 설정을 함께 읽습니다. [설치 방법
 ```dotenv
 FOLIO_BASE_URL=https://folio.example.com
 FOLIO_INBOX_TOKEN=<토큰>
-FOLIO_AGENT=home-server
+FOLIO_AGENT=research-bot
 ```
 
-그다음 `hermes plugins install KMGeon/Folio/integrations/hermes --enable`로 [플러그인](../../integrations/hermes/README.md#기억-붙이기)을 설치합니다. 질문에 관련 기억이 붙고 대화가 저장됩니다.
+그다음 `hermes plugins install KMGeon/Folio/integrations/hermes --enable`로 [플러그인](../../integrations/hermes/README.md#기억-붙이기)을 설치합니다. 질문에 관련 기억이 붙고 대화가 저장됩니다. 이름이나 토큰이 틀려 못 올린 대화는 `.env`를 고치면 다음 차례에 함께 올라갑니다. 고치기 전에 Hermes를 끄면 다시 올리지 않습니다.
 
 ## Hermes와 편지 주고받기
 

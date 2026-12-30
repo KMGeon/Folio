@@ -6,9 +6,9 @@
 sequenceDiagram
     participant L as laptop (Claude Code)
     participant F as Folio 우편함
-    participant H as home-server (Hermes)
-    participant R as research-bot (Codex)
-    L->>F: 편지 보내기 (to: home-server)
+    participant H as research-bot (Hermes)
+    participant R as home-server (Codex)
+    L->>F: 편지 보내기 (to: research-bot)
     F-->>H: 웹훅으로 알림
     H->>F: 답장 (to: laptop)
     F-->>L: 쉬던 세션 깨우기

@@ -42,7 +42,7 @@
 | `GET /episodes/{id}` | 위 항목 하나 + `redacted` 여부 + `occurred_at` |
 | `GET /stats` | `{"episodes": n, "pages": n, "by_profile": {...}, "by_kind": {...}, "pending_cards": n, "last_dream_at": ts|null, "held_notes": n, "skipped_notes_7d": n, "failed_jobs": n, "stale_dream_runs": n}` `held_notes` = 드림이 보류한 노트, `skipped_notes_7d` = 최근 7일 동안 추출이 버린 노트, `failed_jobs` = 실패로 끝난 작업, `stale_dream_runs` = 임대 시간(`MEMORY_JOB_LEASE_SECONDS`)보다 오래 실행 중인 드림. 잠긴 토큰에는 그 profile 것만 센다 (작업은 그 profile의 드림·지우기와, 그 profile의 줄이 있는 세션의 추출) |
 | `GET /profiles` | `{"profiles":[{name, episodes, pages}]}` |
-| `GET /standup?day=YYYY-MM-DD` | `{"day", "standup": {day, yesterday, today, blockers, episodes_read, model, generated_at, edited_at}|null}` 날짜는 서울 시간, 빼면 오늘. 항목 = `{text, tags, episode_ids}` |
+| `GET /standup?day=YYYY-MM-DD` | `{"day", "standup": {day, yesterday, today, blockers, episodes_read, model, generated_at, edited_at}|null}` 날짜는 설정한 시간대, 빼면 오늘. 항목 = `{text, tags, episode_ids}` |
 | `POST /standup/generate?day=` | 위와 같은 모양. 어제·오늘 노트(옛 기억·가린 것 제외)와 지난 스탠드업으로 AI가 새로 쓴다 (덮어씀, 사용량 `standup`) |
 | `PUT /standup?day=` | 본문 `{yesterday, today, blockers}` (칸마다 12개, 한 줄 300자). 사람이 고친 판, `edited_at` 기록 |
 | `GET /trend?span=today\|7d\|30d\|all&profile=` | `{"span", "unit": "hour"\|"day"\|"month", "timezone", "buckets":[...], "agents":[{agent, counts, total}], "total", "searches":[...], "searches_total"}` 막대마다 쌓인 기억(옛 기억 포함, 가린 것 제외)과 검색 횟수. 빈 막대도 준다. `all`은 첫 기억부터, 62일보다 길면 달로 묶는다. 검색용 AI 없이 낱말로만 찾은 것은 세지 않는다 |
@@ -60,12 +60,14 @@
 | 없음 | 있음 | 본문 `agent` | 본문 `agent` |
 | 없음 | 없음 | 비움 | 비움 |
 
+- 본문 `agent`는 앞뒤 공백을 떼고, 빈 값은 없는 것으로 친다.
 - 걸리는 곳: `POST /api/sessions/{id}/lines`, `POST /episodes`, MCP `memory_remember`(도구는 `mcp`). 뽑은 노트는 근거 첫 줄의 두 꼬리표를 물려받는다.
 - `tool` 칸이 생기기 전에 쌓인 기억은 `tool`이 null이고 `agent`도 전에 적힌 값 그대로다. 고치지 않는다. `/trend`와 `/activity`는 저장된 `agent`로 묶는다.
 
 브리프의 `shared` 칸은 '나 프로필'이다.
 
 - 드림이 승인 카드를 기다리지 않고 고친다. 사람은 `PUT /brief`로 직접 고친다. 사람이 써 둔 `shared`는 `profile-seed`로 옮기기 전까지 드림이 바꾸지 않는다 ([옮기는 방법](guide/brief.md#써-둔-공용-브리프-옮기기)).
+- 드림은 최근 30일 안에 `GET /brief`나 MCP `memory_brief`로 받아 간 에이전트 칸만 고친다. 받아 간 이름은 `X-Folio-Agent`다. 이름 없는 토큰이 `GET /brief?agent=<이름>`으로 본문이 있는 칸을 받아 가면 그 이름이 받아 간 것으로 친다. 이름 있는 토큰이 남의 칸을 읽은 것은 치지 않는다.
 - `GET /briefs`의 `scopes[].limit`이 그 칸의 글자 한도다: 프로필이 시작된 `shared`는 3,000, 나머지는 6,000. 맨 위 `limit`(6,000)은 옛 화면을 위해 남긴다. 옛 서버는 `scopes[].limit`을 주지 않는다.
 - `PUT /brief`: 프로필이 시작된 `shared`에 다 들어가지 않으면 쓰지 않고 422와 넘친 글자 수(`detail`)를 준다. `base_version` 뒤에 바뀌었으면 쓰지 않고 `{"status": "stale"}`을 준다.
 
@@ -102,6 +104,7 @@ server는 `memory` 권한이 있는 토큰으로 온 요청마다 에이전트�
 | 없음 | 없음 | 에이전트 없음. 기억은 쓸 수 있고, 우편함과 자기 브리프 칸은 못 쓴다 |
 | 없음 | 형식이 맞는 이름 | 그 이름. 표에 없으면 올린다 |
 | 없음 | 형식이 틀린 이름, 예약어 | 422 |
+| 어느 쪽이든 | 서로 다른 값으로 여러 번 옴 | 422. 빈 값은 세지 않고, 같은 값이 되풀이되면 하나로 친다 |
 | 있음 | 없음 | 고정된 이름 |
 | 있음 | 고정된 이름과 같음 | 고정된 이름 |
 | 있음 | 고정된 이름과 다름 | 403 |
@@ -121,7 +124,7 @@ server는 `memory` 권한이 있는 토큰으로 온 요청마다 에이전트�
 |---|---|
 | `GET /api/inbox/agents` | 카드 목록. 카드마다 `retired`, `last_seen_at`, `tool`, `last_token`(마지막으로 쓴 토큰의 이름)이 있다 |
 | `POST /api/inbox/agents` `{name}` | 미리 만들기. 201 `{name, retired}`. 이미 있으면 409, 형식이 틀리면 422 |
-| `POST /api/inbox/agents/{agent}/retire` · `/restore` | 끄기 · 다시 켜기. 200 `{name, retired}`. 없으면 404 |
+| `POST /api/inbox/agents/{agent}/retire` · `/restore` | 끄기 · 다시 켜기. 200 `{name, retired}`. 없으면 404. 이름에 `/`가 든 옛 에이전트도 받는다 |
 
 ### AI 설정 (memory `/api/memory/ai`, 관리자만)
 
