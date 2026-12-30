@@ -70,7 +70,7 @@ describe("CreateTokenDialog", () => {
   test("shows the raw token once, then it is gone after close and reopen", async () => {
     setup();
     await userEvent.type(screen.getByLabelText(/이름/), "노트북");
-    await userEvent.type(screen.getByLabelText(/에이전트/), " claude-code ");
+    await userEvent.type(screen.getByLabelText(/에이전트/), " laptop ");
     await userEvent.click(screen.getByRole("button", { name: "만들기" }));
 
     expect(await screen.findByText(RAW)).toBeInTheDocument();
@@ -78,7 +78,12 @@ describe("CreateTokenDialog", () => {
     expect(screen.getByText(/Authorization: Bearer/)).toBeInTheDocument();
     expect(screen.getByText(`주소: ${window.location.origin}/memory`)).toBeInTheDocument();
     expect(api.createToken).toHaveBeenCalledTimes(1);
-    expect(api.createToken).toHaveBeenCalledWith("노트북", "claude-code", ["memory"]);
+    expect(api.createToken).toHaveBeenCalledWith("노트북", "laptop", ["memory"]);
+
+    // Not pinned: it says that every program brings its own name.
+    expect(screen.getByText(`folio-memory login --server ${window.location.origin} --agent <이름>`)).toBeInTheDocument();
+    expect(screen.getByText("folio-memory set-agent <이름>")).toBeInTheDocument();
+    expect(screen.getByText("X-Agent-Id: <이름>")).toBeInTheDocument();
 
     // Only the footer button closes the dialog once the token is shown.
     expect(screen.getAllByRole("button", { name: "닫기" })).toHaveLength(1);
@@ -107,6 +112,18 @@ describe("CreateTokenDialog", () => {
 
     await user.click(screen.getByRole("button", { name: "닫기" }));
     await waitFor(() => expect(screen.queryByRole("alertdialog")).not.toBeInTheDocument());
+  });
+
+  test("a pinned token says so and asks for no name", async () => {
+    api.createToken.mockResolvedValue({ id: "1", name: "노트북", agent: "laptop", token: RAW });
+    setup();
+    await userEvent.type(screen.getByLabelText(/이름/), "노트북");
+    await userEvent.type(screen.getByLabelText(/에이전트/), "laptop");
+    await userEvent.click(screen.getByRole("button", { name: "만들기" }));
+    await screen.findByText(RAW);
+    expect(screen.getByText(/이름으로만 쓸 수 있습니다/)).toHaveTextContent("laptop");
+    expect(screen.getByText(`folio-memory login --server ${window.location.origin}`)).toBeInTheDocument();
+    expect(screen.queryByText(/set-agent|X-Agent-Id/)).not.toBeInTheDocument();
   });
 
   test("two submits in the same tick create one token", async () => {

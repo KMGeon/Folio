@@ -24,7 +24,7 @@ vi.mock("@/lib/api/tokens", () => ({
       {
         id: "1",
         name: "노트북",
-        agent: "claude-code",
+        agent: "laptop",
         prefix: "folio_aaaa",
         scopes: ["memory"],
         created_at: "2026-11-18T00:00:00Z",
@@ -63,11 +63,13 @@ describe("TokensView", () => {
     setup();
     expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
     const table = screen.getByRole("table");
-    for (const name of ["이름", "에이전트", "앞자리", "권한", "만든 때", "마지막 사용"]) {
+    for (const name of ["이름", "에이전트 고정", "앞자리", "권한", "만든 때", "마지막 사용"]) {
       expect(within(table).getByRole("columnheader", { name })).toBeInTheDocument();
     }
     expect(within(table).getByText("노트북")).toBeInTheDocument();
     expect(within(table).getByText("사용 전")).toBeInTheDocument();
+    expect(within(table).getByText("노트북").closest("tr")).toHaveTextContent("laptop");
+    expect(within(table).getByText("플러그인").closest("tr")).toHaveTextContent("안 함");
     expect(screen.getByRole("button", { name: "노트북 폐기" })).toBeInTheDocument();
   });
 

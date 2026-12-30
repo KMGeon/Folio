@@ -21,6 +21,41 @@ import { JOB_REPORT_SCOPES, MEMORY_SCOPES } from "./token-scopes";
 
 export const TOKEN_NAME_MAX = 60;
 
+/** What to do with a new token: one token for every program, and a name for each. */
+function NextSteps({ origin, pinned }: { origin: string; pinned: string | null }) {
+  const code = "block font-mono break-words text-fg";
+  return (
+    <div className="flex flex-col gap-3">
+      <p>
+        {pinned ? (
+          <>
+            이 토큰은 <span className="font-mono text-fg">{pinned}</span> 이름으로만 쓸 수 있습니다. 프로그램에 이름을 따로 정하지 않아도 됩니다.
+          </>
+        ) : (
+          "이 토큰 하나를 여러 프로그램이 함께 씁니다. 에이전트는 프로그램마다 정하는 이름으로 구별됩니다."
+        )}
+      </p>
+      <div>
+        <p className="mb-1">{pinned ? "플러그인과 명령줄: 로그인할 때 토큰을 넣습니다" : "플러그인과 명령줄: 로그인하면서 이름을 정합니다"}</p>
+        <code className={code}>{`folio-memory login --server ${origin}${pinned ? "" : " --agent <이름>"}`}</code>
+      </div>
+      {pinned ? null : (
+        <div>
+          <p className="mb-1">이미 로그인한 기기: 이름만 정합니다</p>
+          <code className={code}>{"folio-memory set-agent <이름>"}</code>
+        </div>
+      )}
+      <div>
+        <p className="mb-1">직접 부를 때</p>
+        <code className={code}>주소: {origin ? memoryBaseUrl(origin) : ""}</code>
+        <code className={code}>{"Authorization: Bearer <토큰>"}</code>
+        {pinned ? null : <code className={code}>{"X-Agent-Id: <이름>"}</code>}
+      </div>
+      <p>프로그램마다 넣는 순서는 &lsquo;시작하기&rsquo; 화면에 있습니다.</p>
+    </div>
+  );
+}
+
 /**
  * Makes a token and shows its raw text once. The raw text lives only in this
  * component's state: it is cleared on close and never goes to the query cache,
@@ -47,6 +82,7 @@ export function CreateTokenDialog({
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [raw, setRaw] = useState<string | null>(null);
+  const [pinned, setPinned] = useState<string | null>(null);
 
   const trimmed = name.trim();
   const nameValid = trimmed.length >= 1 && trimmed.length <= TOKEN_NAME_MAX;
@@ -80,6 +116,7 @@ export function CreateTokenDialog({
         jobReport ? JOB_REPORT_SCOPES : MEMORY_SCOPES,
       );
       setRaw(created.token);
+      setPinned(created.agent);
       // Only the list is refreshed. The raw token is not in the cache.
       await queryClient.invalidateQueries({ queryKey: tokensQueryKey });
     } catch (e) {
@@ -129,11 +166,7 @@ export function CreateTokenDialog({
               <code className="block font-mono break-all text-fg">~/.config/folio/jobs-token</code>
             </>
           ) : (
-            <>
-              <p className="mb-1">붙여 넣을 곳 예시</p>
-              <code className="block font-mono break-all text-fg">Authorization: Bearer &lt;토큰&gt;</code>
-              <code className="block font-mono break-all text-fg">주소: {origin ? memoryBaseUrl(origin) : ""}</code>
-            </>
+            <NextSteps origin={origin ?? ""} pinned={pinned} />
           )}
         </div>
       </Modal>
@@ -146,7 +179,7 @@ export function CreateTokenDialog({
       onOpenChange={handleOpenChange}
       locked={busy}
       title="새 토큰"
-      description="어디에 쓸 토큰인지 알아볼 수 있는 이름을 붙이세요."
+      description="토큰은 folio에 들어오는 열쇠입니다. 하나를 여러 프로그램이 함께 쓸 수 있습니다."
       onSubmit={(e) => void submit(e)}
       footer={
         <>
@@ -169,12 +202,13 @@ export function CreateTokenDialog({
         error={trimmed.length > TOKEN_NAME_MAX ? `이름은 ${TOKEN_NAME_MAX}자까지입니다` : undefined}
       />
       <TextField
-        label="에이전트 (선택)"
+        label="에이전트 고정 (선택)"
+        description="비워 두면 이 토큰을 쓰는 프로그램이 자기 이름을 밝힙니다. 적으면 이 토큰은 그 이름으로만 쓸 수 있습니다."
         value={agent}
         onChange={setAgent}
         disabled={busy}
         autoComplete="off"
-        placeholder="예: claude-code"
+        placeholder="예: laptop"
       />
       {isAdmin ? (
         <div className="flex items-start gap-2">

@@ -81,9 +81,9 @@ export function TokensView() {
     },
     {
       key: "agent",
-      header: <ColumnLabel icon={Bot} label="에이전트" />,
+      header: <ColumnLabel icon={Bot} label="에이전트 고정" />,
       width: 180,
-      renderCell: (row) => <span className="font-mono text-[13px] text-fg-muted">{row.agent ?? "-"}</span>,
+      renderCell: (row) => row.agent ? <span className="font-mono text-[13px] text-fg-muted">{row.agent}</span> : <span className="text-fg-faint">안 함</span>,
     },
     {
       key: "prefix",
@@ -154,7 +154,7 @@ export function TokensView() {
     <>
       <PageHeader
         title="토큰"
-        description="에이전트가 folio에 접속할 때 쓰는 열쇠입니다. 만들 때 한 번만 보여 드립니다."
+        description="folio에 들어오는 열쇠입니다. 하나를 여러 프로그램이 함께 쓰고, 에이전트 이름은 프로그램마다 정합니다."
         actions={
           <Button onClick={() => handleCreateOpenChange(true)}>
             <Plus aria-hidden />
@@ -170,7 +170,7 @@ export function TokensView() {
       ) : !rows || rows.length === 0 ? (
         <EmptyState
           title="만든 토큰이 없습니다"
-          description="새 토큰을 만들어 에이전트에 붙여 넣으세요."
+          description="하나만 만들면 됩니다. 여러 프로그램이 같은 토큰을 씁니다."
         />
       ) : (
         <DataTable label="토큰 목록" rows={rows} columns={columns} rowKey={(row) => row.id} />
@@ -187,8 +187,8 @@ export function TokensView() {
         title="토큰을 폐기할까요?"
         description={
           <>
-            &ldquo;{revoking?.name}&rdquo; 토큰을 쓰는 에이전트는 바로 접속할 수 없게 됩니다. 되돌릴 수
-            없습니다.
+            &ldquo;{revoking?.name}&rdquo; 토큰을 쓰는 프로그램은 모두 바로 접속할 수 없게 됩니다. 되돌릴 수
+            없습니다. 에이전트 하나만 그만 쓰려면 우편함에서 그 에이전트를 끄세요.
           </>
         }
         confirmLabel="폐기"

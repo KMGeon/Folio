@@ -29,26 +29,31 @@ describe("install snippets", () => {
     const all = codesOf(id).join("\n");
     expect(all).toContain(ORIGIN);
     expect(all).not.toMatch(/folio_[A-Za-z0-9]{43}/);
+    // One token for every program, and a name for each.
+    expect(first.description).toContain("여러 프로그램이 같이 쓰니");
+    expect(all).toMatch(/--agent <이름>|X-Agent-Id: <이름>|"X-Agent-Id": "<이름>"|FOLIO_AGENT=<이름>/);
   });
 
   test("Claude Code installs folio-memory and logs in to the site (the CLI adds /memory itself)", () => {
     const codes = codesOf("claude-code");
     expect(codes[0]).toBe("claude plugin marketplace add KMGeon/Folio\nclaude plugin install folio-memory@folio-memory");
-    expect(codes[1]).toMatch(/\/bin\/folio-memory \| sort -V \| tail -1\)" login --server https:\/\/folio\.example\.com$/);
+    expect(codes[1]).toMatch(/\/bin\/folio-memory \| sort -V \| tail -1\)" login --server https:\/\/folio\.example\.com --agent <이름>$/);
+    expect(codes[2]).toBe("FOLIO_MEMORY_AGENT=<이름> claude");
   });
 
   test("Codex installs folio-memory, logs in from its own cache and asks to trust the hooks", () => {
     const codes = codesOf("codex");
     expect(codes[0]).toBe("codex plugin marketplace add KMGeon/Folio\ncodex plugin add folio-memory@folio-memory");
     expect(codes[1]).toContain('"${CODEX_HOME:-$HOME/.codex}"/plugins/cache/');
-    expect(codes[1]).toMatch(/login --server https:\/\/folio\.example\.com$/);
-    expect(codes[2]).toBe("/hooks");
-    expect(codes[3]).toContain("우편함이 연결됐는지");
+    expect(codes[1]).toMatch(/login --server https:\/\/folio\.example\.com --agent <이름>$/);
+    expect(codes[2]).toBe("FOLIO_MEMORY_AGENT=<이름> codex");
+    expect(codes[3]).toBe("/hooks");
+    expect(codes[4]).toContain("우편함이 연결됐는지");
   });
 
   test("Hermes uses the site root and the documented stdio server without putting the token in YAML", () => {
     const [, env, yaml, test] = codesOf("hermes");
-    expect(env).toBe(`FOLIO_BASE_URL=${ORIGIN}\nFOLIO_INBOX_TOKEN=<토큰>`);
+    expect(env).toBe(`FOLIO_BASE_URL=${ORIGIN}\nFOLIO_INBOX_TOKEN=<토큰>\nFOLIO_AGENT=<이름>`);
     expect(yaml).not.toContain("<토큰>");
     expect(DOC_PAGES.hermes.body).toContain(yaml);
     expect(test).toBe("hermes mcp test folio");
@@ -57,13 +62,13 @@ describe("install snippets", () => {
   test("Antigravity runs the repository's install script and logs in from the same folder", () => {
     const codes = codesOf("antigravity");
     expect(codes[0]).toContain("cd Folio/integrations/antigravity\n./install.sh");
-    expect(codes[1]).toBe(`python3 bin/folio-memory login --server ${ORIGIN}`);
+    expect(codes[1]).toBe(`python3 bin/folio-memory login --server ${ORIGIN} --agent <이름>`);
   });
 
   test("Python installs the package, logs in, then keeps the token out of the code", () => {
     const [install, login, add, find] = codesOf("python");
     expect(install).toBe('pip install "git+https://github.com/KMGeon/Folio#subdirectory=memory/sdk"');
-    expect(login).toBe(`folio-memory login --server ${ORIGIN}`);
+    expect(login).toBe(`folio-memory login --server ${ORIGIN} --agent <이름>`);
     expect(add).toContain("from folio_memory import MemoryClient");
     expect(add + find).not.toContain("<토큰>");
   });
@@ -72,7 +77,7 @@ describe("install snippets", () => {
     expect(JSON.parse(codesOf("mcp-url")[0]).mcpServers["folio-memory"]).toEqual({
       type: "http",
       url: `${MEMORY}/mcp`,
-      headers: { Authorization: "Bearer <토큰>" },
+      headers: { Authorization: "Bearer <토큰>", "X-Agent-Id": "<이름>" },
     });
   });
 
@@ -86,7 +91,7 @@ describe("install snippets", () => {
   test("cURL has three calls, each with the token header", () => {
     const calls = codesOf("curl");
     expect(calls).toHaveLength(3);
-    for (const call of calls) expect(call).toContain('-H "Authorization: Bearer <토큰>"');
+    for (const call of calls) expect(call).toContain('-H "Authorization: Bearer <토큰>" \\\n  -H "X-Agent-Id: <이름>"');
     expect(calls[0]).toContain(`${MEMORY}/health`);
     expect(calls[1]).toContain(`${MEMORY}/api/memory/episodes`);
     expect(calls[2]).toContain(`${MEMORY}/api/memory/recall`);

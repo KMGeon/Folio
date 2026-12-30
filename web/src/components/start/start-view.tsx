@@ -54,7 +54,7 @@ function Install({ origin }: { origin: string }) {
     <>
       <PageHeader
         title="folio 설치"
-        description="붙일 곳을 고르고 순서대로 복사해 넣으세요."
+        description="토큰 하나를 여러 프로그램이 같이 쓰고, 에이전트 이름은 프로그램마다 정합니다. 붙일 곳을 고르고 순서대로 따라 하세요."
         actions={
           <Button asChild variant="outline" size="sm">
             <Link href={`/docs/${option.guide}`}>
