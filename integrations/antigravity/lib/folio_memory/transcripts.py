@@ -50,7 +50,7 @@ def _read(path: str, offset: int) -> tuple[list[tuple[int, dict]], int]:
     return rows, pos
 
 
-def _clip(text: str) -> str:
+def clip(text: str) -> str:
     text = redact(text.strip())
     return text if len(text) <= MAX_TEXT else text[:MAX_TEXT] + " …(잘림)"
 
@@ -69,7 +69,7 @@ def parse_claude(path: str, offset: int = 0) -> tuple[list[Line], int]:
         else:
             text = ""
         if text.strip() and not text.lstrip().startswith(("<command-", "<local-command", "<system-reminder>")):
-            out.append({"uuid": r["uuid"], "role": r["type"], "text": _clip(text), "ts": r.get("timestamp")})
+            out.append({"uuid": r["uuid"], "role": r["type"], "text": clip(text), "ts": r.get("timestamp")})
     return out, end
 
 
@@ -87,7 +87,7 @@ def parse_antigravity(path: str, offset: int = 0) -> tuple[list[Line], int]:
         else:
             continue
         if text.strip():
-            out.append({"uuid": f"agy:{pos}", "role": role, "text": _clip(text), "ts": r.get("timestamp") or r.get("created_at")})
+            out.append({"uuid": f"agy:{pos}", "role": role, "text": clip(text), "ts": r.get("timestamp") or r.get("created_at")})
     return out, end
 
 
@@ -112,7 +112,7 @@ def parse_codex(path: str, offset: int = 0) -> tuple[list[Line], int]:
             role, uid = _CODEX_EVENTS.get(str(event.get("type"))), None
             text = str(event.get("message") or "")
         if role and text.strip():
-            out.append({"uuid": str(uid or f"codex:{pos}"), "role": role, "text": _clip(text), "ts": r.get("timestamp")})
+            out.append({"uuid": str(uid or f"codex:{pos}"), "role": role, "text": clip(text), "ts": r.get("timestamp")})
     return out, end
 
 
