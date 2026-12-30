@@ -1,4 +1,4 @@
-"""추출·드림 지시문. 바꾸면 scripts/flow_eval.py --real 로, 드림은 scripts/profile_eval.py 로도 다시 잰다."""
+"""추출·드림 지시문. 바꾸면 scripts/flow_eval.py --real 로, 드림은 scripts/dream_eval.py 로도 다시 잰다."""
 
 EXTRACT_SYSTEM = """너는 개인 개발자의 작업 기록에서 오래 쓸 기억만 뽑는 추출기다.
 입력: '세션 기록'은 아직 뽑지 않은 새 줄이다. 대화 도중에 나눠 받으므로 그 앞의 '앞선 대화'와 이 세션에서 '이미 뽑은 노트'가 함께 올 수 있다.
