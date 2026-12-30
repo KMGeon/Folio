@@ -413,9 +413,10 @@ async def test_the_owners_routes_are_for_a_signed_in_browser(client, sql, pinned
 
 
 async def test_a_token_is_pinned_only_to_a_good_name(client, web, sql):
-    for bad in ("Laptop", "my laptop", "a" * 41, "me", "shared"):
+    for bad in ("Laptop", "my laptop", "a" * 41, "a" * 200, "me", "shared"):
         r = await client.post("/api/tokens", json={"name": "t", "agent": bad}, headers=web)
         assert r.status_code == 422, bad
+        assert "에이전트 이름은 영어 소문자·숫자·하이픈으로 40자까지입니다" in r.json()["detail"][0]["msg"], bad
     assert sql.execute("select count(*) from app.api_tokens").fetchone()[0] == 0 and table(sql) == []
 
 

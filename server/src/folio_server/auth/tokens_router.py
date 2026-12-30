@@ -32,7 +32,7 @@ _Profile = Annotated[str, StringConstraints(strip_whitespace=True, pattern=r"^[a
 class CreateToken(BaseModel):
     name: _Name
     # 고정: 적으면 이 토큰은 그 에이전트 이름으로만 쓴다.
-    agent: Annotated[str | None, StringConstraints(strip_whitespace=True, max_length=60)] = None
+    agent: Annotated[str | None, StringConstraints(strip_whitespace=True)] = None
     scopes: list[Literal["memory", "jobs:report"]] | None = None
     # memory 키와 같은 뜻: 잠근 profile (없으면 잠그지 않음), 공유 profile 읽기, 브리프 넣기.
     profile: _Profile | None = None
