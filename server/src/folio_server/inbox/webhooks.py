@@ -29,7 +29,7 @@ TIMEOUT = 5.0
 EVENT_TYPE = "folio.inbox.message"
 TEST_TYPE = "folio.inbox.test"
 
-# Tailscale hands out addresses from the shared range; agents at home (Hermes on the Mac mini)
+# Tailscale hands out addresses from the shared range; agents on machines at home
 # are reached there, so that range is allowed even though it is not public.
 _TAILNET = ipaddress.ip_network("100.64.0.0/10")
 
@@ -98,7 +98,7 @@ async def resolve_target(url: str, allow_tailnet: bool) -> ipaddress.IPv4Address
 
     Runs before every post, not only when the address is saved, and the post then goes to this
     very address: a name that points elsewhere between the check and the connection cannot
-    redirect it. Tailscale addresses reach the owner's home machines, so only admins get them.
+    redirect it. Tailscale addresses reach machines at home, so only admins get them.
     """
     host = urlsplit(url).hostname or ""
     try:

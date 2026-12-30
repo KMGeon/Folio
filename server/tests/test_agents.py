@@ -157,7 +157,7 @@ async def test_memory_hears_only_the_settled_name(client, free, memory):
 async def test_a_jobs_token_never_says_who_it_is(client, make, sql, owner):
     token = make.token(owner, agent="home-server", scopes=("jobs:report",))
     for said in ("laptop", "Not A Name"):
-        r = await client.post("/api/jobs/mem0-backup/runs", json={"host": "oracle"}, headers=as_agent(token, said))
+        r = await client.post("/api/jobs/folio-backup/runs", json={"host": "server1"}, headers=as_agent(token, said))
         assert r.status_code == 201, r.text
     assert table(sql) == []
 

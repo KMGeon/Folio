@@ -244,7 +244,7 @@ class InboxStore:
             return [_message(m) for m in rows]
 
     async def links(self, account_id: str) -> list[dict]:
-        """Who wrote to whom, how often, and when last (the old inbox_links function)."""
+        """Who wrote to whom, how often, and when last."""
         async with self._db.tx() as s:
             rows = await s.execute(
                 select(

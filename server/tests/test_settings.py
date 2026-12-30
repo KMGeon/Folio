@@ -1,7 +1,9 @@
+import httpx
 import pytest
 from pydantic import SecretStr, ValidationError
 
 from folio_server.config import Settings
+from folio_server.main import create_app
 
 SECRETS = ("postgresql://u:pw-zzz@db/folio", "google-secret-zzz", "service-key-zzz")  # allow-secret
 
@@ -40,3 +42,12 @@ def test_blue_green_settings_come_from_their_env_names(monkeypatch):
     monkeypatch.setenv("FOLIO_ROUTER_MAP", "/elsewhere/live.map")
     s = Settings()  # pyright: ignore[reportCallIssue]
     assert (s.folio_slot, s.folio_router_map) == ("green", "/elsewhere/live.map")
+
+
+async def test_a_setting_of_a_removed_feature_does_not_stop_the_start(monkeypatch, database_url):
+    """An installation's .env may still carry it, whatever its value."""
+    monkeypatch.setenv("SERVER_DATABASE_URL", database_url)
+    monkeypatch.setenv("MEM0_COMPAT_PROFILES", "not json")
+    app = create_app(Settings(), run_scheduler=False)  # pyright: ignore[reportCallIssue]
+    async with app.router.lifespan_context(app), httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url="http://test") as c:
+        assert (await c.get("/api/health")).status_code == 200

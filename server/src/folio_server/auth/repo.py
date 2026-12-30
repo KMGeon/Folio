@@ -23,7 +23,6 @@ class TokenRow:
     handle: str
     role: str
     memory_account: str
-    email: str | None = None
     scopes: tuple[str, ...] = DEFAULT_SCOPES
     agent: str | None = None
     profile: str | None = None
@@ -93,7 +92,6 @@ async def find_token(s: AsyncSession, token_hash: str) -> TokenRow | None:
         handle=a.handle,
         role=a.role,
         memory_account=a.memory_account,
-        email=a.email,
         scopes=normalize_scopes(t.scopes),
         agent=(t.agent or "").strip() or None,
         profile=t.profile,
