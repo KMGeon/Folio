@@ -11,13 +11,13 @@ Folio의 바깥 문(`folio-server`). 로그인·토큰·권한, 우편함, 예�
 | `db/` | 비동기 엔진(psycopg 3, `search_path=app,public`) · 모델 · Alembic (기록표도 schema app) |
 | `auth/` | Google 로그인(code+PKCE), Google 키가 없으면 아이디·비밀번호(`password_router.py` · `passwords.py` · `throttle.py`) · 쿠키 세션 · API 토큰 · 권한 · `/api/me` · `/api/tokens` |
 | `agents/` | 에이전트 표(`app.agents`) · 이름 형식 · 요청의 에이전트 정하기(`X-Agent-Id`, `auth/deps.py`의 `memory_agent`가 부른다) · 끄기·켜기 · 마지막 접속 |
-| `accounts/` | 계정 목록 · 역할 바꾸기 · 마스터 지정 (`python -m folio_server.accounts.bootstrap EMAIL`) |
+| `accounts/` | 계정 목록 · 역할 바꾸기 · 정지 · 비밀번호 새로 정하기 |
 | `memory_gateway/` | `/memory/{path}` → memory, 서비스 머리글(`X-Folio-*`) 붙이기 |
 | `inbox/` | 에이전트 우편함 (`/mcp/inbox*`, `/api/inbox/*`, 웹훅) |
 | `jobs/` | 작업 목록(`catalog.py`) · 감시 · 알림 메일 · 장비 타이머 파일 (`python -m folio_server.jobs.units --jobs-file F --host K --out DIR`) |
 | `usage/` | `/api/usage` = memory `/api/memory/usage` |
 | `mcp/` | 클라우드 커넥터 MCP (`/mcp/connector`) |
-| `cli.py` | `folio-server reset-password` · `folio-server migrate` (새 버전을 띄우기 전에 일회용 컨테이너로 돌림) |
+| `cli.py` | `folio-server reset-password` · `set-email` · `openapi` · `migrate` (새 버전을 띄우기 전에 일회용 컨테이너로 돌림) |
 | `shared/` | 이 앱 안에서만 쓰는 공통 코드 (오류, 행 변환). 비밀값 가리기는 memory SDK(`folio_memory.redaction`) 것을 쓴다 |
 | `jobs.example.toml` | 작업 파일 예시 (실제 파일은 배포 쪽, `FOLIO_JOBS_FILE`) |
 
