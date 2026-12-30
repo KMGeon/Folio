@@ -179,16 +179,6 @@ def finish(app, job, error: str | None, retry_in: float | None = None, result: A
     return n == 1
 
 
-def recover_stale(app, minutes: int = 15) -> int:
-    """오래 running인 작업을 대기로 되돌린다 (수동 점검용. 평소에는 claim이 끝난 임대를 바로 가져간다)."""
-    with app.db.tx() as s:
-        return s.execute(
-            update(Job)
-            .where(Job.status == "running", Job.locked_at < func.now() - timedelta(minutes=minutes))
-            .values(status="queued", run_after=func.now())
-        ).rowcount
-
-
 class Current:
     """지금 실행 중인 작업 (종료 감시가 본다)."""
 

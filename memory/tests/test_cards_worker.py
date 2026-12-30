@@ -189,14 +189,6 @@ def test_worker_retry_and_busy(app):
         assert conn.execute("select status, attempts from memory_jobs where kind='dream'").fetchone() == {"status": "queued", "attempts": 1}
 
 
-def test_recover_stale(app):
-    with app.db.raw_tx() as conn:
-        conn.execute(
-            "insert into memory_jobs (account, kind, status, locked_at) values ('acct','reindex','running', now() - interval '1 hour')"
-        )
-    assert worker.recover_stale(app) == 1
-
-
 # ── 자동 반영 (mem0처럼 승인 없이) · 고정 페이지 ──
 
 
