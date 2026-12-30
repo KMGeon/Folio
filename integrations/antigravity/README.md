@@ -44,4 +44,4 @@ python3 bin/folio-memory login --server https://<도메인> --agent laptop
 ## 고치는 법
 
 `lib/folio_memory`는 `memory/sdk/src/folio_memory`의 복사본이다. 원본을 고친 뒤 `python3 integrations/sync.py`를 돌린다.
-훅 에이전트 이름은 `--agent antigravity`.
+훅의 도구 이름은 `--agent antigravity`.

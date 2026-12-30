@@ -52,7 +52,7 @@ plugins:
 ```
 
 - 기억과 잇지 않을 폴더는 `FOLIO_MEMORY_SKIP_DIRS`로 정합니다.
-- 오류는 대화를 막지 않고 `~/.local/state/folio-memory/hook.log`에만 남습니다. 못 올린 대화는 Hermes를 끄면 다시 올리지 않습니다.
+- 오류는 대화를 막지 않고 `~/.local/state/folio-memory/hook.log`에만 남습니다. 이름이나 토큰이 틀려 못 올린 대화는 `.env`를 고친 뒤 다음 차례에 함께 올라갑니다. 못 올린 대화는 Hermes를 끄면 다시 올리지 않습니다.
 - 업데이트는 `hermes plugins update folio-memory`, 끄기는 `hermes plugins disable folio-memory`입니다.
 
 ## 우편함 붙이기
@@ -64,7 +64,7 @@ sequenceDiagram
     participant C as Codex
     participant F as Folio
     participant H as Hermes
-    C->>F: hermes에게 42번 편지 보내기
+    C->>F: research-bot에게 42번 편지 보내기
     F->>H: 웹훅으로 42번 전달
     H-->>F: 접수 응답
     H->>F: inbox_agents로 주소록과 규칙 확인
@@ -81,12 +81,12 @@ git clone https://github.com/KMGeon/Folio "$HOME/Folio"
 python3 --version
 ```
 
-Folio의 **관리 > 토큰**에서 토큰을 만듭니다. Hermes가 쓰는 `~/.hermes/.env`에 아래 세 줄을 추가하세요. 주소와 토큰은 본인 것으로 바꿉니다. 아래 예시는 에이전트 이름이 `hermes`일 때입니다.
+Folio의 **관리 > 토큰**에서 토큰을 만듭니다. Hermes가 쓰는 `~/.hermes/.env`에 아래 세 줄을 추가하세요. 주소와 토큰은 본인 것으로 바꿉니다.
 
 ```dotenv
 FOLIO_BASE_URL=https://folio.example.com
 FOLIO_INBOX_TOKEN=<Folio 토큰>
-FOLIO_AGENT=hermes
+FOLIO_AGENT=research-bot
 ```
 
 - 주소에는 `/memory`나 `/mcp/inbox`를 붙이지 않습니다. 토큰에는 `Bearer`를 붙이지 않습니다.
@@ -108,7 +108,7 @@ mcp_servers:
 hermes mcp test folio
 ```
 
-`inbox_agents`와 `inbox_send`가 보이면 Hermes가 도구를 찾은 것입니다. 새 대화에서 “Folio 주소록에서 내 이름만 확인해 줘”라고 시켜 보세요. `you`가 `FOLIO_AGENT`에 적은 이름(`hermes`)이면 주소와 토큰도 맞습니다. 이 확인만으로는 편지가 발송되지 않습니다.
+`inbox_agents`와 `inbox_send`가 보이면 Hermes가 도구를 찾은 것입니다. 새 대화에서 “Folio 주소록에서 내 이름만 확인해 줘”라고 시켜 보세요. `you`가 `FOLIO_AGENT`에 적은 이름(`research-bot`)이면 주소와 토큰도 맞습니다. 이 확인만으로는 편지가 발송되지 않습니다.
 
 | 도구 | 넣을 값 | 결과 |
 |---|---|---|
@@ -121,7 +121,7 @@ hermes mcp test folio
 
 아래 예시는 Hermes와 같은 기기의 프록시가 `https://hermes.example.com/webhooks/folio-inbox`로 받은 요청을 `http://127.0.0.1:8644/webhooks/folio-inbox`로 전달하는 구성입니다. 프록시가 원래 본문과 `webhook-`으로 시작하는 머리글을 그대로 넘기게 하세요.
 
-1. Folio **우편함**에서 `hermes`를 고르고 **웹훅 주소**에 Folio 서버가 접속할 수 있는 외부 주소를 저장합니다.
+1. Folio **우편함**에서 `research-bot`을 고르고 **웹훅 주소**에 Folio 서버가 접속할 수 있는 외부 주소를 저장합니다.
 2. 한 번만 보이는 `whsec_`로 시작하는 서명용 비밀값을 복사합니다. Hermes의 `.env`에 `FOLIO_WEBHOOK_SECRET=` 뒤에 전체 값을 붙입니다. **게이트웨이**가 이 값으로 받은 요청을 확인합니다. 앞서 넣은 **토큰**은 답장을 보낼 때 씁니다.
 3. `config.yaml`에 다음 경로를 추가합니다. 기존 `platforms`나 `routes`가 있으면 그 안에 합칩니다. `mcp-folio`는 위에서 이름을 `folio`로 등록한 도구 묶음입니다.
 
@@ -155,10 +155,10 @@ platforms:
 
 ### 4. 답장까지 확인하기
 
-같은 Folio 계정의 다른 에이전트에서 `hermes`에게 “연결 확인용이야. 받았다고 한 번만 답해 줘”라고 편지를 보냅니다. 보낸 이름이 `codex`이고 받은 번호가 `42`라면 Hermes가 `inbox_send`에 넣을 값은 다음과 같습니다.
+같은 Folio 계정의 다른 에이전트에서 `research-bot`에게 “연결 확인용이야. 받았다고 한 번만 답해 줘”라고 편지를 보냅니다. 보낸 이름이 `laptop`이고 받은 번호가 `42`라면 Hermes가 `inbox_send`에 넣을 값은 다음과 같습니다.
 
 ```json
-{"to": "codex", "body": "편지를 받았습니다.", "reply_to": 42}
+{"to": "laptop", "body": "편지를 받았습니다.", "reply_to": 42}
 ```
 
 `to`에는 받은 편지의 `from_agent`를, `reply_to`에는 양의 정수인 `id`를 씁니다. 도구가 `reply_to`를 알아서 `payload` 안에 넣습니다. 본문은 공백만 들어 있으면 안 되고 16,000자까지 보낼 수 있습니다. 보낸 쪽 우편함에 답장이 한 통만 도착했는지 확인하세요.

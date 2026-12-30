@@ -61,10 +61,13 @@ folio-memory status                                # 기억·우편함·에이�
 - 영어 소문자·숫자·하이픈으로 40자까지 쓴다. `me`와 `shared`는 쓸 수 없다.
 - 순서는 환경 변수 `FOLIO_MEMORY_AGENT`가 먼저, 그다음이 설정 파일이다.
 - 한 기기의 Claude Code · Codex · Antigravity는 설정 파일이 하나라 이름도 하나를 같이 쓴다. 도구마다 다른 이름을 쓰려면 그 도구를 여는 환경에 `FOLIO_MEMORY_AGENT`를 넣거나, `FOLIO_MEMORY_CONFIG`로 설정 파일을 나눈다.
+- 한 컴퓨터에서 이름이 다른 Claude Code를 같이 쓰려면 `CLAUDE_CONFIG_DIR`도 나눈다. 브리프 파일이 설정 폴더마다 하나라, 나누지 않으면 나중에 연 세션의 칸으로 덮인다.
+- 이름을 바꾸면 열려 있는 세션도 다음 요청부터 새 이름을 쓴다. 전 이름으로 열어 둔 편지는 새 이름으로 답할 수 없다. 환경 변수로 정한 이름은 그 도구를 다시 열어야 바뀐다.
 - 이름을 정하지 않으면 토큰에 고정된 이름이 쓰인다. 전에 만든 토큰은 그대로 쓰면 된다. 고정된 이름도 없으면 기억은 되고 우편함은 쓸 수 없다.
 - 토큰에 다른 이름이 고정되어 있으면 server가 거절한다. 훅은 실패해도 조용하니 이름을 바꾼 뒤에는 `folio-memory status`를 본다. 내 이름과 그 이름이 온 곳, server가 거절한 이유가 나온다.
 
 모든 요청의 머리글 `X-Agent-Id`에 이 이름이, `X-Agent-Tool`에 도구 이름(`claude-code` · `codex` · `antigravity` · `kimi` · `cli` · `mcp` · `hermes`)이 실린다.
+명령의 `--agent`는 두 가지다: `login`·`status`에서는 에이전트 이름, `hook`·`profile sync`·`brief install`에서는 도구 이름이다.
 
 ### 0.2.0 설정에서 옮기기
 
@@ -117,8 +120,8 @@ python3 ~/.claude/plugins/cache/<마켓>/folio-memory/0.3.0/bin/folio-memory set
 
 지켜보기 규칙 (옛 0.3.4와 같음)
 
-- 한 컴퓨터에서 지켜보는 곳은 하나: 가장 최근에 답을 마친 세션이 맡고, 앞서 돌던 것은 스스로 멈춘다.
-- 편지 번호마다 한 번만 알린다 (모든 세션 공용 기록 `~/.local/state/folio-memory/inbox/announced`).
+- 한 컴퓨터에서 지켜보는 곳은 에이전트 이름마다 하나: 가장 최근에 답을 마친 세션이 맡고, 앞서 돌던 것은 스스로 멈춘다.
+- 편지 번호마다 한 번만 알린다 (같은 이름의 세션이 함께 쓰는 기록 `~/.local/state/folio-memory/inbox/announced-<이름>`, 이름을 정하지 않았으면 `announced`).
   깨어난 세션은 다음 질문 때 같은 편지를 또 듣지 않는다.
 - 맡지 않는 세션: 하위 에이전트, `claude -p`·Agent SDK(`CLAUDE_CODE_ENTRYPOINT=sdk-*`), `~/.orca/bots` 아래와 `FOLIO_MEMORY_INBOX_WATCH_SKIP` 폴더.
 - 연결이 안 되면 간격을 늘려(최대 10배) 다시 본다. 401·403·404·405·422(키 없음, 에이전트 이름이 없거나 틀림, 우편함 없음)면 끝낸다.
