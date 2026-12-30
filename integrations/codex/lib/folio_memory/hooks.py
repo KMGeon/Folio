@@ -97,16 +97,40 @@ def emit(agent: str, event: str, context: str | None, unread: Unread | None = No
     return out
 
 
+GIT_SECONDS = 1.0  # 훅은 대화를 기다리게 하면 안 된다. git이 이 안에 답하지 않으면 폴더 이름을 쓴다
+
+
 def repo_of(cwd: str) -> str | None:
+    """이 폴더가 속한 저장소의 이름. git 워크트리 안이면 작업 폴더가 아니라 원래 저장소의 이름이다.
+
+    워크트리 폴더의 이름을 저장소 이름으로 올리면 같은 저장소의 기억이 폴더마다 다른 프로젝트로 갈린다."""
     if not cwd:
         return None
     try:
-        top = subprocess.run(["git", "-C", cwd, "rev-parse", "--show-toplevel"], capture_output=True, text=True, timeout=1)
-        if top.returncode == 0 and top.stdout.strip():
-            return Path(top.stdout.strip()).name
-    except (OSError, subprocess.SubprocessError):
+        # 이 폴더의 저장소를 묻는다. 물려받은 GIT_DIR 같은 값이 있으면 git은 그 저장소로 답하므로 빼고 부른다
+        env = {k: v for k, v in os.environ.items() if not k.startswith("GIT_")}
+        out = subprocess.run(
+            ["git", "-C", cwd, "rev-parse", "--git-common-dir", "--show-toplevel"],
+            capture_output=True,
+            text=True,
+            timeout=GIT_SECONDS,
+            env=env,
+        )
+        if out.returncode == 0:
+            common, top = out.stdout.splitlines()[:2]
+            return _repo_name(Path(cwd, common).resolve(), Path(top)) or None
+    except (OSError, ValueError, subprocess.SubprocessError):
         pass
     return Path(cwd).name or None
+
+
+def _repo_name(common: Path, top: Path) -> str:
+    """common: 워크트리들이 함께 쓰는 git 폴더, top: 지금 작업 폴더의 뿌리."""
+    if common.name == ".git":  # 흔한 모양: <저장소>/.git. 워크트리에서도 원래 저장소의 것을 가리킨다
+        return common.parent.name
+    if common.suffix == ".git":  # 작업 폴더 없는 저장소(<이름>.git)에 워크트리를 단 모양
+        return common.stem
+    return top.name  # 서브모듈처럼 git 폴더가 다른 곳에 있으면 작업 폴더의 이름
 
 
 # ── 세션별 상태 (읽은 위치, 이미 넣은 기억) ──

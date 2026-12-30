@@ -1,5 +1,7 @@
 import io
 import json
+import os
+import subprocess
 from pathlib import Path
 
 import fake_secrets
@@ -93,6 +95,58 @@ def test_private_folders_send_nothing(monkeypatch, tmp_path, claude_fx):
 
 
 # ── 대화 기록 ──
+def _git(cwd, *args):
+    env = {"GIT_CONFIG_GLOBAL": os.devnull, "GIT_CONFIG_SYSTEM": os.devnull, "PATH": os.environ["PATH"], "HOME": str(cwd)}
+    subprocess.run(["git", "-c", "user.name=t", "-c", "user.email=t@example.com", *args], cwd=cwd, check=True, capture_output=True, env=env)
+
+
+def test_repo_name_comes_from_the_repository_not_the_worktree_folder(tmp_path, monkeypatch):
+    """워크트리 폴더 이름(별명)이 저장소 이름으로 올라가면 같은 저장소의 기억이 별명마다 다른 프로젝트로 갈린다."""
+    monkeypatch.setattr(hooks, "GIT_SECONDS", 30)  # 시험 기계가 바빠도 git의 답을 기다린다
+    main = tmp_path / "shop-order"
+    (main / "src").mkdir(parents=True)
+    _git(main, "init", "-q")
+    _git(main, "commit", "-q", "--allow-empty", "-m", "first")
+    assert hooks.repo_of(str(main)) == "shop-order"
+    assert hooks.repo_of(str(main / "src")) == "shop-order"  # 저장소 안의 아래 폴더
+    alias = tmp_path / "workspaces" / "bluefin"
+    _git(main, "worktree", "add", "-q", str(alias))
+    (alias / "deep").mkdir()
+    assert hooks.repo_of(str(alias)) == "shop-order"
+    assert hooks.repo_of(str(alias / "deep")) == "shop-order"
+    other = tmp_path / "elsewhere"
+    other.mkdir()
+    _git(other, "init", "-q")
+    monkeypatch.setenv("GIT_DIR", str(other / ".git"))  # git 훅 안처럼 다른 저장소를 가리키는 값을 물려받아도 이 폴더의 저장소로 답한다
+    assert hooks.repo_of(str(alias)) == "shop-order"
+
+
+def test_repo_name_for_a_bare_repository_and_outside_git(tmp_path, monkeypatch):
+    monkeypatch.setattr(hooks, "GIT_SECONDS", 30)  # 시험 기계가 바빠도 git의 답을 기다린다
+    bare = tmp_path / "homelab.git"
+    bare.mkdir()
+    _git(bare, "init", "-q", "--bare")
+    seed = tmp_path / "seed"
+    seed.mkdir()
+    _git(seed, "init", "-q")
+    _git(seed, "commit", "-q", "--allow-empty", "-m", "first")
+    _git(seed, "push", "-q", str(bare), "HEAD:refs/heads/main")
+    tree = tmp_path / "osprey"
+    _git(bare, "worktree", "add", "-q", str(tree), "main")
+    assert hooks.repo_of(str(tree)) == "homelab"  # 작업 폴더 없는 저장소(<이름>.git)에 단 워크트리
+    plain = tmp_path / "notes"
+    plain.mkdir()
+    assert hooks.repo_of(str(plain)) == "notes"  # git 저장소가 아니면 폴더 이름
+    assert hooks.repo_of("") is None
+
+
+def test_repo_name_of_a_submodule_is_its_own_folder(tmp_path):
+    from folio_memory.hooks import _repo_name
+
+    # 서브모듈의 git 폴더는 바깥 저장소의 .git/modules 아래에 있다. 바깥 저장소의 이름을 쓰지 않는다
+    assert _repo_name(tmp_path / "outer" / ".git" / "modules" / "lib", tmp_path / "outer" / "lib") == "lib"
+
+
 def test_parse_claude(claude_fx):
     lines, end = transcripts.parse_claude(str(claude_fx))
     assert [ln["uuid"] for ln in lines] == ["c-u1", "c-a1", "c-u4"]
