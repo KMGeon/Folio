@@ -4,21 +4,21 @@ import { AGENT_TONES, assignTones, hashName, toneCss } from "./colors";
 
 describe("hashName", () => {
   test("the same name always gives the same number", () => {
-    expect(hashName("muse")).toBe(hashName("muse"));
-    expect(hashName("muse")).not.toBe(hashName("hermes"));
+    expect(hashName("research-bot")).toBe(hashName("research-bot"));
+    expect(hashName("research-bot")).not.toBe(hashName("hermes"));
     expect(hashName("")).toBeGreaterThanOrEqual(0);
   });
 });
 
 describe("assignTones", () => {
   test("a name keeps its colour whatever order the names come in", () => {
-    const a = assignTones(["muse", "hermes", "claude-code"]);
-    const b = assignTones(["claude-code", "muse", "hermes"]);
+    const a = assignTones(["research-bot", "hermes", "claude-code"]);
+    const b = assignTones(["claude-code", "research-bot", "hermes"]);
     expect([...a.entries()].sort()).toEqual([...b.entries()].sort());
   });
 
   test("a handful of agents never share a colour", () => {
-    const names = ["claude-code", "muse", "hermes", "pickle", "codex", "gemini", "x-develop", "dream"];
+    const names = ["claude-code", "research-bot", "hermes", "home-server", "codex", "gemini", "laptop", "dream"];
     const tones = assignTones(names);
     expect(new Set(tones.values()).size).toBe(names.length);
     for (const index of tones.values()) {
@@ -28,11 +28,11 @@ describe("assignTones", () => {
   });
 
   test("the user has its own look and gets no tone", () => {
-    expect(assignTones(["me", "muse"]).has("me")).toBe(false);
+    expect(assignTones(["me", "research-bot"]).has("me")).toBe(false);
   });
 
   test("starts from the colour the name hashes to", () => {
-    expect(assignTones(["muse"]).get("muse")).toBe(hashName("muse") % AGENT_TONES.length);
+    expect(assignTones(["research-bot"]).get("research-bot")).toBe(hashName("research-bot") % AGENT_TONES.length);
   });
 });
 

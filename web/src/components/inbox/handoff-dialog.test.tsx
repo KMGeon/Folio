@@ -2,7 +2,7 @@ import { render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, test, vi } from "vitest";
 
-vi.mock("@/lib/api/me", () => ({ useSite: () => ({ owner_name: "사용자님", human_desk: "muse", timezone: "Asia/Seoul" }) }));
+vi.mock("@/lib/api/me", () => ({ useSite: () => ({ owner_name: "사용자님", human_desk: "research-bot", timezone: "Asia/Seoul" }) }));
 
 import { handoffDoc } from "@/lib/inbox/handoff";
 
@@ -29,19 +29,19 @@ describe("HandoffDialog", () => {
   });
 
   test("without a signal address the pull style is not offered and the reason is shown", () => {
-    render(<HandoffDialog open onOpenChange={vi.fn()} agents={AGENTS} initialAgent="muse" signalUrl={null} />);
+    render(<HandoffDialog open onOpenChange={vi.fn()} agents={AGENTS} initialAgent="research-bot" signalUrl={null} />);
     expect(screen.queryByRole("radio", { name: "가져가기 훅" })).not.toBeInTheDocument();
     expect(screen.getByText(/FOLIO_INBOX_SIGNAL_URL/)).toBeInTheDocument();
     // An unknown agent would start from the pull hook; without it the dialog starts from the first style offered.
-    expect(doc()).toContain("(muse · Claude Code 플러그인)");
+    expect(doc()).toContain("(research-bot · Claude Code 플러그인)");
     expect(screen.getAllByRole("radio").map((r) => r.textContent)).toEqual(["Claude Code 플러그인", "Codex 플러그인", "웹훅"]);
   });
 
   test("picking another agent fills its name and suggested style", async () => {
     render(<HandoffDialog open onOpenChange={vi.fn()} agents={AGENTS} initialAgent={null} signalUrl={SIGNAL} />);
-    await userEvent.click(screen.getByRole("button", { name: "muse" }));
-    expect(screen.getByRole("textbox", { name: "에이전트 이름" })).toHaveValue("muse");
-    expect(doc()).toContain("(muse · 가져가기 훅)");
+    await userEvent.click(screen.getByRole("button", { name: "research-bot" }));
+    expect(screen.getByRole("textbox", { name: "에이전트 이름" })).toHaveValue("research-bot");
+    expect(doc()).toContain("(research-bot · 가져가기 훅)");
     expect(screen.queryByRole("button", { name: "me" })).not.toBeInTheDocument();
   });
 
@@ -54,9 +54,9 @@ describe("HandoffDialog", () => {
     render(<HandoffDialog open onOpenChange={vi.fn()} agents={AGENTS} initialAgent={null} signalUrl={SIGNAL} />);
     const name = screen.getByRole("textbox", { name: "에이전트 이름" });
     await userEvent.clear(name);
-    await userEvent.type(name, "pickle");
+    await userEvent.type(name, "home-server");
     await userEvent.click(screen.getByRole("radio", { name: "웹훅" }));
-    expect(doc()).toContain("(pickle · 웹훅)");
+    expect(doc()).toContain("(home-server · 웹훅)");
     expect(doc()).toContain("folio-inbox");
   });
 
@@ -73,9 +73,9 @@ describe("HandoffDialog", () => {
   test("the copy button copies the whole document", async () => {
     const writeText = vi.fn().mockResolvedValue(undefined);
     Object.defineProperty(navigator, "clipboard", { value: { writeText }, configurable: true });
-    render(<HandoffDialog open onOpenChange={vi.fn()} agents={AGENTS} initialAgent="muse" signalUrl={SIGNAL} />);
+    render(<HandoffDialog open onOpenChange={vi.fn()} agents={AGENTS} initialAgent="research-bot" signalUrl={SIGNAL} />);
     await userEvent.click(screen.getByRole("button", { name: "안내문 복사" }));
-    expect(writeText).toHaveBeenCalledWith(handoffDoc("pull", "muse", { base: window.location.origin, signalUrl: SIGNAL, owner: "사용자님", desk: "muse" }));
+    expect(writeText).toHaveBeenCalledWith(handoffDoc("pull", "research-bot", { base: window.location.origin, signalUrl: SIGNAL, owner: "사용자님", desk: "research-bot" }));
     expect(await screen.findByText("복사했습니다")).toBeInTheDocument();
   });
 });

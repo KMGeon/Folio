@@ -39,7 +39,7 @@ function wrapper({ children }: { children: ReactNode }) {
 const m = (id: number): InboxMessage => ({
   id,
   from_agent: "me",
-  to_agent: "muse",
+  to_agent: "research-bot",
   body: "b",
   payload: {},
   created_at: "2026-12-06T00:00:00Z",
@@ -55,11 +55,11 @@ beforeEach(() => {
 
 describe("keys", () => {
   test("every inbox key starts with the inbox key", () => {
-    for (const key of [inboxAgentsKey, inboxRecentKey, inboxMessagesKey(null), inboxMessagesKey("muse")]) {
+    for (const key of [inboxAgentsKey, inboxRecentKey, inboxMessagesKey(null), inboxMessagesKey("research-bot")]) {
       expect(key.slice(0, 1)).toEqual([...inboxQueryKey]);
     }
-    expect(inboxMessagesKey("muse").slice(0, 2)).toEqual([...inboxMessagesQueryKey]);
-    expect(inboxMessagesKey(null)).not.toEqual(inboxMessagesKey("muse"));
+    expect(inboxMessagesKey("research-bot").slice(0, 2)).toEqual([...inboxMessagesQueryKey]);
+    expect(inboxMessagesKey(null)).not.toEqual(inboxMessagesKey("research-bot"));
   });
 });
 
@@ -90,7 +90,7 @@ describe("paging", () => {
 describe("inboxSignature", () => {
   test("changes when a letter arrives or is read", () => {
     const data = {
-      agents: [{ name: "muse", is_me: false, role: "", receives: "unknown" as const, reply_speed: "알 수 없음", token_count: 1, last_used_at: null, unread: 1, sent: 0, received: 1, webhook: null }],
+      agents: [{ name: "research-bot", is_me: false, role: "", receives: "unknown" as const, reply_speed: "알 수 없음", token_count: 1, last_used_at: null, unread: 1, sent: 0, received: 1, webhook: null }],
       links: [],
     };
     const base = inboxSignature(data, 5);
@@ -112,13 +112,13 @@ describe("hooks", () => {
   test("useInboxMessages pages with `before`", async () => {
     apiFetch.mockResolvedValueOnce({ messages: [m(9), m(7)], has_more: true });
     apiFetch.mockResolvedValueOnce({ messages: [m(3)], has_more: false });
-    const { result } = renderHook(() => useInboxMessages("muse"), { wrapper });
+    const { result } = renderHook(() => useInboxMessages("research-bot"), { wrapper });
     await waitFor(() => expect(result.current.isSuccess).toBe(true));
-    expect(apiFetch.mock.calls[0][0]).toBe("/api/inbox/messages?agent=muse&limit=50");
+    expect(apiFetch.mock.calls[0][0]).toBe("/api/inbox/messages?agent=research-bot&limit=50");
     expect(result.current.hasNextPage).toBe(true);
     await result.current.fetchNextPage();
     await waitFor(() => expect(result.current.data?.pages).toHaveLength(2));
-    expect(apiFetch.mock.calls[1][0]).toBe("/api/inbox/messages?agent=muse&before=7&limit=50");
+    expect(apiFetch.mock.calls[1][0]).toBe("/api/inbox/messages?agent=research-bot&before=7&limit=50");
     expect(result.current.hasNextPage).toBe(false);
   });
 });

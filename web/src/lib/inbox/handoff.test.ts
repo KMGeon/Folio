@@ -5,7 +5,7 @@ import { HANDOFF_STYLES, HANDOFF_VERSION, handoffDoc, pullHookScript, styleAvail
 // Test addresses only (documentation ranges): the real ones are deployment settings.
 const BASE = "https://folio.example.com";
 const SIGNAL = "http://100.64.0.1:8788/mcp/inbox/signal";
-const TARGETS = { base: BASE, signalUrl: SIGNAL, owner: "홍길동님", desk: "muse" };
+const TARGETS = { base: BASE, signalUrl: SIGNAL, owner: "홍길동님", desk: "research-bot" };
 
 /** The pull hook: asks only the Tailscale signal, so it carries no token at all. */
 describe("pullHookScript", () => {
@@ -40,8 +40,8 @@ describe("handoffDoc", () => {
   });
 
   test("the pull document splits the token-free signal from the token-held connector", () => {
-    const doc = handoffDoc("pull", "muse", TARGETS);
-    expect(doc.startsWith("# folio 우편함 연결 안내 (muse · 가져가기 훅)")).toBe(true);
+    const doc = handoffDoc("pull", "research-bot", TARGETS);
+    expect(doc.startsWith("# folio 우편함 연결 안내 (research-bot · 가져가기 훅)")).toBe(true);
     for (const step of ["## 목표", "## 1단계", "## 2단계", "## 3단계", "## 4단계", "## 5단계", "## 6단계", "## API 참고"]) {
       expect(doc).toContain(step);
     }
@@ -50,7 +50,7 @@ describe("handoffDoc", () => {
     expect(doc).toContain("Tailscale 길");
     expect(doc).toContain("Empty reply from server");
     expect(doc).toContain("TAILNET_SIGNAL_MAP");
-    expect(doc).toContain("에이전트** 칸에 `muse`");
+    expect(doc).toContain("에이전트** 칸에 `research-bot`");
     expect(doc).toContain("비밀번호 관리자");
     expect(doc).toContain("사용자 정의 연결기를 엽니다. 없으면 새로 만듭니다.");
     expect(doc).toContain(`${BASE}/mcp`);
@@ -76,8 +76,8 @@ describe("handoffDoc", () => {
   });
 
   test("the plugin document fits a computer running the folio Claude Code plugin", () => {
-    const book = handoffDoc("plugin", "macbook", TARGETS);
-    expect(book.startsWith("# folio 우편함 연결 안내 (macbook · Claude Code 플러그인)")).toBe(true);
+    const book = handoffDoc("plugin", "laptop", TARGETS);
+    expect(book.startsWith("# folio 우편함 연결 안내 (laptop · Claude Code 플러그인)")).toBe(true);
     expect(book).toContain("이 컴퓨터의 Claude Code");
     expect(book).toContain("claude plugin install folio-memory@folio-memory");
     expect(book).toContain(`login --server ${BASE}`);
@@ -85,7 +85,7 @@ describe("handoffDoc", () => {
     expect(book).toContain("folio-memory status");
     expect(book).toContain("**30초마다**");
     expect(book).toContain("`inbox_read`");
-    expect(book).toContain("`you`가 `macbook`");
+    expect(book).toContain("`you`가 `laptop`");
     expect(book).not.toMatch(/Bearer [a-z0-9_]{8,}/i);
   });
 
@@ -106,7 +106,7 @@ describe("handoffDoc", () => {
 
   test("no document points at the removed memory search route or its inbox badge", () => {
     for (const { style } of HANDOFF_STYLES) {
-      const doc = handoffDoc(style, "pickle", TARGETS);
+      const doc = handoffDoc(style, "home-server", TARGETS);
       expect(doc).not.toContain("/mcp/search");
       expect(doc).not.toContain("has_unread");
     }
@@ -114,8 +114,8 @@ describe("handoffDoc", () => {
 
   test("the agent name and the address are filled in everywhere", () => {
     for (const { style } of HANDOFF_STYLES) {
-      const doc = handoffDoc(style, "pickle", { ...TARGETS, base: "https://example.test" });
-      expect(doc).toContain("`pickle`");
+      const doc = handoffDoc(style, "home-server", { ...TARGETS, base: "https://example.test" });
+      expect(doc).toContain("`home-server`");
       expect(doc).toContain("https://example.test/mcp");
       expect(doc).not.toContain(BASE);
       expect(doc).not.toMatch(/\{agent\}|undefined/);
@@ -151,37 +151,37 @@ describe("handoffDoc", () => {
     const none = { ...TARGETS, signalUrl: null };
     expect(HANDOFF_STYLES.filter((s) => styleAvailable(s.style, none)).map((s) => s.style)).toEqual(["plugin", "codex", "webhook"]);
     expect(styleAvailable("pull", TARGETS)).toBe(true);
-    expect(() => handoffDoc("pull", "muse", none)).toThrow("signal address");
+    expect(() => handoffDoc("pull", "research-bot", none)).toThrow("signal address");
   });
 
   test("the owner and the agent that speaks for them come from the server, not from here", () => {
     for (const { style } of HANDOFF_STYLES) {
-      const doc = handoffDoc(style, "pickle", TARGETS);
+      const doc = handoffDoc(style, "home-server", TARGETS);
       expect(doc).toContain("홍길동님");
-      expect(doc).toContain("`muse`에게 보냅니다");
+      expect(doc).toContain("`research-bot`에게 보냅니다");
       expect(doc).not.toMatch(/\{\{|oracle/);
-      const alone = handoffDoc(style, "pickle", { ...TARGETS, desk: null });
+      const alone = handoffDoc(style, "home-server", { ...TARGETS, desk: null });
       expect(alone).toContain("편지로 보내지 않고 홍길동님께 직접 여쭙니다");
-      expect(alone).not.toContain("`muse`에게");
+      expect(alone).not.toContain("`research-bot`에게");
     }
   });
 
   test("every document carries its version and how to report it", () => {
     expect(HANDOFF_VERSION).toBeGreaterThanOrEqual(1);
     for (const { style } of HANDOFF_STYLES) {
-      const doc = handoffDoc(style, "pickle", TARGETS);
+      const doc = handoffDoc(style, "home-server", TARGETS);
       expect(doc).toContain(`안내문 v${HANDOFF_VERSION}`);
       expect(doc).toContain("/mcp/inbox/me");
     }
     // Agents set up by hand report the instructions version themselves, as the last step.
     for (const style of ["pull", "webhook"] as const) {
-      const doc = handoffDoc(style, "pickle", TARGETS);
+      const doc = handoffDoc(style, "home-server", TARGETS);
       expect(doc).toContain("## 7단계. 버전 보고");
       expect(doc).toContain(`"handoff_version": ${HANDOFF_VERSION}`);
       expect(doc.indexOf("## 7단계. 버전 보고")).toBeLessThan(doc.indexOf("## API 참고"));
     }
     // The plugin reports its own version and updates itself with fixed commands only.
-    const plugin = handoffDoc("plugin", "macbook", TARGETS);
+    const plugin = handoffDoc("plugin", "laptop", TARGETS);
     expect(plugin).toContain("GET /mcp/inbox/release");
     expect(plugin).toContain("claude plugin update folio-memory@folio-memory");
     expect(plugin).toContain("다음 세션부터");

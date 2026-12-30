@@ -12,14 +12,14 @@ function setup(name: string, over = {}) {
     onHandoff: vi.fn(),
     onChanged: vi.fn(),
   };
-  render(<AgentPanel agent={agent({ name, sent: 4, received: 5, unread: 2, ...over })} tone={0} messages={[letter({ id: 3, to_agent: "muse", read_at: "x", read_via: "pull" })]} {...props} />);
+  render(<AgentPanel agent={agent({ name, sent: 4, received: 5, unread: 2, ...over })} tone={0} messages={[letter({ id: 3, to_agent: "research-bot", read_at: "x", read_via: "pull" })]} {...props} />);
   return props;
 }
 
 describe("AgentPanel", () => {
   test("shows the numbers and how letters reach the agent", () => {
-    setup("muse");
-    expect(screen.getByRole("region", { name: "muse 자세히" })).toBeInTheDocument();
+    setup("research-bot");
+    expect(screen.getByRole("region", { name: "research-bot 자세히" })).toBeInTheDocument();
     expect(screen.getByText("안 읽은 편지").nextSibling).toHaveTextContent("2");
     expect(screen.getByText("보낸 편지").nextSibling).toHaveTextContent("4");
     expect(screen.getByText("받은 편지").nextSibling).toHaveTextContent("5");
@@ -41,7 +41,7 @@ describe("AgentPanel", () => {
   });
 
   test("the buttons open the instructions and close, and there is none to write", async () => {
-    const props = setup("muse");
+    const props = setup("research-bot");
     expect(screen.queryByRole("button", { name: "이 에이전트에게 쓰기" })).not.toBeInTheDocument();
     await userEvent.click(screen.getByRole("button", { name: "에이전트에 붙일 안내문" }));
     expect(props.onHandoff).toHaveBeenCalled();
@@ -57,7 +57,7 @@ describe("AgentPanel", () => {
   });
 
   test("the role can be edited while the agent has a token, and only read once it is gone", () => {
-    setup("muse", { role: "기억 정리" });
+    setup("research-bot", { role: "기억 정리" });
     expect(screen.getByText("기억 정리")).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "하는 일 고치기" })).toBeInTheDocument();
   });

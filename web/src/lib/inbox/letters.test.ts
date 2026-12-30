@@ -31,7 +31,7 @@ function agent(over: Partial<InboxAgent> & { name: string }): InboxAgent {
 function letter(over: Partial<InboxMessage> & { id: number }): InboxMessage {
   return {
     from_agent: "me",
-    to_agent: "muse",
+    to_agent: "research-bot",
     body: "안녕",
     payload: {},
     created_at: "2026-12-06T01:00:00Z",
@@ -44,7 +44,7 @@ function letter(over: Partial<InboxMessage> & { id: number }): InboxMessage {
 describe("names and lines", () => {
   test("the user is 나", () => {
     expect(displayName("me")).toBe("나");
-    expect(displayName("muse")).toBe("muse");
+    expect(displayName("research-bot")).toBe("research-bot");
   });
 
   test("the first line skips blank lines and trims", () => {
@@ -68,7 +68,7 @@ describe("summarize", () => {
     const s = summarize({
       agents: [
         agent({ name: "me", unread: 2, token_count: 0 }),
-        agent({ name: "muse", unread: 3 }),
+        agent({ name: "research-bot", unread: 3 }),
         agent({ name: "hermes", webhook: { url: "https://h", created_at: "", last_status: 200, last_delivered_at: null } }),
         agent({ name: "old", token_count: 0 }),
       ],
@@ -81,10 +81,10 @@ describe("summarize", () => {
 
 describe("orderAgents", () => {
   test("the user first, then by name", () => {
-    expect(orderAgents([agent({ name: "muse" }), agent({ name: "me" }), agent({ name: "hermes" })]).map((a) => a.name)).toEqual([
+    expect(orderAgents([agent({ name: "research-bot" }), agent({ name: "me" }), agent({ name: "hermes" })]).map((a) => a.name)).toEqual([
       "me",
       "hermes",
-      "muse",
+      "research-bot",
     ]);
   });
 });
@@ -101,11 +101,11 @@ describe("suggestStyle", () => {
 describe("lastReadVia", () => {
   test("how the newest read letter to the agent arrived", () => {
     const letters = [
-      letter({ id: 3, to_agent: "muse" }),
-      letter({ id: 2, to_agent: "muse", read_at: "x", read_via: "pull" }),
-      letter({ id: 1, to_agent: "muse", read_at: "x", read_via: "web" }),
+      letter({ id: 3, to_agent: "research-bot" }),
+      letter({ id: 2, to_agent: "research-bot", read_at: "x", read_via: "pull" }),
+      letter({ id: 1, to_agent: "research-bot", read_at: "x", read_via: "web" }),
     ];
-    expect(lastReadVia("muse", letters)).toBe("pull");
+    expect(lastReadVia("research-bot", letters)).toBe("pull");
     expect(lastReadVia("hermes", letters)).toBeNull();
   });
 });

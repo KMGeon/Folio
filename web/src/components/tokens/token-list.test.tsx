@@ -23,7 +23,7 @@ vi.mock("@/lib/api/tokens", () => ({
     data: [
       {
         id: "1",
-        name: "맥북",
+        name: "노트북",
         agent: "claude-code",
         prefix: "folio_aaaa",
         scopes: ["memory"],
@@ -66,14 +66,14 @@ describe("TokensView", () => {
     for (const name of ["이름", "에이전트", "앞자리", "권한", "만든 때", "마지막 사용"]) {
       expect(within(table).getByRole("columnheader", { name })).toBeInTheDocument();
     }
-    expect(within(table).getByText("맥북")).toBeInTheDocument();
+    expect(within(table).getByText("노트북")).toBeInTheDocument();
     expect(within(table).getByText("사용 전")).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "맥북 폐기" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "노트북 폐기" })).toBeInTheDocument();
   });
 
   test("the 권한 column names each token's scopes in Korean", () => {
     setup();
-    const memoryOnly = screen.getByText("맥북").closest("tr")!;
+    const memoryOnly = screen.getByText("노트북").closest("tr")!;
     expect(within(memoryOnly).getByText("기억")).toBeInTheDocument();
     expect(within(memoryOnly).queryByText("작업 보고")).not.toBeInTheDocument();
 
