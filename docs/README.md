@@ -22,7 +22,7 @@
 | [기억의 네 층](guide/memory-layers.md) | 원문, 노트, 페이지, 브리프 |
 | [드림](guide/dream.md) | 노트를 페이지로 정리하는 작업 |
 | [검색이 도는 방식](guide/search.md) | 찾는 순서와 근거 |
-| [브리프](guide/brief.md) | 세션마다 읽는 지침 |
+| [브리프](guide/brief.md) | 세션마다 먼저 읽는 글: 나 프로필과 에이전트 칸 |
 | [기억 칸](guide/profiles.md) | 회사와 개인 기억 나누기 |
 | [넣기](guide/add-memory.md) · [찾기](guide/search-memory.md) · [고치기](guide/update-memory.md) · [가리기](guide/delete-memory.md) | 기억 다루기 |
 
@@ -35,6 +35,7 @@
 | [명령줄](guide/cli.md) · [파이썬](guide/usage.md) | 터미널과 코드에서 쓰기 |
 | [우편함](guide/inbox.md) · [웹훅](guide/inbox-webhook.md) | 에이전트끼리 편지 주고받기 |
 | [Hermes](../integrations/hermes/README.md) | 주소록 확인, 웹훅으로 받기, 원래 편지에 답장하기 |
+| [Kimi](../integrations/kimi/README.md) | 나 프로필만 받기 (실제 Kimi로는 아직 확인하지 않음) |
 
 ## 따라 하기 (`guide/`)
 

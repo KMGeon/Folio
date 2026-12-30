@@ -1,9 +1,20 @@
 # 플러그인 변경 기록
 
-에이전트 플러그인(Claude Code · Codex · Antigravity)과 그 안의 SDK 버전별 변경입니다. 서버는 [`CHANGELOG.md`](../CHANGELOG.md)에 따로 적습니다.
+에이전트 플러그인(Claude Code · Codex · Antigravity · Kimi · Hermes)과 그 안의 SDK 버전별 변경입니다. 서버는 [`CHANGELOG.md`](../CHANGELOG.md)에 따로 적습니다.
 
 ## [다음 버전]
 
+- 공용 칸이 드림이 자동으로 고치는 '나 프로필'이 되면서, 여러 AI가 각자 읽는 자리에서 같은 글을 받습니다. 공용 칸 앞에는 참고 정보이며 지침 파일과 지금 요청이 우선한다는 안내가 붙습니다. 꼭 지킬 규칙을 공용 칸에 두었다면 지침 파일로 옮기세요.
+  - Claude Code는 `~/.claude/rules/folio-profile.md`로 읽습니다. `CLAUDE.md`에 `@브리프 파일` 줄을 넣어 쓰던 분은 그대로 쓰면 되고, 같은 글이 두 번 들어가지 않습니다.
+  - Antigravity는 대화에 넣는 대신 `~/.gemini/config/rules/folio-profile.md`로 읽습니다.
+  - Kimi Code CLI 플러그인이 생겼습니다. 전역 `AGENTS.md` 안의 Folio 구역만 고칩니다. 대화 저장과 검색은 아직 없습니다.
+  - Codex는 서버가 답하지 않으면 마지막으로 받은 글을 넣고, 이어서 여는 대화에는 내용이 바뀌었을 때만 다시 넣습니다.
+  - 사용자가 만든 파일과 지침은 고치지 않습니다. 못 쓴 이유는 `hook.log`에 남습니다.
+- 기억을 남길 때 누가 한 말인지 함께 적습니다. `folio-memory remember`는 사용자가 직접 한 말로 남기고, AI가 정리한 것은 `--inferred`를 붙입니다. SDK의 `remember`에는 `origin`이 생겼습니다. 옛 서버는 이 표시를 무시합니다.
+- `folio-memory brief set`에 읽은 판 번호를 주는 `--base-version`이 생겼습니다(SDK는 `set_brief(..., base_version=)`). 그사이 드림이 고쳤으면 덮어쓰지 않습니다.
+- 상태 폴더에 쓸 수 없어도(읽기 전용, 디스크 가득 참) 브리프를 전합니다.
+- `folio-memory profile sync --agent claude-code|antigravity|kimi`로 프로필 파일을 바로 다시 쓸 수 있습니다.
+- `CLAUDE.md`의 문장이나 목록 안에 있는 `@브리프 파일`도 알아보고, 코드 블록과 주석 안의 것은 세지 않습니다.
 - Hermes 플러그인이 생겼습니다. 질문에 관련 기억을 붙이고, 대화를 저장하고, 기억을 찾고 남기는 도구 세 개를 더합니다. 다른 기억 플러그인과 함께 켤 수 있고, 메신저 대화에서는 설정으로 켤 때만 동작합니다.
 - 자동으로 들어온 지시를 사용자가 한 말로 저장하지 않습니다. Claude Code의 작업 알림과 Orca의 예약 실행 지시는 자동 지시로 표시하고, Hermes 칸반이 작업자에게 준 지시는 올리지 않습니다.
 

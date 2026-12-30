@@ -51,7 +51,7 @@ Claude Code, Codex, Antigravity는 대화 저장까지 자동으로 하는 [플�
 | 커넥터 도구 | 입력 예 | 하는 일 |
 |---|---|---|
 | `search_memories` | `{"query":"배포 순서","limit":3}` | 기억 검색. 페이지 결과 아래에 그 페이지에 들어간 노트가 `evidence note` 줄로 붙는다 |
-| `add_memory` | `{"text":"금요일에는 배포하지 않는다"}` | 기억 저장 |
+| `add_memory` | `{"text":"금요일에는 배포하지 않는다","said_by_user":true}` | 기억 저장. `said_by_user`의 뜻은 아래 [`memory_remember`](#기억-도구)와 같다 |
 | `get_brief` | `{}` | 공용 칸과 내 칸 읽기 |
 | `update_brief` | `body`와 `base_version` | 방금 읽은 내 칸의 버전으로 전체 글을 교체 |
 
@@ -95,6 +95,8 @@ Claude Code, Codex, Antigravity는 대화 저장까지 자동으로 하는 [플�
 ### memory_remember
 
 **`text`** 에 사실 하나를 한 문장으로 넣습니다. 알면 `repo`도 넣습니다. 약 5분 뒤 페이지에 반영됩니다.
+
+`said_by_user`는 사용자가 직접 말했거나 고쳐 준 것이면 `true`, AI가 정리하거나 짐작한 것이면 `false`입니다. 직접 말한 선호만 [나 프로필](brief.md#나-프로필이-바뀌는-방식)에 바로 들어갑니다. 비우면 모름으로 남습니다.
 
 ### memory_brief · memory_brief_update
 

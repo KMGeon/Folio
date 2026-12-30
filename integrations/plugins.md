@@ -5,14 +5,33 @@
 | `claude-code/` | Claude Code | 훅(SessionStart·UserPromptSubmit·Stop·PreCompact·SessionEnd) + stdio MCP. Stop에 우편함 지켜보기(asyncRewake) |
 | `codex/` | OpenAI Codex | 훅(SessionStart·UserPromptSubmit·Stop·SessionEnd) + stdio MCP. 입력·출력 모양은 Claude Code와 같다 |
 | `antigravity/` | Google Antigravity (agy) | 훅(SessionStart·PreInvocation·Stop) + stdio MCP. 입력 camelCase, 출력 injectSteps |
+| `kimi/` | Kimi Code CLI | 훅(SessionStart)만. 나 프로필을 전하고, 대화는 올리지 않는다 |
 
-세 플러그인의 코드는 모두 같다: `bin/folio-memory`가 `lib/folio_memory`(SDK 복사본)를 부른다.
+플러그인의 코드는 모두 같다: `bin/folio-memory`가 `lib/folio_memory`(SDK 복사본)를 부른다.
 에이전트마다 다른 것은 설정 파일(훅 이름·입력 모양)뿐이고, 그 차이는 `folio_memory/hooks.py`의 `normalize`·`emit`에 모여 있다.
 
 ```
 python3 integrations/sync.py          # memory/sdk → 각 플러그인 lib/ 복사
 python3 integrations/sync.py --check  # 복사본이 원본과 같은지 (통합 테스트가 확인)
 ```
+
+## 나 프로필을 전하는 자리
+
+공용 칸(나 프로필)과 이 에이전트 칸을 세션마다 AI가 읽는 자리에 둔다. 코드는 `folio_memory/brief_file.py` 한 곳이다.
+
+| AI | 자리 | 새 글이 보이는 때 |
+|---|---|---|
+| Claude Code | `$CLAUDE_CONFIG_DIR/rules/folio-profile.md` (없으면 `~/.claude/rules/`). `CLAUDE.md`가 옛 브리프 파일을 `@경로`로 가져오면 그 길만 | 그 세션부터 (2.1.358에서 확인) |
+| Antigravity | `~/.gemini/config/rules/folio-profile.md` | 늦어도 다음 세션 (문서로만 확인) |
+| Codex | 세션 시작 훅이 대화에 | 그 세션부터 |
+| Hermes | 시스템 안내문 | 새 대화부터 |
+| Kimi | `$KIMI_CODE_HOME/AGENTS.md` (없으면 `~/.kimi-code/`) 안의 Folio 구역 | 늦어도 다음 세션 (문서로만 확인) |
+
+- 공용 칸 앞에 "참고 정보이며 지침 파일과 지금 요청이 우선"이라는 안내가 붙는다. 에이전트 칸은 그 에이전트의 지침이라 붙지 않는다.
+- 우리 머리글이 있는 파일과 우리 표시 사이만 고친다. 바뀌었을 때만 쓰고, 링크와 권한은 그대로 둔다.
+- 서버가 답하지 않으면 마지막 글이 남는다. 정상 응답이 비어 있을 때만 글을 비운다.
+- 못 쓴 이유는 `~/.local/state/folio-memory/hook.log`에 남는다. 손으로 쓰기: `folio-memory profile sync --agent claude-code|antigravity|kimi`.
+- 프로필은 폴더와 상관없이 받는다. `FOLIO_MEMORY_SKIP_DIRS`의 폴더에서도 대화와 질문은 나가지 않는다.
 
 ## 설정: 주소 두 개
 

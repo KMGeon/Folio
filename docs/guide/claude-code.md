@@ -20,7 +20,7 @@ python3 "$folio" status
 
 | 언제 | 하는 일 |
 |---|---|
-| 세션을 열 때 | 브리프를 넣는다 |
+| 세션을 열 때 | [브리프](brief.md)를 `~/.claude/rules/folio-profile.md`에 쓴다 |
 | 질문할 때 | 관련 기억을 5개까지 찾아 넣는다. 안 읽은 편지가 있으면 화면에 한 줄 띄운다 |
 | 대답이 끝날 때 | 새 대화만 서버로 올린다 |
 | 막혀서 물을 때 | 전에 어떻게 풀었는지 찾아 질문 하나에 세 번까지 이어 간다. 허락을 묻는 말은 그대로 둔다 |
@@ -37,13 +37,11 @@ python3 "$folio" status
 
 쓰는 도구의 전체 목록은 [MCP 연결](mcp.md#기억-도구)과 같습니다.
 
-## 브리프를 CLAUDE.md로 읽기
+## 브리프 읽기
 
-한 번만 하면 하위 에이전트까지 브리프를 읽습니다. Claude Code 안에서 시키거나, [명령줄](cli.md)을 설치했다면 터미널에서 돌립니다.
+플러그인이 `~/.claude/rules/folio-profile.md`를 따로 만들고, `CLAUDE.md`는 고치지 않습니다. `CLAUDE_CONFIG_DIR`를 쓰면 그 폴더 아래 `rules`에 둡니다.
 
-```bash
-folio-memory brief install
-```
+전에 `folio-memory brief install`로 `CLAUDE.md`에 가져오기 줄을 넣었다면 그 줄로 계속 읽고 rules 파일은 만들지 않습니다.
 
 ## 설정
 
@@ -75,4 +73,4 @@ claude plugin update folio-memory@folio-memory
 claude plugin uninstall folio-memory@folio-memory
 ```
 
-서버에 쌓인 기억은 그대로 남습니다. 토큰도 웹에서 폐기하세요. `brief install`을 했다면 `CLAUDE.md`에 넣은 한 줄도 지웁니다.
+서버에 쌓인 기억은 그대로 남습니다. 토큰도 웹에서 폐기하세요. `~/.claude/rules/folio-profile.md`도 지웁니다. `brief install`을 했다면 `CLAUDE.md`에 넣은 한 줄도 지웁니다.

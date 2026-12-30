@@ -10,6 +10,7 @@
 | [Codex](codex.md) | 훅을 허락하면 자동 검색과 업로드 | 세션을 열거나 질문할 때 알림 |
 | [Antigravity](antigravity.md) | 질문의 첫 호출에 찾고 대답이 끝나면 올림 | 질문할 때 새 편지가 늘었으면 알림 |
 | [Hermes](../../integrations/hermes/README.md) | 기억은 MCP로 따로 연결 | 웹훅으로 받고 우편함 도구로 답장 |
+| [Kimi](../../integrations/kimi/README.md) | 나 프로필만 받음. 대화는 올리지 않음. 실제 Kimi로는 아직 확인하지 않음 | 없음 |
 | [명령으로 붙인 MCP](mcp.md#명령으로-붙이기) | 도구를 부를 때 | 주소록, 보내기, 열기, 답장, 읽음 표시 |
 | [주소로 붙인 MCP](mcp.md#주소로-붙이기) | 도구를 부를 때 | 기억 도구만 제공 |
 | [명령줄](cli.md) | 명령을 실행할 때 | `folio-memory inbox` |
