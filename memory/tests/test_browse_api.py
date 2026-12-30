@@ -34,7 +34,7 @@ def test_episodes_keyset_pagination(client, app, make_key):
     h = make_key()
     r = client.get("/api/memory/episodes?limit=3", headers=h).json()
     assert [e["id"] for e in r["episodes"]] == ids[::-1][:3]
-    assert set(r["episodes"][0]) == {"id", "profile", "kind", "body", "repo", "agent", "source", "created_at"}
+    assert set(r["episodes"][0]) == {"id", "profile", "kind", "body", "repo", "agent", "tool", "source", "created_at"}
     seen = [e["id"] for e in r["episodes"]]
     while r["next_before_id"]:
         r = client.get(f"/api/memory/episodes?limit=3&before_id={r['next_before_id']}", headers=h).json()

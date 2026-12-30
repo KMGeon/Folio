@@ -22,15 +22,23 @@ from folio_memory_server.worker import queue as jobs
 router = APIRouter()
 
 
+def _tags(p: Principal, tool: str | None) -> tuple[str | None, str | None]:
+    """기억의 꼬리표 (agent, tool). agent는 server가 정한 에이전트 이름, tool은 본문의 agent(도구 이름). 에이전트 이름이 없으면 도구 이름이 agent도 된다."""
+    tool = (tool or "").strip() or None
+    return p.agent or tool, tool
+
+
 @router.post("/api/sessions/{session_id}/lines")
 def add_lines(session_id: str, body: LinesIn, p: Principal = Depends(principal)):
     prof = resolve(p, body.profile, body.repo)
+    agent, tool = _tags(p, body.agent)
     rows = [
         dict(
             account=p.account,
             profile=prof,
             key_id=p.key_id,
-            agent=body.agent or p.agent,
+            agent=agent,
+            tool=tool,
             repo=body.repo,
             session_id=session_id,
             line_uuid=line.uuid,
@@ -55,6 +63,7 @@ def add_episode(e: EpisodeIn, p: Principal = Depends(principal)):
     if e.kind not in ("event", "note", "legacy"):
         raise HTTPException(422, "kind must be event|note|legacy")
     prof = resolve(p, e.profile, e.repo)
+    agent, tool = _tags(p, e.agent)
     eid, created = episodes.add_episode(
         A(),
         account=p.account,
@@ -63,7 +72,8 @@ def add_episode(e: EpisodeIn, p: Principal = Depends(principal)):
         body=redact(e.body),
         idempotency_key=e.idempotency_key,
         key_id=p.key_id,
-        agent=e.agent or p.agent,
+        agent=agent,
+        tool=tool,
         repo=e.repo,
         session_id=e.session_id,
         occurred_at=e.occurred_at,
@@ -80,7 +90,7 @@ def add_episode(e: EpisodeIn, p: Principal = Depends(principal)):
 
 # ── 읽기 (웹 화면) ──
 
-LIST_COLS = (Episode.id, Episode.profile, Episode.kind, Episode.body, Episode.repo, Episode.agent, Episode.session_id)
+LIST_COLS = (Episode.id, Episode.profile, Episode.kind, Episode.body, Episode.repo, Episode.agent, Episode.tool, Episode.session_id)
 
 
 def _profile_filter(p: Principal, requested: str | None) -> str | None:
@@ -105,6 +115,7 @@ def _row(r) -> dict:
         "body": r.body,
         "repo": r.repo,
         "agent": r.agent,
+        "tool": r.tool,
         "source": r.session_id,
         "created_at": r.received_at,
     }

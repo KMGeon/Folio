@@ -6,10 +6,11 @@ import uuid
 
 import psycopg
 import pytest
+from alembic import command
 from psycopg import sql
 
 from folio_memory_server.db import migrate
-from folio_memory_server.db.migrate import MOVE_SQL, LegacyLayoutError, move_to_schema
+from folio_memory_server.db.migrate import MOVE_SQL, LegacyLayoutError, alembic_config, ensure_schema, move_to_schema
 from folio_memory_server.db.pool import Database
 
 
@@ -169,3 +170,34 @@ def test_move_to_custom_schema(fresh_db):
     with psycopg.connect(url) as c:
         path = c.execute("select proconfig from pg_proc where proname = 'memory_marks_exclusive'").fetchone()
     assert path == (["search_path=mem_alt, public"],)
+
+
+def test_tool_column_leaves_old_rows_alone(fresh_db):
+    """0014는 이미 있는 원문 줄과 에피소드를 고치지 않고 빈 tool 칸만 더한다."""
+    url = fresh_db()
+    with psycopg.connect(url) as c:
+        ensure_schema(c, "memory")
+    command.upgrade(alembic_config(url, "memory"), "0013")
+
+    def rows() -> dict[str, list[dict]]:
+        with psycopg.connect(url) as c:
+            return {
+                t: [r[0] for r in c.execute(sql.SQL("select to_jsonb(t) from memory.{} t order by id").format(sql.Identifier(t)))]
+                for t in ("memory_raw_lines", "memory_episodes")
+            }
+
+    with psycopg.connect(url) as c:
+        c.execute(
+            "insert into memory.memory_raw_lines (account, profile, agent, repo, session_id, line_uuid, role, text) "
+            "values ('a','personal','claude-code','r','s1','u0','user','옛 줄'), ('a','work',null,null,'s1','u1','assistant','이름 없는 줄')"
+        )
+        c.execute(
+            "insert into memory.memory_episodes (account, profile, agent, kind, origin, body, idempotency_key, content_hash) "
+            "values ('a','personal','codex','note','user','옛 노트','k1','h1'), ('a','work',null,'event',null,'이름 없는 노트','k2','h2')"
+        )
+    before = rows()
+    assert all(len(r) == 2 and "tool" not in r[0] for r in before.values())
+
+    assert migrate(url, "memory")
+
+    assert rows() == {t: [{**r, "tool": None} for r in old] for t, old in before.items()}

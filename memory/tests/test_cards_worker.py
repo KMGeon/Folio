@@ -355,11 +355,11 @@ def _notes(app, n, key, origin="user"):
     ]
 
 
-def _seen(app, agent):
+def _seen(app, agent, account="acct"):
     from folio_memory_server.pages import briefs
 
     with app.db.tx() as s:
-        briefs.seen(s, "acct", agent)
+        briefs.seen(s, account, agent)
 
 
 def test_agent_scope_brief_card_applied_without_human(app):
@@ -471,6 +471,49 @@ def test_brief_card_unknown_scope_dropped_and_agent_scope_kept(app):
     assert r["cards"] == 1
     with app.db.raw_tx() as conn:
         assert conn.execute("select payload->>'scope' as s from memory_cards").fetchone()["s"] == "claude-code"
+
+
+def test_dream_gets_only_briefs_someone_reads(app, client, admin_h, make_key, monkeypatch):
+    """본문이 있어도 30일 안에 아무도 받아 가지 않은 칸은 드림에게 주지 않고, 그 칸의 카드도 버린다. 화면에는 다 보인다."""
+    for scope in ("laptop", "home-server", "research-bot"):
+        assert cards.decide(app, "acct", card(app, "brief_edit", {"scope": scope, "body": f"{scope} 지침"}), True)["status"] == "applied"
+    _seen(app, "laptop")
+    _seen(app, "home-server")
+    _seen(app, "other-laptop", account="acct2")  # 다른 계정이 받아 간 이름은 섞이지 않는다
+    make_key(agent="research-bot")  # 키에 이름만 적혀 있고 받아 간 적은 없다
+    with app.db.raw_tx() as conn:
+        conn.execute("update memory_brief_agents set last_seen = now() - interval '29 days' where agent = 'laptop'")
+        conn.execute("update memory_brief_agents set last_seen = now() - interval '31 days' where agent = 'home-server'")
+    ids = _notes(app, 5, "rd")
+    given = []
+    orig = dream._ask
+    monkeypatch.setattr(dream, "_ask", lambda *a: given.append(a[7]) or orig(*a))
+    out = [_brief_card(s, f"{s} 새 지침", ids) for s in ("laptop", "home-server", "research-bot")]
+    r = _dream_with(app, "personal", out, kept=ids)
+    assert given == [{"shared": "", "laptop": "laptop 지침"}]
+    assert r["cards"] == 1 and r["auto_applied"] == {"applied": 1}
+    shown = {s["scope"]: s["body"] for s in client.get("/api/memory/briefs", headers=admin_h).json()["scopes"]}
+    assert shown == {"shared": "", "laptop": "laptop 새 지침", "home-server": "home-server 지침", "research-bot": "research-bot 지침"}
+
+
+def test_dream_gets_the_brief_a_nameless_token_reads(app, client, make_key, monkeypatch):
+    """이름 없는 토큰이 agent로 밝혀 받아 간 칸은 본문이 있으면 드림이 고친다. 이름 있는 토큰이 읽은 남의 칸은 받아 간 것이 아니다."""
+    for scope in ("claude-code", "home-server"):
+        assert cards.decide(app, "acct", card(app, "brief_edit", {"scope": scope, "body": f"{scope} 지침"}), True)["status"] == "applied"
+    nameless, laptop = make_key(inject_briefs=True), make_key(inject_briefs=True, agent="laptop")
+    read = lambda who, h: client.get(f"/api/memory/brief?agent={who}", headers=h).json()["agent_body"]  # noqa: E731
+    assert read("claude-code", nameless) == "claude-code 지침"
+    assert read("research-bot", nameless) == ""  # 본문이 없는 칸은 적지 않는다
+    assert read("home-server", laptop) == "home-server 지침"
+    ids = _notes(app, 5, "nt")
+    given = []
+    orig = dream._ask
+    monkeypatch.setattr(dream, "_ask", lambda *a: given.append(a[7]) or orig(*a))
+    _dream_with(app, "personal", [_brief_card("claude-code", "새 지침", ids)], kept=ids)
+    assert given == [{"shared": "", "claude-code": "claude-code 지침", "laptop": ""}]
+    assert read("claude-code", nameless) == "새 지침"
+    listed = client.get("/api/memory/briefs", headers=nameless).json()["scopes"]
+    assert [s["scope"] for s in listed] == ["shared", "claude-code", "home-server", "laptop"]
 
 
 # ── 본문을 보지 못한 페이지: 드림은 한 번에 15장까지만 본문을 보여 준다 ──
@@ -819,3 +862,31 @@ def test_redact_without_phrases_covers_the_note_only(app):
     with app.db.raw_tx() as conn:
         assert conn.execute("select body from memory_episodes where id=%s", (eid,)).fetchone()["body"] == "[가림]"
     assert r["pages"] == [] and "memory_pages" in leaks(app)
+
+
+def test_redact_works_on_rows_with_a_tool(app):
+    """tool이 적힌 원문 줄과 노트도 가려지고, 꼬리표는 남는다."""
+    with app.db.raw_tx() as conn:
+        conn.execute(
+            """insert into memory_raw_lines (account, profile, agent, tool, session_id, line_uuid, role, text)
+               values ('acct', 'personal', 'laptop', 'claude-code', 's1', 'u0', 'user', '비번은 hunter2')"""
+        )
+    eid = episodes.add_episode(
+        app,
+        account="acct",
+        profile="personal",
+        kind="note",
+        body="비번은 hunter2",
+        idempotency_key="rt",
+        agent="laptop",
+        tool="claude-code",
+        session_id="s1",
+        line_uuids=["u0"],
+    )[0]
+    redact.redact_episode(app, "acct", eid, ["hunter2"], "secret")
+    with app.db.raw_tx() as conn:
+        line = conn.execute("select text as body, agent, tool, redacted_at from memory_raw_lines").fetchone()
+        note = conn.execute("select body, agent, tool, redacted_at from memory_episodes").fetchone()
+    for row in (line, note):
+        assert (row["body"], row["agent"], row["tool"]) == ("비번은 [가림]", "laptop", "claude-code")
+        assert row["redacted_at"] is not None

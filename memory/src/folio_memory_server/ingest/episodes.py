@@ -24,6 +24,7 @@ class NewEpisode:
     idempotency_key: str
     key_id: str | None = None
     agent: str | None = None
+    tool: str | None = None  # 에이전트가 돈 프로그램
     repo: str | None = None
     session_id: str | None = None
     line_uuids: list[str] = field(default_factory=list)
@@ -48,6 +49,7 @@ def _insert(s: Session, account: str, e: NewEpisode, texts: list[str], vectors: 
             profile=e.profile,
             key_id=e.key_id,
             agent=e.agent,
+            tool=e.tool,
             repo=e.repo,
             kind=e.kind,
             origin=e.origin,
@@ -88,6 +90,7 @@ def add_episode(
     idempotency_key: str,
     key_id: str | None = None,
     agent: str | None = None,
+    tool: str | None = None,
     repo: str | None = None,
     session_id: str | None = None,
     line_uuids: list[str] | None = None,
@@ -110,6 +113,7 @@ def add_episode(
         idempotency_key=idempotency_key,
         key_id=key_id,
         agent=agent,
+        tool=tool,
         repo=repo,
         session_id=session_id,
         line_uuids=line_uuids or [],

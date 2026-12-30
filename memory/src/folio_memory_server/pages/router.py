@@ -127,14 +127,17 @@ def get_page(type: str, slug: str, profile: str | None = None, repo: str | None 
 def brief(agent: str | None = None, p: Principal = Depends(principal)):
     """에이전트가 세션 시작 때 받는 브리프: 공용 + 자기 칸. agent를 안 주면 키·토큰의 에이전트.
 
-    토큰의 에이전트가 받아 가면 그 이름으로 칸이 생긴다 (memory는 토큰 목록을 모른다)."""
+    토큰의 에이전트가 받아 가면 그 이름으로 칸이 생긴다 (memory는 토큰 목록을 모른다). 이름 없는 토큰이 본문 있는 칸을 받아 가면
+    그 칸도 받아 간 것으로 적어, 드림이 계속 고친다."""
     who = (agent or p.agent or "").strip() or None
     if not p.inject_briefs:
         return {"shared": "", "agent": who, "agent_body": "", "agent_version": 0}
     with A().db.tx() as s:
-        if p.agent:
-            briefs.seen(s, p.account, p.agent)
-        return briefs.for_agent(s, p.account, who)
+        out = briefs.for_agent(s, p.account, who)
+        # 이름 없는 토큰이 agent로 밝힌 이름은 본문이 있는 칸만 적는다 (읽기만 해도 빈 칸이 늘지 않게).
+        # 이름 있는 토큰이 남의 칸을 읽은 것은 그 칸 주인이 받아 간 것이 아니다
+        briefs.seen(s, p.account, p.agent or (who if out["agent_body"] else None))
+        return out
 
 
 @router.get("/briefs")
