@@ -1,120 +1,95 @@
 # 완성 예시
 
-양식이 실제로 어떻게 채워지는지 보여주는 예시다. 실제 PR에서 가져와 조금 줄였다.
-내용(LLM 단계 설정)은 따라 할 대상이 아니다. **채우는 방식**만 참고한다.
+양식이 실제로 어떻게 채워지는지 보여주는 예시다. 이 저장소의 PR #109에서 가져와 조금 줄였다.
+내용(노트의 출처)은 따라 할 대상이 아니다. **채우는 방식**만 참고한다.
 
-## 커밋 4개
+## 커밋 2개
 
 ```text
-1. chore(deps): openai-codex 핀을 0.163.0으로 올린다
-   운영 컨테이너에는 이미 수동 설치·재시작·실제 호출로 검증했다.
-   이미지를 다시 빌드할 때 0.155.1로 돌아가지 않도록 핀과 lock 파일을 맞춘다.
+1. feat(integrations): 자동으로 들어온 지시를 사용자 말로 저장하지 않는다
+   작업 알림과 예약 실행, 칸반의 지시는 대화에 사용자 줄로 적힌다.
+   그대로 올리면 주인이 한 말로 남는다.
 
-2. refactor(agents): 단계별 LLM 설정을 llm_stages.toml로 모은다
-   공급자·모델·effort·타임아웃을 한 파일에서 정하고, 부팅 때 전체를 검증한다.
-   운영 값은 바뀌지 않는다.
-
-3. feat(agents): 답변 작성은 gpt-6-sol, 나머지 단계는 medium·180초로 고정한다
-   gpt-6-sol은 운영 계정에서 호출을 확인한 뒤 허용 목록에 넣었다.
-
-4. fix(agents): Claude 공급자의 토큰 집계와 형식 오류 재시도를 Codex와 맞춘다
-   - input_tokens에서 빠지는 캐시 읽기·생성 토큰을 더해 전체 입력으로 기록한다
-   - 설정에 없는 에이전트 키는 사용 가능한 섹션 목록을 담은 KeyError로 실패한다
+2. feat(memory): 노트가 누구 말에서 나왔는지 남기고 공용 브리프는 직접 한 말만 센다
+   브리프를 읽은 AI가 되풀이한 말이 다시 근거가 되면 틀린 내용이 굳는다.
+   모델이 직접 한 말이라고 답해도 근거에 사용자 줄이 있을 때만 믿는다.
+   옛 노트는 누구 말인지 알 수 없어 비워 두고 세지 않는다.
 ```
 
 쪼갠 이유:
 
-- 1은 의존성 변경이다. 버전 문제로 이것만 되돌릴 수 있다.
-- 2는 값을 그대로 옮기기만 한다. 리뷰어는 "동작이 같은가"만 확인하면 된다.
-- 3은 실제로 운영 값을 바꾸는 커밋이다. 리뷰의 핵심이고, 작게 유지했다.
-- 4는 리뷰와 검증 중에 나온 수정이다. 처음 설계와 구분된다.
+- 1은 대화를 올리는 쪽(플러그인)만 바꾼다. 리뷰어는 "자동 지시를 바르게 가려내는가"만 확인하면 된다.
+- 2는 서버가 노트를 만들고 세는 규칙을 바꾼다. 마이그레이션이 들어 있어 리뷰의 핵심이다.
 
 ## 제목
 
 ```text
-feat(agents): 단계별 LLM 설정을 llm_stages.toml로 모으고 답변은 gpt-6-sol로 바꾼다
+feat(memory): 노트가 누구 말에서 나왔는지 남기고 공용 브리프는 직접 한 말만 센다
 ```
 
-refactor·chore·fix가 섞여 있지만, 운영 동작을 바꾼 커밋 3을 대표로 삼아 `feat`이다.
+플러그인도 바뀌었지만, 쓰는 사람이 알아챌 동작을 바꾼 커밋 2를 대표로 삼았다.
 
 ## 본문
 
 ````markdown
 ## ELI5
 
-> AI가 단계마다 어떤 모델을 얼마나 깊게 생각하게 쓸지를 설정 파일 하나에 적어 두게 바꿨습니다.
-> 앞으로 모델을 바꿀 때 코드를 뒤지지 않고 이 파일 한 줄만 고치면 되고, 틀리게 적으면 서버가 켜질 때 바로 알려 줍니다.
-> 이 파일로 첫 변경도 함께 했습니다: 고객에게 보내는 답변은 더 좋은 모델이 씁니다.
+> Folio가 기억을 만들 때, 그 내용이 **내가 직접 한 말인지, AI의 짐작인지, 자동 실행의 지시인지** 함께 적어 둡니다.
+> 모든 에이전트가 읽는 공용 브리프를 고치자고 제안할 때는 내가 직접 한 말만 근거로 셉니다.
+> AI가 자기 말을 되풀이해서 틀린 내용이 굳는 일을 막습니다.
 
 ## Summary
 
-- `app/agents/llm_stages.toml` 한 파일이 단계별(analyzer·assessor·evidence_selector·past_verifier·composer) `provider`·`model`·`effort`·`timeout_seconds`를 정한다. 두 번째 커밋은 기존 하드코딩 값을 그대로 옮기고(운영 값 동일), 세 번째 커밋에서 **운영 값을 변경**한다: composer는 `gpt-6-sol`, effort는 전부 `medium`(일부 low→medium), 타임아웃은 전부 180초(90→180).
-- `core/llm_stages.py`가 pydantic 판별 유니온과 허용 모델 목록으로 검증한다. api(lifespan)와 worker(`celeryd_init`, `SystemExit`)가 부팅 때 파일 전체를 검사한다.
-- 공급자를 바꿔도 동작이 같도록 맞춘다(`2d218f31`): 토큰 집계 기준, 형식 오류 재시도 규칙, 없는 키 에러 메시지.
-- `openai-codex` 핀 0.155.1 → 0.163.0 (별도 커밋). 운영 컨테이너 3개에서 설치·재시작·실제 호출 검증을 마쳤다.
+- **문제**: 작업 알림, 예약 실행, 칸반의 지시도 대화에는 사용자 줄로 적혀 주인이 한 말로 저장됐다. 노트에도 누구 말인지 남지 않아, 드림이 AI의 짐작과 주인의 선호를 똑같이 셌다.
+- **변경**: `memory_episodes.origin`(`user` · `inferred` · `automation`)을 더했다. 드림의 공용 브리프 카드는 `user` 노트만, 에이전트 칸 카드는 `automation`이 아닌 노트만 근거로 센다.
+- **이유**: 모델의 답만 믿지 않는다. 모델이 직접 한 말이라고 답해도(`said_by_user`) 새 근거 줄에 사용자 줄이 있을 때만 `user`가 된다.
 
 | Files | Added | Deleted | Net |
 | ---: | ---: | ---: | ---: |
-| **18** | $\color{#1f883d}{\mathbf{+549}}$ | $\color{#cf222e}{\mathbf{−101}}$ | $\color{#1f883d}{\mathbf{+448}}$ |
-
-### 나중에 모델을 바꾸는 법
-
-1. `app/agents/llm_stages.toml`에서 해당 섹션 값을 고친다. 예: `[shop_a.composer] model = "gpt-5.6-sol"`
-2. 허용 목록에 없는 모델이면 먼저 `CodexModel`에 추가한다. 운영 계정에서 호출을 확인한 모델만 넣는다.
-3. PR로 올린다. 환경변수로 바꾸지 않는다. 사용 한도를 운영과 함께 쓰므로 리뷰를 거쳐야 한다.
+| **22** | $\color{#1f883d}{\mathbf{+240}}$ | $\color{#cf222e}{\mathbf{−18}}$ | $\color{#1f883d}{\mathbf{+222}}$ |
 
 ## 테스트 및 검증
 
-> [!IMPORTANT]
-> ### READY FOR REVIEW
-> **모든 로컬 검증 통과** · Finding **0건** · 테스트 실패 **0건**
-
 | Test Status | Passed | Failed | Skipped |
 | :--- | ---: | ---: | ---: |
-| ✅ Success | 1558 | 0 | 3 |
+| ✅ Success | 1482 | 0 | 0 |
 
-- 검증(최종 HEAD `2d218f31`): pytest 1558 passed, ruff check·format, pyright 0 errors. 1차 리뷰 finding 1건(예외 삼킴)을 고친 뒤 재리뷰 0건.
-- 테스트 밖 스모크: 에이전트 2종을 기존 설정·Claude 설정·최종 설정으로 각 1건씩 돌려 6건 모두 `accepted`. 최종 설정 소요 시간은 106초 → 209초.
-- 미검증: Langfuse UI에서 Claude 트레이스가 보이는지는 확인하지 않음. 운영 컨테이너를 이 브랜치로 띄워 보지는 않음.
-
-```mermaid
-flowchart LR
-  T[llm_stages.toml] --> L[llm_stages.py<br/>검증 · 허용 모델]
-  L -->|codex| C[Codex 생성기]
-  L -->|claude| K[Claude 생성기]
-  L --> B[build_models]
-  M[api lifespan] -.부팅 검증.-> L
-  W[worker init] -.부팅 검증 · SystemExit.-> L
-```
+- 돌린 것: `make check-changed` 12단계 모두 통과 (memory 437, server 521, web 524), `hermes plugins validate integrations/hermes` 통과.
+- 실제 모델로 지어낸 대화 8개를 3번씩: 노트로 남은 사실은 전 27/27, 후 27/27. 누구 말인지 맞힌 것은 27/27. 자동 지시를 사용자의 선호로 적은 노트는 0개.
+- 미검증: 실제 대화 자료와 API 경로로는 재지 않았다. 표본이 작아 27/27은 큰 회귀가 없다는 뜻으로만 본다. docker compose 통합 시험은 로컬에서 돌리지 않았다.
 
 ## 상세 변경
 
 | 영역 | 파일 | 변경 |
 | :--- | :--- | :--- |
-| 설정 | `app/agents/llm_stages.toml` (신규) | 10개 단계. composer gpt-6-sol, 나머지 medium·180초 |
-| core | `app/agents/core/llm_stages.py` (신규) | `CodexStage`/`ClaudeStage`, `load_stage_specs`, 없는 키는 목록을 담은 `KeyError` |
-| core | `app/agents/core/claude_cli.py` | 트레이스 기록, 캐시를 포함한 토큰 집계, `ClaudeCliInvalidOutputError` |
-| 에이전트 | `app/agents/{shop_a,shop_b}/agents.py` | 하드코딩 제거, `build_models(specs=None)` |
-| 부팅 | `app/main.py`, `app/workers/celery_app.py` | 설정 파일 전체 검증 |
-| 테스트 | `tests/app/test_llm_stages.py` (신규) 외 5개 | 단계 이름 일치, 설정 반영, 오타 6종 거부 |
-| 의존성 | `pyproject.toml`, `uv.lock` | `openai-codex==0.163.0` |
+| DB | `memory/.../versions/0012_episode_origin.py` (신규), `db/models.py` | 비어 있어도 되는 `origin` 칸과 값 검사 |
+| 추출 | `extract/service.py`, `providers/llm/prompts.py`, `schemas.py` | `said_by_user`를 묻고, 근거 줄의 역할로 다시 확인해 `origin`을 정한다 |
+| 드림 | `pages/dream.py` | 브리프 카드의 근거를 `origin`으로 거른다 |
+| SDK | `memory/sdk/.../transcripts.py`, `integrations/*/lib` | 사람이 하지 않은 말은 `automation` 줄로 올린다 |
+| Hermes | `integrations/hermes/plugin.py` | 칸반 작업자의 지시는 올리지 않는다 |
+| 테스트 | `test_pipeline.py`, `test_cards_worker.py`, `test_sdk.py`, `test_hermes_plugin.py` | 출처 판정, 칸마다 세는 근거, 자동 지시 구분 |
 
 ## 리뷰
 
-- 설정 파일의 단계 키와 코드의 필드가 다른 파일에 있어 어긋날 수 있다. `test_toml_stage_names_match_agent_models_fields`가 지킨다.
-- 빈 override를 운영 설정으로 조용히 바꾸지 않고 일부러 `KeyError`로 실패시킨다. 그렇게 안 하면 평가가 운영 한도를 쓰게 된다.
-- effort가 올라가고 상위 모델을 써서 문의당 사용량과 지연이 늘어난다(스모크 기준 약 2배). 배포 뒤 주간 사용량을 지켜볼 것.
-- 범위 밖: 다른 에이전트는 기존 상수를 그대로 쓴다.
+- **위험**: 보통. 옛 노트는 `origin`이 비어 공용 브리프의 근거로 세지 않는다. 업데이트한 뒤 한동안 공용 브리프 제안이 줄어든다. 검색과 페이지 정리는 그대로다.
+- **되돌리기**: revert하면 된다. 더한 칸은 남아도 옛 코드가 돈다.
+- **볼 곳**: `extract/service.py`의 `_origin`. 앞선 대화의 사용자 줄은 이미 센 말이라 새 줄만 본다.
+- 드림 지시문은 바꾸지 않았다. 모델이 세지 않는 노트를 근거로 대면 그 카드는 버려진다.
+
+- [x] 쓰는 사람이 알아챌 변경을 `CHANGELOG.md`(서버)나 `integrations/CHANGELOG.md`(플러그인)의 **[다음 버전]** 칸에 적었다
+- [x] 폴더 사이의 약속이 바뀌면 `docs/CONTRACTS.md`를, SDK 함수·환경 변수·MCP 도구가 바뀌면 `LLM.md`를 고쳤다 (해당 없음: 경로와 함수 모양은 그대로)
+- [x] 마이그레이션은 추가만 하고, 이미 돌고 있는 서버의 자료가 그대로 남는다
 
 ## References
 
-- `docs/agents/core.md` 결정 4 (이 PR에서 갱신)
+- Refs #107
 ````
 
 ## 이 예시에서 볼 점
 
 - ELI5만 읽어도 무엇이 좋아지는지 안다.
-- Summary는 커밋 흐름("두 번째는 옮기기, 세 번째는 변경")을 밝혀서 리뷰어가 커밋을 어떤 순서로 볼지 알려 준다.
-- 운영 값 변경은 굵게 쓰고 `이전 → 이후`로 적었다.
-- 검증에는 테스트 수치, 테스트 밖 스모크, 미검증이 모두 있다. 미검증을 숨기지 않았다.
-- 리뷰에는 "어디를 조심할지"와 그것을 지키는 테스트 이름이 있다.
+- Summary는 문제 → 변경 → 이유 순서다. 파일 이름 대신 달라진 동작을 쓴다.
+- 검증에는 테스트 수치, 실제 모델로 잰 값, 미검증이 모두 있다. 미검증과 표본의 한계를 숨기지 않았다.
+- 코드 리뷰를 돌렸다고 적지 않았으므로 `READY FOR REVIEW` 상태판을 넣지 않았다.
+- 위험에는 업데이트한 사람에게 보일 변화(제안이 줄어든다)를 적었다.
+- 체크리스트에서 해당 없는 줄은 까닭을 함께 적었다.
