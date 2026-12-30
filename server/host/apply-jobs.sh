@@ -7,6 +7,8 @@
 #   <machine>  the machine's key in the job table (server1, mac1)
 #   --check    only show what would be installed and when each job runs next
 #
+# Times are shown in FOLIO_TIMEZONE; set it to the server's value.
+#
 # It generates the timer files from the job table, shows the next run times, copies the files
 # and server/host/folio-job to the machine, installs them, and removes what left the job table.
 # Timers are never edited by hand: change the job table and run this again.
@@ -31,7 +33,7 @@ import json, sys
 info = json.load(open(sys.argv[1]))
 print(f"== {info['name']} ({info['host']}, {info['kind']}) 설치본 표식 {info['manifest']}")
 for job in info["jobs"]:
-    print(f"  {job['name']:<14} {job['schedule']:<34} 다음 실행(한국 시간): {', '.join(job['next'])}")
+    print(f"  {job['name']:<14} {job['schedule']:<34} 다음 실행({info['shown_in']}): {', '.join(job['next'])}")
 print(f"  파일 {len(info['units'])}개: " + ", ".join(info["units"]))
 PY
 [[ "$MODE" == apply ]] || exit 0

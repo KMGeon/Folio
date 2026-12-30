@@ -5,9 +5,10 @@ from datetime import UTC, datetime, timedelta
 
 import pytest
 from tests import job_fakes
-from tests.conftest import CATALOG
+from tests.conftest import CATALOG, EXAMPLE_JOBS
 from tests.job_fakes import FakeMailer
 
+from folio_server.jobs.catalog import load_catalog
 from folio_server.jobs.router import AHEAD_MARKS, PAST_MARKS
 from folio_server.jobs.router import public_lane as draw
 from folio_server.jobs.table import EARLY, previous_slot
@@ -279,6 +280,15 @@ async def test_overview_lists_every_job_and_machine(api, store):
     assert backup["runs"][0]["summary"] == "done" and backup["last_ok_at"] and backup["running"] is False
     assert datetime.fromisoformat(backup["next_run_at"]) > now
     assert jobs["daily-cleanup"]["host_name"] == "folio 서버"
+
+
+async def test_overview_says_schedules_in_the_servers_zone(api):
+    api.app.state.catalog = load_catalog(EXAMPLE_JOBS, "Etc/UTC")
+    jobs = {j["key"]: j for j in (await api.get("/api/jobs", headers=LOGIN)).json()["jobs"]}
+    assert jobs["folio-backup"]["schedule"] == "매일 00:15, 06:15, 12:15, 18:15"
+    assert jobs["daily-cleanup"]["schedule"] == "매일 04:30"
+    cleanup = datetime.fromisoformat(jobs["daily-cleanup"]["next_run_at"]).astimezone(UTC)
+    assert (cleanup.hour, cleanup.minute) == (4, 30)
 
 
 async def test_overview_flags_what_needs_a_look(api, store):

@@ -132,7 +132,7 @@ def create_app(settings: Settings | None = None, *, run_scheduler: bool = True) 
 
     app = _new_app(lifespan)
     app.state.settings = settings
-    app.state.catalog = load_catalog(settings.folio_jobs_file)  # a bad jobs file stops the start
+    app.state.catalog = load_catalog(settings.folio_jobs_file, settings.folio_timezone)  # a bad jobs file stops the start
     app.state.tailnet_signal = parse_tailnet_signal_map(settings.tailnet_signal_map)
     app.state.clock = time.monotonic
     app.state.mailer = None

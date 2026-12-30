@@ -7,6 +7,7 @@ import pytest
 from tests.conftest import CATALOG
 
 from folio_server.jobs import units as job_units
+from folio_server.jobs.catalog import internal_jobs
 from folio_server.jobs.table import (
     API,
     EARLY,
@@ -27,8 +28,14 @@ DREAM = Job(key="weekly", name="주간", cron="0 4 * * 1", tz="Asia/Seoul", host
 OFFSITE = CATALOG.jobs_by_key["offsite-backup"]  # every hour at :30
 
 
+SEOUL, NEW_YORK = "Asia/Seoul", "America/New_York"
+
+
 def at(text: str) -> datetime:
     return datetime.fromisoformat(text).replace(tzinfo=UTC)
+
+
+WINTER, SUMMER = at("2026-01-15 00:00"), at("2026-07-15 00:00")
 
 
 # ---------- slots ----------
@@ -87,8 +94,8 @@ def test_a_run_belongs_to_its_slot_until_the_grace_is_over():
 # ---------- the schedule in words ----------
 
 
-def test_every_job_reads_naturally_in_korean_time():
-    assert {job.key: describe(job) for job in CATALOG.jobs} == {
+def test_every_job_reads_naturally():
+    assert {job.key: describe(job, SEOUL, WINTER) for job in CATALOG.jobs} == {
         "folio-backup": "매일 03:15, 09:15, 15:15, 21:15",
         "disk-check": "매일 12:00, 18:00",
         "offsite-backup": "매시 30분",
@@ -108,7 +115,36 @@ def test_every_job_reads_naturally_in_korean_time():
     ],
 )
 def test_other_shapes_of_schedule(cron, tz, words):
-    assert describe(replace(BACKUP, cron=cron, tz=tz)) == words
+    assert describe(replace(BACKUP, cron=cron, tz=tz), SEOUL, WINTER) == words
+
+
+@pytest.mark.parametrize(
+    "zone,moment,words",
+    [
+        (SEOUL, WINTER, "매주 월요일 04:00"),
+        ("Etc/UTC", WINTER, "매주 일요일 19:00"),
+        ("Asia/Kolkata", WINTER, "매주 월요일 00:30"),
+        (NEW_YORK, WINTER, "매주 일요일 14:00"),
+        (NEW_YORK, SUMMER, "매주 일요일 15:00"),  # summer time there, none in Korea
+    ],
+)
+def test_the_schedule_is_said_on_the_clock_of_the_zone_asked_for(zone, moment, words):
+    assert describe(DREAM, zone, moment) == words
+
+
+@pytest.mark.parametrize(
+    "zone,moment,slot",
+    [
+        (SEOUL, WINTER, "2026-01-15 19:30"),
+        ("Etc/UTC", WINTER, "2026-01-15 04:30"),
+        (NEW_YORK, WINTER, "2026-01-15 09:30"),
+        (NEW_YORK, SUMMER, "2026-07-15 08:30"),
+    ],
+)
+def test_the_cleanup_fires_at_half_past_four_in_the_servers_zone(zone, moment, slot):
+    (cleanup,) = internal_jobs(zone)
+    assert next_slot(cleanup, moment) == at(slot)
+    assert describe(cleanup, zone, moment) == "매일 04:30"
 
 
 def test_week_pattern_lists_every_firing_time_once():
@@ -150,4 +186,4 @@ def test_jobs_on_a_machine():
     assert [job.key for job in CATALOG.jobs_on("server1")] == ["folio-backup", "disk-check"]
     assert [job.key for job in CATALOG.jobs_on("mac1")] == ["offsite-backup"]
     assert [job.key for job in CATALOG.jobs_on(API)] == ["daily-cleanup"]
-    assert describe(DREAM) == "매주 월요일 04:00"
+    assert describe(DREAM, SEOUL, WINTER) == "매주 월요일 04:00"

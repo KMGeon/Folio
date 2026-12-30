@@ -8,7 +8,7 @@ from datetime import UTC, datetime
 from pathlib import Path
 
 import pytest
-from tests.conftest import CATALOG
+from tests.conftest import CATALOG, EXAMPLE_JOBS
 
 from folio_server.jobs import units as job_units
 from folio_server.jobs.catalog import Catalog
@@ -191,4 +191,29 @@ def test_write_puts_the_files_and_a_summary_in_a_folder(tmp_path):
     ]
     backup = next(j for j in info["jobs"] if j["key"] == "folio-backup")
     assert backup["schedule"] == "매일 03:15, 09:15, 15:15, 21:15"
-    assert backup["next"] == ["11-20 03:15", "11-20 09:15", "11-20 15:15"]  # Korean time
+    assert backup["next"] == ["11-20 03:15", "11-20 09:15", "11-20 15:15"]
+    assert info["shown_in"] == "Asia/Seoul"
+
+
+def test_the_summary_is_said_in_the_servers_zone_and_the_timers_stay_the_same(tmp_path, monkeypatch, capsys):
+    def installed(zone: str) -> tuple[dict, dict[str, bytes]]:
+        out = tmp_path / zone.replace("/", "-")
+        monkeypatch.setenv("FOLIO_TIMEZONE", zone)
+        job_units.main(["--jobs-file", EXAMPLE_JOBS, "--host", "server1", "--out", str(out)])
+        capsys.readouterr()
+        info = json.loads((out / "manifest.json").read_text("utf-8"))
+        return info, {p.name: p.read_bytes() for p in out.iterdir() if p.name != "manifest.json"}
+
+    seoul, seoul_files = installed("Asia/Seoul")
+    utc, utc_files = installed("Etc/UTC")
+    assert [info["jobs"][0]["schedule"] for info in (seoul, utc)] == [
+        "매일 03:15, 09:15, 15:15, 21:15",
+        "매일 00:15, 06:15, 12:15, 18:15",
+    ]
+    assert utc["shown_in"] == "Etc/UTC" and seoul["jobs"][0]["next"] != utc["jobs"][0]["next"]
+    assert seoul_files == utc_files and seoul["manifest"] == utc["manifest"]
+
+    monkeypatch.setenv("FOLIO_TIMEZONE", "Mars/Olympus")
+    with pytest.raises(SystemExit):
+        job_units.main(["--jobs-file", EXAMPLE_JOBS, "--host", "server1", "--out", str(tmp_path)])
+    assert "Mars/Olympus" in capsys.readouterr().err

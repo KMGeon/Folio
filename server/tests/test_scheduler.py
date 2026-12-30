@@ -12,6 +12,7 @@ from tests.job_fakes import FakeMailer
 from folio_server.config import Settings
 from folio_server.jobs import scheduler, slot
 from folio_server.jobs import track as job_track
+from folio_server.jobs.catalog import load_catalog
 from folio_server.jobs.table import previous_slot
 from folio_server.jobs.track import tracked
 from folio_server.shared.errors import StoreUnavailable
@@ -101,6 +102,20 @@ async def test_the_cleanup_runs_once_per_slot(app, monkeypatch):
     moment[0] = CLEANUP_SLOT + timedelta(days=1, minutes=1)
     await scheduler._cleanup(app, moment[0])
     assert len(rows(app, "daily-cleanup")) == 2
+
+
+async def test_the_cleanup_waits_for_its_hour_in_the_servers_zone(app, monkeypatch):
+    app.state.catalog = load_catalog("", "America/New_York")
+    slot = datetime(2026, 11, 16, 9, 30, tzinfo=UTC)  # 04:30 in New York
+    moment = [slot - timedelta(days=1) + MIN]
+    monkeypatch.setattr(job_track, "_now", lambda: moment[0])
+    await scheduler._cleanup(app, moment[0])
+    moment[0] = CLEANUP_SLOT + MIN  # 04:30 in Korea comes in between and starts nothing
+    await scheduler._cleanup(app, moment[0])
+    assert len(rows(app, "daily-cleanup")) == 1
+    moment[0] = slot + MIN
+    await scheduler._cleanup(app, moment[0])
+    assert [r["scheduled_for"] for r in rows(app, "daily-cleanup")] == [(slot - timedelta(days=1)).isoformat(), slot.isoformat()]
 
 
 async def test_a_copy_that_just_started_does_not_repeat_a_cleanup_already_done(app, monkeypatch):

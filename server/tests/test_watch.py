@@ -8,10 +8,11 @@ from datetime import UTC, datetime, timedelta
 
 import pytest
 from tests import job_fakes
-from tests.conftest import CATALOG
+from tests.conftest import CATALOG, EXAMPLE_JOBS
 from tests.job_fakes import FakeMailer
 
 from folio_server.jobs import watch
+from folio_server.jobs.catalog import load_catalog
 from folio_server.jobs.table import previous_slot
 from folio_server.jobs.watch import HOST_SILENCE, STUCK_MARGIN, evaluate, health_of, span
 from folio_server.shared.errors import StoreUnavailable
@@ -212,6 +213,15 @@ async def test_a_silent_machine_is_lost_and_its_jobs_wait(world, store, mail):
     assert len(mail.sent) == 1 and missed_slots(store) == []
 
 
+async def test_the_mails_say_times_on_the_servers_clock(app, world, store, mail):
+    app.state.catalog = load_catalog(EXAMPLE_JOBS, "America/New_York")
+    await world.until(DEADLINE)
+    assert "11-19 07:15에 돌아야 했는데" in mail.sent[0][1]
+    world.online.clear()
+    await world.until(DEADLINE + HOUR)
+    assert "11-19 07:30 이후로 연락이 없습니다" in mail.sent[1][1]
+
+
 async def test_heard_within_the_grace_and_then_silent_is_not_yet_a_miss(world, store):
     await world.until(SLOT + 10 * MIN)  # last heartbeat at 12:25: after the slot, before the deadline
     world.online.clear()
@@ -379,12 +389,16 @@ def test_health_reads_the_newest_run_that_has_an_outcome():
         started = now - minutes_ago * MIN
         return {"status": status, "started_at": started.isoformat(), "scheduled_for": started.isoformat(), **extra}
 
-    assert health_of(BACKUP, [], now) == ("ok", None)
-    assert health_of(BACKUP, [row("ok", 5), row("failed", 400)], now)[0] == "ok"
-    assert health_of(BACKUP, [row("running", 5), row("missed", 400)], now)[0] == "missed"
-    assert health_of(BACKUP, [row("failed", 5, exit_code=7)], now) == (
+    assert health_of(BACKUP, [], now, "Asia/Seoul") == ("ok", None)
+    assert health_of(BACKUP, [row("ok", 5), row("failed", 400)], now, "Asia/Seoul")[0] == "ok"
+    assert health_of(BACKUP, [row("running", 5), row("missed", 400)], now, "Asia/Seoul")[0] == "missed"
+    assert health_of(BACKUP, [row("failed", 5, exit_code=7)], now, "Asia/Seoul") == (
         "failed",
         "11-19 22:10에 시작한 실행이 실패했습니다.\n종료 코드 7",
+    )
+    # The same run on another server's clock.
+    assert health_of(BACKUP, [row("failed", 5, exit_code=7)], now, "America/New_York")[1] == (
+        "11-19 08:10에 시작한 실행이 실패했습니다.\n종료 코드 7"
     )
 
 
