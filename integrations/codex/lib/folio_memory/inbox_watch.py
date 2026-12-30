@@ -17,7 +17,7 @@
   FOLIO_MEMORY_INBOX_WATCH_SECONDS   확인 간격(초), 기본 30. 0이면 지켜보지 않는다
   FOLIO_MEMORY_INBOX_WATCH_LIFETIME  한 번 지켜보는 최대 시간(초), 기본·최대 21600 (hooks.json timeout 21900보다 짧게)
   FOLIO_MEMORY_INBOX_DESKTOP_NOTICE  false면 macOS 알림 센터에 띄우지 않는다
-  FOLIO_MEMORY_INBOX_WATCH_SKIP      지켜보기를 맡지 않을 폴더를 ':'로 이어 적는다 (~/.orca/bots는 늘 빠짐)
+  FOLIO_MEMORY_INBOX_WATCH_SKIP      지켜보기를 맡지 않을 폴더를 ':'로 이어 적는다 (사람이 보지 않는 자동 실행이 도는 곳). 처음 값은 없음
 """
 
 from __future__ import annotations
@@ -45,7 +45,6 @@ DEFAULT_INTERVAL_SECONDS = 30
 MAX_LIFETIME_SECONDS = 6 * 60 * 60  # integrations/claude-code/hooks/hooks.json 의 inbox-watch timeout(21900)보다 짧아야 한다
 RELEASE_EVERY = 600  # 원하는 판을 다시 읽는 간격(초): 버튼을 누르면 늦어도 10분 안에 업데이트가 시작된다
 MAX_BACKOFF = 10  # 연결 실패 때 간격을 최대 몇 배까지 늘리나
-DEFAULT_SKIP_DIRS = ("~/.orca/bots",)  # 사람이 보지 않는 자동 실행이 도는 곳
 GIVE_UP_STATUSES = frozenset({401, 403, 404, 405, 422})  # 기다려도 나아지지 않는 답
 FALSY = {"0", "false", "no", "off"}
 
@@ -66,12 +65,12 @@ class WatchSettings:
 
     @classmethod
     def from_env(cls) -> WatchSettings:
-        extra = tuple(p.strip() for p in os.environ.get("FOLIO_MEMORY_INBOX_WATCH_SKIP", "").split(":") if p.strip())
+        skip = tuple(p.strip() for p in os.environ.get("FOLIO_MEMORY_INBOX_WATCH_SKIP", "").split(":") if p.strip())
         return cls(
             interval=_env_seconds("FOLIO_MEMORY_INBOX_WATCH_SECONDS", DEFAULT_INTERVAL_SECONDS),
             lifetime=min(_env_seconds("FOLIO_MEMORY_INBOX_WATCH_LIFETIME", MAX_LIFETIME_SECONDS), MAX_LIFETIME_SECONDS),
             desktop=os.environ.get("FOLIO_MEMORY_INBOX_DESKTOP_NOTICE", "true").strip().lower() not in FALSY,
-            skip_dirs=(*DEFAULT_SKIP_DIRS, *extra),
+            skip_dirs=skip,
         )
 
 

@@ -271,7 +271,7 @@ class Clock:
         self.now += s
 
 
-SETTINGS = WatchSettings(interval=30, lifetime=300, desktop=True, skip_dirs=inbox_watch.DEFAULT_SKIP_DIRS)
+SETTINGS = WatchSettings(interval=30, lifetime=300, desktop=True, skip_dirs=("~/auto",))
 
 
 def _watch(cfg, clock, notified, hook_input=None, settings=SETTINGS, on_sleep=None):
@@ -335,7 +335,7 @@ def test_watch_newer_session_takes_over(folio, cfg):
     [
         ({"session_id": "s1", "agent_id": "sub"}, {}),
         ({"session_id": "s1"}, {"CLAUDE_CODE_ENTRYPOINT": "sdk-py"}),
-        ({"session_id": "s1", "cwd": "~/.orca/bots/x"}, {}),
+        ({"session_id": "s1", "cwd": "~/auto/x"}, {}),
         ({}, {}),
     ],
 )
@@ -354,7 +354,9 @@ def test_watch_settings_from_env(monkeypatch):
     monkeypatch.setenv("FOLIO_MEMORY_INBOX_WATCH_SKIP", "/a: /b")
     s = WatchSettings.from_env()
     assert (s.interval, s.lifetime, s.desktop) == (5, inbox_watch.MAX_LIFETIME_SECONDS, False)
-    assert s.skip_dirs == (*inbox_watch.DEFAULT_SKIP_DIRS, "/a", "/b")
+    assert s.skip_dirs == ("/a", "/b")
+    monkeypatch.delenv("FOLIO_MEMORY_INBOX_WATCH_SKIP")
+    assert WatchSettings.from_env().skip_dirs == ()
 
 
 def test_watch_hook_never_raises(monkeypatch):

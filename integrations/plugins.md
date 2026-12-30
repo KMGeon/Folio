@@ -123,7 +123,7 @@ python3 ~/.claude/plugins/cache/<마켓>/folio-memory/0.3.0/bin/folio-memory set
 - 한 컴퓨터에서 지켜보는 곳은 에이전트 이름마다 하나: 가장 최근에 답을 마친 세션이 맡고, 앞서 돌던 것은 스스로 멈춘다.
 - 편지 번호마다 한 번만 알린다 (같은 이름의 세션이 함께 쓰는 기록 `~/.local/state/folio-memory/inbox/announced-<이름>`, 이름을 정하지 않았으면 `announced`).
   깨어난 세션은 다음 질문 때 같은 편지를 또 듣지 않는다.
-- 맡지 않는 세션: 하위 에이전트, `claude -p`·Agent SDK(`CLAUDE_CODE_ENTRYPOINT=sdk-*`), `~/.orca/bots` 아래와 `FOLIO_MEMORY_INBOX_WATCH_SKIP` 폴더.
+- 맡지 않는 세션: 하위 에이전트, `claude -p`·Agent SDK(`CLAUDE_CODE_ENTRYPOINT=sdk-*`), `FOLIO_MEMORY_INBOX_WATCH_SKIP`에 적은 폴더 아래. 사람이 보지 않는 자동 실행이 도는 폴더가 있으면 거기에 적는다.
 - 연결이 안 되면 간격을 늘려(최대 10배) 다시 본다. 401·403·404·405·422(키 없음, 에이전트 이름이 없거나 틀림, 우편함 없음)면 끝낸다.
 - 안 읽은 편지가 50통을 넘으면 "50통이 넘습니다"로 한 번 알린다.
 - macOS 알림 센터에도 한 줄 띄운다.
