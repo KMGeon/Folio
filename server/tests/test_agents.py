@@ -202,6 +202,13 @@ async def test_the_501st_name_is_refused_but_a_pinned_one_is_not(client, make, s
     assert len(table(sql)) == 501
 
 
+async def test_another_accounts_agents_do_not_fill_the_limit(client, make, sql, owner, free):
+    fill(sql, owner, 500)
+    assert (await client.get(BOOK, headers=as_agent(free, "laptop"))).status_code == 403
+    theirs = make.token(make.account("friend", "member"))
+    assert (await client.get(BOOK, headers=as_agent(theirs, "laptop"))).status_code == 200
+
+
 async def test_new_names_at_once_do_not_pass_the_limit(client, sql, owner, free):
     fill(sql, owner, 498)
     answers = await asyncio.gather(*(client.get(BOOK, headers=as_agent(free, f"laptop-{i}")) for i in range(6)))
@@ -250,6 +257,26 @@ async def test_a_retired_pinned_name_is_refused_too(client, web, pinned, memory)
     await client.post(f"{CARDS}/home-server/retire", headers=web)
     assert (await client.get("/mcp/inbox", headers=as_agent(pinned))).status_code == 403
     assert (await client.get(BRIEF, headers=as_agent(pinned))).status_code == 403 and not memory.called
+
+
+async def test_a_request_that_overlaps_a_switch_does_not_keep_the_agent_on(client, web, free, monkeypatch):
+    laptop = as_agent(free, "laptop")
+    await client.post(CARDS, json={"name": "laptop"}, headers=web)
+    read, go, find = asyncio.Event(), asyncio.Event(), agents_repo.find
+
+    async def slow_find(*args):
+        row = await find(*args)
+        read.set()
+        await go.wait()
+        return row
+
+    monkeypatch.setattr(agents_repo, "find", slow_find)
+    overlapping = asyncio.create_task(client.get(BOOK, headers=laptop))
+    await asyncio.wait_for(read.wait(), 10)  # it has read "on" ...
+    assert (await client.post(f"{CARDS}/laptop/retire", headers=web)).status_code == 200  # ... and now it is off
+    go.set()
+    assert (await overlapping).status_code == 200
+    assert (await client.get(BOOK, headers=laptop)).status_code == 403
 
 
 async def test_switching_an_unknown_name_is_404(client, web, sql):
@@ -306,6 +333,20 @@ async def test_last_seen_is_written_once_a_minute(client, make, sql, owner, web,
     card = (await cards(client, web))["laptop"]
     assert (card["tool"], card["last_token"], card["token_count"]) == ("hermes", "phone", 0)
     assert card["last_seen_at"] is not None and card["last_used_at"] == card["last_seen_at"]
+
+
+async def test_last_seen_is_kept_per_account(client, make, sql, owner, free):
+    """Two accounts with an agent of the same name, within the same minute: each row tells its own story."""
+    friend = make.account("friend", "member")
+    theirs = make.token(friend, name="phone")
+    for token, tool in ((free, "codex"), (theirs, "hermes")):
+        assert (await client.get(BOOK, headers=as_agent(token, "laptop", tool))).status_code == 200
+        await client.app.state.agents.drain()
+    rows = sql.execute(
+        "select a.account_id::text, a.tool, t.name from app.agents a join app.api_tokens t on t.id = a.last_token_id"
+        " where a.name = 'laptop' and a.last_seen_at is not null"
+    ).fetchall()
+    assert set(rows) == {(owner, "codex", "desk"), (friend, "hermes", "phone")}
 
 
 async def test_a_failed_last_seen_write_does_not_fail_the_request(client, free, monkeypatch):
