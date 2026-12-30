@@ -8,21 +8,27 @@
 | 폴더 | 하는 일 | 주요 파일 |
 |---|---|---|
 | `main.py` | 앱 조립 (기능마다 router 하나). `api/app.py`는 예전 경로 호환 | |
-| `config.py` · `container.py` · `cli.py` | 환경 변수 · 실행 묶음(DB+모델) · 명령 | |
+| `config.py` · `container.py` · `cli.py` | 환경 변수 · 실행 묶음(DB+모델) 만들기 · 명령 | |
 | `db/` | 엔진·세션(`pool.py`), 표 모델(`models.py`), Alembic, `move_to_schema.sql` | |
-| `shared/` | 인증 의존성(`deps.py`), 실행 묶음 보관(`state.py`) | |
-| `ingest/` | 세션 원문 줄·에피소드 쓰기(덧붙이기만), 에피소드 목록·하나 읽기, 색인 조각, mem0 가져오기 | `router.py` `episodes.py` `chunks.py` `importer.py` |
+| `shared/` | 여러 기능이 함께 쓰는 것: 인증·키(`auth.py`)와 그 의존성(`deps.py`), profile 결정(`profile.py`), 사용량 기록(`metering.py`), 작업 큐 넣기(`queue.py`), 실행 묶음의 모양(`app.py`)과 보관(`state.py`) | |
+| `ingest/` | 세션 원문 줄 쓰기와 추출 예약(`lines.py`), 에피소드 쓰기(덧붙이기만)·읽기, 색인 조각, mem0 가져오기 | `router.py` `lines.py` `episodes.py` `chunks.py` `importer.py` |
 | `extract/` | 세션 원문 → 노트. 언제 뽑을지(`reserve`)와 앞선 대화를 함께 주는 일도 여기 | `service.py` |
 | `search/` | 벡터 + pg_bigm 후보와 등수, RRF + 재정렬, 주입 기준 판정, 색인 다시 만들기 | `router.py` `service.py` `candidates.py` `gate.py` `reindex.py` |
-| `pages/` | 주제 페이지·브리프·승인 카드, 드림, profile 결정 | `router.py` `dream.py` `cards.py` `profile.py` |
+| `pages/` | 주제 페이지 읽기·고정(`service.py`), 브리프, 승인 카드, 드림 | `router.py` `service.py` `briefs.py` `cards.py` `dream.py` |
 | `privacy/` | 가리기·지우기 (**purge는 `privacy/service.py`가 유일한 경로**) | `router.py` `service.py` |
-| `worker/` | 작업 큐 넣기(`queue.py`)와 작업자(`runner.py`: SKIP LOCKED, 임대·심장박동, SIGTERM) | |
-| `admin/` | 인증·키(`auth.py`), 사용량 기록(`metering.py`), 점검(`doctor.py`), `/health` `/usage` `/stats` `/profiles` | |
+| `worker/` | 작업자(`runner.py`: SKIP LOCKED, 임대·심장박동, SIGTERM). 작업 넣기는 `shared/queue.py` | |
+| `admin/` | 점검(`doctor.py`), `/health` `/usage` `/stats` `/profiles`의 조회(`stats.py`) | `router.py` |
 | `mcp/` | MCP 입구 (`/mcp`, 도구 4개) | |
 | `ai/` | 웹에서 고르는 AI 회사·모델·키: 읽기(`config.py`), 암호화(`crypto.py`), 다시 켜지 않고 갈아 끼우기(`runtime.py`), 검색용 모델 바꾸기(`reindex.py`) | `router.py` `service.py` |
 | `providers/` | OpenAI · Anthropic · Gemini · Voyage · 가짜 모델. 회사를 더하려면 파일 하나 + `registry.py` 한 줄 + 마이그레이션의 회사 목록 | |
 
-층: `router → service(·기능 모듈) → db`. 다른 기능의 router는 부르지 않는다 (MCP만 예외로 기능 router 함수를 다시 쓴다).
+층: `server`는 `router → service → repo → db`, `memory`는 `router → service·기능 모듈 → db`. router는 DB를 직접 조회하지 않고, 하위 층은 router를 import하지 않는다. 다른 기능의 router도 부르지 않는다 (MCP만 예외로 기능 router 함수를 다시 쓴다).
+
+- DB 조회는 `service.py`나 일 이름을 붙인 기능 모듈(`briefs.py` · `episodes.py` · `stats.py` …)에 둔다. `repo.py`는 만들지 않는다.
+- 기능 폴더끼리도 파일끼리도 서로 물고 물리지 않는다. 오른쪽 묶음이 왼쪽 묶음만 부른다:
+  `config` · `db` → `providers` → `shared` → `ingest` · `ai` · `admin` · `standup` → `extract` · `pages` · `search` → `privacy` → `worker` · `mcp` → `container` → `main` → `cli`
+- 순환이 생기면 함께 쓰는 코드를 왼쪽 폴더(대개 `shared/`)로 내린다. 함수 안쪽 import나 `TYPE_CHECKING`으로 가려도 검사가 센다.
+- 검사: 저장소 루트에서 `./scripts/check_memory_structure.sh` (`make check-boundaries`와 CI에 들어 있다).
 
 ## DB (CONTRACTS §1)
 

@@ -1,7 +1,7 @@
 # 패키지·층 경계 규칙
 
 Folio는 한 저장소 안에 독립된 패키지 여러 개를 둔다. 경계를 어기면 배포 이미지·잠금 파일·권한 모델이 함께 깨진다.
-이 문서의 import·층 규칙은 [`scripts/check_boundaries.py`](../../scripts/check_boundaries.py)가 기계적으로 검사한다.
+이 문서의 import·층 규칙은 [`scripts/check_boundaries.py`](../../scripts/check_boundaries.py)와 [`scripts/check_memory_structure.py`](../../scripts/check_memory_structure.py)가 기계적으로 검사한다.
 
 ## 1. 패키지 간 의존 방향
 
@@ -27,15 +27,24 @@ integrations/*/lib/ ◀──(sync.py 복사)── memory/sdk (표준 라이브
 ## 2. 앱 내부 층 규칙 (`server/` · `memory/` 공통)
 
 ```
-main.py ──▶ <기능>/router.py ──▶ <기능>/service.py ──▶ <기능>/repo.py ──▶ db/
+server   main.py ──▶ <기능>/router.py ──▶ <기능>/service.py ──▶ <기능>/repo.py ──▶ db/
+memory   main.py ──▶ <기능>/router.py ──▶ <기능>/service.py · 기능 모듈 ──▶ db/
 ```
+
+`server`는 `router → service → repo → db`, `memory`는 `router → service·기능 모듈 → db`. router는 DB를 직접 조회하지 않고, 하위 층은 router를 import하지 않는다.
 
 1. **하위 층에서 `router` import 금지**: `db/`, `shared/`, `providers/`, `worker/`, 그리고 모든 `repo.py`·`service.py`·`schemas.py`는 어떤 `router` 모듈도 import하지 않는다.
 2. **다른 기능의 `router` import 금지**: 한 기능의 `router.py`는 다른 기능의 `service`·`deps`·`schemas`만 부른다.
    - 허용된 예외 둘:
      - `memory`의 `mcp/router.py`: MCP 도구가 기능 라우터 함수를 그대로 재사용한다.
      - `server`의 `accounts/router.py` → `auth/password_router.py`: 비밀번호 초기화 헬퍼 공유 (추후 `auth/passwords.py`나 `auth/service.py`로 이동 대상).
-3. **한 기능의 `repo.py`는 자기 기능 테이블만 다룬다**: 다른 기능의 데이터가 필요하면 그 기능의 `service`(또는 `deps`)를 부른다.
+3. **`server`의 `repo.py`는 자기 기능 테이블만 다룬다**: 다른 기능의 데이터가 필요하면 그 기능의 `service`(또는 `deps`)를 부른다.
+4. **`memory`에는 `repo.py`가 없다**: DB 조회는 `service.py`나 일 이름을 붙인 기능 모듈(`pages/briefs.py`, `admin/stats.py` …)에 둔다. 드림·검색처럼 조회와 계산이 한 트랜잭션에 얽힌 일이 많아 층을 하나 더 두지 않는다.
+5. **`memory`의 폴더와 파일은 서로 물고 물리지 않는다**: 오른쪽 묶음이 왼쪽 묶음만 부른다.
+   `config` · `db` → `providers` → `shared` → `ingest` · `ai` · `admin` · `standup` → `extract` · `pages` · `search` → `privacy` → `worker` · `mcp` → `container` → `main` → `cli`
+
+4·5번과 `memory` router의 직접 조회는 `scripts/check_memory_structure.sh`가 막는다. 함수 안쪽 import와 `TYPE_CHECKING`도 세고 예외 목록은 없다.
+`server`의 router 조회는 아직 자동으로 막지 않는다.
 
 ## 3. DB 스키마 경계
 
@@ -54,8 +63,9 @@ main.py ──▶ <기능>/router.py ──▶ <기능>/service.py ──▶ <�
 ## 5. 기계 검사 실행
 
 ```bash
-make check-boundaries                    # 패키지·층·SDK 표준 라이브러리 경계 검사
-python3 scripts/check_boundaries.py      # 같은 검사 직접 실행
+make check-boundaries                    # 아래 둘을 함께
+scripts/python.sh scripts/check_boundaries.py  # 패키지·층·SDK 표준 라이브러리 경계
+./scripts/check_memory_structure.sh      # memory 안쪽: 폴더·파일 순환, router의 DB 직접 조회
 ```
 
 새 예외를 허용 목록에 추가하기 전에, 공유 로직을 `service.py`나 `shared/`로 내려 경계를 지킬 수 있는지 먼저 본다.

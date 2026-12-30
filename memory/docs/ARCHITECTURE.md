@@ -3,7 +3,7 @@
 ```
  에이전트                       SDK·플러그인 (표준 라이브러리)            server (바깥 문)        memory (folio-memory-server)                 Postgres "folio" / schema memory
  ─────────                      ─────────────────────────               ──────────────          ──────────────────────────                  ────────
- Claude Code ─훅─┐                                                                              ingest/router ── ingest/episodes ─────────▶ memory_raw_lines · memory_episodes
+ Claude Code ─훅─┐                                                                              ingest/router ── lines · episodes ────────▶ memory_raw_lines · memory_episodes
  Codex ─────훅─┼─▶ bin/folio-memory → folio_memory.hooks ─HTTP─▶ /memory/* ─서비스 키─▶     mcp/router    search/service ◀──────────── memory_chunks (HNSW+bigm)
  Antigravity ─훅─┘      (normalize / emit 만 에이전트별)                                         search/router
  (세 에이전트) ─MCP stdio─▶ folio_memory.mcp_stdio ─HTTP─▶ /memory/mcp ──────────────────▶     worker/runner ─▶ extract/service ─▶ (AI)    memory_pages(+history)
