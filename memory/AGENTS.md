@@ -11,7 +11,7 @@
 | `config.py` · `container.py` · `cli.py` | 환경 변수 · 실행 묶음(DB+모델) · 명령 | |
 | `db/` | 엔진·세션(`pool.py`), 표 모델(`models.py`), Alembic, `move_to_schema.sql` | |
 | `shared/` | 인증 의존성(`deps.py`), 실행 묶음 보관(`state.py`) | |
-| `ingest/` | 세션 원문 줄·에피소드 쓰기(덧붙이기만), 에피소드 목록·하나 읽기, 색인 조각, mem0 가져오기 | `router.py` `episodes.py` `chunks.py` `importer.py` |
+| `ingest/` | 세션 원문 줄·에피소드 쓰기(덧붙이기만), 에피소드 목록·하나 읽기, 색인 조각 | `router.py` `episodes.py` `chunks.py` |
 | `extract/` | 세션 원문 → 노트. 언제 뽑을지(`reserve`)와 앞선 대화를 함께 주는 일도 여기 | `service.py` |
 | `search/` | 벡터 + pg_bigm 후보와 등수, RRF + 재정렬, 주입 기준 판정, 색인 다시 만들기 | `router.py` `service.py` `candidates.py` `gate.py` `reindex.py` |
 | `pages/` | 주제 페이지·브리프·승인 카드, 드림, 나 프로필, profile 결정 | `router.py` `dream.py` `cards.py` `profile_lines.py`(규칙) `profile_store.py`(저장) `profile.py` |

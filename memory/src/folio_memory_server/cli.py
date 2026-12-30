@@ -1,4 +1,4 @@
-"""folio-memory-server 명령: migrate · worker · create-key · reindex · import-mem0 · dream · profile-seed · doctor · openapi."""
+"""folio-memory-server 명령: migrate · worker · create-key · reindex · dream · profile-seed · doctor · openapi."""
 
 from __future__ import annotations
 
@@ -30,10 +30,6 @@ def main(argv=None):
     k.add_argument("--account")
     k.add_argument("--out", help="키 원문을 이 파일에만 쓴다")
     sub.add_parser("reindex", help="색인 전체 다시 만들기")
-    im = sub.add_parser("import-mem0", help="mem0 JSONL → legacy 에피소드")
-    im.add_argument("path")
-    im.add_argument("--profile-from", choices=["domain", "user_id"], default="domain")
-    im.add_argument("--limit", type=int)
     d = sub.add_parser("dream", help="한 profile 드림을 지금 실행")
     d.add_argument("profile")
     d.add_argument("--include-legacy", action="store_true")
@@ -88,10 +84,6 @@ def main(argv=None):
             from folio_memory_server.search.reindex import reindex
 
             print(json.dumps(reindex(app, s.default_account)))
-        elif a.cmd == "import-mem0":
-            from folio_memory_server.ingest.importer import import_mem0
-
-            print(json.dumps(import_mem0(app, a.path, s.default_account, a.profile_from, limit=a.limit)))
         elif a.cmd == "dream":
             from folio_memory_server.pages import dream
 
