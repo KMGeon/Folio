@@ -19,7 +19,7 @@ integrations/*/lib/ ◀──(sync.py 복사)── memory/sdk (표준 라이브
 | `server/` (`folio_server`) | 자기 패키지, `folio_memory`(`memory/sdk`의 가리기·클라이언트) | `folio_memory_server`, `memory/src/**`, `web/**` |
 | `memory/` (`folio_memory_server`) | 자기 패키지, `folio_memory`(`memory/sdk`의 가리기 규칙) | `folio_server`, `server/src/**`, `web/**` |
 | `memory/sdk/` (`folio_memory`) | 파이썬 표준 라이브러리, 자기 패키지 | 외부 서드파티 패키지 전부, `folio_server`, `folio_memory_server` |
-| `web/` | 자기 `src/`와 `web/package.json` 패키지 | DB 직접 접근, `@supabase/*`, 로그인한 화면에서 `@astryxdesign` |
+| `web/` | 자기 `src/`와 `web/package.json` 패키지 | DB 직접 접근, 로그인한 화면에서 `@astryxdesign` |
 | `integrations/` | 자기 껍데기와 `lib/`(자동 복사본) | `server/`, `memory/src/` 직접 참조 (`lib/` 수동 편집 금지) |
 
 겹치는 작은 코드(로그 설정, 간단한 유틸 등)를 나누기 위해 새 공용 패키지를 만들지 않는다. `server`와 `memory`는 각자 둔다.

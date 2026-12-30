@@ -2,11 +2,11 @@
 
     python -m folio_server.jobs.units --jobs-file FILE --host KEY --out DIR
 
-(--jobs-file defaults to FOLIO_JOBS_FILE.)
+(--jobs-file defaults to FOLIO_JOBS_FILE. The summary says times in FOLIO_TIMEZONE.)
 
 writes one timer per job (systemd units or launchd agents), a five-minute
 heartbeat, and manifest.json for server/host/apply-jobs.sh. The files are generated:
-change jobs.py and apply again, never edit them on the machine.
+change the jobs file and apply again, never edit them on the machine.
 """
 
 import argparse
@@ -17,9 +17,11 @@ import plistlib
 import re
 from datetime import UTC, datetime
 from pathlib import Path
+from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
+from folio_server.config import DEFAULT_TIMEZONE
 from folio_server.jobs.catalog import Catalog, load_catalog
-from folio_server.jobs.table import KST, Host, Job, describe, next_slot, week_pattern
+from folio_server.jobs.table import Host, Job, describe, next_slot, week_pattern
 
 # Must equal VERSION in server/host/folio-job (a test compares them).
 WRAPPER_VERSION = 2
@@ -226,14 +228,15 @@ def summary(catalog: Catalog, host: Host, now: datetime) -> dict:
         upcoming, at = [], now
         for _ in range(3):
             at = next_slot(job, at)
-            upcoming.append(at.astimezone(KST).strftime("%m-%d %H:%M"))
-        jobs.append({"key": job.key, "name": job.name, "schedule": describe(job), "next": upcoming})
+            upcoming.append(at.astimezone(ZoneInfo(catalog.timezone)).strftime("%m-%d %H:%M"))
+        jobs.append({"key": job.key, "name": job.name, "schedule": describe(job, catalog.timezone, now), "next": upcoming})
     return {
         "host": host.key,
         "name": host.name,
         "kind": host.kind,
         "ssh": host.ssh,
         "tz": host.tz,
+        "shown_in": catalog.timezone,  # the zone of the schedules and next runs below
         "user": host.user,
         "wrapper": host.wrapper,
         "wrapper_version": WRAPPER_VERSION,
@@ -262,7 +265,12 @@ def main(argv: list[str] | None = None) -> None:
     args = parser.parse_args(argv)
     if not args.jobs_file:
         parser.error("--jobs-file or FOLIO_JOBS_FILE is needed")
-    catalog = load_catalog(args.jobs_file)
+    timezone = os.environ.get("FOLIO_TIMEZONE") or DEFAULT_TIMEZONE
+    try:
+        ZoneInfo(timezone)
+    except (ZoneInfoNotFoundError, ValueError):
+        parser.error(f"FOLIO_TIMEZONE is not a time zone: {timezone}")
+    catalog = load_catalog(args.jobs_file, timezone)
     host = catalog.hosts_by_key.get(args.host)
     if host is None:
         parser.error(f"--host must be one of: {', '.join(sorted(catalog.hosts_by_key))}")

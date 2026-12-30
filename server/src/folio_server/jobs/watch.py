@@ -18,12 +18,13 @@ when it changes again.
 
 import logging
 from datetime import datetime, timedelta
+from zoneinfo import ZoneInfo
 
 from fastapi import FastAPI
 
 from folio_server.jobs.alerts import HOST_LABELS, JOB_LABELS, MailError, compose
 from folio_server.jobs.catalog import Catalog
-from folio_server.jobs.table import API, KST, Job, slots_between
+from folio_server.jobs.table import API, Job, slots_between
 from folio_server.jobs.units import HEARTBEAT_SECONDS
 
 logger = logging.getLogger(__name__)
@@ -46,8 +47,8 @@ def _maybe_at(value: str | None) -> datetime | None:
     return datetime.fromisoformat(value) if value else None
 
 
-def _kst(at: datetime) -> str:
-    return at.astimezone(KST).strftime("%m-%d %H:%M")
+def _clock(at: datetime, zone: str) -> str:
+    return at.astimezone(ZoneInfo(zone)).strftime("%m-%d %H:%M")
 
 
 def span(length: timedelta) -> str:
@@ -62,21 +63,21 @@ def span(length: timedelta) -> str:
     return f"{minutes}분"
 
 
-def health_of(job: Job, runs: list[dict], now: datetime) -> tuple[str, str | None]:
-    """A job's state and what to say about it. `runs` are newest first, missed slots included."""
+def health_of(job: Job, runs: list[dict], now: datetime, zone: str) -> tuple[str, str | None]:
+    """A job's state and what to say about it, with times in `zone`. `runs` are newest first, missed slots included."""
     for run in runs:
         started = _at(run["started_at"])
         if run["status"] == "running":
             if now - started > job.budget() + STUCK_MARGIN:
                 limit = span(job.budget())
-                return "stuck", f"{_kst(started)}에 시작한 실행이 제한 시간({limit})을 넘겨도 끝났다는 소식이 없습니다."
+                return "stuck", f"{_clock(started, zone)}에 시작한 실행이 제한 시간({limit})을 넘겨도 끝났다는 소식이 없습니다."
             continue  # still going: the state is what came before it
         if run["status"] == "missed":
             slot = _at(run["scheduled_for"])
-            return "missed", f"{_kst(slot)}에 돌아야 했는데 시작했다는 소식이 없습니다."
+            return "missed", f"{_clock(slot, zone)}에 돌아야 했는데 시작했다는 소식이 없습니다."
         if run["status"] == "failed":
             said = run.get("error") or run.get("summary") or f"종료 코드 {run.get('exit_code')}"
-            return "failed", f"{_kst(started)}에 시작한 실행이 실패했습니다.\n{said}"
+            return "failed", f"{_clock(started, zone)}에 시작한 실행이 실패했습니다.\n{said}"
         return "ok", None
     return "ok", None
 
@@ -113,7 +114,7 @@ async def _judge_hosts(store, catalog: Catalog, hosts: dict[str, dict], now: dat
             new, detail = "ok", None
         elif now - listening_since > HOST_SILENCE:
             new = "lost"
-            detail = f"{_kst(seen)} 이후로 연락이 없습니다. 이 컴퓨터의 작업은 연락이 돌아올 때까지 판단을 미룹니다."
+            detail = f"{_clock(seen, catalog.timezone)} 이후로 연락이 없습니다. 이 컴퓨터의 작업은 연락이 돌아올 때까지 판단을 미룹니다."
         else:
             # Silent, but folio has not listened that long itself (it was down, or just
             # started): a heartbeat may have been sent and not received. What was known
@@ -203,7 +204,7 @@ async def evaluate(app: FastAPI, now: datetime) -> None:
         state = states[job.key]
         if await _judge_slots(store, job, state, hosts, now, app.state.job_unreported):
             runs[job.key] = (await store.recent_runs([job.key], HEALTH_RUNS))[job.key]
-        health, detail = health_of(job, runs[job.key], now)
+        health, detail = health_of(job, runs[job.key], now, catalog.timezone)
         await _move(store.set_state, job.key, state, health, detail, now, JOB_LABELS)
 
     for host in catalog.hosts:
