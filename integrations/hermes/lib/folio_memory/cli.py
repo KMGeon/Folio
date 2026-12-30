@@ -39,7 +39,7 @@ from pathlib import Path
 from . import brief_file, hooks, mcp_stdio, release, transcripts
 from ._version import __version__
 from .client import FolioMemoryError, MemoryClient
-from .config import Config, check_agent_name, load_config, memory_url_of, save_config, update_config
+from .config import Config, check_agent_name, load_config, memory_url_of, save_config, saved_fields, update_config
 from .inbox import RECEIVES, InboxClient
 
 
@@ -144,7 +144,7 @@ def build_parser() -> argparse.ArgumentParser:
     )
     pf = sub.add_parser("profile", help="나 프로필을 AI가 읽는 파일에 쓰기")
     pf.add_argument("action", choices=["sync"])
-    pf.add_argument("--agent", default=DEFAULT_PLUGIN_AGENT, choices=brief_file.FILE_AGENTS)
+    pf.add_argument("--agent", default=DEFAULT_PLUGIN_AGENT, choices=brief_file.FILE_AGENTS, help="프로필을 읽을 도구 이름")
     pg = sub.add_parser("pages")
     pg.add_argument("--type")
     pg.add_argument("--repo")
@@ -183,7 +183,7 @@ def build_parser() -> argparse.ArgumentParser:
     sub.add_parser("mcp", help="stdio MCP 다리")
     hk = sub.add_parser("hook", help="플러그인 훅")
     hk.add_argument("event")
-    hk.add_argument("--agent", default="claude-code", choices=hooks.AGENTS)
+    hk.add_argument("--agent", default="claude-code", choices=hooks.AGENTS, help="훅을 부르는 도구 이름")
     return ap
 
 
@@ -280,6 +280,7 @@ def _ask_key() -> str:
 def _login(a: argparse.Namespace) -> int:
     """--server 가 있으면 server_url = 그 주소, url = 그 주소 + /memory. --url 만 있으면 memory에 바로 붙는다."""
     try:
+        saved_fields()  # 저장할 수 없는 파일이면 키를 묻기 전에 알린다
         agent = check_agent_name(a.agent) if a.agent is not None else None
     except ValueError as e:
         print(f"저장하지 않음: {e}", file=sys.stderr)
@@ -327,11 +328,15 @@ def _agent_label(cfg: Config) -> str:
 
 def _status(cfg: Config, as_json: bool) -> int:
     """훅은 실패해도 조용하다. 잘못된 에이전트 이름은 여기서 보이므로, 서버가 거절해도 끝까지 보여 준다."""
-    health, error = {"ok": False}, None
+    health, errors = {"ok": False}, []
+    try:
+        saved_fields()
+    except ValueError as e:
+        errors.append(str(e))
     try:
         health = MemoryClient(config=cfg).health()
     except FolioMemoryError as e:
-        error = str(e)
+        errors.append(str(e))
     out = {
         "url": cfg.url,
         "configured": cfg.configured,
@@ -348,15 +353,18 @@ def _status(cfg: Config, as_json: bool) -> int:
         print(f"{_agent_label(cfg)}\n우편함 {o['inbox']}")
 
     _print(out, as_json, human)
-    if error:
+    for error in errors:
         print(f"오류: {error}", file=sys.stderr)
-        return 2
-    return 0
+    return 2 if errors else 0
 
 
 def _set_server(server_url: str) -> int:
     """옛 설정(url·api_key만 있음)에 server_url을 더한다. 우편함이 답하지 않으면 저장하지 않는다."""
-    cfg = load_config(server_url=server_url, tool=TOOL)
+    try:
+        cfg = load_config(server_url=server_url, tool=TOOL, saved=saved_fields())
+    except ValueError as e:
+        print(f"저장하지 않음: {e}", file=sys.stderr)
+        return 1
     if not cfg.api_key:
         print("키가 없습니다: 먼저 folio-memory login --server " + server_url, file=sys.stderr)
         return 1

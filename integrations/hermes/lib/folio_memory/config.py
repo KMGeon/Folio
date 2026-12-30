@@ -80,11 +80,40 @@ class Config:
         return bool(self.api_key and self.server_url)
 
 
-def read_file() -> dict:
+class ConfigFileError(ValueError):
+    """설정 파일이 있는데 읽지 못한다. 무엇이 틀렸는지와 고치는 법을 담는다."""
+
+    def __init__(self, path: Path, why: str):
+        super().__init__(f"설정 파일 {path}을(를) 읽을 수 없습니다: {why}. 파일을 고치거나, 지우고 folio-memory login을 다시 해 주세요")
+
+
+def saved_fields() -> dict:
+    """설정 파일의 칸. 파일이 없으면 빈 것이고, 있는데 읽지 못하면 ConfigFileError."""
+    path = config_path()
     try:
-        data = json.loads(config_path().read_text("utf-8"))
-        return data if isinstance(data, dict) else {}
-    except (OSError, ValueError):
+        text = path.read_text("utf-8")
+        data = json.loads(text)
+    except FileNotFoundError:
+        return {}
+    except json.JSONDecodeError as e:
+        if e.doc.startswith("\ufeff"):
+            raise ConfigFileError(path, "맨 앞에 보이지 않는 글자(BOM)가 있습니다. 편집기에서 BOM 없는 UTF-8로 저장하세요") from None
+        where = f"{e.lineno}번째 줄 {e.colno}번째 글자"
+        raise ConfigFileError(path, f"{where}에서 JSON 모양이 틀립니다 (남은 쉼표나 빠진 따옴표를 보세요)") from None
+    except UnicodeDecodeError:
+        raise ConfigFileError(path, "UTF-8 글이 아닙니다") from None
+    except OSError as e:
+        raise ConfigFileError(path, e.strerror or type(e).__name__) from None
+    if not isinstance(data, dict):
+        raise ConfigFileError(path, "전체가 { } 로 싸여 있지 않습니다")
+    return data
+
+
+def read_file() -> dict:
+    """읽기만 하는 곳(훅)은 파일이 깨져도 멈추지 않는다."""
+    try:
+        return saved_fields()
+    except ConfigFileError:
         return {}
 
 
@@ -105,8 +134,10 @@ def load_config(
     server_url: str | None = None,
     agent: str | None = None,
     tool: str | None = None,
+    saved: dict | None = None,
 ) -> Config:
-    f = read_file()
+    """saved: 이미 읽은 설정 파일의 칸. 주지 않으면 여기서 읽는다."""
+    f = read_file() if saved is None else saved
     name, source = _agent(agent, f.get("agent"))
     return Config(
         url=_clean(url or os.environ.get("FOLIO_MEMORY_URL") or f.get("url")) or DEFAULT_URL,
@@ -118,6 +149,14 @@ def load_config(
         agent_source=source,
         tool=tool,
     )
+
+
+def reload_config(using: Config) -> Config:
+    """오래 떠 있는 프로세스가 지금 설정을 다시 읽는다. 파일을 읽지 못하면(고치는 중 등) 쓰던 설정을 그대로 쓴다."""
+    try:
+        return load_config(tool=using.tool, saved=saved_fields())
+    except ConfigFileError:
+        return using
 
 
 def _write(data: dict) -> Path:
@@ -143,8 +182,8 @@ def save_config(url: str, api_key: str, profile: str | None = None, server_url: 
 def update_config(**fields: str | None) -> Path:
     """있는 설정 파일에 칸만 고쳐 쓴다 (키는 건드리지 않는다). 값이 None이면 그 칸을 지운다.
 
-    에이전트 이름의 형식이 틀리면 아무것도 쓰지 않고 ValueError."""
-    data = read_file()
+    에이전트 이름의 형식이 틀리거나 있는 파일을 읽지 못하면 아무것도 쓰지 않고 ValueError."""
+    data = saved_fields()
     for k, v in fields.items():
         if v is None:
             data.pop(k, None)

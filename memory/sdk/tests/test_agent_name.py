@@ -86,6 +86,33 @@ def test_login_saves_the_agent_and_keeps_what_it_was_not_given(folio, config_fil
     assert json.loads(config_file.read_text()) == saved
 
 
+BROKEN = {
+    "남은 쉼표": (b'{"url": "http://h/memory",\n "api_key": "secret-key",}', "2번째 줄"),
+    "BOM": (b'\xef\xbb\xbf{"url": "http://h/memory", "api_key": "secret-key"}', "BOM"),
+    "목록": (b'["secret-key"]', "{ }"),
+}
+
+
+@pytest.mark.parametrize("kind", BROKEN)
+@pytest.mark.parametrize("argv", [["set-agent", "laptop"], ["set-agent", "--clear"], ["set-server", "URL"], ["login", "--server", "URL"]])
+def test_a_file_that_cannot_be_read_is_never_overwritten(folio, config_file, monkeypatch, capsys, kind, argv):
+    content, why = BROKEN[kind]
+    config_file.write_bytes(content)
+    monkeypatch.setenv("FOLIO_MEMORY_API_KEY", KEY)  # 키가 다른 데서 와도 파일은 지킨다
+    monkeypatch.setattr(MemoryClient, "recall", lambda self, *a, **k: [])
+    _stdin(monkeypatch, KEY + "\n")
+    assert cli.main([folio.url if a == "URL" else a for a in argv]) != 0
+    assert config_file.read_bytes() == content
+    err = capsys.readouterr().err
+    assert why in err and str(config_file) in err and "folio-memory login" in err and "secret-key" not in err
+
+
+def test_status_tells_that_the_file_is_broken(config_file, sent, capsys):
+    config_file.write_bytes(BROKEN["BOM"][0])
+    assert cli.main(["status"]) == 2
+    assert "BOM" in capsys.readouterr().err
+
+
 @pytest.mark.parametrize("bad", ["me", "shared", "Laptop", "노트북", "my laptop", "a_b", "-x", "a" * 41, "", "a\nb"])
 @pytest.mark.parametrize("command", ["set-agent", "login"])
 def test_wrong_name_is_not_saved(config_file, monkeypatch, capsys, command, bad):
@@ -255,7 +282,14 @@ def test_body_still_carries_the_tool_name(sent, monkeypatch):
     cli.main(["remember", "사실"])
     unstick.decide(MemoryClient(), "codex", {"session_id": "s", "last_assistant_message": "비밀번호를 알려 주세요."}, None)
     bodies = [(r["path"].rsplit("/", 1)[-1], r["body"]["agent"]) for r in sent]
-    assert bodies == [("recall", "codex"), ("lines", "claude-code"), ("episodes", "cli"), ("recall", "codex")]
+    assert bodies == [
+        ("recall", "codex"),
+        ("lines", "claude-code"),
+        ("episodes", "cli"),
+        ("recall", "cli"),
+        ("lines", "codex"),
+        ("recall", "codex"),
+    ]
 
 
 def test_name_that_cannot_be_a_header_is_explained(sent, monkeypatch):
