@@ -3,6 +3,8 @@
 import importlib.util
 import json
 import sys
+import threading
+import time
 from pathlib import Path
 from types import SimpleNamespace
 
@@ -62,10 +64,14 @@ class Folio:
 
     def __init__(self):
         self.calls, self.fail = [], False
+        self.refuse, self.before_refusal = None, lambda: None  # an agent name the token may not use
 
     def __call__(self, client, method, path, body=None, query=None, timeout=None):
         if self.fail:
             raise RuntimeError("down")
+        if self.refuse and client.config.agent == self.refuse:
+            self.before_refusal()
+            raise RuntimeError("HTTP 403")
         self.calls.append((path, body, client.config))
         if path.endswith("/brief"):
             return {"shared": "한국어로 답한다", "agent": "hermes", "agent_body": ""}
@@ -187,6 +193,42 @@ def test_failed_turn_is_sent_with_the_next_one(env):
     folio.fail = False
     _say(ctx, "t2")
     assert [b["lines"][0]["uuid"] for b in folio.uploads()] == ["hermes:s1:t1:user", "hermes:s1:t2:user"]
+
+
+def test_turns_refused_for_a_wrong_name_go_up_once_the_name_is_fixed(env):
+    ctx, folio = env
+    ctx.env["FOLIO_AGENT"] = "laptop"
+    folio.refuse = "laptop"
+    _say(ctx, "t1")
+    _say(ctx, "t2")
+    assert folio.uploads() == []
+    ctx.env["FOLIO_AGENT"] = "research-bot"
+    for turn in ("t3", "t4"):
+        _say(ctx, turn)
+    assert [b["lines"][0]["uuid"] for b in folio.uploads()] == [f"hermes:s1:t{n}:user" for n in (1, 2, 3, 4)]
+
+
+def test_name_fixed_while_a_turn_is_being_refused(env):
+    """The worker is still busy with the old name when the fixed turn arrives; nothing else would wake it."""
+    ctx, folio = env
+    ctx.env["FOLIO_AGENT"] = "laptop"
+    asked, answer = threading.Event(), threading.Event()
+
+    def refuse():
+        asked.set()
+        assert answer.wait(5)
+
+    folio.refuse, folio.before_refusal = "laptop", refuse
+    said = {"user_message": "배포는 언제?", "assistant_response": "월요일", "session_id": "s1", "platform": "tui"}
+    ctx.hooks["post_llm_call"](**said, turn_id="t1")
+    assert asked.wait(5)
+    ctx.env["FOLIO_AGENT"] = "research-bot"
+    ctx.hooks["post_llm_call"](**said, turn_id="t2")
+    answer.set()
+    deadline = time.monotonic() + 5
+    while len(folio.uploads()) < 2 and time.monotonic() < deadline:
+        time.sleep(0.01)
+    assert len(folio.uploads()) == 2
 
 
 def test_session_end_flushes_only_sessions_it_uploaded(env):
