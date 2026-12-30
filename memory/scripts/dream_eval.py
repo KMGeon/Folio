@@ -1,24 +1,38 @@
-"""드림 지시문 평가: 지어낸 노트로 드림을 실제 모델로 돌려, 나 프로필과 페이지가 규칙대로 남는지 센다.
+"""드림 평가: 지어낸 노트로 드림을 실제 모델로 돌려, 나 프로필과 페이지가 규칙대로 남는지 센다.
 
-    uv run python scripts/profile_eval.py                       # 상황마다 3번, 임시 Postgres 컨테이너, 드림 기본 모델
-    uv run python scripts/profile_eval.py --set hold --times 5  # 지시문을 고칠 때 보지 않는 사례만
-    uv run python scripts/profile_eval.py --json 결과.json       # 모델의 답까지 파일로
+    uv run python scripts/dream_eval.py                       # 상황마다 3번, 임시 Postgres 컨테이너, 드림 기본 모델
+    uv run python scripts/dream_eval.py --set hold --times 5  # 지시문을 고칠 때 보지 않는 사례만
+    uv run python scripts/dream_eval.py --area pages          # 페이지 사례만 (profile: 나 프로필 사례만)
+    uv run python scripts/dream_eval.py --only '꽉 찬|종류'     # 상황 이름이 맞는 사례만
+    uv run python scripts/dream_eval.py --json 결과.json       # 모델의 답까지 파일로
 
 모델은 로그인된 `claude` 명령(구독)으로 부른다. API 키는 쓰지 않는다. 모델의 답은 실제 드림(pages/dream.py)이 받아 판정하고 저장한다.
 
-사례는 scripts/profile_eval_cases.json 에 있다. 모두 지어낸 자료다.
+사례는 scripts/dream_eval_cases.json(나 프로필)과 scripts/dream_eval_page_cases.json(페이지)에 있다. 모두 지어낸 자료다.
 - `set`: tune은 지시문을 고칠 때 보는 사례, hold는 고친 지시문이 처음 보는 말에도 맞는지 보는 사례. 지시문은 tune만 보고 고친다.
-- `lines`: 미리 있는 프로필 줄 [구역, 상태, 출처, 본문]. `pages`: 미리 있는 페이지 [종류, slug, 제목, 본문].
+- `lines`: 미리 있는 프로필 줄 [구역, 상태, 출처, 본문].
+- 미리 있는 페이지: `pages`([종류, slug, 제목, 본문]), `use`([선반 이름, 글자 수]: 페이지 사례 파일의 `shelf`에서 그 글자 수까지 앞에서부터),
+  `library`(true면 `library`의 페이지 24장을 모두 둔다. 페이지가 15장을 넘어 본문이 다 보이지 않는 상황이 된다).
+  미리 둔 페이지는 운영처럼 색인한다 (가짜 임베딩. 가까운 페이지는 글자가 겹치는 만큼으로 정해진다).
 - `dreams`: 차례로 돌리는 드림. `notes`의 `session`을 적지 않으면 드림마다 다른 세션이다.
   프로필: `active`·`candidate`·`replaced`(그 상태의 줄 수), `up`(본문에 있어야 하는 줄 [정규식, 구역]), `not`(본문에 없어야 하는 정규식),
-  `same`(본문이 그대로). 페이지: `pages`·`pages_not`(페이지 본문에 있어야·없어야 하는 정규식), `marks`(노트마다 used·kept).
+  `same`(본문이 그대로).
+  페이지: `pages`·`pages_not`(페이지 본문에 있어야·없어야 하는 정규식), `marks`(노트마다 used·kept),
+  `where`([정규식, 페이지 이름 정규식]: 그 글이 그 이름의 페이지에 있어야 한다. 종류와 slug를 함께 본다),
+  `new_pages`([적어도, 많아도]: 이 드림이 새로 만든 페이지 수),
+  `intact`(true면 드림 전에 있던 줄이 드림 뒤 어느 페이지에든 남아야 한다. `pages_not`과 `changing`에 맞는 줄은 뺀다),
+  `changing`(이번 노트가 고쳐도 되는 줄의 정규식. 노트가 옛 줄에 말을 보태거나 다시 확인해 주면 그 줄의 글과 날짜가 바뀐다),
+  `rounds`(보류한 노트를 다음 드림이 다시 읽는 것까지 모두 몇 번 돌리나. 처음 값 1).
+
+줄이 남았는지는 세 가지로 센다: 그대로(글자까지 같다), 글만 바뀜(그 줄의 값이 한 줄에 모두 남았다), 사라짐.
+값은 숫자, 영문 낱말, `백틱` 안의 글이다. 값이 없는 줄은 글이 75% 넘게 같은 줄이 있으면 남은 것으로 본다.
 
 페이지는 흐름 평가(flow_eval_cases.json)의 사실도 노트로 넣어, needle이 페이지에 남는지 함께 센다.
 
 옛 지시문과 견주려면 옛 코드를 풀어 PYTHONPATH로 앞에 둔다. 프로필 줄이 없는 코드에서는 페이지 쪽만 센다.
 
     git archive <커밋> memory/src memory/sdk/src | tar -x -C <폴더>
-    PYTHONPATH=<폴더>/memory/src:<폴더>/memory/sdk/src uv run python scripts/profile_eval.py
+    PYTHONPATH=<폴더>/memory/src:<폴더>/memory/sdk/src uv run python scripts/dream_eval.py
 """
 
 from __future__ import annotations
@@ -35,6 +49,7 @@ import threading
 import time
 from concurrent.futures import ThreadPoolExecutor
 from datetime import UTC, datetime, timedelta
+from difflib import SequenceMatcher
 from pathlib import Path
 from typing import Any
 
@@ -46,17 +61,20 @@ import folio_memory_server
 from folio_memory_server import config, container
 from folio_memory_server.db import models
 from folio_memory_server.db.models import Brief, Episode, EpisodeMark, Page
-from folio_memory_server.ingest import episodes
+from folio_memory_server.ingest import chunks, episodes
 from folio_memory_server.pages import dream
 from folio_memory_server.providers.base import Usage
 from folio_memory_server.providers.llm import prompts
 from folio_memory_server.providers.llm.prompting import PromptLLM, strict_schema
 
-CASES = Path(__file__).with_name("profile_eval_cases.json")
+CASES = Path(__file__).with_name("dream_eval_cases.json")
+PAGE_CASES = Path(__file__).with_name("dream_eval_page_cases.json")
 PROFILE = "personal"
 MODEL = config.Settings.model_fields["dream_model"].default
 TITLES = {"me": "나", "preference": "선호", "correction": "교정받은 것"}
 TRIES = 3  # 명령이 답을 주지 못했을 때(한도·끊김) 다시 부르는 횟수까지
+SAME_TEXT = 0.75  # 값이 없는 줄이 남았다고 보는 글의 같은 정도
+_VALUE = re.compile(r"`[^`]+`|[A-Za-z_/<][A-Za-z0-9_./<>+-]{2,}|\d[\d,.:]*\d|\d")
 Line = getattr(models, "ProfileLine", None)  # 옛 코드에는 없다
 
 
@@ -100,9 +118,20 @@ class ClaudeCli(PromptLLM):
                 why = str(d.get("result"))[:300]
                 continue
             answer = d["structured_output"]
-            self.mine.calls.append({"models": list(d["modelUsage"]), "session": d["session_id"], "tries": i + 1, "answer": answer})
             u = d["usage"]
-            return schema.model_validate(answer), Usage("anthropic", model, purpose, u["input_tokens"], u["output_tokens"])
+            read = u["input_tokens"] + u.get("cache_read_input_tokens", 0) + u.get("cache_creation_input_tokens", 0)
+            self.mine.calls.append(
+                {
+                    "models": list(d["modelUsage"]),
+                    "session": d["session_id"],
+                    "tries": i + 1,
+                    "answer": answer,
+                    "in": read,
+                    "out": u["output_tokens"],
+                    "asked": len(user),
+                }
+            )
+            return schema.model_validate(answer), Usage("anthropic", model, purpose, read, u["output_tokens"])
         raise RuntimeError(f"모델이 답하지 않았다: {why}")
 
 
@@ -114,16 +143,57 @@ def body_of(lines: list[list[str]]) -> str:
     return "\n".join(out)
 
 
-def prepare(app: container.App, account: str, case: dict) -> None:
+def cut(lines: list[str], chars: int) -> str:
+    """앞에서부터 그 글자 수까지의 줄. 끝에 남은 제목 줄은 뺀다."""
+    out: list[str] = []
+    for line in lines:
+        if len("\n".join([*out, line])) > chars:
+            break
+        out.append(line)
+    while out and out[-1].startswith("#"):
+        out.pop()
+    return "\n".join(out)
+
+
+def stocked(case: dict, shelf: dict, library: list[dict]) -> list[dict]:
+    """사례가 미리 두는 페이지: type, slug, title, summary, current."""
+    out = [
+        {"type": t, "slug": slug, "title": title, "summary": title, "current": current} for t, slug, title, current in case.get("pages", [])
+    ]
+    for name, chars in case.get("use", []):
+        page = shelf[name]
+        out.append({**{k: page[k] for k in ("type", "slug", "title", "summary")}, "current": cut(page["lines"], chars)})
+    for page in library if case.get("library") else []:
+        out.append({**{k: page[k] for k in ("type", "slug", "title", "summary")}, "current": "\n".join(page["lines"])})
+    return out
+
+
+def prepare(app: container.App, account: str, case: dict, pages: list[dict]) -> None:
     before = datetime.now(UTC) - timedelta(days=30)
+    texts = [chunks.page_chunk_texts(p) for p in pages]
+    vecs, _ = app.embedder.embed([t for ts in texts for t in ts], "document") if pages else ([], None)
     with app.db.tx() as s:
         for section, status, origin, body in case.get("lines", []) if Line else []:
             s.add(Line(account=account, section=section, status=status, origin=origin, body=body, evidence_at=before))
             s.flush()
         if body := body_of(case.get("lines", [])):
             s.add(Brief(account=account, scope="shared", body=body, version=1))
-        for kind, slug, title, current in case.get("pages", []):
-            s.add(Page(account=account, profile=PROFILE, type=kind, slug=slug, title=title, summary=title, current=current))
+        k = 0
+        for page, ts in zip(pages, texts, strict=True):
+            row = Page(account=account, profile=PROFILE, **page)
+            s.add(row)
+            s.flush()
+            chunks.insert_chunks(
+                s,
+                account=account,
+                profile=PROFILE,
+                source_type="page",
+                source_id=row.id,
+                texts=ts,
+                vectors=vecs[k : k + len(ts)],
+                model=app.embedder.model,
+            )
+            k += len(ts)
 
 
 def look(app: container.App, account: str) -> dict[str, Any]:
@@ -147,6 +217,61 @@ def look(app: container.App, account: str) -> dict[str, Any]:
             .order_by(Episode.id)
         ).all()
     return {"shared": shared or "", "lines": lines, "pages": pages, "marks": {i: outcome for i, outcome in marks}}
+
+
+def facts(text: str) -> list[str]:
+    """본문에서 사실이 담긴 줄 (제목 줄과 빈 줄은 빼고, 빈칸은 하나로)."""
+    return [" ".join(x.split()) for x in text.splitlines() if x.strip() and not x.lstrip().startswith("#")]
+
+
+def values(line: str) -> set[str]:
+    """줄의 값: 숫자, 영문 낱말, `백틱` 안의 글."""
+    return set(_VALUE.findall(line))
+
+
+def survival(before: dict[str, str], now: dict[str, str], changing: list[str]) -> dict[str, list[str]]:
+    """드림 전에 있던 줄이 드림 뒤 어느 페이지에든 남았나: same(그대로) · reworded(글만 바뀜) · lost(사라짐).
+
+    changing: 이번 드림이 바꾸는 줄의 정규식. 맞는 줄은 세지 않는다."""
+    after = [x for text in now.values() for x in facts(text)]
+    exact, valued = set(after), [values(x) for x in after]
+    out: dict[str, list[str]] = {"same": [], "reworded": [], "lost": []}
+    for line in (x for text in before.values() for x in facts(text)):
+        if any(re.search(p, line) for p in changing):
+            continue
+        if line in exact:
+            out["same"].append(line)
+            continue
+        mine = values(line)
+        if mine:
+            kept = any(mine <= v for v in valued)
+        else:
+            kept = any(SequenceMatcher(None, line, x).ratio() >= SAME_TEXT for x in after)
+        out["reworded" if kept else "lost"].append(line)
+    return out
+
+
+def judge_pages(want: dict, before: dict[str, str], now: dict[str, str]) -> tuple[list[str], dict[str, Any]]:
+    """페이지가 놓인 곳·새 페이지 수·옛 줄 보존에서 틀린 것과, 센 값."""
+    bad: list[str] = []
+    for pattern, name in want.get("where", []):
+        homes = [k for k, text in now.items() if re.search(pattern, text)]
+        if not homes:
+            bad.append(f"페이지에 없음: {pattern}")
+        elif not any(re.fullmatch(name, k) for k in homes):
+            bad.append(f"{pattern}: {homes}에 있음 (바라는 곳 {name})")
+    made = sorted(set(now) - set(before))
+    seen: dict[str, Any] = {"made": made}
+    if "new_pages" in want:
+        low, high = want["new_pages"]
+        seen["made_ok"] = low <= len(made) <= high
+        if not seen["made_ok"]:
+            bad.append(f"새 페이지 {len(made)}장 {made} (바라는 것 {low}~{high}장)")
+    if want.get("intact"):
+        lines = survival(before, now, [*want.get("pages_not", []), *want.get("changing", [])])
+        seen["lines"] = lines
+        bad += [f"사라진 줄: {x}" for x in lines["lost"]]
+    return bad, seen
 
 
 def judge(want: dict, before: dict, now: dict, new_ids: list[int]) -> tuple[list[str], list[str]]:
@@ -187,12 +312,15 @@ def misplaced(calls: list[dict], notes: list[int]) -> tuple[int, int]:
     return len(set(notes) - placed), twice
 
 
-def run_case(app: container.App, llm: ClaudeCli, case: dict, name: str) -> dict:
+def run_case(app: container.App, llm: Any, case: dict, name: str, shelf: dict, library: list[dict]) -> dict:
+    """llm: 부른 기록을 `mine.calls`에 남기는 모델 (ClaudeCli)."""
     llm.mine.calls = calls = []
     account = f"eval-{name}"
-    prepare(app, account, case)
-    out: dict[str, Any] = {"name": name, "kind": case["kind"], "set": case["set"], "bad": [], "pages_bad": [], "steps": []}
+    prepare(app, account, case, stocked(case, shelf, library))
+    out: dict[str, Any] = {"name": name, "kind": case["kind"], "set": case["set"], "area": case["area"]}
+    out |= {"bad": [], "pages_bad": [], "steps": [], "seen": []}
     days = len(case["dreams"])
+    now = look(app, account)
     try:
         for n, want in enumerate(case["dreams"]):
             before = look(app, account)
@@ -217,7 +345,15 @@ def run_case(app: container.App, llm: ClaudeCli, case: dict, name: str) -> dict:
                 now = look(app, account)
                 if None not in now["marks"].values():
                     break
+            for _ in range(want.get("rounds", 1) - 1):  # 보류한 노트를 다음 드림이 다시 읽는다
+                if "held" not in now["marks"].values():
+                    break
+                dream.run(app, account, PROFILE)
+                now = look(app, account)
             bad, pages_bad = judge(want, before, now, ids)
+            more, seen = judge_pages(want, before["pages"], now["pages"])
+            pages_bad += more
+            out["seen"].append(seen)
             out["bad"] += [f"{n + 1}번째 드림: {b}" for b in bad]
             out["pages_bad"] += [f"{n + 1}번째 드림: {b}" for b in pages_bad]
             out["steps"].append(now)
@@ -250,6 +386,51 @@ def fact_case() -> dict:
     return {"kind": "사실 여럿", "set": "facts", "needles": [f.needle for f in cases.facts], "dreams": dreams}
 
 
+def load_cases() -> tuple[list[dict], dict, list[dict]]:
+    """(사례, 선반, 서재). 사례마다 area를 붙인다: 나 프로필 사례는 profile, 페이지 사례와 흐름 평가의 사실 사례는 pages."""
+    pages = json.loads(PAGE_CASES.read_text("utf-8"))
+    cases = [
+        *({**c, "area": "profile"} for c in json.loads(CASES.read_text("utf-8"))["cases"]),
+        *({**c, "area": "pages"} for c in pages["cases"]),
+        {**fact_case(), "area": "pages"},
+    ]
+    return cases, pages["shelf"], pages["library"]
+
+
+DREAM_KEYS = {"notes", "active", "candidate", "replaced", "up", "not", "same", "pages", "pages_not", "marks", "where", "new_pages"}
+DREAM_KEYS |= {"intact", "changing", "rounds"}
+
+
+def problems(cases: list[dict], shelf: dict, library: list[dict]) -> list[str]:
+    """사례가 재려는 것을 잴 수 있는 모양인지 본다. 틀린 사례는 조용히 틀린 숫자가 된다."""
+    out: list[str] = []
+    if len(library) <= dream.FULL_PAGES:
+        out.append(f"서재가 {len(library)}장이다: 본문이 다 보이지 않으려면 {dream.FULL_PAGES}장을 넘어야 한다")
+    for i, c in enumerate(cases):
+        name = f"{i}번 {c['kind']}({c['set']})"
+        pages = stocked({**c, "use": [u for u in c.get("use", []) if u[0] in shelf]}, shelf, library)
+        out += [f"{name}: 선반에 없는 페이지 {u[0]}" for u in c.get("use", []) if u[0] not in shelf]
+        keys = [f"{p['type']}/{p['slug']}" for p in pages]
+        out += [f"{name}: 같은 페이지를 두 번 둔다 {k}" for k in sorted({k for k in keys if keys.count(k) > 1})]
+        out += [
+            f"{name}: {p['slug']} 본문이 {len(p['current']):,}자다 (한도 {dream.MAX_CURRENT:,}자)"
+            for p in pages
+            if len(p["current"]) > dream.MAX_CURRENT
+        ]
+        for n, d in enumerate(c["dreams"]):
+            out += [f"{name} {n + 1}번째 드림: 모르는 칸 {k}" for k in sorted(set(d) - DREAM_KEYS)]
+            if "marks" in d and len(d["marks"]) != len(d["notes"]):
+                out.append(f"{name} {n + 1}번째 드림: marks는 노트마다 하나씩 적는다")
+            patterns = [*d.get("pages", []), *d.get("pages_not", []), *d.get("not", []), *d.get("changing", [])]
+            patterns += [x for pair in [*d.get("where", []), *d.get("up", [])] for x in pair]
+            for pattern in patterns:
+                try:
+                    re.compile(pattern)
+                except re.error as e:
+                    out.append(f"{name} {n + 1}번째 드림: 정규식이 틀렸다 {pattern} ({e})")
+    return out
+
+
 def report(runs: list[dict]) -> str:
     done = [r for r in runs if "error" not in r]
     asked = [c for r in runs for c in r["calls"]]
@@ -267,7 +448,22 @@ def report(runs: list[dict]) -> str:
     total = sum(r["notes"] for r in done)
     facts, lost = sum(r.get("facts", 0) for r in done), sum(len(r.get("lost", [])) for r in done)
     if Line:
-        out.append(f"\n프로필 맞음 {sum(not r['bad'] for r in done)}/{len(done)}")
+        mine = [r for r in done if r["area"] == "profile"]
+        out.append(f"\n프로필 맞음 {sum(not r['bad'] for r in mine)}/{len(mine)}")
+    mine = [r for r in done if r["area"] == "pages"]
+    out.append(f"페이지 사례 맞음 {sum(not r['pages_bad'] for r in mine)}/{len(mine)}")
+    seen = [x for r in done for x in r["seen"]]
+    lines = {k: sum(len(x["lines"][k]) for x in seen if "lines" in x) for k in ("same", "reworded", "lost")}
+    made = [x["made_ok"] for x in seen if "made_ok" in x]
+    out.append(
+        f"옛 줄 {sum(lines.values())}개: 그대로 {lines['same']} · 글만 바뀜 {lines['reworded']} · 사라짐 {lines['lost']}"
+        f" · 새 페이지 수가 바란 것과 다른 드림 {made.count(False)}/{len(made)}"
+    )
+    if asked:
+        out.append(
+            f"부른 한 번에 평균: 요청 글 {sum(c['asked'] for c in asked) // len(asked):,}자"
+            f" · 입력 {sum(c['in'] for c in asked) // len(asked):,}토큰 · 출력 {sum(c['out'] for c in asked) // len(asked):,}토큰"
+        )
     out.append(
         f"페이지: 사실 {facts - lost}/{facts} 남음 · 보류 {sum(r['held'] for r in done)}/{total}"
         f" (그 가운데 모델이 갈 곳을 적지 않은 것 {sum(r['omitted'] for r in done)})"
@@ -284,18 +480,28 @@ def main() -> int:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--times", type=int, default=3, help="사례마다 돌리는 횟수")
     ap.add_argument("--set", choices=("tune", "hold", "facts"), action="append", help="이 묶음만 (여러 번 쓸 수 있다)")
+    ap.add_argument("--area", choices=("profile", "pages"), help="나 프로필 사례만 또는 페이지 사례만")
+    ap.add_argument("--only", help="상황 이름이 이 정규식에 맞는 사례만")
     ap.add_argument("--model", default=MODEL)
     ap.add_argument("--parallel", type=int, default=6)
     ap.add_argument("--json", type=Path, help="사례마다의 결과와 모델의 답을 이 파일로")
     a = ap.parse_args()
-    cases = [*json.loads(CASES.read_text("utf-8"))["cases"], fact_case()]
-    todo = [(c, f"{i}-{t}") for t in range(a.times) for i, c in enumerate(cases) if not a.set or c["set"] in a.set]
+    cases, shelf, library = load_cases()
+    if wrong := problems(cases, shelf, library):
+        print("\n".join(wrong), file=sys.stderr)
+        return 2
+    todo = [
+        (c, f"{i}-{t}")
+        for t in range(a.times)
+        for i, c in enumerate(cases)
+        if (not a.set or c["set"] in a.set) and (not a.area or c["area"] == a.area) and (not a.only or re.search(a.only, c["kind"]))
+    ]
     with flow_eval.temp_database() as url, tempfile.TemporaryDirectory() as cwd:
         app = flow_eval.build_app(url, real=False)
         app.llm = llm = ClaudeCli(a.model, cwd)
         try:
             with ThreadPoolExecutor(a.parallel) as ex:
-                runs = list(ex.map(lambda x: run_case(app, llm, *x), todo))
+                runs = list(ex.map(lambda x: run_case(app, llm, x[0], x[1], shelf, library), todo))
         finally:
             app.close()
     print(report(runs))
