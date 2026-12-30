@@ -8,6 +8,7 @@ import { StaleNotice } from "@/components/app/stale-notice";
 import { ErrorState, LoadingState, errorMessage } from "@/components/app/states";
 import {
   flattenPages,
+  inboxAgentsKey,
   inboxMessagesQueryKey,
   inboxQueryKey,
   inboxSignature,
@@ -18,13 +19,14 @@ import {
   type InboxMessage,
 } from "@/lib/api/inbox";
 import { assignTones } from "@/lib/inbox/colors";
-import { orderAgents, summarize } from "@/lib/inbox/letters";
+import { orderAgents, recipients, summarize } from "@/lib/inbox/letters";
 import { useHydrated } from "@/lib/use-hydrated";
 
 import { AddressBook } from "./address-book";
 import { AgentPanel } from "./agent-panel";
 import { Conversation, type ThreadState } from "./conversation";
 import { HandoffDialog } from "./handoff-dialog";
+import { NewAgentDialog } from "./new-agent-dialog";
 import { ReleaseDialog } from "./release-panel";
 
 /**
@@ -44,6 +46,7 @@ export function InboxView({ signalUrl }: { signalUrl: string | null }) {
   const list = useInboxMessages(selected);
   const [handoff, setHandoff] = useState(false);
   const [release, setRelease] = useState(false);
+  const [creating, setCreating] = useState(false);
   const [busyIds, setBusyIds] = useState<ReadonlySet<number>>(new Set());
 
   const ordered = useMemo(() => orderAgents(agents.data?.agents ?? []), [agents.data]);
@@ -68,6 +71,12 @@ export function InboxView({ signalUrl }: { signalUrl: string | null }) {
   const known = useMemo(() => [...letters, ...(recentMessages ?? [])], [letters, recentMessages]);
 
   const refresh = () => void queryClient.invalidateQueries({ queryKey: inboxQueryKey });
+
+  // Picked once the address book has it, so the conversation opens under its name.
+  const showCreated = async (name: string) => {
+    await queryClient.invalidateQueries({ queryKey: inboxAgentsKey });
+    setSelected(name);
+  };
 
   const markRead = async (id: number) => {
     if (busyIds.has(id)) return;
@@ -129,6 +138,7 @@ export function InboxView({ signalUrl }: { signalUrl: string | null }) {
             selected={selected}
             onSelect={setSelected}
             onHandoff={() => setHandoff(true)}
+            onNewAgent={() => setCreating(true)}
             onRelease={() => setRelease(true)}
           />
           <Conversation
@@ -136,7 +146,7 @@ export function InboxView({ signalUrl }: { signalUrl: string | null }) {
             agent={picked}
             tones={tones}
             summary={summary}
-            agentCount={ordered.filter((a) => !a.is_me).length}
+            agentCount={recipients(ordered).length}
             thread={thread}
             now={new Date(recent.dataUpdatedAt || agents.dataUpdatedAt)}
             busyIds={busyIds}
@@ -163,6 +173,7 @@ export function InboxView({ signalUrl }: { signalUrl: string | null }) {
     <>
       {body}
       <HandoffDialog open={handoff} onOpenChange={setHandoff} agents={hydrated ? ordered : []} initialAgent={selected} signalUrl={signalUrl} />
+      <NewAgentDialog open={creating} onOpenChange={setCreating} onCreated={(name) => void showCreated(name)} />
       <ReleaseDialog open={release} onOpenChange={setRelease} agents={hydrated ? ordered : []} />
     </>
   );

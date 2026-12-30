@@ -11,6 +11,7 @@ vi.mock("./client", async (orig) => ({
 }));
 
 import {
+  createAgent,
   deleteWebhook,
   flattenPages,
   inboxAgentsKey,
@@ -22,10 +23,13 @@ import {
   markLetterRead,
   messagesPath,
   nextBefore,
+  restoreAgent,
+  retireAgent,
   saveWebhook,
   testWebhook,
   useInboxAgents,
   useInboxMessages,
+  useInboxUnread,
   type InboxMessage,
 } from "./inbox";
 
@@ -109,6 +113,12 @@ describe("hooks", () => {
     expect(apiFetch.mock.calls[0][0]).toBe("/api/inbox/agents");
   });
 
+  test("the menu's number leaves out letters to an agent that is switched off", async () => {
+    apiFetch.mockResolvedValue({ agents: [{ name: "laptop", unread: 2 }, { name: "research-bot", unread: 5, retired: true }], links: [] });
+    const { result } = renderHook(() => useInboxUnread(), { wrapper });
+    await waitFor(() => expect(result.current.data).toBe(2));
+  });
+
   test("useInboxMessages pages with `before`", async () => {
     apiFetch.mockResolvedValueOnce({ messages: [m(9), m(7)], has_more: true });
     apiFetch.mockResolvedValueOnce({ messages: [m(3)], has_more: false });
@@ -139,6 +149,16 @@ describe("changes", () => {
     expect(apiFetch).toHaveBeenLastCalledWith("/api/inbox/webhooks/hermes", { method: "DELETE" });
     await testWebhook("hermes");
     expect(apiFetch).toHaveBeenLastCalledWith("/api/inbox/webhooks/hermes/test", { method: "POST" });
+  });
+
+  test("an agent is made, switched off and on at its own address", async () => {
+    await createAgent("research-bot");
+    expect(apiFetch).toHaveBeenLastCalledWith("/api/inbox/agents", { method: "POST", body: JSON.stringify({ name: "research-bot" }) });
+    await retireAgent("research-bot");
+    expect(apiFetch).toHaveBeenLastCalledWith("/api/inbox/agents/research-bot/retire", { method: "POST" });
+    // A name pinned before names were checked may hold a slash; the server reads it whole.
+    await restoreAgent("team/research-bot");
+    expect(apiFetch).toHaveBeenLastCalledWith("/api/inbox/agents/team%2Fresearch-bot/restore", { method: "POST" });
   });
 
   test("an agent name that would change the address is refused", () => {

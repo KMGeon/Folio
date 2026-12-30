@@ -8,6 +8,8 @@ import {
   lastReadVia,
   orderAgents,
   statusLabel,
+  programOf,
+  recipients,
   suggestStyle,
   summarize,
 } from "./letters";
@@ -77,6 +79,19 @@ describe("summarize", () => {
     expect(s).toEqual({ unread: 5, connected: 2, webhooks: 1 });
     expect(summarize(undefined)).toBeNull();
   });
+
+  test("an agent that connected counts without a token of its own; one switched off counts nowhere", () => {
+    const hook = { url: "https://h", created_at: "", last_status: 200, last_delivered_at: null };
+    const s = summarize({
+      agents: [
+        agent({ name: "laptop", token_count: 0, last_seen_at: "2026-12-06T01:00:00Z", unread: 1 }),
+        agent({ name: "home-server", token_count: 0 }),
+        agent({ name: "research-bot", retired: true, unread: 4, webhook: hook }),
+      ],
+      links: [],
+    });
+    expect(s).toEqual({ unread: 1, connected: 1, webhooks: 0 });
+  });
 });
 
 describe("orderAgents", () => {
@@ -89,11 +104,33 @@ describe("orderAgents", () => {
   });
 });
 
+describe("agents switched off", () => {
+  const agents = [agent({ name: "hermes", retired: true }), agent({ name: "laptop" }), agent({ name: "me" })];
+
+  test("come last in the address book", () => {
+    expect(orderAgents(agents).map((a) => a.name)).toEqual(["me", "laptop", "hermes"]);
+  });
+
+  test("cannot be written to", () => {
+    expect(recipients(agents).map((a) => a.name)).toEqual(["laptop"]);
+  });
+});
+
+describe("programOf", () => {
+  test("what the agent said, else its name", () => {
+    expect(programOf({ name: "laptop", tool: "claude-code" })).toBe("claude-code");
+    expect(programOf({ name: "my-codex", tool: "mcp" })).toBe("codex");
+    expect(programOf({ name: "laptop" })).toBeNull();
+  });
+});
+
 describe("suggestStyle", () => {
-  test("a webhook wins, then the name, then the search badge", () => {
+  test("a webhook wins, then the program", () => {
     const hook = { url: "https://h", created_at: "", last_status: null, last_delivered_at: null };
     expect(suggestStyle({ name: "claude-code", webhook: hook })).toBe("webhook");
     expect(suggestStyle({ name: "hermes-mini", webhook: null })).toBe("webhook");
+    expect(suggestStyle({ name: "research-bot", tool: "hermes", webhook: null })).toBe("webhook");
+    expect(suggestStyle({ name: "hermes-mini", tool: "codex", webhook: null })).toBeNull();
     expect(suggestStyle({ name: "claude-code", webhook: null })).toBeNull();
   });
 });

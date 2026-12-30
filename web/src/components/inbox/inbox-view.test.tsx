@@ -23,7 +23,7 @@ const state = vi.hoisted(() => ({
   list: {} as List,
   listAgent: [] as (string | null)[],
 }));
-const api = vi.hoisted(() => ({ markLetterRead: vi.fn() }));
+const api = vi.hoisted(() => ({ markLetterRead: vi.fn(), retireAgent: vi.fn(), createAgent: vi.fn() }));
 const spies = vi.hoisted(() => ({ success: vi.fn(), error: vi.fn() }));
 
 vi.mock("@/lib/api/inbox", async (importActual) => ({
@@ -38,7 +38,7 @@ vi.mock("@/lib/api/inbox", async (importActual) => ({
 }));
 vi.mock("@/components/app/notify", () => ({ notify: spies }));
 import { InboxView } from "./inbox-view";
-import { AGENTS, letter } from "./test-fixtures";
+import { AGENTS, agent, letter } from "./test-fixtures";
 
 const LETTERS: InboxMessage[] = [
   letter({ id: 3, from_agent: "research-bot", to_agent: "me", body: "자료 정리 끝났습니다" }),
@@ -187,6 +187,52 @@ describe("InboxView", () => {
     setup();
     await userEvent.click(within(book()).getByRole("button", { name: "에이전트에 붙일 안내문" }));
     expect(await screen.findByTestId("handoff-doc")).toBeInTheDocument();
+  });
+
+  test("an agent that is off stands last, marked, and its letters are not counted as waiting", async () => {
+    const off = agent({ name: "claude-code", retired: true, unread: 7, last_seen_at: "2026-12-01T00:00:00Z" });
+    state.agents = query({ agents: [off, ...AGENTS], links: [] });
+    setup();
+    expect(within(book()).getByText(/안 읽은 편지 3 · 연결된 에이전트 2/)).toBeInTheDocument();
+    const rows = within(book()).getAllByRole("button", { pressed: false }).map((b) => b.getAttribute("aria-label"));
+    expect(rows).toEqual(["나, 안 읽은 편지 1통", "hermes", "research-bot, 안 읽은 편지 2통", "claude-code, 꺼짐"]);
+    expect(screen.getByText("에이전트 2명 · 안 읽은 편지 3통")).toBeInTheDocument();
+
+    await userEvent.click(within(book()).getByRole("button", { name: "claude-code, 꺼짐" }));
+    expect(within(talk("claude-code")).getByText(/꺼 둔 에이전트입니다/)).toBeInTheDocument();
+  });
+
+  test("the address book tells when each agent was last here and what it runs in", () => {
+    const seen = new Date(Date.now() - 2 * 3_600_000).toISOString();
+    state.agents = query({
+      agents: [agent({ name: "laptop", token_count: 0, last_seen_at: seen, tool: "claude-code" }), agent({ name: "home-server", token_count: 0 })],
+      links: [],
+    });
+    setup();
+    expect(within(book()).getByRole("button", { name: "laptop" })).toHaveTextContent("2시간 전 · claude-code");
+    expect(within(book()).getByRole("button", { name: "home-server" })).toHaveTextContent("접속 기록 없음");
+  });
+
+  test("switching an agent off reads the inbox again", async () => {
+    api.retireAgent.mockResolvedValue({ name: "research-bot", retired: true });
+    const { invalidate } = setup();
+    await userEvent.click(within(book()).getByRole("button", { name: /^research-bot/ }));
+    await userEvent.click(screen.getByRole("button", { name: "자세히" }));
+    await userEvent.click(screen.getByRole("button", { name: "에이전트 끄기" }));
+    expect(api.retireAgent).not.toHaveBeenCalled();
+    await userEvent.click(screen.getByRole("button", { name: "끄기" }));
+    await waitFor(() => expect(invalidate).toHaveBeenCalledWith({ queryKey: ["inbox"] }));
+    expect(api.retireAgent).toHaveBeenCalledWith("research-bot");
+  });
+
+  test("a new agent opens once the address book has been read again", async () => {
+    api.createAgent.mockResolvedValue({ name: "home-server", retired: false });
+    const { invalidate } = setup();
+    await userEvent.click(within(book()).getByRole("button", { name: "새 에이전트" }));
+    await userEvent.type(screen.getByRole("textbox", { name: "에이전트 이름" }), "home-server");
+    await userEvent.click(screen.getByRole("button", { name: "만들기" }));
+    await waitFor(() => expect(state.listAgent.at(-1)).toBe("home-server"));
+    expect(invalidate).toHaveBeenCalledWith({ queryKey: ["inbox", "agents"] });
   });
 
   test("a failed first load can be retried", async () => {

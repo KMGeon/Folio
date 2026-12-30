@@ -1,4 +1,4 @@
-import { ME, type InboxAgent, type InboxAgents, type InboxMessage, type ReadVia } from "@/lib/api/inbox";
+import { ME, unreadTotal, type InboxAgent, type InboxAgents, type InboxMessage, type ReadVia } from "@/lib/api/inbox";
 
 /** How a name is shown: the user is "나", agents by their own name. */
 export function displayName(name: string): string {
@@ -25,24 +25,53 @@ export function statusLabel(m: Pick<InboxMessage, "read_at" | "read_via">): stri
 
 export interface InboxSummary {
   unread: number;
-  /** Agents with at least one live token: the ones that can read and write letters. */
+  /** Agents that are on and have connected: the ones that read and write letters. */
   connected: number;
   webhooks: number;
 }
 
 export function summarize(data: InboxAgents | undefined): InboxSummary | null {
   if (!data) return null;
-  const agents = data.agents.filter((a) => !a.is_me);
+  const agents = data.agents.filter((a) => !a.is_me && !a.retired);
   return {
-    unread: data.agents.reduce((n, a) => n + a.unread, 0),
-    connected: agents.filter((a) => a.token_count > 0).length,
+    unread: unreadTotal(data),
+    connected: agents.filter(isConnected).length,
     webhooks: agents.filter((a) => a.webhook !== null).length,
   };
 }
 
-/** The user first, then the agents by name. */
+/** When a request last came as this agent; null when none has. */
+export function lastSeen(agent: Pick<InboxAgent, "last_seen_at" | "last_used_at">): string | null {
+  return agent.last_seen_at ?? agent.last_used_at;
+}
+
+/** True once something came under the name, or while a token is pinned to it. */
+export function isConnected(agent: InboxAgent): boolean {
+  return agent.token_count > 0 || lastSeen(agent) !== null;
+}
+
+/** The user first, then the agents by name, and the ones switched off at the end. */
 export function orderAgents(agents: InboxAgent[]): InboxAgent[] {
-  return [...agents].sort((a, b) => (a.is_me === b.is_me ? a.name.localeCompare(b.name) : a.is_me ? -1 : 1));
+  const place = (a: InboxAgent) => (a.is_me ? 0 : a.retired ? 2 : 1);
+  return [...agents].sort((a, b) => place(a) - place(b) || a.name.localeCompare(b.name));
+}
+
+/** The agents a letter can go to: neither the user nor the ones switched off. */
+export function recipients(agents: InboxAgent[]): InboxAgent[] {
+  return agents.filter((a) => !a.is_me && !a.retired);
+}
+
+/** Tools any program may use: they do not tell which one the agent is. */
+const SHARED_TOOLS = new Set(["cli", "mcp"]);
+
+/** The program an agent runs in: what it last said (`X-Agent-Tool`), else a guess from its name. */
+export function programOf({ name, tool }: { name: string; tool?: string | null }): string | null {
+  if (tool && !SHARED_TOOLS.has(tool)) return tool;
+  const words = name.toLowerCase();
+  if (words.includes("hermes")) return "hermes";
+  if (words.includes("codex")) return "codex";
+  if (words.includes("claude")) return "claude-code";
+  return null;
 }
 
 /** The ways a letter can reach an agent. */
@@ -59,14 +88,11 @@ export const RECEIVE_HINTS: Record<ReceiveStyle, string> = {
 };
 
 /**
- * The style that fits an agent: its webhook when it has one; otherwise a guess from its
- * name (Hermes takes webhooks). Null when nothing points either way.
+ * The style that fits an agent: its webhook when it has one; otherwise by the program
+ * it runs in (Hermes takes webhooks). Null when nothing points either way.
  */
-export function suggestStyle(agent: Pick<InboxAgent, "name" | "webhook">): ReceiveStyle | null {
-  if (agent.webhook) return "webhook";
-  const name = agent.name.toLowerCase();
-  if (name.includes("hermes")) return "webhook";
-  return null;
+export function suggestStyle(agent: Pick<InboxAgent, "name" | "tool" | "webhook">): ReceiveStyle | null {
+  return agent.webhook || programOf(agent) === "hermes" ? "webhook" : null;
 }
 
 /** How the newest letter this agent read reached it, if any. */

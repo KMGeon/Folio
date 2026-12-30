@@ -8,7 +8,7 @@ import { Button } from "@/components/ui/button";
 import { FilterChip } from "@/components/app/filter-chip";
 import { EmptyState, ErrorState, LoadingState } from "@/components/app/states";
 import type { InboxAgent, InboxMessage } from "@/lib/api/inbox";
-import { displayName, statusLabel, type InboxSummary } from "@/lib/inbox/letters";
+import { displayName, isConnected, statusLabel, type InboxSummary } from "@/lib/inbox/letters";
 import { dayLabel, isLong, isMine, clockTime, threadDays } from "@/lib/inbox/thread";
 import { formatDateTime, formatNumber } from "@/lib/format";
 import { cn } from "@/lib/utils";
@@ -158,7 +158,8 @@ export function Conversation({
   if (!agent)
     subtitle = `에이전트 ${formatNumber(agentCount)}명${summary ? ` · 안 읽은 편지 ${formatNumber(summary.unread)}통` : ""}`;
   else if (agent.is_me) subtitle = "나에게 온 편지와 내가 쓴 편지";
-  else if (agent.token_count === 0) subtitle = "연결 안 됨 · 토큰이 없어 편지를 읽지 못합니다";
+  else if (agent.retired) subtitle = "꺼 둔 에이전트입니다. 자세히에서 다시 켤 수 있습니다";
+  else if (!isConnected(agent)) subtitle = "접속 기록이 없습니다. 프로그램의 설정에 이 이름을 넣으면 연결됩니다";
   else subtitle = agent.role || "하는 일을 아직 적지 않았습니다";
 
   let body: ReactNode;
@@ -224,7 +225,7 @@ export function Conversation({
         </div>
         <div className="flex items-center gap-1.5">
           {agent && !agent.is_me ? (
-<Badge>{agent.webhook ? "웹훅 켜짐" : "웹훅 꺼짐"}</Badge>
+            <Badge>{agent.retired ? "꺼짐" : agent.webhook ? "웹훅 켜짐" : "웹훅 꺼짐"}</Badge>
           ) : null}
           <FilterChip label="안 읽은 것만" active={onlyUnread} onClick={() => setOnlyUnread((v) => !v)} />
           {agent ? (
