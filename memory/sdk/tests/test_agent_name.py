@@ -331,6 +331,107 @@ def test_refusals_reach_the_user_word_for_word(folio, capsys):
     assert _box(folio, KEY, ME).agents()["you"] == ME
 
 
+# ── 떠 있는 채로 이름을 바꾸면 ──
+def _tool_call(name: str, **arguments) -> str:
+    return json.dumps({"jsonrpc": "2.0", "id": 1, "method": "tools/call", "params": {"name": name, "arguments": arguments}})
+
+
+def test_open_bridge_follows_the_name(sent, config_file):
+    save_config("http://h/memory", KEY, server_url="http://h", agent="laptop")
+
+    def session():
+        yield _tool_call("memory_search", query="x")
+        yield _tool_call("inbox_agents")
+        cli.main(["set-agent", "home-server"])
+        yield _tool_call("memory_search", query="x")
+        yield _tool_call("inbox_agents")
+        config_file.write_text("")  # 다른 프로그램이 파일을 쓰는 중이면 쓰던 이름으로 보낸다
+        yield _tool_call("inbox_agents")
+
+    mcp_stdio.serve(session(), io.StringIO())
+    assert [(r["agent"], r["tool"]) for r in sent] == [("laptop", "mcp")] * 2 + [("home-server", "mcp")] * 3
+
+
+def test_letters_opened_under_the_old_name_cannot_be_answered_under_the_new(folio):
+    first = folio.deliver("muse", "노트북에게", to="laptop")
+    other = folio.deliver("muse", "서버에게", to="home-server")
+    second = folio.deliver("muse", "노트북에게 또", to="laptop")
+    _box(folio, OPEN_KEY)
+    cli.main(["set-agent", "laptop"])
+
+    def session():
+        yield _tool_call("inbox_read")
+        cli.main(["set-agent", "home-server"])
+        yield _tool_call("inbox_done", up_to=second["id"])
+
+    out = io.StringIO()
+    mcp_stdio.serve(session(), out)
+    assert json.loads(out.getvalue().splitlines()[-1])["result"]["isError"] is True
+    assert [m["read_at"] for m in (first, other, second)] == [None] * 3  # 열지 않은 편지가 읽음이 되면 아무도 보지 못한다
+
+
+WATCH = inbox_watch.WatchSettings(interval=30, lifetime=90, desktop=False, skip_dirs=())
+
+
+def _watch(box: InboxClient, session: str, during=lambda: None, **kw) -> tuple[int, str]:
+    now = [0.0]
+
+    def sleep(seconds: float) -> None:
+        now[0] += seconds
+        during()
+
+    return inbox_watch.watch(box, {"session_id": session}, settings=WATCH, sleep=sleep, clock=lambda: now[0], parent_pid=lambda: 1, **kw)
+
+
+def test_running_watch_follows_the_name(folio, monkeypatch):
+    _box(folio, OPEN_KEY)
+    cli.main(["set-agent", "laptop"])
+    folio.deliver("muse", "서버에게", to="home-server")
+    real = inbox_watch.watch
+    clock = [0.0]
+
+    def sleep(seconds: float) -> None:
+        clock[0] += seconds
+        cli.main(["set-agent", "home-server"])
+
+    monkeypatch.setattr(
+        inbox_watch, "watch", lambda *a, **k: real(*a, **k, settings=WATCH, sleep=sleep, clock=lambda: clock[0], parent_pid=lambda: 1)
+    )
+    code, message = inbox_watch.run_hook("claude-code", json.dumps({"session_id": "s"}))
+    assert code == 2 and "새 편지 1통" in message and clock[0] == 30
+
+
+def test_watches_of_two_names_do_not_stop_each_other(folio):
+    laptop, server = _box(folio, OPEN_KEY, "laptop"), _box(folio, OPEN_KEY, "home-server")
+
+    def meanwhile() -> None:  # laptop이 지켜보는 사이 home-server 세션이 답을 마치고, 그 뒤 laptop에 편지가 온다
+        if not folio.letters:
+            assert _watch(server, "b") == (0, "")
+            folio.deliver("muse", "노트북에게", to="laptop")
+
+    assert _watch(laptop, "a", meanwhile)[0] == 2
+
+
+def test_a_later_letter_to_one_name_does_not_hide_an_earlier_one_to_another(folio):
+    folio.deliver("muse", "노트북에게", to="laptop")
+    folio.deliver("muse", "서버에게", to="home-server")
+    laptop, server = _box(folio, OPEN_KEY, "laptop"), _box(folio, OPEN_KEY, "home-server")
+    assert _watch(server, "b")[0] == 2
+    assert _watch(laptop, "a")[0] == 2
+    assert _watch(laptop, "a") == (0, "")  # 같은 이름으로는 한 번만
+
+
+def test_install_without_a_name_keeps_its_records(folio, tmp_path):
+    records = tmp_path / "state" / "inbox"
+    records.mkdir(parents=True)
+    (records / "announced").write_text("1")
+    folio.deliver()
+    box = _box(folio, KEY)
+    assert _watch(box, "a") == (0, "")  # 업데이트 전에 알린 편지는 다시 알리지 않는다
+    folio.deliver()
+    assert _watch(box, "a")[0] == 2 and (records / "announced").read_text() == "2"
+
+
 def test_status_shows_the_name_and_where_it_came_from(folio, monkeypatch, capsys):
     def status(*argv) -> tuple[int, str]:
         code = cli.main(["status", *argv])
