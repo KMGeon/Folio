@@ -25,6 +25,15 @@ function parse(iso: string | null | undefined): Date | null {
   return Number.isNaN(date.getTime()) ? null : date;
 }
 
+/**
+ * What the server's clock shows at `at`, as if that clock were UTC: whole days and hours of it are
+ * plain arithmetic, and `getUTC…` of a Date reads its parts.
+ */
+export function wallClock(at: number): number {
+  const p = Object.fromEntries(partsFormat(timeZone()).formatToParts(at).map((part) => [part.type, Number(part.value)]));
+  return Date.UTC(p.year, p.month - 1, p.day, p.hour, p.minute) + (((at % 60_000) + 60_000) % 60_000);
+}
+
 /** `2026-11-18 12:45` in the server's time zone; "-" when empty or invalid. */
 export function formatDateTime(iso: string | null | undefined): string {
   const date = parse(iso);

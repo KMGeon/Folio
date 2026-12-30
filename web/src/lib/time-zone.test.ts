@@ -13,7 +13,7 @@ test("times follow the server's zone", () => {
   expect(calendarDay("2026-01-01T02:00:00Z")).toBe("2025-12-31");
 });
 
-test("a zone the browser does not know changes nothing", () => {
-  setTimeZone("Mars/Olympus");
+test.each(["Mars/Olympus", "", null, undefined])("a zone the browser does not know, or none (%s), changes nothing", (zone) => {
+  setTimeZone(zone);
   expect(timeZone()).toBe(DEFAULT_TIMEZONE);
 });

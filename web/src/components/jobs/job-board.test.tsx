@@ -3,6 +3,7 @@ import userEvent from "@testing-library/user-event";
 import { afterAll, beforeAll, describe, expect, test, vi } from "vitest";
 
 import type { JobHost, JobLane, JobMark, JobMarkStatus, JobRun, JobTimeline, ScheduledJob } from "@/lib/api/types";
+import { DEFAULT_TIMEZONE, setTimeZone } from "@/lib/time-zone";
 
 import { JobBoard } from "./job-board";
 
@@ -107,6 +108,23 @@ describe("JobBoard", () => {
     const inside = screen.getByRole("region", { name: "folio 서버에서 도는 작업" });
     expect(within(inside).getByRole("button", { name: "하루 정리" })).toBeInTheDocument();
     expect(within(inside).getByText("서버 안에서 직접 돕니다")).toBeInTheDocument();
+  });
+
+  test("the clock along the top is the server's, and says so", () => {
+    const { unmount } = show();
+    expect(screen.getByText("서버 시간대 Asia/Seoul")).toBeInTheDocument();
+    expect(screen.getByText("11/20 (금)")).toBeInTheDocument();
+    unmount();
+    setTimeZone("America/New_York");
+    try {
+      show();
+      expect(screen.getByText("서버 시간대 America/New_York")).toBeInTheDocument();
+      // 19:30 on the 19th there: the window holds two midnights.
+      expect(screen.getByText("11/19 (목)")).toBeInTheDocument();
+      expect(screen.getByText("11/20 (금)")).toBeInTheDocument();
+    } finally {
+      setTimeZone(DEFAULT_TIMEZONE);
+    }
   });
 
   test("a machine that never connected is said to be so", () => {
