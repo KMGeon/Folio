@@ -7,7 +7,7 @@
 
 | 폴더 | 하는 일 | 주요 파일 |
 |---|---|---|
-| `main.py` | 앱 조립 (기능마다 router 하나). `api/app.py`는 예전 경로 호환 | |
+| `main.py` | 앱 조립 (기능마다 router 하나). 새 설치는 `folio_memory_server.main:app`을 쓰고, `api/app.py`는 전에 설치한 서버가 뜨는 경로라 남겨 둔다 | |
 | `config.py` · `container.py` · `cli.py` | 환경 변수 · 실행 묶음(DB+모델) · 명령 | |
 | `db/` | 엔진·세션(`pool.py`), 표 모델(`models.py`), Alembic | |
 | `shared/` | 인증 의존성(`deps.py`), 실행 묶음 보관(`state.py`) | |
@@ -57,7 +57,7 @@
 
 - `folio-memory-server worker`: 여러 개 띄워도 된다. 임대 `MEMORY_JOB_LEASE_SECONDS`(기본 900) 안에 심장박동이 없으면 다른 작업자가 다시 가져간다.
 - SIGTERM이면 지금 작업을 끝내고 0으로 끝난다. `MEMORY_WORKER_STOP_TIMEOUT_SECONDS`(기본 240) 안에 안 끝나면 작업을 바로 대기로 되돌리고 끝낸다 → compose `stop_grace_period`(300초)보다 작게 둔다. compose에서는 `exec`로 띄운다.
-- 배포 전 한 번: `folio-memory-server migrate` (여러 번 돌려도 같음, `MEMORY_DB_SCHEMA` 사용). API는 `uvicorn folio_memory_server.api.app:app` 8000번, `GET /health`.
+- 배포 전 한 번: `folio-memory-server migrate` (여러 번 돌려도 같음, `MEMORY_DB_SCHEMA` 사용). API는 `uvicorn folio_memory_server.main:app` 8000번, `GET /health`.
 
 ## 명령 (memory/ 에서)
 
