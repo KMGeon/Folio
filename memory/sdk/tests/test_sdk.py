@@ -198,7 +198,8 @@ def _state(tmp_path, monkeypatch):
 def test_hook_claude_style(agent):
     c = FakeClient()
     out = hooks.run("session-start", agent, json.dumps({"session_id": "s1", "cwd": "/tmp"}), c)
-    assert out["hookSpecificOutput"]["hookEventName"] == "SessionStart" and "사용자님" in out["hookSpecificOutput"]["additionalContext"]
+    if agent == "codex":  # Claude Code는 rules 파일로 읽는다 (test_profile_delivery.py)
+        assert out["hookSpecificOutput"]["hookEventName"] == "SessionStart" and "사용자님" in out["hookSpecificOutput"]["additionalContext"]
     out = hooks.run("user-prompt", agent, json.dumps({"session_id": "s1", "cwd": "/tmp", "prompt": "folio-memory 포트가 몇 번이야?"}), c)
     ctx = out["hookSpecificOutput"]["additionalContext"]
     assert "포트는 8891" in ctx and "3일 전" in ctx and "work/folio-memory" in ctx
@@ -350,16 +351,14 @@ def test_hit_says_what_its_score_is_made_of(monkeypatch):
 
 
 # ── 브리프 파일 (유저 CLAUDE.md가 가져오기) ──
-def test_session_start_writes_brief_file_and_injects_until_imported(tmp_path):
+def test_session_start_writes_brief_file_and_import_is_added_once(tmp_path):
     from folio_memory import brief_file
 
     c = FakeClient()
-    out = hooks.run("session-start", "claude-code", json.dumps({"session_id": "s1", "source": "startup"}), c)
-    ctx = out["hookSpecificOutput"]["additionalContext"]
-    assert "## 공용\n사용자님. 한국어." in ctx and "## claude-code 전용\ncontext7" in ctx  # 가져오기 전: 예전처럼 대화에
+    assert hooks.run("session-start", "claude-code", json.dumps({"session_id": "s1", "source": "startup"}), c) == {}
     assert ("brief", "claude-code") in c.calls
     text = brief_file.path("claude-code").read_text()
-    assert text.startswith(brief_file.HEADER) and "## claude-code 전용\ncontext7로 문서를 찾는다." in text
+    assert text.startswith(brief_file.HEADER) and "# claude-code 전용\ncontext7로 문서를 찾는다." in text
 
     target, added = brief_file.install("claude-code")
     assert added and target == tmp_path / "home" / ".claude" / "CLAUDE.md"
@@ -382,10 +381,12 @@ def test_session_start_uses_the_tokens_agent_scope():
     hooks.run("session-start", "claude-code", json.dumps({"session_id": "d1", "source": "startup"}), c)
     assert c.calls == [("brief", None)]  # 토큰에 이름이 있으면 플러그인 이름으로 다시 묻지 않는다
     text = brief_file.path("claude-code").read_text()
-    assert "## macbook 전용\norca 워크트리\n\n" + brief_file.OWN_NOTE in text
+    assert "# macbook 전용\norca 워크트리\n\n" + brief_file.OWN_NOTE in text
     empty = brief_file.sections({"shared": "", "agent": "macmini", "agent_body": ""}, "claude-code")
     assert empty == [("macmini 전용", "(비어 있음)\n\n" + brief_file.OWN_NOTE)]  # 비어 있어도 채울 수 있게 안내
-    assert brief_file.sections({"shared": "공용만", "agent": None, "agent_body": ""}, "claude-code") == [("공용", "공용만")]
+    assert brief_file.sections({"shared": "공용만", "agent": None, "agent_body": ""}, "claude-code") == [
+        ("공용", f"{brief_file.NOTICE}\n\n공용만")
+    ]
 
 
 def test_brief_install_keeps_existing_text_and_follows_config_dir(tmp_path, monkeypatch):
@@ -429,7 +430,8 @@ def test_brief_file_kept_when_server_fails_and_old_server_shape():
         def brief(self, agent=None):
             raise OSError("down")
 
-    assert hooks.run("session-start", "claude-code", json.dumps({"session_id": "s1"}), Down()) == {}
+    out = hooks.run("session-start", "claude-code", json.dumps({"session_id": "s1"}), Down())
+    assert "마지막 브리프" in out["hookSpecificOutput"]["additionalContext"]  # 읽을 파일이 아직 없으면 마지막 글을 대화에
     assert "마지막 브리프" in brief_file.path("claude-code").read_text()  # 서버가 죽어도 지우지 않는다
     assert brief_file.sections({"USER": "예전 서버", "MEMORY": ""}, "claude-code") == [("USER", "예전 서버")]
 
@@ -440,7 +442,7 @@ def test_brief_still_injected_when_file_cannot_be_written(monkeypatch):
     def broken(*a, **k):
         raise PermissionError("read-only")
 
-    monkeypatch.setattr(brief_file, "write", broken)
+    monkeypatch.setattr(brief_file, "_replace", broken)
     out = hooks.run("session-start", "claude-code", json.dumps({"session_id": "s1"}), FakeClient())
     assert "사용자님" in out["hookSpecificOutput"]["additionalContext"]
 

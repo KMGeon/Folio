@@ -107,9 +107,12 @@ class MemoryClient:
         """관리자: 모든 칸 {"limit", "scopes": [{scope, body, version, approved_at}]}."""
         return self.request("GET", "/api/memory/briefs")
 
-    def set_brief(self, scope: str, body: str) -> dict:
-        """관리자: 칸 하나('shared' 또는 에이전트 이름)를 고친다."""
-        return self.request("PUT", "/api/memory/brief", {"scope": scope, "body": body})
+    def set_brief(self, scope: str, body: str, base_version: int | None = None) -> dict:
+        """칸 하나('shared' 또는 에이전트 이름)를 고친다. 에이전트 토큰은 자기 칸만.
+
+        base_version: 읽은 판. 그사이 바뀌었으면 쓰지 않고 {"status": "stale"}을 돌려준다."""
+        sent = {"scope": scope, "body": body, "base_version": base_version}
+        return self.request("PUT", "/api/memory/brief", {k: v for k, v in sent.items() if v is not None})
 
     # ── 검색 ──
     def recall(
@@ -152,12 +155,18 @@ class MemoryClient:
         agent: str | None = None,
         session_id: str | None = None,
         occurred_at: str | None = None,
+        origin: str | None = None,
     ) -> dict:
-        key = idempotency_key or "sdk:" + hashlib.sha256(f"{repo}|{text}".encode()).hexdigest()[:40]
+        """기억 하나를 남긴다. origin: "user"(사용자가 직접 말함) · "inferred"(AI가 정리하거나 짐작함). 모르면 비운다.
+
+        옛 서버는 origin을 무시한다."""
+        same = f"{repo}|{text}" + (f"|{origin}" if origin else "")  # 짐작으로 남긴 글도 직접 말하면 새로 저장한다
+        key = idempotency_key or "sdk:" + hashlib.sha256(same.encode()).hexdigest()[:40]
         body = {
             "body": text,
             "idempotency_key": key,
             "kind": kind,
+            "origin": origin,
             "session_id": session_id,
             "occurred_at": occurred_at,
             **self._scope(profile, repo, agent),

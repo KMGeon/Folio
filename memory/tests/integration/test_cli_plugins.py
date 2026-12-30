@@ -93,6 +93,11 @@ def _hook(plugin: str, agent: str, event: str, payload: dict, env) -> dict:
     return json.loads(r.stdout) if r.stdout.strip() else {}
 
 
+# 세션 시작 때 대화가 아니라 파일로 브리프를 읽는 에이전트와 그 자리 (HOME 아래)
+BRIEF_FILES = {
+    "claude-code": ".claude/rules/folio-profile.md",
+    "antigravity": ".gemini/config/rules/folio-profile.md",
+}
 CASES = [
     ("claude-code", "claude-code", "claude.jsonl", "UserPromptSubmit", "user-prompt"),
     ("codex", "codex", "codex.jsonl", "UserPromptSubmit", "user-prompt"),
@@ -108,14 +113,14 @@ def test_plugin_hooks(plugin, agent, fixture, event_name, prompt_event, cli_env,
         base = {"conversationId": sid, "workspacePaths": [str(tmp_path)], "transcriptPath": str(transcript)}
     else:
         base = {"session_id": sid, "cwd": str(tmp_path), "transcript_path": str(transcript)}
-    client.set_brief("shared", "사용자님. 한국어로 답한다.")
+    brief = "사용자님. 한국어로 답한다."
+    client.set_brief("shared", brief)
     out = _hook(plugin, agent, "session-start", base, cli_env)
-    ctx = (
-        out["injectSteps"][0]["systemMessage"]["systemMessage"]
-        if agent == "antigravity"
-        else out["hookSpecificOutput"]["additionalContext"]
-    )
-    assert "사용자님" in ctx
+    if agent in BRIEF_FILES:  # 파일로 읽으므로 대화에는 넣지 않는다 (두 번 들어가지 않게)
+        assert out == {}
+        assert brief in (Path(cli_env["HOME"]) / BRIEF_FILES[agent]).read_text("utf-8")
+    else:
+        assert brief in out["hookSpecificOutput"]["additionalContext"]
 
     _hook(plugin, agent, "stop", base, cli_env)
     _hook(plugin, agent, "stop", base, cli_env)  # 두 번 불러도 같은 줄은 다시 안 올림

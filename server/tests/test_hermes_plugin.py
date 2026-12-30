@@ -202,7 +202,10 @@ def test_children_and_side_questions_are_not_uploaded(env):
 
 def test_brief_and_tools(env):
     ctx, folio = env
-    assert "한국어로 답한다" in ctx.sections["folio-memory.brief"]({"platform": "tui"})
+    brief = ctx.sections["folio-memory.brief"]({"platform": "tui"})
+    sdk = sys.modules["hermes_folio_plugin.lib.folio_memory.brief_file"]
+    assert brief.startswith(f"<folio-memory-brief>\n# 공용\n{sdk.NOTICE}\n\n한국어로 답한다\n")  # precedence comes first
+    assert brief.count(sdk.NOTICE) == 1 and "공용 칸은 드림이 대화를 보고 자동으로 고친다" in brief
     toolset, _, call, kw = ctx.tools["folio_search"]
     assert (toolset, kw["check_fn"]()) == ("folio", True)
     assert {"cli", "tui", "desktop", "local"} <= set(kw["default_platforms"])  # apps that talk through the gateway are "local"

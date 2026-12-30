@@ -5,14 +5,18 @@
                                           (키는 표준 입력으로, 화면에 안 찍힘)
   folio-memory set-server https://<도메인>  옛 설정에 우편함 주소(server_url)만 더함 (키는 그대로)
   folio-memory status                     연결 확인
-  folio-memory remember "사실" [--repo R]  기억 하나 저장
+  folio-memory remember "사실" [--repo R] [--inferred]
+                                          기억 하나 저장. 사용자가 직접 한 말로 남긴다 (AI가 정리한 것이면 --inferred)
   folio-memory search "질문" [-k 5]        검색
   folio-memory brief [--agent A]          1계층 브리프 (공용 + 이 토큰의 에이전트 칸, 예: macbook)
   folio-memory brief all                  모든 칸
   folio-memory brief set [SCOPE] < 파일   칸 하나 고치기 (SCOPE 없으면 이 토큰의 에이전트 칸.
-                                          에이전트 토큰은 자기 칸만, 공용은 사람이 웹에서)
+                                          에이전트 토큰은 자기 칸만. 공용 칸은 드림이 자동으로 고친다)
   folio-memory brief install [--agent claude-code] [--file 경로]
-                                          유저 CLAUDE.md에 `@브리프 파일` 한 줄을 넣고 지금 브리프를 파일로 쓴다
+                                          (예전 방식) 유저 CLAUDE.md에 `@브리프 파일` 한 줄을 넣는다. 넣지 않아도
+                                          Claude Code는 rules/folio-profile.md로 읽는다
+  folio-memory profile sync [--agent claude-code|antigravity|kimi]
+                                          지금 프로필을 그 AI가 읽는 파일에 쓴다 (세션 시작 훅이 하는 일)
   folio-memory pages / page TYPE SLUG / history TYPE SLUG
   folio-memory upload FILE [--format auto] [--session ID]   대화 기록 파일 올리기
   folio-memory cards / approve ID / reject ID / usage
@@ -72,12 +76,30 @@ def _brief(c: MemoryClient, a) -> None:
         scope = a.scope or c.brief().get("agent")
         if not scope:
             raise SystemExit("이 토큰에는 에이전트 이름이 없습니다: folio-memory brief set SCOPE < 파일")
-        _print(c.set_brief(scope, sys.stdin.read()), a.json, lambda o: print(f"{scope}: {o['status']} v{o.get('brief_version', '-')}"))
+        saved = c.set_brief(scope, sys.stdin.read(), a.base_version)
+        if saved["status"] == "stale":
+            raise FolioMemoryError(409, "읽은 뒤에 이 칸이 바뀌어 저장하지 않았습니다. 다시 읽고 고쳐 주세요")
+        _print(saved, a.json, lambda o: print(f"{scope}: {o['status']} v{o.get('brief_version', '-')}"))
     else:
-        target, added = brief_file.install(plugin, a.file)
-        written = brief_file.write(plugin, hooks.brief_for(c, plugin))
+        try:
+            target, added = brief_file.install(plugin, a.file)
+            data = hooks.brief_for(c, plugin)
+            written = brief_file.write(plugin, data)
+            if brief_file.imported(plugin):
+                brief_file.deliver(plugin, data)  # 이제 CLAUDE.md로 읽으니 rules 파일을 치운다
+        except (OSError, ValueError) as e:
+            raise SystemExit(f"오류: {e}") from None
         out = {"file": str(target), "added": added, "brief": str(written)}
         _print(out, a.json, lambda o: print(f"{'넣음' if added else '이미 있음'}: {target}\n브리프 파일: {written}"))
+
+
+def _profile_sync(c: MemoryClient, agent: str, as_json: bool) -> None:
+    try:
+        file, changed = brief_file.deliver(agent, hooks.brief_for(c, agent))
+    except (OSError, ValueError) as e:
+        raise SystemExit(f"오류: {e}") from None
+    out = {"agent": agent, "file": str(file), "changed": changed}
+    _print(out, as_json, lambda o: print(f"{'고침' if changed else '그대로'}: {file}"))
 
 
 def build_parser() -> argparse.ArgumentParser:
@@ -96,6 +118,7 @@ def build_parser() -> argparse.ArgumentParser:
     r.add_argument("text")
     r.add_argument("--repo")
     r.add_argument("--kind", default="event")
+    r.add_argument("--inferred", action="store_true", help="사용자가 한 말이 아니라 AI가 정리하거나 짐작한 것")
     s = sub.add_parser("search", aliases=["recall"])
     s.add_argument("query")
     s.add_argument("-k", "--top-k", type=int, default=5)
@@ -106,9 +129,13 @@ def build_parser() -> argparse.ArgumentParser:
     br.add_argument("action", nargs="?", default="show", choices=["show", "all", "set", "install"])
     br.add_argument("scope", nargs="?", help="set: shared 또는 에이전트 이름")
     br.add_argument("--agent", help=f"이 칸을 받는다 (기본: 토큰의 에이전트). install: 플러그인 이름 (기본 {DEFAULT_PLUGIN_AGENT})")
+    br.add_argument("--base-version", type=int, help="set: 읽은 판 번호 (brief all의 v 뒤 숫자). 그사이 바뀌었으면 저장하지 않는다")
     br.add_argument(
         "--file", type=Path, help="install: 가져오기 줄을 넣을 지침 파일 (기본: $CLAUDE_CONFIG_DIR/CLAUDE.md 또는 ~/.claude/CLAUDE.md)"
     )
+    pf = sub.add_parser("profile", help="나 프로필을 AI가 읽는 파일에 쓰기")
+    pf.add_argument("action", choices=["sync"])
+    pf.add_argument("--agent", default=DEFAULT_PLUGIN_AGENT, choices=brief_file.FILE_AGENTS)
     pg = sub.add_parser("pages")
     pg.add_argument("--type")
     pg.add_argument("--repo")
@@ -179,7 +206,7 @@ def main(argv: list[str] | None = None) -> int:
             _inbox(InboxClient(c.config), a)
         elif a.cmd in ("remember", "add"):
             _print(
-                c.remember(a.text, repo=a.repo, kind=a.kind, agent="cli"),
+                c.remember(a.text, repo=a.repo, kind=a.kind, agent="cli", origin="inferred" if a.inferred else "user"),
                 a.json,
                 lambda o: print(f"{'저장함' if o['created'] else '이미 있음'} · id {o['id']} · profile {o['profile']}"),
             )
@@ -188,6 +215,8 @@ def main(argv: list[str] | None = None) -> int:
             _print([h.__dict__ for h in hits], a.json, lambda _: _hits(hits))
         elif a.cmd == "brief":
             _brief(c, a)
+        elif a.cmd == "profile":
+            _profile_sync(c, a.agent, a.json)
         elif a.cmd == "pages":
             _print(
                 c.pages(type=a.type, repo=a.repo),
