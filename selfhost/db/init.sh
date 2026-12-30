@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# DB 첫 준비 (여러 번 돌려도 안전). 컨트롤러가 db 컨테이너 안에서 실행한다.
+# DB 첫 준비. db 컨테이너가 처음 뜰 때 한 번 실행한다 (여러 번 돌려도 안전).
 # 비밀번호는 환경 변수(SERVER_DB_PASSWORD, MEMORY_DB_PASSWORD)로만 받는다.
 set -euo pipefail
 : "${SERVER_DB_PASSWORD:?}" "${MEMORY_DB_PASSWORD:?}"

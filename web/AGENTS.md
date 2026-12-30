@@ -102,4 +102,3 @@ Next.js 16 · React 19 · TanStack Query · Tailwind 4 · shadcn(로그인한 �
 - 배포마다 다른 값은 상수로 쓰지 않는다. 위 설정 표처럼 실행 때 읽는다.
 - memory 응답 모양이 바뀌면 `src/lib/api/memory.ts`의 타입과 `components/memory/memory-screens.test.tsx`를 같이 고친다.
 - 로그인한 화면에는 `@astryxdesign`과 맨 `<select>`를 쓰지 않는다 (`pnpm lint`가 막는다). 필요한 부품이 없으면 shadcn에서 받아 `components/app`에서 감싼다.
-- 옛 mem0 화면(엔티티·카테고리·지도·요청 기록·분석)과 하네스 드림은 뺐다. 되살리지 말고 memory의 페이지·카드 위에 만든다.
