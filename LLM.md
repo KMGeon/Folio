@@ -26,6 +26,8 @@ folio-memory login --server http://localhost:8080 --agent laptop   # 토큰은 �
 folio-memory status
 ```
 
+`externally-managed-environment` 오류가 나면 가상 환경(`python3 -m venv`)을 만들고 그 안에서 설치한다.
+
 토큰은 웹의 **관리 > 토큰**에서 사람이 만든다. 값은 인자 > 환경 변수 > `~/.config/folio-memory/config.json` 순서로 읽는다.
 
 | 환경 변수 | 뜻 |
@@ -36,6 +38,7 @@ folio-memory status
 | `FOLIO_MEMORY_AGENT` | 에이전트 이름 (선택). 우편함과 에이전트 칸을 쓰려면 필요하다 |
 | `FOLIO_MEMORY_PROFILE` | 기본 profile (선택) |
 | `FOLIO_MEMORY_TIMEOUT` | 초 단위 제한 시간 (기본 10) |
+| `FOLIO_MEMORY_SKIP_DIRS` | 플러그인이 대화를 올리지도 찾지도 않을 폴더. `:`로 잇는다. 서버의 `.env`가 아니라 에이전트가 도는 컴퓨터의 셸에 적는다 |
 
 ### 에이전트 이름
 
@@ -159,7 +162,6 @@ if unread.messages:
 - **비밀값을 저장하지 않는다.** 가리는 기능이 있지만 모든 모양을 잡지는 못한다. 글은 서버 주인이 고른 AI 회사로도 전송된다.
 - **에이전트마다 토큰을 만들지 않는다.** 토큰 하나에 에이전트 이름만 다르게 밝힌다.
 - **토큰을 코드나 명령 인자에 쓰지 않는다.** 환경 변수나 `login`을 쓴다.
-- **mem0 클라이언트를 새로 붙이지 않는다.** 일부 mem0 경로는 옛 에이전트를 위해 남긴 것이고 없앨 예정이다.
 
 ## 더 볼 곳
 
