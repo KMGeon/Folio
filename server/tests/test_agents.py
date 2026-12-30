@@ -1,6 +1,7 @@
 """The agent a request is: X-Agent-Id, tokens pinned to a name, app.agents and its switch (real DB)."""
 
 import asyncio
+import json
 
 import httpx
 import pytest
@@ -372,3 +373,32 @@ async def test_an_agent_outlives_its_token(client, web, free):
     assert (await client.get(BOOK, headers=as_agent(token["token"]))).status_code == 401
     assert await book(client, as_agent(free, "laptop")) == ["home-server", "laptop"]
     assert (await cards(client, web))["home-server"]["token_count"] == 0
+
+
+# ---------- the cloud connector ----------
+
+
+async def _tool(client, headers, name: str, args: dict) -> dict:
+    msg = {"jsonrpc": "2.0", "id": 1, "method": "tools/call", "params": {"name": name, "arguments": args}}
+    r = await client.post("/mcp/connector", json=msg, headers=headers)
+    assert r.status_code == 200, r.text
+    return r.json()["result"]
+
+
+async def test_the_connector_works_as_the_said_agent(client, free):
+    with respx.mock() as m:
+        brief = m.put(f"{MEM}/brief").respond(200, json={"status": "applied", "brief_version": 1})
+        episodes = m.post(f"{MEM}/episodes").respond(200, json={"id": 1})
+        edit = {"body": "- 짧게 답한다", "base_version": 0}
+        res = await _tool(client, as_agent(free, "laptop"), "update_brief", edit)
+        assert res["content"][0]["text"] == "Updated laptop's part (version 1)."
+        sent = brief.calls.last.request
+        assert json.loads(sent.content)["scope"] == "laptop" and sent.headers["x-folio-agent"] == "laptop"
+
+        await _tool(client, as_agent(free, "laptop"), "add_memory", {"text": "표를 좋아한다"})
+        sent = episodes.calls.last.request
+        assert json.loads(sent.content)["agent"] == "claude-connector" and sent.headers["x-folio-agent"] == "laptop"
+
+        nameless = await _tool(client, as_agent(free), "update_brief", edit)
+        assert nameless["isError"] and "did not say its agent name" in nameless["content"][0]["text"]
+        assert brief.call_count == 1
