@@ -14,7 +14,7 @@
 ## REST (`folio-api`, API KEY 필수)
 | 주소 | 하는 일 | 대신하는 것 |
 |---|---|---|
-| `GET /api/memory/brief?agent=A` | 1계층 브리프 `{shared, agent, agent_body, agent_version}`: 공용 + 그 에이전트 칸 (칸마다 ≤6,000자, `agent`가 없으면 키·토큰의 에이전트(예: `macbook`), `inject_briefs=false`면 빈 값). 토큰의 에이전트가 받아 가면 그 이름 칸이 생긴다(`memory_brief_agents`). 드림은 30일 안에 받아 간 에이전트의 칸만 고친다 | 없음 (새로) |
+| `GET /api/memory/brief?agent=A` | 1계층 브리프 `{shared, agent, agent_body, agent_version}`: 공용 + 그 에이전트 칸 (칸마다 ≤6,000자, `agent`가 없으면 키·토큰의 에이전트(예: `macbook`), `inject_briefs=false`면 빈 값). 토큰의 에이전트가 받아 가면 그 이름 칸이 생긴다(`memory_brief_agents`). 이름 없는 토큰이 `agent`로 본문 있는 칸을 받아 가도 받아 간 것으로 적는다. 드림은 30일 안에 받아 간 에이전트의 칸만 고친다 | 없음 (새로) |
 | `GET /api/memory/briefs` · `PUT /api/memory/brief {scope, body, base_version?}` | 브리프 칸 전부 보기(30일 안에 받아 간 에이전트 · 키에 적힌 에이전트 · 본문이 있는 칸, `edited_by`: person·dream·에이전트 이름) · 칸 하나 고치기. 사람(에이전트 이름 없는 관리자 세션)은 모든 칸, **에이전트 토큰은 자기 칸만**(공용·남의 칸은 403). `shared`(나 프로필)는 드림이 고치고, 프로필 줄이 생긴 뒤 사람이 고치면 줄에 맞춰 다시 적는다. 3,000자에 다 들어가지 않으면 쓰지 않고 422(`detail`에 넘는 글자 수). 보기의 `scopes[].limit`이 칸마다의 한도(줄이 있는 `shared`는 3,000, 나머지는 6,000)이고, 맨 위 `limit`(6,000)은 옛 화면용이다. `base_version`이 지금 판과 다르면 `stale` | 없음 (새로) |
 | MCP `memory_brief` · `memory_brief_update {body, base_version}` | 에이전트가 자기 칸을 CLAUDE.md처럼 읽고 고친다. 브리프 받기(`inject_briefs`)가 꺼진 키에는 `/brief`처럼 빈 값을 준다 (server 커넥터는 `get_brief` · `update_brief`) | 없음 (새로) |
 | `POST /api/memory/recall` | 매 프롬프트 검색 `{query, top_k≤5, session_id, profile?, repo?, agent?}` → `[{text, page/episode, 날짜, 출처, repo, 점수}]` (같은 `repo` 가점 · `kept` 감점) | `/v3/memories/search` |

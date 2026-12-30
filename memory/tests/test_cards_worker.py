@@ -496,6 +496,26 @@ def test_dream_gets_only_briefs_someone_reads(app, client, admin_h, make_key, mo
     assert shown == {"shared": "", "laptop": "laptop 새 지침", "home-server": "home-server 지침", "research-bot": "research-bot 지침"}
 
 
+def test_dream_gets_the_brief_a_nameless_token_reads(app, client, make_key, monkeypatch):
+    """이름 없는 토큰이 agent로 밝혀 받아 간 칸은 본문이 있으면 드림이 고친다. 이름 있는 토큰이 읽은 남의 칸은 받아 간 것이 아니다."""
+    for scope in ("claude-code", "home-server"):
+        assert cards.decide(app, "acct", card(app, "brief_edit", {"scope": scope, "body": f"{scope} 지침"}), True)["status"] == "applied"
+    nameless, laptop = make_key(inject_briefs=True), make_key(inject_briefs=True, agent="laptop")
+    read = lambda who, h: client.get(f"/api/memory/brief?agent={who}", headers=h).json()["agent_body"]  # noqa: E731
+    assert read("claude-code", nameless) == "claude-code 지침"
+    assert read("research-bot", nameless) == ""  # 본문이 없는 칸은 적지 않는다
+    assert read("home-server", laptop) == "home-server 지침"
+    ids = _notes(app, 5, "nt")
+    given = []
+    orig = dream._ask
+    monkeypatch.setattr(dream, "_ask", lambda *a: given.append(a[7]) or orig(*a))
+    _dream_with(app, "personal", [_brief_card("claude-code", "새 지침", ids)], kept=ids)
+    assert given == [{"shared": "", "claude-code": "claude-code 지침", "laptop": ""}]
+    assert read("claude-code", nameless) == "새 지침"
+    listed = client.get("/api/memory/briefs", headers=nameless).json()["scopes"]
+    assert [s["scope"] for s in listed] == ["shared", "claude-code", "home-server", "laptop"]
+
+
 # ── 본문을 보지 못한 페이지: 드림은 한 번에 15장까지만 본문을 보여 준다 ──
 
 
