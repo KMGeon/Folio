@@ -10,8 +10,10 @@ optional_env:
   - name: FOLIO_BASE_URL
     description: "Folio 서버 주소 (예: https://folio.example.com)"
   - name: FOLIO_INBOX_TOKEN
-    description: "이 Hermes 전용 Folio 토큰"
+    description: "Folio 토큰"
     secret: true
+  - name: FOLIO_AGENT
+    description: "이 봇의 에이전트 이름 (예: research-bot). 비우면 토큰에 고정된 이름이 쓰인다"
 provides_tools:
   - folio_page
   - folio_remember

@@ -18,6 +18,7 @@ def mcp(monkeypatch, tmp_path):
     spec.loader.exec_module(module)
     monkeypatch.delenv("FOLIO_INBOX_TOKEN", raising=False)
     monkeypatch.delenv("FOLIO_BASE_URL", raising=False)
+    monkeypatch.delenv("FOLIO_AGENT", raising=False)
     monkeypatch.setattr(module, "ENV_FILE", tmp_path / ".env")
     return module
 
@@ -74,6 +75,28 @@ def test_sends_reply_with_token_from_env_file(mcp, monkeypatch):
     assert seen["auth"] == "Bearer folio_abc"
     assert seen["body"] == {"to": "claude-code", "body": "받았습니다", "payload": {"reply_to": 4}}
     assert "folio_abc" not in json.dumps(out)
+
+
+@pytest.mark.parametrize("name", ["research-bot", None])
+def test_both_tools_say_which_agent_they_are(mcp, monkeypatch, name):
+    line = f"FOLIO_AGENT={name}\n" if name else ""
+    mcp.ENV_FILE.write_text(f"FOLIO_BASE_URL=https://folio.test\nFOLIO_INBOX_TOKEN=folio_abc\n{line}")
+    sent = []
+
+    def fake_urlopen(req, timeout):
+        sent.append((req.get_header("X-agent-id"), req.get_header("X-agent-tool")))
+        return _Resp(json.dumps({"you": name, "rules": [], "agents": [], "id": 1, "from_agent": name, "to_agent": "x"}).encode())
+
+    monkeypatch.setattr(mcp.urllib.request, "urlopen", fake_urlopen)
+    assert mcp.send({"to": "x", "body": "hi"})[0] and mcp.agents({})[0]
+    assert sent == [(name, "hermes")] * 2
+
+
+def test_agent_name_that_cannot_be_a_header_is_explained(mcp, monkeypatch):
+    mcp.ENV_FILE.write_text("FOLIO_BASE_URL=https://folio.test\nFOLIO_INBOX_TOKEN=folio_abc\nFOLIO_AGENT=조사봇\n")
+    monkeypatch.setattr(mcp.urllib.request, "urlopen", lambda *a, **k: pytest.fail("a request went out"))
+    ok, text = mcp.agents({})
+    assert not ok and "FOLIO_AGENT" in text
 
 
 def test_folio_error_is_reported_not_raised(mcp, monkeypatch):

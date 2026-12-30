@@ -369,7 +369,7 @@ def test_session_start_writes_brief_file_and_import_is_added_once(tmp_path):
 
 
 def test_session_start_uses_the_tokens_agent_scope():
-    """칸은 토큰의 에이전트(기기)로 정해진다: 맥북 토큰이면 macbook 칸. 에이전트 칸엔 직접 관리 안내가 붙는다."""
+    """칸은 서버가 정한 에이전트로 정해진다: macbook이라고 답하면 macbook 칸. 에이전트 칸엔 직접 관리 안내가 붙는다."""
     from folio_memory import brief_file
 
     class DeviceClient(FakeClient):

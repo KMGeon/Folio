@@ -121,12 +121,13 @@ class FolioPlugin:
 
     # ── 설정 ──
     def client(self) -> MemoryClient | None:
-        """이 프로필의 주소와 토큰. 다른 플러그인의 로그인 파일은 읽지 않는다: 그 에이전트 이름으로 저장되기 때문이다."""
+        """이 프로필의 주소와 토큰, 에이전트 이름. 다른 플러그인의 로그인 파일은 읽지 않는다: 그 에이전트 이름으로 저장되기 때문이다."""
         base = (self.ctx.declared_secret("FOLIO_BASE_URL") or "").strip().rstrip("/")
         token = (self.ctx.declared_secret("FOLIO_INBOX_TOKEN") or "").strip()
         if not token or not base.startswith(("https://", "http://")):
             return None
-        return MemoryClient(config=Config(url=memory_url_of(base), api_key=token, server_url=base))
+        agent = (self.ctx.declared_secret("FOLIO_AGENT") or "").strip() or None
+        return MemoryClient(config=Config(url=memory_url_of(base), api_key=token, server_url=base, agent=agent, tool=AGENT))
 
     def allowed(self, surface: str) -> bool:
         extra = str(self.ctx.get_config("platforms", "") or "")
