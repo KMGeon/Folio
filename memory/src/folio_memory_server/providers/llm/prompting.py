@@ -10,8 +10,8 @@ import anthropic
 from pydantic import BaseModel
 
 from ..base import Usage
-from .prompts import DREAM_SYSTEM, EXTRACT_SYSTEM, STANDUP_SYSTEM, in_language
-from .schemas import DreamOutput, Extraction, StandupOutput, standup_prompt
+from .prompts import DREAM_SYSTEM, EXTRACT_SYSTEM, SEED_SYSTEM, STANDUP_SYSTEM, in_language
+from .schemas import PROFILE_LIMIT, DreamOutput, Extraction, ProfileSeed, StandupOutput, standup_prompt
 
 EXTRACT_TOKENS = 8000
 DREAM_TOKENS = 32000
@@ -55,7 +55,16 @@ class PromptLLM(ABC):
         user += f"\n\n세션 기록:\n{body}"
         return self._parse(self.extract_model, in_language(EXTRACT_SYSTEM, self.language), user, Extraction, "extract", EXTRACT_TOKENS)
 
-    def dream(self, profile: str, episodes: list[dict], pages: list[dict], today: str, briefs: dict[str, str] | None = None):
+    def dream(
+        self,
+        profile: str,
+        episodes: list[dict],
+        pages: list[dict],
+        today: str,
+        briefs: dict[str, str] | None = None,
+        profile_lines: list[dict] | None = None,
+    ):
+        """profile_lines: 나 프로필의 지금 줄 (id, section, status, origin, body). None이면 이 드림은 프로필을 고칠 수 없다."""
         ep = "\n".join(
             f"- id={e['id']} ({(e['occurred_at'] or e['received_at']).date()}, {e['kind']}, "
             f"repo={e['repo'] or '-'}, agent={e.get('agent') or '-'}): {e['body']}"
@@ -74,8 +83,22 @@ class PromptLLM(ABC):
             br = "(이 프로필 드림은 브리프를 고칠 수 없다)"
         else:
             br = "\n\n".join(f"### {k}\n{(v or '').strip() or '(비어 있음)'}" for k, v in briefs.items())
-        user = f"오늘: {today}\nprofile: {profile}\n\n## 지금 브리프 (1계층)\n{br}\n\n## 지금 페이지\n{pg}\n\n## 새 노트\n{ep}"
+        if profile_lines is None:
+            me = "(이 드림은 프로필을 고칠 수 없다. profile_ops는 빈 배열)"
+        else:
+            used = sum(len(x["body"]) + 3 for x in profile_lines if x["status"] == "active")
+            me = f"(올라간 줄 약 {used:,}자 / 한도 {PROFILE_LIMIT:,}자)\n" + "\n".join(
+                f"- 줄 id={x['id']} ({x['section']}, {x['status']}, {x['origin']}): {x['body']}" for x in profile_lines
+            )
+        user = (
+            f"오늘: {today}\nprofile: {profile}\n\n## 지금 브리프 (1계층)\n{br}\n\n## 지금 프로필 줄\n{me}\n\n"
+            f"## 지금 페이지\n{pg}\n\n## 새 노트\n{ep}"
+        )
         return self._parse(self.dream_model, in_language(DREAM_SYSTEM, self.language), user, DreamOutput, "dream", DREAM_TOKENS)
+
+    def seed_profile(self, source: str):
+        """사람이 쓴 공용 브리프를 나 프로필로 옮길 때 줄마다 갈 곳. source: 줄 번호를 붙인 원본."""
+        return self._parse(self.dream_model, in_language(SEED_SYSTEM, self.language), source, ProfileSeed, "dream", DREAM_TOKENS)
 
     def standup(self, day: str, yesterday: list[dict], today: list[dict], previous: dict | None):
         user = standup_prompt(day, yesterday, today, previous)

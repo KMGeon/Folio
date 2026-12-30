@@ -1,7 +1,7 @@
 """1계층 브리프: 칸(scope)마다 마지막 판. 'shared'는 모든 에이전트, 나머지는 그 에이전트만 받는다.
 
-공용 칸은 사람만 고친다 (드림 제안도 사람 승인). 에이전트 칸은 그 에이전트가 자기 CLAUDE.md처럼
-직접 고치고, 드림 제안도 바로 반영된다. 에이전트는 다른 칸을 고치지 못한다."""
+공용 칸은 '나 프로필'이다: 드림이 승인 없이 고치고(profile_store.py) 사람도 직접 고친다. 에이전트 칸은 그 에이전트가
+자기 CLAUDE.md처럼 직접 고치고, 드림 제안도 바로 반영된다. 에이전트는 다른 칸을 고치지 못한다."""
 
 from __future__ import annotations
 
@@ -34,6 +34,16 @@ def latest(s: Session, account: str) -> dict[str, Brief]:
         .order_by(Brief.scope, Brief.version.desc())
     ).all()
     return {b.scope: b for b in rows}
+
+
+def lock(s: Session, account: str, scope: str) -> None:
+    """칸 하나를 쓰는 동안 잠근다. 같은 칸을 동시에 고치면 차례로 → 판 번호가 부딪치지 않는다."""
+    s.execute(select(func.pg_advisory_xact_lock(func.hashtextextended(f"brief:{account}:{scope}", 0))))
+
+
+def current(s: Session, account: str, scope: str) -> Brief | None:
+    """칸 하나의 마지막 판."""
+    return s.scalar(select(Brief).where(Brief.account == account, Brief.scope == scope).order_by(Brief.version.desc()).limit(1))
 
 
 def seen(s: Session, account: str, agent: str | None) -> None:
@@ -124,5 +134,5 @@ def editors(s: Session, briefs: list[Brief]) -> dict[int, str]:
 
 
 def agent_scope_filter():
-    """드림 자동 반영에 넣을 카드: 브리프 카드 중 에이전트 칸만 (공용은 사람 몫)."""
+    """드림 자동 반영에 넣을 카드: 공용 칸 카드는 뺀다. 드림은 더 만들지 않고, 예전에 쌓인 것은 사람이 정한다."""
     return or_(Card.kind != "brief_edit", Card.payload["scope"].astext != SHARED)

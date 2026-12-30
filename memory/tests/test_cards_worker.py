@@ -363,17 +363,17 @@ def _seen(app, agent):
 
 
 def test_agent_scope_brief_card_applied_without_human(app):
-    """에이전트 칸 브리프 카드는 바로 반영하고, 공용 칸 카드만 사람 승인을 기다린다."""
+    """에이전트 칸 브리프 카드는 바로 반영한다. 공용 칸은 드림이 카드로 고치지 못한다 (test_profile_lines.py)."""
     _seen(app, "macmini")
     ids = _notes(app, 5, "ba")
     r = _dream_with(
         app, "personal", [_brief_card("macmini", "- 맥미니는 24시간 켜 둔다", ids), _brief_card("shared", "- 호칭", ids)], kept=ids
     )
-    assert r["cards"] == 2 and r["auto_applied"] == {"applied": 1}
+    assert r["cards"] == 1 and r["auto_applied"] == {"applied": 1}
     with app.db.raw_tx() as conn:
         rows = conn.execute("select payload->>'scope' as scope, status from memory_cards order by created_at").fetchall()
         briefs = conn.execute("select scope, body from memory_briefs").fetchall()
-    assert {r["scope"]: r["status"] for r in rows} == {"macmini": "applied", "shared": "pending"}
+    assert {r["scope"]: r["status"] for r in rows} == {"macmini": "applied"}
     assert [(b["scope"], b["body"]) for b in briefs] == [("macmini", "- 맥미니는 24시간 켜 둔다")]
 
 
@@ -384,58 +384,50 @@ def _brief_card(scope, body, ids):
     return CardProposal(kind="brief_edit", title="t", reason="r", payload_json=json.dumps(payload))
 
 
-def test_brief_card_waits_for_human(app):
-    """브리프 카드는 근거 노트 5개가 있어도 자동 반영하지 않고 사람 승인을 기다린다. 나머지 카드는 그대로 자동."""
-    from folio_memory_server.providers.llm.schemas import CardProposal
-
+def test_old_shared_card_waits_for_human(app):
+    """예전에 쌓인 공용 칸 카드는 드림이 반영하지 않고 사람을 기다린다. 나머지 카드는 그대로 자동."""
     page(app, "a-one")
-    ids = _notes(app, 5, "bw")
+    old = card(app, "brief_edit", {"scope": "shared", "body": "- 호칭은 사용자님"}, base=0)
+    ids = _notes(app, 1, "bw")
     edit = CardProposal(
         kind="page_edit", title="t", reason="r", payload_json=json.dumps({"page": {"type": "work", "slug": "a-one"}, "title": "새 제목"})
     )
-    r = _dream_with(app, "personal", [_brief_card("shared", "- 호칭은 사용자님", ids), edit], kept=ids)
-    assert r["cards"] == 2 and r["auto_applied"] == {"applied": 1}
+    r = _dream_with(app, "personal", [edit], kept=ids)
+    assert r["cards"] == 1 and r["auto_applied"] == {"applied": 1}
     assert _card_status(app) == {"brief_edit": "pending", "page_edit": "applied"}
     with app.db.raw_tx() as conn:
-        row = conn.execute("select id, payload, base_version from memory_cards where kind='brief_edit'").fetchone()
         assert conn.execute("select count(*) as n from memory_briefs").fetchone()["n"] == 0
-    assert row["payload"]["evidence_episode_ids"] == sorted(ids) and row["base_version"] == 0
-    assert cards.decide(app, "acct", str(row["id"]), True)["status"] == "applied"  # 사람이 승인하면 반영
+    assert cards.decide(app, "acct", old, True)["status"] == "applied"  # 사람이 승인하면 반영
 
 
 def test_brief_card_needs_five_real_notes(app):
     """근거가 4개뿐이거나 없는 id로 채운 브리프 카드는 버린다."""
+    _seen(app, "macmini")
     ids = _notes(app, 4, "bf")
-    r = _dream_with(app, "personal", [_brief_card("shared", "x", ids + [999901, 999902])], kept=ids)
+    r = _dream_with(app, "personal", [_brief_card("macmini", "x", ids + [999901, 999902])], kept=ids)
     assert r["cards"] == 0 and _card_status(app) == {}
 
 
-@pytest.mark.parametrize(
-    "origin, scopes", [("user", ["macmini", "shared"]), ("inferred", ["macmini"]), (None, ["macmini"]), ("automation", [])]
-)
-def test_shared_brief_counts_only_what_the_user_said(app, origin, scopes):
-    """공용 칸은 주인이 직접 한 말만 근거로 센다. 자동 지시는 어느 칸에서도 근거가 아니다."""
+@pytest.mark.parametrize("origin, made", [("user", 1), ("inferred", 1), (None, 1), ("automation", 0)])
+def test_agent_brief_does_not_count_automation(app, origin, made):
+    """자동 지시는 에이전트 칸에서도 근거가 아니다."""
     _seen(app, "macmini")
     ids = _notes(app, 5, "bo", origin)
-    _dream_with(app, "personal", [_brief_card("shared", "x", ids), _brief_card("macmini", "x", ids)], kept=ids)
-    with app.db.raw_tx() as conn:
-        rows = conn.execute("select payload->>'scope' as s from memory_cards order by 1").fetchall()
-    assert [r["s"] for r in rows] == scopes
+    r = _dream_with(app, "personal", [_brief_card("macmini", "x", ids)], kept=ids)
+    assert r["cards"] == made
 
 
 def test_brief_card_from_work_profile_dropped(app):
+    _seen(app, "macmini")
     ids = _notes(app, 5, "bp")
     eid = episodes.add_episode(app, account="acct", profile="work", kind="event", body="일회성 업무", idempotency_key="bpw")[0]
-    r = _dream_with(app, "work", [_brief_card("shared", "x", ids)], kept=(eid,))
+    r = _dream_with(app, "work", [_brief_card("macmini", "x", ids)], kept=(eid,))
     assert r["cards"] == 0
 
 
 def test_brief_card_stale_after_manual_edit(app):
     """카드를 만든 뒤 사람이 브리프를 고쳤으면 승인해도 덮어쓰지 않는다."""
-    ids = _notes(app, 5, "bs")
-    _dream_with(app, "personal", [_brief_card("shared", "드림 본문", ids)], kept=ids)
-    with app.db.raw_tx() as conn:
-        cid = str(conn.execute("select id from memory_cards where kind='brief_edit'").fetchone()["id"])
+    cid = card(app, "brief_edit", {"scope": "shared", "body": "드림 본문"}, base=0)
     manual = card(app, "brief_edit", {"scope": "shared", "body": "사람 본문"})
     assert cards.decide(app, "acct", manual, True)["status"] == "applied"
     assert cards.decide(app, "acct", cid, True)["status"] == "stale"
@@ -455,7 +447,7 @@ def test_dream_sees_briefs_only_in_personal(app):
     seen = {}
     orig = app.llm.dream
 
-    def spy(profile, eps, pages, today, briefs=None):
+    def spy(profile, eps, pages, today, briefs=None, profile_lines=None):
         seen[profile] = (briefs, {p["slug"]: p.get("evidence") for p in pages})
         return orig(profile, eps, pages, today, briefs=briefs)
 
@@ -472,7 +464,7 @@ def test_dream_sees_briefs_only_in_personal(app):
 
 
 def test_brief_card_unknown_scope_dropped_and_agent_scope_kept(app):
-    """드림은 공용·알려진 에이전트 칸에만 브리프 카드를 낸다."""
+    """드림은 알려진 에이전트 칸에만 브리프 카드를 낸다."""
     ids = _notes(app, 5, "bu")
     _seen(app, "claude-code")
     r = _dream_with(app, "personal", [_brief_card("no-such-agent", "x", ids), _brief_card("claude-code", "- context7", ids)], kept=ids)
@@ -522,7 +514,7 @@ def test_dream_over_many_pages_keeps_every_original_line(app, monkeypatch):
         _note(app, f"[work/p{i}] 추가사실{i} 값은 {i * 7}", f"new{i}")
     real, shown = app.llm.dream, []
 
-    def watching(profile, eps, pages, today, briefs=None):  # 가짜 모델은 그대로 두고, 본문이 몇 장 보였는지만 적는다
+    def watching(profile, eps, pages, today, briefs=None, profile_lines=None):  # 가짜 모델은 그대로 두고, 본문이 몇 장 보였는지만 적는다
         shown.append(sum(1 for p in pages if p["full"]))
         return real(profile, eps, pages, today, briefs=briefs)
 
@@ -545,7 +537,7 @@ def test_write_to_a_page_shown_as_summary_only_is_dropped(app, monkeypatch):
     before = _twenty_pages(app)
     eid = _note(app, "완전히 다른 새 사실 하나", "n1")
 
-    def model(profile, eps, pages, today, briefs=None):  # 부를 때마다 본문이 안 보인 페이지를 골라 새 줄만 쓴다
+    def model(profile, eps, pages, today, briefs=None, profile_lines=None):  # 부를 때마다 본문이 안 보인 페이지를 골라 새 줄만 쓴다
         blind = next(p for p in pages if not p["full"])
         w = PageWrite(type="work", slug=blind["slug"], title="t", summary="s", current="- 새 사실만", change="추가", episode_ids=[eid])
         return _answer(writes=[w]), None
@@ -562,7 +554,7 @@ def test_note_for_a_summary_only_page_is_asked_again_with_the_body(app, monkeypa
     eid = _note(app, "완전히 다른 새 사실 하나", "n1")
     asks = []  # 호출마다 (읽은 노트, 본문이 보인 페이지)
 
-    def model(profile, eps, pages, today, briefs=None):
+    def model(profile, eps, pages, today, briefs=None, profile_lines=None):
         full = {p["slug"]: p["current"] for p in pages if p["full"]}
         asks.append(([e["id"] for e in eps], full))
         if len(asks) == 1:  # 첫 답: 요약만 본 페이지에 새 줄만 쓴다
@@ -587,7 +579,7 @@ def test_already_known_on_a_summary_only_page_does_not_hide_the_note(app, monkey
     _twenty_pages(app)
     eid = _note(app, "백업 버킷 이름은 zebra-vault-77 이다", "n1")
 
-    def model(profile, eps, pages, today, briefs=None):
+    def model(profile, eps, pages, today, briefs=None, profile_lines=None):
         blind = next(p for p in pages if not p["full"])
         return _answer(already_known=[UsedRef(episode_id=eid, type="work", slug=blind["slug"])]), None
 
@@ -604,7 +596,7 @@ def test_card_touching_a_summary_only_page_is_not_made(app, monkeypatch):
     eid = _note(app, "일회성 기록", "n1")
     seen = {}
 
-    def model(profile, eps, pages, today, briefs=None):
+    def model(profile, eps, pages, today, briefs=None, profile_lines=None):
         ref = lambda p: {"type": "work", "slug": p["slug"]}  # noqa: E731
         read = next(p for p in pages if p["full"])
         a, b, c = [p for p in pages if not p["full"]][:3]
@@ -632,7 +624,7 @@ def test_second_answer_cannot_write_a_page_the_first_answer_writes(app, monkeypa
     a, b = _note(app, "새 주제의 첫 사실", "n1"), _note(app, "새 주제의 둘째 사실", "n2")
     asks = []
 
-    def model(profile, eps, pages, today, briefs=None):
+    def model(profile, eps, pages, today, briefs=None, profile_lines=None):
         asks.append([e["id"] for e in eps])
         fresh = lambda current, ids: PageWrite(  # noqa: E731
             type="work", slug="fresh", title="새 주제", summary="s", current=current, change="추가", episode_ids=ids
@@ -658,7 +650,7 @@ def test_second_ask_is_halved_when_cut_and_its_cost_is_recorded(app, monkeypatch
     cost = Usage("fake", "m", "dream", 10, 10)
     target = {}  # 노트 → 첫 답이 가리킨 (요약만 본) 페이지
 
-    def model(profile, eps, pages, today, briefs=None):
+    def model(profile, eps, pages, today, briefs=None, profile_lines=None):
         ids = [e["id"] for e in eps]
         if not target:  # 첫 답: a·b는 요약만 본 페이지 두 장에 나눠 쓰고, c는 일회성으로 둔다
             target.update(zip((a, b), [p["slug"] for p in pages if not p["full"]][:2], strict=True))
@@ -712,6 +704,7 @@ TEXT_TABLES = (
     "memory_cards",
     "memory_runs",
     "memory_briefs",
+    "memory_profile_lines",
     "memory_standups",
 )
 

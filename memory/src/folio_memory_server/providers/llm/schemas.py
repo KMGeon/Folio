@@ -50,13 +50,42 @@ class CardProposal(BaseModel):
     payload_json: str = Field(description="카드 내용 JSON 문자열. 모양은 kind마다 정해져 있다 (지시문 참고)")
 
 
+PROFILE_LIMIT = 3000  # 나 프로필(공용 브리프) 본문 글자 수
+PROFILE_LINE_MAX = 300  # 드림이 쓰는 한 줄. 한 줄이 다른 줄을 다 밀어내지 못하게 한다
+ProfileSection = Literal["me", "preference", "correction"]
+
+
+class ProfileOp(BaseModel):
+    """나 프로필에 할 일 하나. 받을지는 pages/profile_lines.py가 노트의 출처와 세션으로 정한다."""
+
+    op: Literal["add", "revise", "support", "merge"]
+    section: ProfileSection | None = Field(default=None, description="add만: me(나) · preference(선호) · correction(교정받은 것)")
+    line_ids: list[int] = Field(default_factory=list, description="revise·support는 줄 id 하나, merge는 둘 이상. add는 빈 배열")
+    body: str | None = Field(default=None, description="add·revise·merge의 새 한 줄 (300자 이하). support는 null")
+    episode_ids: list[int] = Field(default_factory=list, description="그 말이 담긴 새 노트 id. merge는 빈 배열")
+
+
 class DreamOutput(BaseModel):
     writes: list[PageWrite]
     already_known: list[UsedRef] = Field(description="이미 페이지에 있는 사실이라 근거로만 연결할 노트")
     kept: list[int] = Field(description="일회성 기록이라 페이지에 넣지 않을 노트 id")
     held: list[int] = Field(description="확신이 없어 보류할 노트 id")
     cards: list[CardProposal]
+    profile_ops: list[ProfileOp] = Field(default_factory=list, description="나 프로필에서 고칠 줄. 없으면 빈 배열")
     summary: str
+
+
+class SeedItem(BaseModel):
+    to: Literal["profile", "rule", "drop"] = Field(description="profile(프로필 줄) · rule(지침 파일로 옮길 규칙) · drop(뺄 것)")
+    section: ProfileSection | None = Field(default=None, description="profile만: me(나) · preference(선호) · correction(교정받은 것)")
+    body: str = Field(description="profile이면 프로필에 넣을 한 줄 (300자 이하), 아니면 까닭")
+    source_ids: list[str] = Field(description="이 항목이 나온 원본 줄 번호 (예: S3, M12)")
+
+
+class ProfileSeed(BaseModel):
+    """사람이 쓴 공용 브리프를 나 프로필로 옮길 때 줄마다 갈 곳."""
+
+    items: list[SeedItem]
 
 
 def card_payload(card: CardProposal) -> dict:
@@ -106,7 +135,7 @@ class PageSplitPayload(BaseModel):
     hub_current: str | None = Field(None, max_length=MAX_CURRENT)
 
 
-BRIEF_MIN_EVIDENCE = 5  # 브리프는 서로 다른 노트 5개 이상에서 되풀이된 것만 (드림 카드)
+BRIEF_MIN_EVIDENCE = 5  # 에이전트 칸은 서로 다른 노트 5개 이상에서 되풀이된 것만 (드림 카드)
 
 
 class BriefEditPayload(BaseModel):

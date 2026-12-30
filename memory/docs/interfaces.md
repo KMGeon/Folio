@@ -15,11 +15,11 @@
 | 주소 | 하는 일 | 대신하는 것 |
 |---|---|---|
 | `GET /api/memory/brief?agent=A` | 1계층 브리프 `{shared, agent, agent_body, agent_version}`: 공용 + 그 에이전트 칸 (칸마다 ≤6,000자, `agent`가 없으면 키·토큰의 에이전트(예: `macbook`), `inject_briefs=false`면 빈 값). 토큰의 에이전트가 받아 가면 그 이름 칸이 생긴다(`memory_brief_agents`, 30일 안에 받아 간 에이전트만 목록에) | 없음 (새로) |
-| `GET /api/memory/briefs` · `PUT /api/memory/brief {scope, body, base_version?}` | 브리프 칸 전부 보기(`edited_by`: person·dream·에이전트 이름) · 칸 하나 고치기. 사람(에이전트 이름 없는 관리자 세션)은 모든 칸, **에이전트 토큰은 자기 칸만**(공용·남의 칸은 403). `base_version`이 지금 판과 다르면 `stale` | 없음 (새로) |
-| MCP `memory_brief` · `memory_brief_update {body, base_version}` | 에이전트가 자기 칸을 CLAUDE.md처럼 읽고 고친다 (server 커넥터는 `get_brief` · `update_brief`) | 없음 (새로) |
+| `GET /api/memory/briefs` · `PUT /api/memory/brief {scope, body, base_version?}` | 브리프 칸 전부 보기(`edited_by`: person·dream·에이전트 이름) · 칸 하나 고치기. 사람(에이전트 이름 없는 관리자 세션)은 모든 칸, **에이전트 토큰은 자기 칸만**(공용·남의 칸은 403). `shared`(나 프로필)는 드림이 고치고, 프로필 줄이 생긴 뒤 사람이 고치면 줄에 맞춰 다시 적는다. 3,000자에 다 들어가지 않으면 쓰지 않고 422(`detail`에 넘는 글자 수). 보기의 `scopes[].limit`이 칸마다의 한도(줄이 있는 `shared`는 3,000, 나머지는 6,000)이고, 맨 위 `limit`(6,000)은 옛 화면용이다. `base_version`이 지금 판과 다르면 `stale` | 없음 (새로) |
+| MCP `memory_brief` · `memory_brief_update {body, base_version}` | 에이전트가 자기 칸을 CLAUDE.md처럼 읽고 고친다. 브리프 받기(`inject_briefs`)가 꺼진 키에는 `/brief`처럼 빈 값을 준다 (server 커넥터는 `get_brief` · `update_brief`) | 없음 (새로) |
 | `POST /api/memory/recall` | 매 프롬프트 검색 `{query, top_k≤5, session_id, profile?, repo?, agent?}` → `[{text, page/episode, 날짜, 출처, repo, 점수}]` (같은 `repo` 가점 · `kept` 감점) | `/v3/memories/search` |
 | `POST /api/memory/related` | 기억 하나와 뜻이 가까운 기억 `{id: "page:3" | "episode:12"}` 또는 `{type, slug}`, `top_k≤20`, `profile?`, `include_evidence?` → `{source, results, profile}` (저장된 벡터 평균으로 찾는다, 바깥 모델 호출 없음) | 없음 (새로) |
-| `POST /api/memory/episodes` | 짧은 기록 저장 `{body, idempotency_key, occurred_at, session_id, profile?, repo?, agent?}` (허용 목록 무관) | `/v3/memories/add` |
+| `POST /api/memory/episodes` | 짧은 기록 저장 `{body, idempotency_key, occurred_at, session_id, profile?, repo?, agent?, origin?}` (허용 목록 무관). `origin`: `user`(사용자가 직접 말함) · `inferred`(AI의 짐작), 없으면 모름 | `/v3/memories/add` |
 | `PUT /api/sessions/{device}/{session_id}/g/{generation}/chunks/{start}` | 세션 원문 업로드 (기존 그대로 · `repo`/메타데이터로 서버가 `profile` 자동 판정) | 그대로 |
 | `GET /api/memory/pages` · `/pages/{type}/{slug}` · `/pages/{id}/history` | 페이지 보기·이력 (`profile?`, `repo?` 선택) | `/v2/memories`, `/memories/{id}/history` |
 | `GET /api/memory/usage` | 사용량 | `/api/usage` (mem0 파일 읽기) |
@@ -30,7 +30,7 @@
 | `memory_search` | `query`, `top_k(≤20)`, `profile?`, `type?`, `repo?`, `include_evidence?` | 깊은 검색. 기본은 페이지+미반영/일회성 노트 |
 | `memory_related` | `id`(검색 결과의 id) 또는 `type`+`slug`, `top_k(≤20)`, `profile?`, `repo?`, `include_evidence?` | 이 기억과 뜻이 가까운 다른 기억 |
 | `memory_page` | `type`, `slug`, `profile?` | 페이지 전체 + 최근 `history` |
-| `memory_remember` | `text`, `profile?`, `repo?` | "기억해"·"틀렸어, 이제 X" → `event` 에피소드(허용 목록 무관) + 해당 프로필 드림을 몇 분 뒤로 예약 |
+| `memory_remember` | `text`, `said_by_user?`, `profile?`, `repo?` | "기억해"·"틀렸어, 이제 X" → `event` 에피소드(허용 목록 무관) + 해당 프로필 드림을 몇 분 뒤로 예약. `said_by_user`가 참이면 `origin=user`, 거짓이면 `inferred` |
 | `memory_history` | `type`, `slug`, `profile?`, `version?` | "예전엔?" 질문 |
 | (기존) `inbox_*` | | 그대로 |
 
@@ -42,7 +42,7 @@
 
 | 훅 | 지금 | 바뀐 뒤 |
 |---|---|---|
-| `SessionStart` | 없음/안내 | `GET /api/memory/brief` (칸은 토큰의 에이전트, 이름 없는 예전 키면 `?agent=<플러그인>`) → 브리프 파일(`~/.local/state/folio-memory/brief/<agent>.md`)에 쓴다. 유저 CLAUDE.md가 `@그 파일`로 가져오면(`folio-memory brief install`) CLAUDE.md와 똑같이 들어가고, 아니면 대화에 바로 넣는다 |
+| `SessionStart` | 없음/안내 | `GET /api/memory/brief` (칸은 토큰의 에이전트, 이름 없는 예전 키면 `?agent=<플러그인>`) → AI가 스스로 읽는 자리에 쓴다: Claude Code·Antigravity는 rules 파일(`folio-profile.md`), Kimi는 `AGENTS.md`의 우리 구역. Claude Code의 CLAUDE.md가 브리프 파일을 `@경로`로 가져오면 그 길만 쓴다. Codex와, 파일에 쓸 수 없을 때는 대화에 넣는다 (자리마다의 표는 `sdk`의 `brief_file.py`) |
 | `UserPromptSubmit` | `/v3/memories/search`, 상위 5, 0.5 이상 | `POST /api/memory/recall` (`repo`·`agent` 전달), 결과에 "N일 전 · 출처" |
 | `PostToolUse` · `Stop` | 5턴마다 `/v3/memories/add` (Haiku 추출) | 세션 원문 업로드만 (허용 저장소). 추출은 서버 작업자가 |
 | MCP | `search_memories` 등 4개 | 위 MCP 도구 (`memory_remember`는 허용 목록 무관) |

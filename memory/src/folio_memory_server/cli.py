@@ -1,4 +1,4 @@
-"""folio-memory-server 명령: migrate · worker · create-key · reindex · import-mem0 · doctor · openapi."""
+"""folio-memory-server 명령: migrate · worker · create-key · reindex · import-mem0 · dream · profile-seed · doctor · openapi."""
 
 from __future__ import annotations
 
@@ -6,6 +6,7 @@ import argparse
 import json
 import logging
 import sys
+from pathlib import Path
 
 from folio_memory_server import config, container
 from folio_memory_server.admin.auth import create_key
@@ -36,9 +37,15 @@ def main(argv=None):
     d = sub.add_parser("dream", help="한 profile 드림을 지금 실행")
     d.add_argument("profile")
     d.add_argument("--include-legacy", action="store_true")
+    ps = sub.add_parser("profile-seed", help="사람이 쓴 공용 브리프를 드림이 고치는 나 프로필로 옮기기 (기본은 미리보기, 쓰기 없음)")
+    ps.add_argument("--account", help="로그인 아이디 (기본: MEMORY_DEFAULT_ACCOUNT)")
+    ps.add_argument("--plan", type=Path, help="미리보기를 이 파일에 남긴다. --apply면 이 파일에 남긴 그대로 반영한다")
+    ps.add_argument("--apply", action="store_true", help="--plan 파일을 반영한다 (모델을 다시 부르지 않는다)")
     sub.add_parser("doctor", help="저장 상태 점검 (읽기만)")
     sub.add_parser("openapi", help="OpenAPI 문서(JSON)를 표준 출력에 쓴다. 설정·DB 없이 돈다 (web 타입 생성용)")
     a = ap.parse_args(argv)
+    if a.cmd == "profile-seed" and a.apply and not a.plan:
+        ps.error("--apply에는 미리보기에서 남긴 --plan 파일이 필요합니다")
     if a.cmd == "openapi":
         from folio_memory_server.main import create_app
 
@@ -91,6 +98,25 @@ def main(argv=None):
             print(
                 json.dumps(dream.run(app, s.default_account, a.profile, include_legacy=a.include_legacy), default=str, ensure_ascii=False)
             )
+        elif a.cmd == "profile-seed":
+            from folio_memory_server.pages import profile_seed
+
+            account = a.account or s.default_account
+            try:
+                if a.apply:
+                    plan = profile_seed.read_plan(a.plan)
+                    profile_seed.apply(app, account, plan)
+                    head = "반영했습니다. 이전 판은 그대로 남아 있습니다. 계획 파일은 이제 지워도 됩니다"
+                else:
+                    plan = profile_seed.preview(app, account)
+                    head = "미리보기입니다. 아무것도 반영하지 않았습니다"
+                    if a.plan:
+                        profile_seed.write_plan(a.plan, plan)
+                        head += f" (이대로 반영: --apply --plan {a.plan})"
+                print(profile_seed.describe(plan, head))
+            except (profile_seed.SeedError, OSError) as e:  # OSError: 계획 파일을 쓸 수 없는 자리
+                print(e, file=sys.stderr)
+                return 1
         elif a.cmd == "doctor":
             from folio_memory_server.admin import doctor
 

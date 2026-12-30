@@ -239,6 +239,32 @@ class Brief(Base):
     approved_at: Mapped[datetime] = _now()
 
 
+class ProfileLine(Base):
+    """나 프로필(공용 브리프)의 줄 하나. 본문은 active 줄로 만들고, 나머지는 이력이다 (pages/profile_lines.py)."""
+
+    __tablename__ = "memory_profile_lines"
+    __table_args__ = (Index("memory_profile_lines_account", "account", "id"),)
+    id: Mapped[int] = mapped_column(BigInteger, primary_key=True)
+    account: Mapped[str]
+    section: Mapped[str]  # me · preference · correction
+    body: Mapped[str]
+    origin: Mapped[str]  # user(직접 말함) · inferred(짐작)
+    status: Mapped[str]  # candidate(후보) · active(올라감) · demoted(내려감) · replaced(바뀜) · removed(사람이 지움)
+    # 이 줄을 대신한 줄. 이 줄이 아직 active면 대신하려고 기다리는 후보다
+    replaced_by: Mapped[int | None] = mapped_column(BigInteger, ForeignKey("memory_profile_lines.id", ondelete="SET NULL"))
+    created_at: Mapped[datetime] = _now()
+    evidence_at: Mapped[datetime] = _now()  # 마지막 근거 때. 사람이 고치거나 지웠으면 그때
+
+
+class ProfileEvidence(Base):
+    """프로필 줄의 근거 노트."""
+
+    __tablename__ = "memory_profile_evidence"
+    __table_args__ = (Index("memory_profile_evidence_episode", "episode_id"),)
+    line_id: Mapped[int] = mapped_column(BigInteger, ForeignKey("memory_profile_lines.id", ondelete="CASCADE"), primary_key=True)
+    episode_id: Mapped[int] = mapped_column(BigInteger, ForeignKey("memory_episodes.id", ondelete="CASCADE"), primary_key=True)
+
+
 class BriefAgent(Base):
     """An agent that has fetched its brief: it gets its own brief scope."""
 

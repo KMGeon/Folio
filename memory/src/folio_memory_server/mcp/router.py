@@ -15,13 +15,11 @@ from folio_memory_server.admin.auth import Principal
 from folio_memory_server.ingest import chunks
 from folio_memory_server.ingest.router import add_episode
 from folio_memory_server.ingest.schemas import EpisodeIn
-from folio_memory_server.pages import briefs
-from folio_memory_server.pages.router import get_page, page_history, write_brief
+from folio_memory_server.pages.router import brief, get_page, page_history, write_brief
 from folio_memory_server.pages.schemas import BRIEF_LIMIT
 from folio_memory_server.search.router import _related, _search
 from folio_memory_server.search.schemas import RecallIn, RelatedIn
 from folio_memory_server.shared.deps import principal
-from folio_memory_server.shared.state import A
 
 router = APIRouter()
 
@@ -73,7 +71,15 @@ MCP_TOOLS = [
         "description": "'기억해', '틀렸어, 이제 X야'를 기록한다. 몇 분 뒤 드림이 페이지에 반영.",
         "inputSchema": {
             "type": "object",
-            "properties": {"text": {"type": "string"}, "profile": {"type": "string"}, "repo": {"type": "string"}},
+            "properties": {
+                "text": {"type": "string"},
+                "said_by_user": {
+                    "type": "boolean",
+                    "description": "사용자가 직접 말했거나 고쳐 준 것이면 true, AI가 정리하거나 짐작한 것이면 false",
+                },
+                "profile": {"type": "string"},
+                "repo": {"type": "string"},
+            },
             "required": ["text"],
         },
     },
@@ -93,7 +99,7 @@ MCP_TOOLS = [
     },
     {
         "name": "memory_brief",
-        "description": "이 에이전트의 브리프(세션마다 CLAUDE.md처럼 읽는 지침): 공용 칸 + 이 에이전트 칸과 그 판 번호. "
+        "description": "이 에이전트가 세션마다 읽는 브리프: 공용 칸(나 프로필: 사용자와 그 선호) + 이 에이전트 칸(지침)과 그 판 번호. "
         "memory_brief_update로 고치기 전에 읽는다.",
         "inputSchema": {"type": "object", "properties": {}},
     },
@@ -148,18 +154,23 @@ def _mcp_call(p: Principal, name: str, args: dict) -> Any:
     if name == "memory_remember":
         text = args["text"]
         key = "remember:" + chunks.sha(f"{text}|{int(time.time() // 60)}")[:32]
+        said = args.get("said_by_user")
         return add_episode(
             EpisodeIn(
-                body=text, idempotency_key=key, kind="event", profile=args.get("profile"), repo=args.get("repo"), agent=p.agent or "mcp"
+                body=text,
+                idempotency_key=key,
+                kind="event",
+                profile=args.get("profile"),
+                repo=args.get("repo"),
+                agent=p.agent or "mcp",
+                origin="user" if said is True else "inferred" if said is False else None,
             ),
             p,
         )
     if name == "memory_brief":
         if not p.agent:
             raise HTTPException(422, "이 키에는 에이전트 이름이 없어 에이전트 칸이 없습니다.")
-        with A().db.tx() as s:
-            briefs.seen(s, p.account, p.agent)
-            return briefs.for_agent(s, p.account, p.agent)
+        return brief(None, p)
     if name == "memory_brief_update":
         if not p.agent:
             raise HTTPException(422, "이 키에는 에이전트 이름이 없어 고칠 칸이 없습니다.")

@@ -67,6 +67,7 @@ def add_episode(e: EpisodeIn, p: Principal = Depends(principal)):
         repo=e.repo,
         session_id=e.session_id,
         occurred_at=e.occurred_at,
+        origin=e.origin,
     )
     if created and e.kind == "event":
         with A().db.tx() as s:

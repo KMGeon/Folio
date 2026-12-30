@@ -189,6 +189,9 @@ def _new_notes(
         first = new[fresh[0]]
         n = nth.get(fresh[0], 0)
         nth[fresh[0]] = n + 1
+        origin = _origin(note, [new[u] for u in fresh])
+        # 직접 한 말의 때는 마지막 사용자 줄의 때다. 첫 줄(먼저 나온 제안)의 때면 그사이 고친 말에 진다
+        spoken = [new[u] for u in fresh if new[u]["role"] == "user"] if origin == "user" else [first]
         out.append(
             episodes.NewEpisode(
                 profile=profile,
@@ -200,8 +203,8 @@ def _new_notes(
                 repo=first["repo"] or repo,
                 session_id=session_id,
                 line_uuids=uuids,
-                occurred_at=first["ts"],
-                origin=_origin(note, [new[u] for u in fresh]),
+                occurred_at=spoken[-1]["ts"],
+                origin=origin,
             )
         )
     return out, dropped
