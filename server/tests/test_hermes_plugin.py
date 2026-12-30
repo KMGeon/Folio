@@ -74,7 +74,7 @@ class Folio:
             raise RuntimeError("HTTP 403")
         self.calls.append((path, body, client.config))
         if path.endswith("/brief"):
-            return {"shared": "한국어로 답한다", "agent": "hermes", "agent_body": ""}
+            return {"shared": "한국어로 답한다", "agent": "home-server", "agent_body": ""}
         if path.endswith("/recall"):
             return {"results": [HIT]}
         if path.endswith("/lines"):
