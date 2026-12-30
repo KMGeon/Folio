@@ -1,6 +1,6 @@
 # 파이썬
 
-파이썬에서 기억을 저장하고 찾습니다. 다른 묶음에 기대지 않아 어디에나 붙일 수 있습니다.
+파이썬에서 기억을 저장하고 찾습니다. 다른 묶음에 기대지 않아 어디에나 붙일 수 있습니다. Python 3.10 이상이면 됩니다.
 
 ## 설치와 연결
 
@@ -9,6 +9,8 @@ python3 -m pip install "git+https://github.com/KMGeon/Folio#subdirectory=memory/
 folio-memory login --server https://folio.example.com --agent laptop
 folio-memory status
 ```
+
+설치하다 `externally-managed-environment` 오류가 나면 [가상 환경을 만듭니다](cli.md#설치).
 
 예시 주소를 내 Folio 주소로, `laptop`을 이 프로그램의 [에이전트 이름](accounts.md#에이전트-이름)으로 바꾸세요. `MemoryClient()`와 `InboxClient()`는 `login`이 저장한 접속 정보를 씁니다. 서버에 올릴 프로그램이나, 이 컴퓨터의 다른 에이전트와 이름을 다르게 할 프로그램이라면 환경 변수로 줍니다. 변수의 목록은 [명령줄](cli.md#스크립트에서-쓰기)에 있습니다.
 

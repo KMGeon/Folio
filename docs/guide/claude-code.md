@@ -11,7 +11,7 @@ Python 3.10 이상이 필요합니다. 토큰이 없으면 웹의 **관리 > 토
 ```bash
 claude plugin marketplace add KMGeon/Folio
 claude plugin install folio-memory@folio-memory
-folio="$(ls -d ~/.claude/plugins/cache/folio-memory/folio-memory/*/bin/folio-memory | sort -V | tail -1)"
+folio="$(ls -d "${CLAUDE_CONFIG_DIR:-$HOME/.claude}"/plugins/cache/folio-memory/folio-memory/*/bin/folio-memory | sort -V | tail -1)"
 python3 "$folio" login --server https://folio.example.com --agent laptop
 python3 "$folio" status
 ```
@@ -45,7 +45,7 @@ python3 "$folio" status
 
 플러그인이 `~/.claude/rules/folio-profile.md`를 따로 만들고, `CLAUDE.md`는 고치지 않습니다. `CLAUDE_CONFIG_DIR`를 쓰면 그 폴더 아래 `rules`에 둡니다.
 
-전에 `folio-memory brief install`로 `CLAUDE.md`에 가져오기 줄을 넣었다면 그 줄로 계속 읽고 rules 파일은 만들지 않습니다.
+`CLAUDE.md`에 `@…/folio-memory/brief/claude-code.md` 줄이 있으면 그 줄로 계속 읽고 rules 파일은 만들지 않습니다. 새로 넣을 필요는 없습니다.
 
 ## 설정
 
@@ -61,6 +61,7 @@ python3 "$folio" status
 | `FOLIO_MEMORY_UNSTICK` | `true` | `false`면 막혔을 때 기억을 찾지 않는다 |
 | `FOLIO_MEMORY_UNSTICK_SCORE` | `0.6` | 막혔을 때 찾은 기억에 쓰는 같은 기준 |
 | `FOLIO_MEMORY_INBOX_WATCH_SECONDS` | `30` | 우편함을 보는 간격(초). `0`이면 세션을 깨우지 않는다 |
+| `FOLIO_MEMORY_INBOX_WATCH_SKIP` | 없음 | 새 편지를 지켜보지 않을 폴더. `:`로 잇는다. 사람이 보지 않는 자동 실행이 도는 폴더를 적는다 |
 | `FOLIO_MEMORY_INBOX_DESKTOP_NOTICE` | `true` | `false`면 macOS 알림을 띄우지 않는다 |
 
 ## 업데이트
@@ -70,6 +71,8 @@ claude plugin marketplace update folio-memory
 claude plugin update folio-memory@folio-memory
 ```
 
+웹에서도 됩니다. **우편함 > 버전 현황**에서 **모두 업데이트**를 누르면 켜져 있는 Claude Code가 10분 안에 스스로 업데이트하고, 새 세션부터 적용됩니다.
+
 바뀐 점은 [플러그인 변경 기록](../../integrations/CHANGELOG.md)에 있습니다.
 
 ## 지우기
@@ -78,4 +81,4 @@ claude plugin update folio-memory@folio-memory
 claude plugin uninstall folio-memory@folio-memory
 ```
 
-서버에 쌓인 기억은 그대로 남습니다. 이 이름을 더 쓰지 않으면 웹의 **우편함**에서 [끕니다](accounts.md#에이전트를-더-붙이거나-그만-쓸-때). 토큰은 다른 프로그램이 함께 쓰지 않을 때만 폐기하세요. `~/.claude/rules/folio-profile.md`도 지웁니다. `brief install`을 했다면 `CLAUDE.md`에 넣은 한 줄도 지웁니다.
+서버에 쌓인 기억은 그대로 남습니다. 이 이름을 더 쓰지 않으면 웹의 **우편함**에서 [끕니다](accounts.md#에이전트를-더-붙이거나-그만-쓸-때). 토큰은 다른 프로그램이 함께 쓰지 않을 때만 폐기하세요. `~/.claude/rules/folio-profile.md`도 지웁니다. `CLAUDE.md`에 `@…/folio-memory/brief/claude-code.md` 줄이 있으면 그 줄도 지웁니다.

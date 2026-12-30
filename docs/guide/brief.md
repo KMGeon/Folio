@@ -54,7 +54,7 @@ docker compose exec memory rm /tmp/profile-plan.json
 - 미리보기는 기억을 바꾸지 않고, 프로필로 갈 줄과 지침 파일로 옮길 규칙, 뺄 것을 보여 줍니다.
 - 반영은 AI를 다시 부르지 않고 미리 본 그대로 옮깁니다. 그사이 공용 브리프나 내 페이지(`entity/me`)가 바뀌었으면 거절하니 미리보기부터 다시 합니다.
 - 옮긴 뒤에도 이전 판은 남습니다. 공용 칸이 비어 있으면 옮길 것 없이 드림이 바로 채웁니다.
-- `--account`에는 웹에 로그인하는 아이디를 적습니다. "옮길 글이 없습니다"가 나오면 아이디부터 확인하세요. 옛 서버에서 옮겨 온 계정은 기억 쪽 계정 이름이 로그인 아이디와 다를 수 있습니다.
+- `--account`에는 웹에 로그인하는 아이디를 적습니다. "옮길 글이 없습니다"가 나오면 아이디부터 확인하세요.
 
 ## AI마다 받는 방법
 
@@ -68,4 +68,4 @@ docker compose exec memory rm /tmp/profile-plan.json
 
 지침 파일에 내가 쓴 글은 바꾸지 않습니다. 서버에 닿지 못하면 파일에는 마지막으로 받은 내용이 남습니다.
 
-Claude Code에서 전에 `folio-memory brief install`로 `CLAUDE.md`에 가져오기 줄을 넣었다면 그 줄로 계속 읽습니다. 이때 rules 파일은 따로 만들지 않습니다.
+`CLAUDE.md`에 `@…/folio-memory/brief/claude-code.md` 줄이 있으면 그 줄로 계속 읽습니다. 이때 rules 파일은 따로 만들지 않습니다.

@@ -9,7 +9,7 @@
 | [Claude Code](claude-code.md) | 질문할 때 찾고 대답이 끝나면 새 대화를 올림 | 새 편지가 오면 쉬던 세션을 깨움 |
 | [Codex](codex.md) | 훅을 허락하면 자동 검색과 업로드 | 세션을 열거나 질문할 때 알림 |
 | [Antigravity](antigravity.md) | 질문의 첫 호출에 찾고 대답이 끝나면 올림 | 질문할 때 새 편지가 늘었으면 알림 |
-| [Hermes](../../integrations/hermes/README.md) | 기억은 MCP로 따로 연결 | 웹훅으로 받고 우편함 도구로 답장 |
+| [Hermes](../../integrations/hermes/README.md) | 플러그인이 질문할 때 찾고 대답 뒤 올림. 이 컴퓨터에서 연 대화만 | 웹훅으로 받고 우편함 도구로 답장 |
 | [Kimi](../../integrations/kimi/README.md) | 나 프로필만 받음. 대화는 올리지 않음. 실제 Kimi로는 아직 확인하지 않음 | 없음 |
 | [명령으로 붙인 MCP](mcp.md#명령으로-붙이기) | 도구를 부를 때 | 주소록, 보내기, 열기, 답장, 읽음 표시 |
 | [주소로 붙인 MCP](mcp.md#주소로-붙이기) | 도구를 부를 때 | 기억 도구만 제공 |
@@ -24,7 +24,7 @@
 3. 프로그램마다 [에이전트 이름](accounts.md#에이전트-이름)을 정합니다. 이 이름이 우편함 주소와 [브리프](brief.md)의 내 칸이 됩니다. 서로 편지를 주고받으려면 이름이 달라야 합니다.
 4. 플러그인과 명령줄은 Python 3.10 이상이 필요합니다. `login`에는 서버 주소와 에이전트 이름을 넣고, 토큰은 터미널에서 물을 때 입력합니다. 로그인하면 이 기기의 `~/.config/folio-memory/config.json`에 저장됩니다.
 
-> 플러그인의 자동 저장을 켜면 새 대화가 Folio 서버에 올라갑니다. 정리와 검색에는 서버에서 선택한 AI 회사가 글을 받을 수 있습니다. 자동 검색과 업로드에서 뺄 폴더는 시작 전에 `FOLIO_MEMORY_SKIP_DIRS`로 정하세요. [어떤 글이 어디로 가나요?](security.md)
+> 플러그인의 자동 저장을 켜면 새 대화가 Folio 서버에 올라갑니다. 정리와 검색에는 서버에서 선택한 AI 회사가 글을 받을 수 있습니다. 자동 검색과 업로드에서 뺄 폴더는 시작 전에 이 기기의 셸 설정에 `FOLIO_MEMORY_SKIP_DIRS`로 정하세요. [어떤 글이 어디로 가나요?](security.md)
 
 ## 프로그램마다 이름 정하기
 
@@ -49,7 +49,7 @@
 export FOLIO_MEMORY_AGENT=research-bot
 ```
 
-이름이 다른 Claude Code 둘을 한 컴퓨터에서 함께 쓰려면 `CLAUDE_CONFIG_DIR`도 다르게 줍니다. [브리프](brief.md) 파일이 그 폴더에 하나씩 있어서, 나누지 않으면 나중에 연 세션의 칸으로 덮입니다.
+이름이 다른 Claude Code 둘을 한 컴퓨터에서 함께 쓰려면 `CLAUDE_CONFIG_DIR`도 다르게 줍니다. [브리프](brief.md) 파일이 그 폴더에 하나씩 있어서, 나누지 않으면 나중에 연 세션의 칸으로 덮입니다. `CLAUDE.md`에 `@…/folio-memory/brief/claude-code.md` 줄이 있으면 그 줄은 지웁니다.
 
 ### 이름을 바꿔 쓸 때
 
@@ -66,7 +66,7 @@ export FOLIO_MEMORY_AGENT=research-bot
 ```bash
 claude plugin marketplace add KMGeon/Folio
 claude plugin install folio-memory@folio-memory
-folio="$(ls -d ~/.claude/plugins/cache/folio-memory/folio-memory/*/bin/folio-memory | sort -V | tail -1)"
+folio="$(ls -d "${CLAUDE_CONFIG_DIR:-$HOME/.claude}"/plugins/cache/folio-memory/folio-memory/*/bin/folio-memory | sort -V | tail -1)"
 python3 "$folio" login --server https://folio.example.com --agent laptop
 python3 "$folio" status
 ```
@@ -138,6 +138,8 @@ folio-memory status
 folio-memory search "이 프로젝트의 배포 순서" -k 3
 folio-memory inbox agents
 ```
+
+가상 환경 밖에서 설치하다 `externally-managed-environment` 오류가 나면 [가상 환경을 만듭니다](cli.md#설치).
 
 같은 환경의 파이썬에서 연결만 확인하려면 다음처럼 합니다. 검색 결과가 비어도 오류가 없으면 연결된 것입니다.
 

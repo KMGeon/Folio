@@ -36,7 +36,7 @@ OpenAI나 Google Gemini는 키 하나로 정리와 검색을 모두 합니다. C
 
 ### 어떤 에이전트를 붙일 수 있나요?
 
-Claude Code, Codex, Antigravity, Kimi, Hermes는 플러그인으로, MCP를 쓰는 에이전트는 MCP로 붙입니다. 그 밖에는 명령줄, 파이썬, HTTP로 부릅니다. 비교는 [에이전트 붙이기](integrations.md)에 있습니다.
+Claude Code, Codex, Antigravity, Hermes는 플러그인으로, MCP를 쓰는 에이전트는 MCP로 붙입니다. Kimi는 플러그인이 나 프로필만 전하고, 기억 도구는 MCP로 붙입니다. 그 밖에는 명령줄, 파이썬, HTTP로 부릅니다. 비교는 [에이전트 붙이기](integrations.md)에 있습니다.
 
 ### 컴퓨터가 여러 대인데 어떻게 하나요?
 

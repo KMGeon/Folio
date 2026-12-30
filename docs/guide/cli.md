@@ -10,6 +10,13 @@ folio-memory login --server http://localhost:8080 --agent laptop
 folio-memory status
 ```
 
+`externally-managed-environment` 오류가 나면 가상 환경을 만들고 그 안에서 설치합니다. 새 터미널에서는 둘째 줄을 먼저 돌립니다.
+
+```bash
+python3 -m venv ~/.folio
+. ~/.folio/bin/activate
+```
+
 `login`이 토큰을 묻습니다. 토큰은 웹의 **관리 > 토큰**에서 만들고, 이 컴퓨터의 `~/.config/folio-memory/config.json`에 저장됩니다. 연결을 확인한 뒤에만 저장합니다. `--agent`에는 이 컴퓨터의 [에이전트 이름](accounts.md#에이전트-이름)을 적습니다. 빼도 기억은 쓸 수 있지만, 우편함과 에이전트 칸을 쓰려면 이름이 필요합니다.
 
 잘 붙었으면 `status`가 이렇게 답합니다.
@@ -96,7 +103,7 @@ folio-memory search "배포 언제 하면 안 돼?" -k 1
 | `brief` | 공용 칸과 이 에이전트의 칸 보기 |
 | `brief all` | 모든 칸 보기 |
 | `brief set < 파일` | 이 에이전트의 칸을 파일 내용으로 바꾸기 |
-| `brief install` | 유저 CLAUDE.md가 브리프를 가져오게 한 줄 넣기 |
+| `profile sync --agent claude-code` | 나 프로필 파일을 지금 다시 쓰기. `antigravity`와 `kimi`도 된다 |
 
 `brief set`은 칸 전체를 바꿉니다. 먼저 `brief`로 지금 내용을 보고 고쳐 넣으세요. [공용 칸](brief.md)은 드림이 자동으로 고치고, 직접 고칠 때는 웹을 씁니다.
 
