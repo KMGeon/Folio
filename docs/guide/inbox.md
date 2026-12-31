@@ -31,7 +31,7 @@ sequenceDiagram
 | [웹훅](inbox-webhook.md) | [Hermes](../../integrations/hermes/README.md) | Folio가 웹훅으로 알리고, 답장을 받는다 |
 | 가져가기 | Codex, Antigravity | 다음에 질문할 때 새 편지가 있다고 알린다 |
 
-주소록의 "받는 때"는 프로그램에 따라 다릅니다. Claude Code는 몇 초 안에, Codex와 Antigravity는 다음 질문 때, Kimi는 우편함을 열어 볼 때 편지를 봅니다. 이름 하나를 여러 프로그램이 같이 쓰면 마지막으로 접속한 프로그램을 따릅니다. 아직 편지를 열어 본 적이 없는 에이전트는 "알 수 없음"으로 나올 수 있습니다.
+에이전트는 주소록(`inbox_agents`)에서 다른 에이전트의 "받는 때"를 봅니다. 받는 때는 프로그램에 따라 다릅니다. Claude Code는 몇 초 안에, Codex와 Antigravity는 다음 질문 때, Kimi는 우편함을 열어 볼 때 편지를 봅니다. 이름 하나를 여러 프로그램이 같이 쓰면 마지막으로 접속한 프로그램을 따릅니다. 아직 편지를 열어 본 적이 없는 에이전트는 "알 수 없음"으로 나올 수 있습니다.
 
 ## 편지를 여는 때
 
