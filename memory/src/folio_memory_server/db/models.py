@@ -84,6 +84,7 @@ class RawLine(Base):
     __table_args__ = (
         UniqueConstraint("account", "session_id", "line_uuid"),
         Index("memory_raw_lines_session", "account", "session_id", "id"),
+        Index("memory_raw_lines_when", func.coalesce(column("ts"), column("received_at"))),  # 줄의 시각으로 하루를 찾는다 (0025)
     )
     id: Mapped[int] = mapped_column(BigInteger, primary_key=True)
     account: Mapped[str]
@@ -298,6 +299,33 @@ class Standup(Base):
     model: Mapped[str | None]
     generated_at: Mapped[datetime] = _now()
     edited_at: Mapped[datetime | None]
+
+
+class Worklog(Base):
+    """대화 원문을 AI가 읽어 정리한 하루(day) 또는 주(week) 한 판. 칸마다 따로 만든다 (worklog/)."""
+
+    __tablename__ = "memory_worklogs"
+    __table_args__ = (UniqueConstraint("account", "profile", "span", "day", name="memory_worklogs_day"),)
+    id: Mapped[int] = mapped_column(BigInteger, primary_key=True)
+    account: Mapped[str]
+    profile: Mapped[str] = mapped_column(PROFILE)
+    span: Mapped[str]  # day · week
+    day: Mapped[date] = mapped_column(Date)  # 그날. 주는 월요일
+    read: Mapped[dict[str, Any]] = mapped_column(server_default=text("'{}'"))  # 대화 id → 읽은 마지막 줄 id. 주는 비어 있다
+    pieces: Mapped[list[dict[str, Any]]] = mapped_column(JSONB(), server_default=text("'[]'"))  # 대화별 조각. 주는 비어 있다
+    # 한 일과 요약. 아직이거나 비웠으면 NULL이다 (JSON의 null로 적지 않는다)
+    body: Mapped[dict[str, Any] | None] = mapped_column(JSONB(none_as_null=True))
+    stale: Mapped[bool] = mapped_column(server_default=text("true"))  # body가 지금의 조각(주는 지금의 하루들)으로 만든 것이 아니다
+    model: Mapped[str | None]
+    generated_at: Mapped[datetime | None]  # body를 쓴 때
+
+
+class WorklogSince(Base):
+    """설치에 한 줄(id=1). 한 일 정리를 켠 때이고, 그 전의 날은 저절로 정리하지 않는다."""
+
+    __tablename__ = "memory_worklog_since"
+    id: Mapped[int] = mapped_column(SmallInteger, primary_key=True, server_default=text("1"))
+    since: Mapped[datetime] = _now()
 
 
 class Chunk(Base):
