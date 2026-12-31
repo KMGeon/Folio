@@ -1,11 +1,8 @@
-import re
 from typing import Literal, Self
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 from pydantic import SecretStr, field_validator, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
-
-_PROFILE = re.compile(r"^[a-z0-9][a-z0-9-]{0,39}$")  # memory's profile_name rule
 
 DEFAULT_TIMEZONE = "Asia/Seoul"
 
@@ -57,10 +54,6 @@ class Settings(BaseSettings):
     # public site strips, so it cannot be forged over the internet. Empty = the signal is off.
     tailnet_signal_map: str = ""
 
-    # mem0 compatibility layer (mem0_compat, deprecated): which memory profile an add or a search
-    # of a mem0 agent_id goes to, as JSON {"hermes": "personal"}. A token's profile lock always wins.
-    mem0_compat_profiles: dict[str, str] = {}
-
     # The machines and their scheduled jobs (jobs/catalog.py, example: server/jobs.example.toml).
     # Empty = only the jobs inside folio-server.
     folio_jobs_file: str = ""
@@ -90,14 +83,6 @@ class Settings(BaseSettings):
         if code and len(code) < 16:
             raise ValueError("FOLIO_SETUP_CODE: 16자 이상이어야 합니다")
         return SecretStr(code)
-
-    @field_validator("mem0_compat_profiles")
-    @classmethod
-    def _profiles_are_profile_names(cls, v: dict[str, str]) -> dict[str, str]:
-        bad = [p for p in v.values() if not _PROFILE.match(p)]
-        if bad:
-            raise ValueError(f"MEM0_COMPAT_PROFILES: not a profile name: {', '.join(bad)}")
-        return v
 
     @model_validator(mode="after")
     def _google_is_whole_or_absent(self) -> Self:

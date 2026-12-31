@@ -12,8 +12,8 @@ from folio_server.db.engine import sqlalchemy_url
 from folio_server.db.migrate import current_revision, head_revision, migrate
 from folio_server.db.models import SCHEMA, Base
 
-# 서재를 없앤 뒤에도 표와 글은 남겨 둔다: 이미 돌고 있는 서버의 자료를 지우지 않는다. 읽는 코드는 없다.
-LEFT_BEHIND = {"library_docs"}
+# 없앤 기능(서재, mem0 호환 경로)의 표: 이미 돌고 있는 서버의 자료를 지우지 않는다. 읽는 코드는 없다.
+LEFT_BEHIND = {"library_docs", "mem0_events", "mem0_compat_calls"}
 
 
 def _ignore(obj, name, type_, reflected, compare_to):

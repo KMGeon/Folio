@@ -1,4 +1,4 @@
-import { formatUntil } from "@/lib/format";
+import { formatUntil, wallClock } from "@/lib/format";
 import type { JobMark, JobMarkStatus, JobTimeline, JobTimelineSpan } from "@/lib/api/types";
 
 import { formatDuration, runNote } from "./job-stats";
@@ -44,12 +44,11 @@ export function across(at: number, win: TimeWindow): number {
 
 const HOUR = 3_600_000;
 const DAY = 24 * HOUR;
-// Korea keeps one offset all year, so its clock is plain arithmetic.
-const KST = 9 * HOUR;
 const WEEKDAYS = "일월화수목금토";
 
-function koreanClock(at: number) {
-  const date = new Date(at + KST);
+/** Month, day and time of a moment already read off the server's clock (`wallClock`). */
+function clockParts(wall: number) {
+  const date = new Date(wall);
   return {
     month: date.getUTCMonth() + 1,
     day: date.getUTCDate(),
@@ -59,14 +58,25 @@ function koreanClock(at: number) {
   };
 }
 
+/**
+ * When the server's clock shows `wall`: the first time where it shows it twice (clocks going back),
+ * and the moment the clock jumps where it skips it (in some zones the day starts at 01:00 once a year).
+ */
+function momentOf(wall: number): number {
+  const [before, after] = [wall - DAY, wall + DAY].map((near) => wallClock(near) - near);
+  const shown = [wall - before, wall - after].filter((at) => wallClock(at) === wall);
+  return shown.length ? Math.min(...shown) : wall - before;
+}
+
 const two = (n: number) => String(n).padStart(2, "0");
 
-/** "오늘 15:15", "내일 04:30", "어제 21:15", otherwise "11/23 (월) 04:00"; Korean time. */
+/** "오늘 15:15", "내일 04:30", "어제 21:15", otherwise "11/23 (월) 04:00"; on the server's clock. */
 export function formatSlot(iso: string | null | undefined, now: number = Date.now()): string {
   const at = iso ? Date.parse(iso) : Number.NaN;
   if (Number.isNaN(at)) return "-";
-  const clock = koreanClock(at);
-  const days = Math.floor((at + KST) / DAY) - Math.floor((now + KST) / DAY);
+  const wall = wallClock(at);
+  const clock = clockParts(wall);
+  const days = Math.floor(wall / DAY) - Math.floor(wallClock(now) / DAY);
   const day =
     days === 0 ? "오늘" : days === 1 ? "내일" : days === -1 ? "어제" : `${clock.month}/${clock.day} (${clock.weekday})`;
   return `${day} ${two(clock.hour)}:${two(clock.minute)}`;
@@ -77,7 +87,7 @@ export interface Tick {
   /** Where it sits across the picture, 0 to 1. */
   left: number;
   label: string;
-  /** Midnight in Korea: the day changes here. */
+  /** Midnight on the server's clock: the day changes here. */
   midnight: boolean;
   /** False when its words would run off an edge or into the "지금" label. */
   labeled: boolean;
@@ -85,15 +95,18 @@ export interface Tick {
 
 const NOW_LABEL = 30; // px the "지금" label takes
 
-/** Clock marks along the top, in Korean time: hours for a day, days for a week; fewer where it is narrow. */
+/** Clock marks along the top, on the server's clock: hours for a day, days for a week; fewer where it is narrow. */
 export function ticks(win: TimeWindow, span: JobTimelineSpan, width: number): Tick[] {
   const narrow = width < 560;
   const step = (span === "week" ? (narrow ? 48 : 24) : narrow ? 6 : 3) * HOUR;
   const nowX = across(win.now, win) * width;
   const out: Tick[] = [];
-  // The first whole step of the Korean clock inside the window.
-  for (let at = Math.ceil((win.from + KST) / step) * step - KST; at <= win.until; at += step) {
-    const clock = koreanClock(at);
+  // Whole steps of the clock on the wall: a day is 23 or 25 hours long when the clocks change.
+  for (let wall = Math.floor(wallClock(win.from) / step) * step; ; wall += step) {
+    const at = momentOf(wall);
+    if (at > win.until) break;
+    if (at < win.from) continue;
+    const clock = clockParts(wall);
     const midnight = clock.hour === 0;
     const dated = midnight || span === "week";
     const half = (dated ? 66 : 28) / 2;

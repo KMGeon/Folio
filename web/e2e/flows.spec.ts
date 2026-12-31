@@ -99,7 +99,7 @@ test.describe("기억", () => {
     await open(page, "/memories");
     const list = page.getByRole("region", { name: "기억 목록" }).getByRole("listitem");
     await expect(list).toHaveCount(24);
-    await pick(page, page.getByRole("combobox", { name: "종류" }), "사건");
+    await pick(page, page.getByRole("combobox", { name: "종류" }), "직접 남긴 기억");
     await expect(page).toHaveURL(/kind=event/);
     await expect(list).toHaveCount(6);
     await list.first().getByRole("button").click();
@@ -122,9 +122,9 @@ test.describe("기억", () => {
     await page.keyboard.press("Enter");
     await expect(page.getByRole("option", { name: "모든 종류" })).toBeFocused();
     await page.keyboard.press("ArrowDown");
-    await expect(page.getByRole("option", { name: "노트" })).toBeFocused();
+    await expect(page.getByRole("option", { name: "뽑은 기억" })).toBeFocused();
     await page.keyboard.press("Enter");
-    await expect(page.getByRole("combobox", { name: "종류" })).toContainText("노트");
+    await expect(page.getByRole("combobox", { name: "종류" })).toContainText("뽑은 기억");
     await expect(page.getByRole("combobox", { name: "종류" })).toBeFocused();
   });
 });

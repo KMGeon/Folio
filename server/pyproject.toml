@@ -5,6 +5,8 @@ description = "Folio 바깥 문: 로그인·토큰·우편함·작업, /memory/*
 requires-python = ">=3.12"
 dependencies = [
     "fastapi",
+    "starlette>=0.40",
+    "pydantic>=2",
     "uvicorn[standard]",
     "httpx",
     "pydantic-settings",

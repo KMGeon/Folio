@@ -65,7 +65,7 @@ def test_sends_reply_with_token_from_env_file(mcp, monkeypatch):
         seen["url"] = req.full_url
         seen["auth"] = req.get_header("Authorization")
         seen["body"] = json.loads(req.data)
-        return _Resp(json.dumps({"id": 5, "from_agent": "hermes", "to_agent": "claude-code"}).encode())
+        return _Resp(json.dumps({"id": 5, "from_agent": "home-server", "to_agent": "claude-code"}).encode())
 
     monkeypatch.setattr(mcp.urllib.request, "urlopen", fake_urlopen)
     out = _call(mcp, {"to": "claude-code", "body": "받았습니다", "reply_to": 4})["result"]
@@ -119,12 +119,12 @@ def test_address_book_tool_returns_the_directory(mcp, monkeypatch):
 
     def fake_urlopen(req, timeout):
         seen["method"], seen["url"], seen["data"] = req.get_method(), req.full_url, req.data
-        return _Resp(json.dumps({"you": "hermes", "rules": [], "agents": [{"name": "me"}]}).encode())
+        return _Resp(json.dumps({"you": "home-server", "rules": [], "agents": [{"name": "me"}]}).encode())
 
     monkeypatch.setattr(mcp.urllib.request, "urlopen", fake_urlopen)
     out = mcp.handle({"jsonrpc": "2.0", "id": 9, "method": "tools/call", "params": {"name": "inbox_agents", "arguments": {}}})["result"]
     assert out["isError"] is False
-    assert json.loads(out["content"][0]["text"])["you"] == "hermes"
+    assert json.loads(out["content"][0]["text"])["you"] == "home-server"
     assert (seen["method"], seen["url"], seen["data"]) == ("GET", "https://folio.test/mcp/inbox/agents", None)
 
 
@@ -166,7 +166,7 @@ def test_schema_and_valid_limits(mcp, monkeypatch):
 
     def accept(method, path, data):
         assert data == {"to": "codex", "body": "가" * 16_000, "payload": {}}
-        return True, {"id": 1, "from_agent": "hermes", "to_agent": "codex"}
+        return True, {"id": 1, "from_agent": "home-server", "to_agent": "codex"}
 
     monkeypatch.setattr(mcp, "_request", accept)
     assert not _call(mcp, {"to": " codex ", "body": "가" * 16_000})["result"]["isError"]
@@ -175,7 +175,7 @@ def test_schema_and_valid_limits(mcp, monkeypatch):
 def test_stdio_stays_available_after_bad_input_and_unexpected_responses(mcp, monkeypatch):
     monkeypatch.setenv("FOLIO_BASE_URL", "https://folio.example.com")
     monkeypatch.setenv("FOLIO_INBOX_TOKEN", "example-token")
-    replies = iter([b"<html>", b"{}", b'{"you":"hermes","agents":[],"rules":[]}'])
+    replies = iter([b"<html>", b"{}", b'{"you":"home-server","agents":[],"rules":[]}'])
     monkeypatch.setattr(mcp.urllib.request, "urlopen", lambda *a, **kw: _Resp(next(replies)))
     send = {"name": "inbox_send", "arguments": {"to": "codex", "body": "한글"}}
     params = [["invalid"], {"name": []}, {"name": "inbox_agents", "arguments": ["extra"]}, send, send, {"name": "inbox_agents"}]

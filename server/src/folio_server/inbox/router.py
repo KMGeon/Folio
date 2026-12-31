@@ -194,7 +194,7 @@ async def _recipient(request: Request, account_id: str, to: str) -> str:
 
 
 def _tailnet_ok(p: Principal) -> bool:
-    """Tailscale addresses reach the owner's home machines: only admin accounts may post there."""
+    """Tailscale addresses reach machines at home: only admin accounts may post there."""
     return permits(p.role, "system:manage")
 
 
