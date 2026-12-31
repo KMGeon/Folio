@@ -96,6 +96,11 @@ describe("AgentPanel", () => {
     expect(connection()).toEqual({ "마지막 접속": "기록 없음", 도구: "모름", "마지막으로 쓴 토큰": "기록 없음" });
   });
 
+  test.each(["cli", "mcp"])("%s is how a request was made, not the program: it stays unknown", (tool) => {
+    setup("laptop", { tool });
+    expect(connection()).toMatchObject({ 도구: "모름" });
+  });
+
   test("switching off asks first, then posts to the agent's retire address", async () => {
     http.mockResolvedValue({ name: "research-bot", retired: true });
     const props = setup("research-bot");

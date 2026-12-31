@@ -62,9 +62,15 @@ export function recipients(agents: InboxAgent[]): InboxAgent[] {
 /** Tools any program may use: they do not tell which one the agent is. */
 const SHARED_TOOLS = new Set(["cli", "mcp"]);
 
-/** The program an agent runs in: what it last said (`X-Agent-Tool`), else a guess from its name. */
+/** The program an agent said it runs in (`X-Agent-Tool`). Null when it never said, or only used a shared tool. */
+export function saidProgram({ tool }: { tool?: string | null }): string | null {
+  return tool && !SHARED_TOOLS.has(tool) ? tool : null;
+}
+
+/** The program an agent runs in: what it said, else a guess from its name. */
 export function programOf({ name, tool }: { name: string; tool?: string | null }): string | null {
-  if (tool && !SHARED_TOOLS.has(tool)) return tool;
+  const said = saidProgram({ tool });
+  if (said) return said;
   const words = name.toLowerCase();
   if (words.includes("hermes")) return "hermes";
   if (words.includes("codex")) return "codex";
@@ -74,7 +80,7 @@ export function programOf({ name, tool }: { name: string; tool?: string | null }
 
 /** True when only the words of its name tell the program: good for a suggestion, not to be shown as a fact. */
 export function isProgramGuess(agent: { name: string; tool?: string | null }): boolean {
-  return programOf(agent) !== null && programOf({ ...agent, name: "" }) === null;
+  return saidProgram(agent) === null && programOf(agent) !== null;
 }
 
 /** The ways a letter can reach an agent. */

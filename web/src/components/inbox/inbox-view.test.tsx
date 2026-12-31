@@ -206,11 +206,13 @@ describe("InboxView", () => {
   test("the address book tells when each agent was last here and what it runs in", () => {
     const seen = new Date(Date.now() - 2 * 3_600_000).toISOString();
     state.agents = query({
-      agents: [agent({ name: "laptop", token_count: 0, last_seen_at: seen, tool: "claude-code" }), agent({ name: "home-server", token_count: 0 })],
+      agents: [agent({ name: "laptop", token_count: 0, last_seen_at: seen, tool: "claude-code" }), agent({ name: "home-server", token_count: 0 }), agent({ name: "research-bot", last_seen_at: seen, tool: "cli" })],
       links: [],
     });
     setup();
     expect(within(book()).getByRole("button", { name: "laptop" })).toHaveTextContent("2시간 전 · claude-code");
+    // The command line runs beside any program: it does not say which one the agent is.
+    expect(within(book()).getByRole("button", { name: "research-bot" })).not.toHaveTextContent("cli");
     expect(within(book()).getByRole("button", { name: "home-server" })).toHaveTextContent("접속 기록 없음");
   });
 

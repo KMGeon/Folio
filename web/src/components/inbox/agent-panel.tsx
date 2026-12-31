@@ -5,7 +5,7 @@ import { FileText, X } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { isRegistered, type InboxAgent, type InboxMessage } from "@/lib/api/inbox";
-import { READ_VIA_LABELS, RECEIVE_HINTS, RECEIVE_LABELS, isProgramGuess, lastReadVia, lastSeen, suggestStyle } from "@/lib/inbox/letters";
+import { READ_VIA_LABELS, RECEIVE_HINTS, RECEIVE_LABELS, isProgramGuess, lastReadVia, lastSeen, saidProgram, suggestStyle } from "@/lib/inbox/letters";
 import { formatDateTime, formatNumber, formatRelative } from "@/lib/format";
 
 import { AgentMark } from "./agent-avatar";
@@ -32,7 +32,7 @@ function Connection({ agent }: { agent: InboxAgent }) {
       <dt className="text-fg-muted">마지막 접속</dt>
       <dd className="text-fg tabular-nums">{seen ? <time dateTime={seen} title={formatDateTime(seen)}>{formatRelative(seen)}</time> : "기록 없음"}</dd>
       <dt className="text-fg-muted">도구</dt>
-      <dd className="break-words text-fg">{agent.tool ?? "모름"}</dd>
+      <dd className="break-words text-fg">{saidProgram(agent) ?? "모름"}</dd>
       <dt className="text-fg-muted">마지막으로 쓴 토큰</dt>
       <dd className="break-words text-fg">{agent.last_token ?? "기록 없음"}</dd>
       {agent.token_count > 0 ? (

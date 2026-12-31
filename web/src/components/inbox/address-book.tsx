@@ -6,7 +6,7 @@ import type { ReactNode } from "react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { isRegistered, type InboxAgent } from "@/lib/api/inbox";
-import { lastSeen, type InboxSummary } from "@/lib/inbox/letters";
+import { lastSeen, saidProgram, type InboxSummary } from "@/lib/inbox/letters";
 import { formatNumber, formatRelative } from "@/lib/format";
 import { cn } from "@/lib/utils";
 
@@ -80,7 +80,7 @@ function Row({
 function agentLine(a: InboxAgent): string {
   if (!isRegistered(a)) return LEFT.title;
   const seen = lastSeen(a);
-  const about = a.role || a.tool;
+  const about = a.role || saidProgram(a);
   return `${seen ? formatRelative(seen) : "접속 기록 없음"}${about ? ` · ${about}` : ""}`;
 }
 
