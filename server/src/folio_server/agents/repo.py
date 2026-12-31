@@ -5,10 +5,11 @@ from __future__ import annotations
 import uuid
 from dataclasses import dataclass
 
-from sqlalchemy import func, select, update
+from sqlalchemy import case, func, or_, select, update
 from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from folio_server.agents.tools import NOT_A_PROGRAM
 from folio_server.db.models import Agent
 from folio_server.shared.rows import plain
 
@@ -68,7 +69,10 @@ async def set_retired(s: AsyncSession, account_id: str, name: str, retired: bool
 
 
 async def touch(s: AsyncSession, account_id: str, name: str, token_id: str | None, tool: str | None) -> None:
+    """`tool` stays as it was when the request does not say which program it came from and the row already knows."""
     values: dict = {"last_seen_at": func.now(), "last_token_id": uuid.UUID(token_id) if token_id else None}
-    if tool is not None:
+    if tool in NOT_A_PROGRAM:
+        values["tool"] = case((or_(Agent.tool.is_(None), Agent.tool.in_(NOT_A_PROGRAM)), tool), else_=Agent.tool)
+    elif tool is not None:
         values["tool"] = tool
     await s.execute(update(Agent).where(*_is(account_id, name)).values(**values))

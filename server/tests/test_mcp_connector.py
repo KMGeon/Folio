@@ -72,7 +72,7 @@ async def test_search_calls_recall_as_the_token(client, token, memory):
             },
         )
     )
-    res = await _call(client, token, "search_memories", {"query": " python tooling ", "limit": 99, "agent_id": "folio"})
+    res = await _call(client, token, "search_memories", {"query": " python tooling ", "limit": 99, "repo": "folio"})
     assert res["isError"] is False
     text = res["content"][0]["text"]
     assert "1. [Tooling] Uses uv for Python (folio, 2026-12-01)" in text
@@ -130,16 +130,37 @@ async def test_search_empty_and_failure(client, token, memory):
 
 async def test_add_writes_an_episode(client, token, memory):
     route = memory.post(f"{MEM}/episodes").mock(return_value=httpx.Response(200, json={"id": 1, "created": True, "profile": "personal"}))
-    res = await _call(client, token, "add_memory", {"text": "We deploy with blue-green.", "agent_id": "folio"})
+    res = await _call(client, token, "add_memory", {"text": "We deploy with blue-green.", "repo": "folio"})
     assert res == {"content": [{"type": "text", "text": "Saved."}], "isError": False}
     body = json.loads(route.calls.last.request.content)
     assert body["body"] == "We deploy with blue-green." and body["repo"] == "folio"
     assert body["kind"] == "event" and body["agent"] == "claude-connector"
     assert body["idempotency_key"].startswith("mcp:")
     # The same fact twice is the same episode.
-    await _call(client, token, "add_memory", {"text": "We deploy with blue-green.", "agent_id": "folio"})
+    await _call(client, token, "add_memory", {"text": "We deploy with blue-green.", "repo": "folio"})
     assert json.loads(route.calls.last.request.content)["idempotency_key"] == body["idempotency_key"]
     assert (await _call(client, token, "add_memory", {"text": "  "}))["isError"] is True
+
+
+async def test_the_repository_is_repo_and_the_older_name_still_works(client, token, memory):
+    recall = memory.post(f"{MEM}/recall").mock(return_value=httpx.Response(200, json={"results": []}))
+    episodes = memory.post(f"{MEM}/episodes").mock(return_value=httpx.Response(200, json={"id": 1}))
+    for args, want in (
+        ({"repo": "folio"}, "folio"),
+        ({"agent_id": "folio"}, "folio"),
+        ({"repo": "folio", "agent_id": "other"}, "folio"),
+        ({"repo": " ", "agent_id": "folio"}, "folio"),
+        ({}, None),
+    ):
+        await _call(client, token, "search_memories", {"query": "x", **args})
+        await _call(client, token, "add_memory", {"text": "x", **args})
+        for route in (recall, episodes):
+            request = route.calls.last.request
+            assert json.loads(request.content).get("repo") == want, args
+            assert request.headers["x-folio-agent"] == "laptop"  # neither says which agent this is
+    tools = {t["name"]: t["inputSchema"]["properties"] for t in (await _rpc(client, token, "tools/list")).json()["result"]["tools"]}
+    for name in ("search_memories", "add_memory"):
+        assert "repo" in tools[name] and "agent_id" not in tools[name]
 
 
 async def test_add_says_who_said_it(client, token, memory):

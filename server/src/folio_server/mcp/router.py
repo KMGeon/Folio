@@ -41,7 +41,7 @@ TOOLS = [
             "properties": {
                 "query": {"type": "string", "description": "What to look for, in natural language."},
                 "limit": {"type": "integer", "minimum": 1, "maximum": MAX_TOP_K, "default": 8},
-                "agent_id": {"type": "string", "description": "Optional project/repository name to narrow the search."},
+                "repo": {"type": "string", "description": "Optional project/repository name to narrow the search."},
             },
             "required": ["query"],
         },
@@ -58,7 +58,7 @@ TOOLS = [
                     "type": "boolean",
                     "description": "true if the user said or corrected this themselves, false if you summed it up or guessed it.",
                 },
-                "agent_id": {"type": "string", "description": "Optional project/repository name it belongs to."},
+                "repo": {"type": "string", "description": "Optional project/repository name it belongs to."},
             },
             "required": ["text"],
         },
@@ -107,6 +107,11 @@ def _str_arg(args: dict, name: str) -> str | None:
     if isinstance(value, str) and value.strip():
         return value.strip()
     return None
+
+
+def _repo_arg(args: dict) -> str | None:
+    """`agent_id` is another name for `repo`, not listed: connectors set up with it keep working. It never names an agent."""
+    return _str_arg(args, "repo") or _str_arg(args, "agent_id")
 
 
 async def _memory(request: Request, p: Principal, method: str, path: str, body: dict | None = None) -> tuple[int, Any]:
@@ -175,7 +180,7 @@ async def _call_tool(request: Request, p: Principal, name: str, args: dict) -> d
         if not isinstance(limit, int) or isinstance(limit, bool):
             limit = 8
         body: dict[str, Any] = {"query": query[:4000], "top_k": max(1, min(limit, MAX_TOP_K))}
-        repo = _str_arg(args, "agent_id")
+        repo = _repo_arg(args)
         if repo:
             body["repo"] = repo
         status, data = await _memory(request, p, "POST", "/recall", body)
@@ -187,7 +192,7 @@ async def _call_tool(request: Request, p: Principal, name: str, args: dict) -> d
         text = _str_arg(args, "text")
         if not text:
             return _tool_text("`text` is required.", True)
-        repo = _str_arg(args, "agent_id")
+        repo = _repo_arg(args)
         said = args.get("said_by_user")
         origin = ("user" if said else "inferred") if isinstance(said, bool) else None
         # The origin is part of the key: the user's own words are not a duplicate of an earlier guess.
