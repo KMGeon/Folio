@@ -13,15 +13,15 @@
 | `shared/` | 여러 기능이 함께 쓰는 것: 인증·키(`auth.py`)와 그 의존성(`deps.py`), profile 결정(`profile.py`), 사용량 기록(`metering.py`), 작업 큐 넣기(`queue.py`), 실행 묶음의 모양(`app.py`)과 보관(`state.py`) | |
 | `ingest/` | 세션 원문 줄 쓰기와 추출 예약(`lines.py`), 에피소드 쓰기(덧붙이기만)·읽기, 색인 조각 | `router.py` `lines.py` `episodes.py` `chunks.py` |
 | `extract/` | 세션 원문 → 노트. 앞선 대화를 함께 주는 일도 여기 (언제 뽑을지는 `ingest/lines.py`의 `reserve`) | `service.py` |
-| `search/` | 벡터 + pg_bigm 후보와 등수, RRF + 재정렬, 주입 기준 판정, 색인 다시 만들기 | `router.py` `service.py` `candidates.py` `gate.py` `reindex.py` |
+| `search/` | 벡터 + pg_bigm 후보와 등수, RRF + 재정렬, 주입 기준 판정, 색인 다시 만들기, 찾기 한 번에 한 줄 남기기(`recalls.py`, 찾은 말은 적지 않음) | `router.py` `service.py` `candidates.py` `gate.py` `reindex.py` |
 | `pages/` | 주제 페이지 읽기·고정과 브리프 화면·직접 고치기(`service.py`), 브리프, 승인 카드, 드림, 돌아보기, 노트 표시, 나 프로필, 드림 기록 | `router.py` `service.py` `briefs.py` `cards.py` `dream.py` `review.py`(겹치고 어긋난 페이지 돌아보기) `page_edits.py`(본문 고치기 규칙) `changes.py`(드림이 바꾼 것 읽기, `/dream`) `line_diff.py`(바뀐 줄 고르기) `marks.py`(노트 표시·보류 규칙) `profile_lines.py`(규칙) `profile_store.py`(저장) |
 | `standup/` | 하루 스탠드업 읽기·만들기·고치기, 시간대별 활동과 추이 | `router.py` `service.py` |
 | `privacy/` | 가리기·지우기 (**purge는 `privacy/service.py`가 유일한 경로**) | `router.py` `service.py` |
 | `worker/` | 작업자(`runner.py`: SKIP LOCKED, 임대·심장박동, SIGTERM)와 살아 있다는 신호(`presence.py`). 작업 넣기는 `shared/queue.py` | |
-| `admin/` | 저장 상태 점검(`doctor.py`), 제 일을 하고 있는지의 판정(`checks.py`, `/checks`), `/health` `/usage` `/stats` `/profiles`의 조회(`stats.py`) | `router.py` |
+| `admin/` | 저장 상태 점검(`doctor.py`), 제 일을 하고 있는지의 판정(`checks.py`, `/checks`), 사용량과 비용·에이전트마다의 쓰임(`usage.py`, `/usage` `/usage/agents`), `/health` `/stats` `/profiles`의 조회(`stats.py`) | `router.py` |
 | `mcp/` | MCP 입구 (`/mcp`, 도구 7개) | |
 | `ai/` | 웹에서 고르는 AI 회사·모델·키: 읽기(`config.py`), 암호화(`crypto.py`), 다시 켜지 않고 갈아 끼우기(`runtime.py`), 검색용 모델 바꾸기(`reindex.py`) | `router.py` `service.py` |
-| `providers/` | OpenAI · Anthropic · Gemini · Voyage · 가짜 모델. 회사를 더하려면 파일 하나 + `registry.py` 한 줄 + 마이그레이션의 회사 목록 | |
+| `providers/` | OpenAI · Anthropic · Gemini · Voyage · 가짜 모델. 회사를 더하려면 파일 하나 + `registry.py` 한 줄 + 마이그레이션의 회사 목록. 모델의 공개 단가는 `prices.py`에 있다 (모델을 더하면 단가도 더한다. 없으면 비용이 "모름") | |
 
 층: `server`는 `router → service → repo → db`, `memory`는 `router → service·기능 모듈 → db`. router는 DB를 직접 조회하지 않고, 하위 층은 router를 import하지 않는다. 다른 기능의 router도 부르지 않는다 (MCP만 예외로 기능 router 함수를 다시 쓴다).
 

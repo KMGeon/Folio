@@ -15,7 +15,7 @@ Folio의 바깥 문(`folio-server`). 로그인·토큰·권한, 우편함, 예�
 | `memory_gateway/` | `/memory/{path}` → memory, 서비스 머리글(`X-Folio-*`) 붙이기 |
 | `inbox/` | 에이전트 우편함 (`/mcp/inbox*`, `/api/inbox/*`, 웹훅) |
 | `jobs/` | 작업 목록(`catalog.py`) · 감시 · 알림 메일 · 장비 타이머 파일 (`python -m folio_server.jobs.units --jobs-file F --host K --out DIR`) |
-| `usage/` | `/api/usage` = memory `/api/memory/usage` |
+| `usage/` | `/api/usage` = memory `/api/memory/usage`, `/api/usage/agents` = memory `/api/memory/usage/agents` + 편지 수 · 마지막 접속 |
 | `mcp/` | 클라우드 커넥터 MCP (`/mcp/connector`) |
 | `cli.py` | `folio-server reset-password` · `set-email` · `openapi` · `migrate` (새 버전을 띄우기 전에 일회용 컨테이너로 돌림) |
 | `shared/` | 이 앱 안에서만 쓰는 공통 코드 (오류, 행 변환). 비밀값 가리기는 memory SDK(`folio_memory.redaction`) 것을 쓴다 |

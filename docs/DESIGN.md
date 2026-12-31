@@ -80,7 +80,7 @@ Folio/
 | `memory_gateway/` | `/memory/{path}` → memory 1:1 전달, 외부 `X-Folio-*` 제거 및 검증된 서비스 헤더 부착, `/api/memory/ai*` 브라우저 관리자 전용 잠금 |
 | `inbox/` | 에이전트 표와 우편함 (`/mcp/inbox*`, `/api/inbox/*`, 웹훅) |
 | `jobs/` | 예약 작업 목록·감시·알림·장비 타이머 파일 생성 |
-| `usage/` | 사용량 (`/api/usage` → memory `/api/memory/usage`) |
+| `usage/` | 사용량과 에이전트마다의 쓰임 (`/api/usage*` → memory `/api/memory/usage*`, 편지와 마지막 접속을 더함) |
 | `mcp/` | 클라우드 커넥터 MCP (`/mcp/connector`) |
 
 표 `library_docs`, `mem0_events`, `mem0_compat_calls`는 없앤 기능의 것이다. 이미 돌고 있는 서버의 자료를 지키려고 남겼고 읽는 코드는 없다.
@@ -96,7 +96,7 @@ Folio/
 | `standup/` | 하루 스탠드업 생성·조회·수정 |
 | `privacy/` | 가리기(`redact`) · 지우기(`purge`) 유일 경로 |
 | `worker/` | `SKIP LOCKED`로 작업을 가져가는 임대·심장박동 작업자 |
-| `admin/` | 점검(`doctor`), 상태·사용량·통계(`stats`) |
+| `admin/` | 점검(`doctor`), 상태·통계(`stats`), 사용량과 비용(`usage`) |
 | `shared/` | 여러 기능이 함께 쓰는 것: 서비스 키·API 키 인증(`auth`), 프로필 결정(`profile`), 사용량 기록(`metering`), 작업 넣기(`queue`), 실행 묶음(`app` · `state`) |
 | `ai/` | 웹에서 고르는 AI 회사·모델·암호화 키, 무중단 런타임 교체, 임베딩 색인 전환 |
 | `mcp/` | 기억 MCP 입구 (`/mcp`) |
