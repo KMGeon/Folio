@@ -19,6 +19,7 @@
 | `MEMORY_EXTRACT_QUIET_SECONDS` | `300` | 대화가 이만큼(초) 멈추면 나머지 노트를 뽑는다 |
 | `MEMORY_DREAM_NOTES_DELAY_SECONDS` | `1800` | 대화에서 나온 노트를 이만큼(초) 모았다가 페이지로 정리한다 |
 | `MEMORY_REVIEW_DAILY_RUNS` | `20` | 겹치거나 어긋난 페이지를 정리하는 [돌아보기](dream.md#돌아보기)가 하루에 칸마다 AI를 부르는 횟수. `0`이면 돌아보지 않는다 |
+| `MEMORY_DREAM_AUTO_APPLY` | `true` | 드림이 낸 [카드](dream.md)(페이지 합치기, 나누기, 이름 바꾸기)를 바로 반영한다. `false`면 웹에서 승인할 때까지 기다리고, 나 프로필과 돌아보기도 멈춘다 |
 
 `FOLIO_HUMAN_DESK`와 `MEMORY_`로 시작하는 위의 값은 `.env`에 줄이 없습니다. 쓰려면 새로 적습니다.
 

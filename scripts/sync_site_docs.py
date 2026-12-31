@@ -25,6 +25,7 @@ GITHUB = "https://github.com/KMGeon/Folio/blob/main/"
 # 화면 주소(/docs/<이름>) → 원본. 메뉴에 나오는 순서와 묶음은 web/src/lib/site/docs.ts 가 정한다.
 PAGES = {
     "introduction": "docs/guide/introduction.md",
+    "agent-install": "docs/guide/agent-install.md",
     "quickstart": "docs/guide/quickstart.md",
     "integrations": "docs/guide/integrations.md",
     "faq": "docs/guide/faq.md",

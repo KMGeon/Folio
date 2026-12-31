@@ -10,6 +10,7 @@
 | 문서 | 내용 |
 |---|---|
 | [Folio 소개](guide/introduction.md) | 무엇이 달라지는지, 맞는 경우와 맞지 않는 경우 |
+| [에이전트에게 설치 맡기기](guide/agent-install.md) | Claude Code나 Codex에 붙여 넣을 글과, 에이전트가 따라 하는 설치 순서 |
 | [빠른 시작](guide/quickstart.md) | 서버 띄우기, Claude Code 붙이기, 써 보기 |
 | [에이전트 붙이기](guide/integrations.md) | 방식 고르기, 설치, 연결 확인, 문제 해결 |
 | [자주 묻는 질문](guide/faq.md) · [용어 모음](guide/glossary.md) | 비용, 기억, 에이전트, 말의 뜻 |

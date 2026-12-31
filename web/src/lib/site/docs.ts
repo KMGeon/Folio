@@ -25,6 +25,7 @@ export const DOC_TABS: DocTab[] = [
         title: "처음이라면",
         items: [
           doc("introduction", "Folio 소개", "무엇이 달라지고, 누구에게 맞는지 봅니다"),
+          doc("agent-install", "에이전트에게 설치 맡기기", "글 한 줄을 붙여 넣으면 Claude Code나 Codex가 설치합니다"),
           doc("quickstart", "빠른 시작", "서버를 띄우고 에이전트 하나를 붙입니다"),
           doc("integrations", "에이전트 붙이기", "자동 저장, 기억 검색, 편지 받기에 맞춰 연결하고 확인합니다"),
           doc("faq", "자주 묻는 질문", "비용, 기억, 에이전트에 대해 많이 묻는 것"),
