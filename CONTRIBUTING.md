@@ -32,7 +32,7 @@ git 훅이 때마다 필요한 것만 봅니다. 실패하면 `--no-verify`로 �
 
 두 job이 함께 쓰는 준비는 `.github/actions/`에 둡니다. 새 검사는 `ci.yml`에 job으로 넣고 `gate`의 `needs`와 `.pre-commit-config.yaml`의 푸시 검사에 더합니다.
 
-설치 안내문([`docs/guide/agent-install.md`](docs/guide/agent-install.md))의 명령 상자는 `scripts/install_guide.py`가 적힌 그대로 돌립니다. 안내문이나 `selfhost/`를 고치면 `ci.yml`의 `guide` job이 리눅스(인텔, ARM)와 인텔 맥에서 설치부터 기억 찾기까지 해 봅니다. GitHub의 애플 칩 맥에서는 Docker가 돌지 않으니, 애플 칩은 직접 돌립니다. 윈도우의 WSL은 아직 시험하지 않습니다. Folio가 없는 컴퓨터여야 합니다.
+설치 안내문([`docs/guide/agent-install.md`](docs/guide/agent-install.md))의 명령 상자는 `scripts/install_guide.py`가 적힌 그대로 돌립니다. 안내문이나 `selfhost/`를 고치면 직접 돌려 봅니다. CI에는 없습니다. Docker와 `claude`·`codex` 명령이 있고 Folio가 없는 컴퓨터여야 합니다. 2026-12-31에 인텔 맥, 애플 칩 맥, 리눅스(인텔, ARM)에서 통과했고, 윈도우의 WSL은 아직 시험하지 않았습니다.
 
 ```bash
 MEMORY_FAKE_MODELS=1 python3 scripts/install_guide.py
