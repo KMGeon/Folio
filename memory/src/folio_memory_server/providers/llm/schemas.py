@@ -26,12 +26,22 @@ class Extraction(BaseModel):
 # ── 드림 결과 ──
 
 
+class LineEdit(BaseModel):
+    """있는 페이지에서 고칠 곳 하나. 반영은 pages/page_edits.py가 한다."""
+
+    op: Literal["add", "replace", "remove"]
+    old: str | None = Field(default=None, description="replace·remove: 바꾸거나 뺄 줄을 본문에서 글자 그대로 (한 줄 전체). add는 null")
+    new: str | None = Field(default=None, description="add·replace: 새 줄. remove는 null")
+    under: str | None = Field(default=None, description="add만: 이 줄을 넣을 소제목 줄을 그대로 (예: '## 결제'). 본문 끝에 넣으면 null")
+
+
 class PageWrite(BaseModel):
     type: PageType
     slug: str
     title: str
     summary: str = Field(description="200자 이하 한 줄 요약")
-    current: str = Field(description="페이지 Current 전체 본문 (고친 뒤 전체)")
+    current: str | None = Field(default=None, description="새 페이지를 만들 때만: 전체 본문. 있는 페이지를 고칠 때는 null")
+    edits: list[LineEdit] = Field(default_factory=list, description="있는 페이지를 고칠 때만: 고칠 곳. 새 페이지는 빈 배열")
     repo: str | None = None
     change: str = Field(description="무엇이 바뀌었나: 'A → B (언제, 근거)' 또는 '추가: ...'")
     episode_ids: list[int] = Field(description="이 변경의 근거 노트 id")
@@ -134,6 +144,28 @@ class PageSplitPayload(BaseModel):
     page: PageRef
     new_pages: list[NewPage] = Field(min_length=1)
     hub_current: str | None = Field(None, max_length=MAX_CURRENT)
+
+
+# ── 드림이 내는 합치기 · 나누기 카드의 모양. 본문은 적지 않는다: 옮기는 일은 pages/page_edits.py가 하고, 그 결과를 위의 모양으로 저장한다 ──
+
+
+class MergeProposal(BaseModel):
+    source: PageRef
+    target: PageRef
+
+
+class SplitPart(BaseModel):
+    type: PageType
+    slug: str = Field(pattern=r"^[a-z0-9][a-z0-9-]{0,79}$")
+    title: str = Field(max_length=200)
+    summary: str = Field("", max_length=200)
+    sections: list[str] = Field(default_factory=list)  # 옮길 소제목 줄 (그 아래 줄이 함께 간다)
+    lines: list[str] = Field(default_factory=list)  # 소제목 없이 옮길 줄 (본문의 줄 그대로)
+
+
+class SplitProposal(BaseModel):
+    page: PageRef
+    new_pages: list[SplitPart] = Field(min_length=1)
 
 
 BRIEF_MIN_EVIDENCE = 5  # 에이전트 칸은 서로 다른 노트 5개 이상에서 되풀이된 것만 (드림 카드)

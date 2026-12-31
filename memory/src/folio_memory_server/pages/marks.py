@@ -25,10 +25,11 @@ WHY_HELD = {
     "page_changed": "쓰는 사이에 그 페이지가 바뀌었다",
     "page_taken": "같은 실행이 그 페이지를 이미 고쳤다",
     "bad_name": "페이지 이름이 규칙에 맞지 않았다",
+    "bad_edit": "고칠 곳을 본문에 반영하지 못했다 (old는 본문의 줄을 글자 그대로 적고, 있는 페이지는 edits로만 고친다)",
     "unseen": "본문을 보지 못한 페이지를 고치려 했다",
 }
 # 다음 드림이면 풀리는 까닭: 이 드림이 쓴 것과 카드가 반영되면 사정이 달라지므로 하루를 기다리지 않는다
-SOON = ("page_full", "waits_split", "page_changed", "page_taken", "unseen")
+SOON = ("page_full", "waits_split", "page_changed", "page_taken", "unseen", "bad_edit")
 PINNED = "pinned"  # 고정한 페이지의 노트라 일회성으로 둔 표시의 까닭. 고정을 풀면 이 표시를 지워 다시 읽힌다
 
 

@@ -6,7 +6,7 @@ from folio_memory_server.ingest import episodes
 from folio_memory_server.pages import cards, dream
 from folio_memory_server.privacy import service as redact
 from folio_memory_server.providers.base import OutputTruncated, Usage
-from folio_memory_server.providers.llm.schemas import CardProposal, DreamOutput, PageWrite, UsedRef
+from folio_memory_server.providers.llm.schemas import CardProposal, DreamOutput, LineEdit, PageWrite, UsedRef
 from folio_memory_server.search import reindex as reindex_mod
 from folio_memory_server.search import service as search
 from folio_memory_server.worker import queue as jobs
@@ -216,12 +216,12 @@ def test_dream_cards_auto_applied(app):
 
     a, b = page(app, "a-one", "A 내용"), page(app, "b-two", "B 내용")
     eid = episodes.add_episode(app, account="acct", profile="personal", kind="event", body="일회성 기록", idempotency_key="m1")[0]
-    merge = {"source": {"type": "work", "slug": "a-one"}, "target": {"type": "work", "slug": "b-two"}, "merged_current": "A 내용\nB 내용"}
+    merge = {"source": {"type": "work", "slug": "a-one"}, "target": {"type": "work", "slug": "b-two"}}  # 본문은 서버가 옮긴다
     r = _dream_with(app, "personal", [CardProposal(kind="page_merge", title="t", reason="r", payload_json=json.dumps(merge))], kept=(eid,))
     assert r["cards"] == 1 and r["auto_applied"] == {"applied": 1}
     with app.db.raw_tx() as conn:
         assert conn.execute("select status from memory_pages where id=%s", (a,)).fetchone()["status"] == "merged"
-        assert "A 내용" in conn.execute("select current from memory_pages where id=%s", (b,)).fetchone()["current"]
+        assert conn.execute("select current from memory_pages where id=%s", (b,)).fetchone()["current"] == "B 내용\nA 내용"
 
 
 def test_bad_card_dropped_and_old_bad_card_closed(app):
@@ -246,7 +246,15 @@ def test_pinned_page_untouched(app):
     with app.db.raw_tx() as conn:
         conn.execute("update memory_pages set pinned=true where id=%s", (pid,))
     eid = episodes.add_episode(app, account="acct", profile="personal", kind="event", body="새 사실", idempotency_key="p1")[0]
-    w = PageWrite(type="work", slug="a-one", title="a", summary="s", current="바뀐 본문", change="x", episode_ids=[eid])
+    w = PageWrite(
+        type="work",
+        slug="a-one",
+        title="a",
+        summary="s",
+        edits=[LineEdit(op="replace", old="고정 본문", new="바뀐 본문")],
+        change="x",
+        episode_ids=[eid],
+    )
     edit = {"page": {"type": "work", "slug": "a-one"}, "new_slug": "a-renamed"}
     r = _dream_with(
         app, "personal", [CardProposal(kind="page_edit", title="t", reason="r", payload_json=json.dumps(edit))], writes=[w], kept=()
@@ -278,8 +286,10 @@ def test_card_on_page_written_same_dream_dropped(app):
     page(app, "a-one", "A 내용")
     b = page(app, "b-two", "B 내용")
     eid = episodes.add_episode(app, account="acct", profile="personal", kind="event", body="B 새 사실", idempotency_key="w2")[0]
-    w = PageWrite(type="work", slug="b-two", title="b", summary="s", current="B 내용\nB 새 사실", change="추가", episode_ids=[eid])
-    merge = {"source": {"type": "work", "slug": "a-one"}, "target": {"type": "work", "slug": "b-two"}, "merged_current": "A 내용\nB 내용"}
+    w = PageWrite(
+        type="work", slug="b-two", title="b", summary="s", edits=[LineEdit(op="add", new="B 새 사실")], change="추가", episode_ids=[eid]
+    )
+    merge = {"source": {"type": "work", "slug": "a-one"}, "target": {"type": "work", "slug": "b-two"}}
     r = _dream_with(
         app, "personal", [CardProposal(kind="page_merge", title="t", reason="r", payload_json=json.dumps(merge))], writes=[w], kept=()
     )
@@ -538,6 +548,11 @@ def _marks(app, eid):
         return [r["outcome"] for r in conn.execute("select outcome from memory_episode_marks where episode_id=%s", (eid,)).fetchall()]
 
 
+def _add_line(slug, line, ids, title="t"):
+    """있는 페이지에 한 줄을 더하는 쓰기 (모델은 고칠 곳만 낸다)."""
+    return PageWrite(type="work", slug=slug, title=title, summary="s", edits=[LineEdit(op="add", new=line)], change="추가", episode_ids=ids)
+
+
 def _answer(**kw):
     return DreamOutput(**{"writes": [], "already_known": [], "kept": [], "held": [], "cards": [], "summary": "", **kw})
 
@@ -568,14 +583,13 @@ def test_dream_over_many_pages_keeps_every_original_line(app, monkeypatch):
 
 
 def test_write_to_a_page_shown_as_summary_only_is_dropped(app, monkeypatch):
-    """요약만 본 페이지에 쓴 본문은 반영하지 않는다 (쓴 본문이 기존 본문을 통째로 대신하기 때문). 다시 물어도 같으면 노트를 보류한다."""
+    """요약만 본 페이지를 고치려는 쓰기는 반영하지 않는다 (보지 못한 본문을 고칠 수는 없다). 다시 물어도 같으면 노트를 보류한다."""
     before = _twenty_pages(app)
     eid = _note(app, "완전히 다른 새 사실 하나", "n1")
 
     def model(profile, eps, pages, today, briefs=None, profile_lines=None):  # 부를 때마다 본문이 안 보인 페이지를 골라 새 줄만 쓴다
         blind = next(p for p in pages if not p["full"])
-        w = PageWrite(type="work", slug=blind["slug"], title="t", summary="s", current="- 새 사실만", change="추가", episode_ids=[eid])
-        return _answer(writes=[w]), None
+        return _answer(writes=[_add_line(blind["slug"], "- 새 사실만", [eid])]), None
 
     monkeypatch.setattr(app.llm, "dream", model)
     r = dream.run(app, "acct", "personal")
@@ -592,13 +606,9 @@ def test_note_for_a_summary_only_page_is_asked_again_with_the_body(app, monkeypa
     def model(profile, eps, pages, today, briefs=None, profile_lines=None):
         full = {p["slug"]: p["current"] for p in pages if p["full"]}
         asks.append(([e["id"] for e in eps], full))
-        if len(asks) == 1:  # 첫 답: 요약만 본 페이지에 새 줄만 쓴다
-            slug, current = next(p["slug"] for p in pages if not p["full"]), "- 새 사실만"
-        else:  # 둘째 답: 이제 보이는 본문에 새 줄을 더한다
-            slug = next(iter(full))
-            current = full[slug] + "\n- 새 사실 하나"
-        w = PageWrite(type="work", slug=slug, title=slug, summary="s", current=current, change="추가", episode_ids=[eid])
-        return _answer(writes=[w]), None
+        # 첫 답: 요약만 본 페이지에 새 줄을 쓰려 한다. 둘째 답: 이제 보이는 본문에 새 줄을 더한다
+        slug = next(p["slug"] for p in pages if not p["full"]) if len(asks) == 1 else next(iter(full))
+        return _answer(writes=[_add_line(slug, "- 새 사실 하나", [eid], title=slug)]), None
 
     monkeypatch.setattr(app.llm, "dream", model)
     r = dream.run(app, "acct", "personal")
@@ -621,9 +631,7 @@ def test_model_can_ask_for_the_body_of_a_page_it_cannot_see(app, monkeypatch):
         if len(asked) == 1 and blind:  # 처음에는 본문이 안 보이는 p19를 가리킨다. 없는 페이지를 가리킨 노트는 받지 않는다
             refs = [UsedRef(episode_id=eid, type="work", slug="p19"), UsedRef(episode_id=lost, type="work", slug="nowhere")]
             return _answer(need_body=refs), None
-        body = next(p["current"] for p in pages if p["slug"] == "p19")
-        w = PageWrite(type="work", slug="p19", title="p19", summary="s", current=body + "\n- 새 사실", change="추가", episode_ids=[eid])
-        return _answer(writes=[w]), None
+        return _answer(writes=[_add_line("p19", "- 새 사실", [eid], title="p19")]), None
 
     monkeypatch.setattr(app.llm, "dream", model)
     monkeypatch.setattr(dream, "_near_pages", lambda *a: {})  # 어느 페이지도 가깝지 않다 → 처음에는 모든 본문이 안 보인다
@@ -672,7 +680,7 @@ def test_already_known_on_a_summary_only_page_does_not_hide_the_note(app, monkey
 
 
 def test_card_touching_a_summary_only_page_is_not_made(app, monkeypatch):
-    """요약만 본 페이지를 합치는 카드는 만들지 않는다 (합친 본문이 대상 본문을 대신한다). 본문을 본 페이지의 카드는 그대로 만든다."""
+    """요약만 본 페이지를 합치는 카드는 만들지 않는다 (보지 못한 본문을 합칠지 정할 수는 없다). 본문을 본 페이지의 카드는 그대로 만든다."""
     before = _twenty_pages(app)
     eid = _note(app, "일회성 기록", "n1")
     seen = {}
@@ -683,8 +691,8 @@ def test_card_touching_a_summary_only_page_is_not_made(app, monkeypatch):
         a, b, c = [p for p in pages if not p["full"]][:3]
         seen.update(read=read["slug"])
         payloads = [
-            ("page_merge", {"source": ref(a), "target": ref(b), "merged_current": "- 요약만 보고 쓴 합친 본문"}),
-            ("page_merge", {"source": ref(read), "target": ref(c), "merged_current": "- 한쪽만 보고 쓴 합친 본문"}),
+            ("page_merge", {"source": ref(a), "target": ref(b)}),
+            ("page_merge", {"source": ref(read), "target": ref(c)}),
             ("page_edit", {"page": ref(read), "title": "새 제목"}),
         ]
         out_cards = [CardProposal(kind=kind, title="t", reason="r", payload_json=json.dumps(payload)) for kind, payload in payloads]
@@ -712,8 +720,7 @@ def test_second_answer_cannot_write_a_page_the_first_answer_writes(app, monkeypa
         )
         if len(asks) == 1:  # 첫 답: a는 새 페이지에, b는 요약만 본 페이지에
             blind = next(p for p in pages if not p["full"])
-            w = PageWrite(type="work", slug=blind["slug"], title="t", summary="s", current="- 둘째만", change="추가", episode_ids=[b])
-            return _answer(writes=[fresh("- 첫 사실", [a]), w]), None
+            return _answer(writes=[fresh("- 첫 사실", [a]), _add_line(blind["slug"], "- 둘째만", [b])]), None
         return _answer(writes=[fresh("- 둘째 사실", [b])]), None  # 둘째 답: b도 그 새 페이지에
 
     monkeypatch.setattr(app.llm, "dream", model)
@@ -735,16 +742,9 @@ def test_second_ask_is_halved_when_cut_and_its_cost_is_recorded(app, monkeypatch
         ids = [e["id"] for e in eps]
         if not target:  # 첫 답: a·b는 요약만 본 페이지 두 장에 나눠 쓰고, c는 일회성으로 둔다
             target.update(zip((a, b), [p["slug"] for p in pages if not p["full"]][:2], strict=True))
-            current = dict.fromkeys(target.values(), "- 새 사실만")
         elif len(ids) > room:  # 다시 묻는 호출: 노트가 room개보다 많으면 답이 잘린다
             raise OutputTruncated("dream", cost)
-        else:
-            current = {p["slug"]: p["current"] + "\n- 새 사실" for p in pages if p["full"]}
-        writes = [
-            PageWrite(type="work", slug=target[i], title="t", summary="s", current=current[target[i]], change="추가", episode_ids=[i])
-            for i in ids
-            if i in target
-        ]
+        writes = [_add_line(target[i], "- 새 사실", [i]) for i in ids if i in target]
         return _answer(writes=writes, kept=[i for i in ids if i not in target]), cost
 
     monkeypatch.setattr(app.llm, "dream", model)
@@ -770,6 +770,135 @@ def test_held_notes_are_reread_even_when_their_pages_cannot_all_be_shown(app):
     (done,) = worker.drain(app)
     assert (done["result"]["notes_read"], done["result"]["held"]) == (20, 20)
     assert dream.enqueue_due(app) == 0  # 20개 모두 다시 읽혀 표시가 새로워졌다 → 더 걸지 않는다
+
+
+# ── 있는 페이지는 고칠 곳만 받는다 ──
+
+
+def test_dream_changes_only_the_lines_the_model_names(app, monkeypatch):
+    """모델은 있는 페이지의 본문을 다시 쓰지 않고 고칠 곳만 낸다. 적지 않은 줄은 그대로 남고, 옛 본문은 이력에 남는다."""
+    body = "## 결제\n- 제한 시간은 30초다 (2026-12-01 기준).\n- 실패하면 세 번까지 다시 시도한다.\n\n## 환불\n- 환불은 관리자만 한다."
+    pid = page(app, "pay", body)
+    a, b, c = (
+        _note(app, "제한 시간을 45초로 바꿨다", "e1"),
+        _note(app, "카드와 계좌 이체만 받는다", "e2"),
+        _note(app, "환불은 3일 안에 한다", "e3"),
+    )
+    edits = [
+        LineEdit(op="replace", old="- 제한 시간은 30초다 (2026-12-01 기준).", new="- 제한 시간은 45초다 (2026-12-30 기준)."),
+        LineEdit(op="add", new="- 결제 수단은 카드와 계좌 이체다.", under="## 결제"),
+        LineEdit(op="add", new="- 환불은 3일 안에 처리한다.", under="환불"),
+        LineEdit(op="add", new="- 영수증은 이메일로 보낸다.", under="## 영수증"),
+        LineEdit(op="remove", old="환불은 관리자만 한다."),
+    ]
+    w = PageWrite(type="work", slug="pay", title="결제", summary="결제와 환불", edits=edits, change="30초 → 45초", episode_ids=[a, b, c])
+    monkeypatch.setattr(app.llm, "dream", lambda *x, **k: (_answer(writes=[w]), None))
+    r = dream.run(app, "acct", "personal")
+    assert (r["pages_changed"], r["used"]) == (1, 3)
+    assert _bodies(app)["pay"] == (
+        "## 결제\n- 제한 시간은 45초다 (2026-12-30 기준).\n- 실패하면 세 번까지 다시 시도한다.\n- 결제 수단은 카드와 계좌 이체다.\n\n"
+        "## 환불\n- 환불은 3일 안에 처리한다.\n\n## 영수증\n- 영수증은 이메일로 보낸다."
+    )
+    with app.db.raw_tx() as conn:
+        assert (
+            conn.execute("select previous_current from memory_page_history where page_id=%s and version=2", (pid,)).fetchone()[
+                "previous_current"
+            ]
+            == body
+        )
+
+
+@pytest.mark.parametrize(
+    ("write", "why"),
+    [
+        ({"edits": [LineEdit(op="replace", old="- 본문에 없는 줄", new="- 새 줄")]}, "고칠 줄이 본문에 없다"),
+        ({"current": "- 통째로 다시 쓴 본문"}, "있는 페이지를 통째로 다시 썼다"),
+        ({"edits": [LineEdit(op="add", new="  ")]}, "새 줄이 비었다"),
+    ],
+    ids=["missing-line", "rewrite", "empty"],
+)
+def test_a_write_that_cannot_be_applied_is_dropped_whole(app, monkeypatch, write, why):
+    """고칠 곳을 반영할 수 없으면 일부만 반영하지 않는다. 본문은 그대로 두고 그 노트를 까닭과 함께 보류해 바로 다시 묻는다."""
+    pid = page(app, "pay", "- 원래 줄 하나\n- 원래 줄 둘")
+    eid = _note(app, "새 사실", "bad1")
+    good = LineEdit(op="add", new="- 받을 수 있던 줄")
+    w = PageWrite(type="work", slug="pay", title="t", summary="s", change="x", episode_ids=[eid], **{"edits": [good], **write})
+    if "current" in write:
+        w.edits = []
+    monkeypatch.setattr(app.llm, "dream", lambda *x, **k: (_answer(writes=[w]), None))
+    r = dream.run(app, "acct", "personal")
+    assert (r["pages_changed"], r["held"]) == (0, 1), why
+    assert _bodies(app)["pay"] == "- 원래 줄 하나\n- 원래 줄 둘" and _held_rows(app)[eid] == (1, "bad_edit", pid)
+
+
+def test_adding_a_line_that_is_already_there_changes_nothing(app, monkeypatch):
+    """더하려던 줄이 이미 있으면 페이지를 고치지 않는다 (버전도 그대로). 노트는 그 페이지에 이미 있는 사실로 잇는다."""
+    pid = page(app, "pay", "- 실패하면 세 번까지 다시 시도한다.")
+    eid = _note(app, "결제는 세 번까지 다시 시도한다", "same1")
+    monkeypatch.setattr(
+        app.llm, "dream", lambda *x, **k: (_answer(writes=[_add_line("pay", "-  실패하면 세 번까지   다시 시도한다.", [eid])]), None)
+    )
+    r = dream.run(app, "acct", "personal")
+    assert (r["pages_changed"], r["used"], r["held"]) == (0, 1, 0)
+    with app.db.raw_tx() as conn:
+        assert conn.execute("select version from memory_pages where id=%s", (pid,)).fetchone()["version"] == 1
+        assert conn.execute("select page_id from memory_episode_marks where episode_id=%s", (eid,)).fetchone()["page_id"] == pid
+
+
+def test_merge_and_split_cards_move_lines_without_the_model_retyping_them(app, monkeypatch):
+    """합치기와 나누기 카드에 모델은 본문을 적지 않는다. 서버가 줄을 그대로 옮기므로 한 줄도 사라지지 않고 바뀌지 않는다."""
+    big = "## 주문\n- 주문 번호는 날짜 8자리다.\n\n## 결제\n- 제한 시간은 30초다.\n### 카드\n- 할부는 12개월까지다.\n\n## 배송\n- 택배사는 세 곳이다."
+    page(app, "shop", big)
+    page(app, "shop-pay-notes", "## 결제\n- 제한 시간은 30초다.\n- 실패하면 세 번까지 다시 시도한다.\n- 머리 없는 줄은 없다.")
+    eid = _note(app, "일회성 기록", "mv1")
+    ref = lambda slug: {"type": "work", "slug": slug}  # noqa: E731
+    merge = CardProposal(
+        kind="page_merge", title="t", reason="r", payload_json=json.dumps({"source": ref("shop-pay-notes"), "target": ref("shop")})
+    )
+    monkeypatch.setattr(app.llm, "dream", lambda *a, **k: (_answer(kept=[eid], cards=[merge]), None))
+    assert dream.run(app, "acct", "personal")["auto_applied"] == {"applied": 1}
+    merged = _bodies(app)["shop"]
+    assert merged == big.replace(
+        "- 제한 시간은 30초다.", "- 제한 시간은 30초다.\n- 실패하면 세 번까지 다시 시도한다.\n- 머리 없는 줄은 없다."
+    ).replace(
+        "- 실패하면 세 번까지 다시 시도한다.\n- 머리 없는 줄은 없다.\n### 카드\n- 할부는 12개월까지다.",
+        "### 카드\n- 할부는 12개월까지다.\n- 실패하면 세 번까지 다시 시도한다.\n- 머리 없는 줄은 없다.",
+    )  # 같은 소제목(## 결제) 구역의 끝에 붙고, 이미 있는 줄은 다시 넣지 않는다
+    part = {**ref("shop-pay"), "title": "결제", "summary": "결제", "sections": ["## 결제"]}
+    split = CardProposal(kind="page_split", title="t", reason="r", payload_json=json.dumps({"page": ref("shop"), "new_pages": [part]}))
+    other = _note(app, "일회성 기록 둘", "mv2")
+    monkeypatch.setattr(app.llm, "dream", lambda *a, **k: (_answer(kept=[other], cards=[split]), None))
+    assert dream.run(app, "acct", "personal")["auto_applied"] == {"applied": 1}
+    after = _bodies(app)
+    assert after["shop"] == "## 주문\n- 주문 번호는 날짜 8자리다.\n\n## 배송\n- 택배사는 세 곳이다."
+    assert after["shop-pay"].startswith("## 결제\n- 제한 시간은 30초다.") and "### 카드\n- 할부는 12개월까지다." in after["shop-pay"]
+    lines = lambda text: sorted(x for x in text.split("\n") if x.strip())  # noqa: E731
+    assert lines(after["shop"] + "\n" + after["shop-pay"]) == lines(merged)  # 나눈 뒤에도 줄은 그대로다
+
+
+@pytest.mark.parametrize(
+    ("kind", "payload"),
+    [
+        ("page_merge", {"source": {"type": "work", "slug": "a-one"}, "target": {"type": "work", "slug": "a-one"}}),
+        ("page_merge", {"source": {"type": "work", "slug": "a-one"}, "target": {"type": "work", "slug": "nowhere"}}),
+        (
+            "page_split",
+            {
+                "page": {"type": "work", "slug": "a-one"},
+                "new_pages": [{"type": "work", "slug": "x", "title": "t", "sections": ["## 없는 소제목"]}],
+            },
+        ),
+        ("page_split", {"page": {"type": "work", "slug": "a-one"}, "new_pages": [{"type": "work", "slug": "x", "title": "t"}]}),
+    ],
+    ids=["merge-into-itself", "merge-into-nothing", "split-unknown-section", "split-nothing"],
+)
+def test_a_merge_or_split_that_cannot_be_done_is_not_made(app, monkeypatch, kind, payload):
+    page(app, "a-one", "## 가\n- 줄 하나")
+    eid = _note(app, "일회성 기록", "nomv")
+    proposal = CardProposal(kind=kind, title="t", reason="r", payload_json=json.dumps(payload))
+    monkeypatch.setattr(app.llm, "dream", lambda *a, **k: (_answer(kept=[eid], cards=[proposal]), None))
+    r = dream.run(app, "acct", "personal")
+    assert r["cards"] == 0 and _bodies(app) == {"a-one": "## 가\n- 줄 하나"}
 
 
 # ── 보류의 끝: 까닭과 횟수를 남기고, 돌아가며 읽고, 세 번이면 닫는다 ──
@@ -835,7 +964,7 @@ def test_hold_keeps_its_reason_and_the_next_dream_is_told(app, monkeypatch):
     """본문이 6,000자를 넘어 보류한 노트는 까닭과 그 페이지를 남긴다. 다음 드림이 하루를 기다리지 않고 다시 읽고, 모델은 왜 보류했는지 본다."""
     pid = page(app, "big", "- 원래 줄")
     eid, maybe = _note(app, "큰 페이지에 넣을 새 사실", "full1"), _note(app, "아마 확실하지 않은 이야기", "full2")
-    too_long = PageWrite(type="work", slug="big", title="t", summary="s", current="가" * 6001, change="추가", episode_ids=[eid])
+    too_long = _add_line("big", "가" * 6001, [eid])
     monkeypatch.setattr(app.llm, "dream", lambda *a, **k: (_answer(writes=[too_long], held=[maybe]), None))
     assert dream.run(app, "acct", "personal")["held"] == 2
     assert _held_rows(app) == {eid: (1, "page_full", pid), maybe: (1, "unsure", None)}
@@ -843,8 +972,7 @@ def test_hold_keeps_its_reason_and_the_next_dream_is_told(app, monkeypatch):
 
     def fits(profile, eps, pages, today, briefs=None, profile_lines=None):
         seen.extend(eps)
-        w = PageWrite(type="work", slug="big", title="t", summary="s", current="- 원래 줄\n- 새 사실", change="추가", episode_ids=[eid])
-        return _answer(writes=[w]), None
+        return _answer(writes=[_add_line("big", "- 새 사실", [eid])]), None
 
     monkeypatch.setattr(app.llm, "dream", fits)
     r = dream.run(app, "acct", "personal")  # 확신이 없어 보류한 노트는 하루 뒤에야 다시 읽는다
@@ -856,21 +984,12 @@ def test_notes_waiting_for_a_split_are_written_right_after_it(app, monkeypatch):
     """페이지가 넘칠 때 모델은 나누기 카드를 내고 노트를 보류한다. 그 노트는 나누기가 반영된 바로 다음 드림이 새 페이지에 쓴다."""
     pid = page(app, "big", "- 원래 줄 하나\n- 원래 줄 둘")
     eid, maybe = _note(app, "큰 페이지에 넣을 새 사실", "split1"), _note(app, "아마 확실하지 않은 이야기", "split2")
-    split = {
-        "page": {"type": "work", "slug": "big"},
-        "new_pages": [{"type": "work", "slug": "big-two", "title": "t", "summary": "s", "current": "- 원래 줄 둘"}],
-        "hub_current": "- 원래 줄 하나",
-    }
+    part = {"type": "work", "slug": "big-two", "title": "t", "summary": "s", "lines": ["- 원래 줄 둘"]}  # 옮길 줄만 가리킨다
+    split = {"page": {"type": "work", "slug": "big"}, "new_pages": [part]}
     card_ = CardProposal(kind="page_split", title="t", reason="r", payload_json=json.dumps(split))
     answers = [
         _answer(cards=[card_], held=[eid, maybe]),
-        _answer(
-            writes=[
-                PageWrite(
-                    type="work", slug="big-two", title="t", summary="s", current="- 원래 줄 둘\n- 새 사실", change="추가", episode_ids=[eid]
-                )
-            ]
-        ),
+        _answer(writes=[_add_line("big-two", "- 새 사실", [eid])]),
     ]
     asked = []
 
@@ -887,6 +1006,7 @@ def test_notes_waiting_for_a_split_are_written_right_after_it(app, monkeypatch):
     (done,) = worker.drain(app)  # 나누기가 반영됐으니 하루를 기다리지 않고 바로 이어서 돈다
     assert asked == [[eid, maybe], [eid, maybe]] and done["result"]["used"] == 1
     assert _marks(app, eid) == ["used"] and _bodies(app)["big-two"] == "- 원래 줄 둘\n- 새 사실"
+    assert _bodies(app)["big"] == "- 원래 줄 하나"  # 옮기지 않은 줄은 원래 페이지에 남는다
     assert worker.drain(app) == []  # 모델이 빠뜨려 다시 보류된 노트로는 더 잇지 않는다
 
 
