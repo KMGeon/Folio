@@ -54,6 +54,12 @@ describe("API docs", () => {
     expect(curlFor(recall, ORIGIN)).toContain(`-H "Authorization: Bearer <토큰>"`);
   });
 
+  test("moved memories (legacy) are said to stay out of the dream, where they are written and where they are read", () => {
+    const kind = (id: string) => [...(endpoints.find((e) => e.id === id)?.body ?? []), ...(endpoints.find((e) => e.id === id)?.query ?? [])].find((p) => p.name === "kind")?.description;
+    expect(kind("episode-add")).toContain("정리하지 않으려 할 때만");
+    for (const id of ["episode-add", "episodes"]) expect(kind(id)).toContain("드림과 하루 정리에 들어가지 않");
+  });
+
   test("an inbox call says who is asking; a memory call may leave it out", () => {
     const curl = (id: string) => curlFor(endpoints.find((e) => e.id === id)!, ORIGIN);
     expect(curl("inbox-send")).toContain('-H "X-Agent-Id: <이름>"');
