@@ -8,7 +8,7 @@ import { MemoriesScreen } from "./memories-screen";
 
 export const metadata: Metadata = { title: "기억" };
 
-/** The screen reads its filters from the address, so it renders under Suspense. */
+/** The screen reads the question from the address, so it renders under Suspense. */
 export default function MemoriesPage() {
   return (
     <Suspense
