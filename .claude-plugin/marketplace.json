@@ -11,7 +11,7 @@
       "name": "folio-memory",
       "source": "./integrations/claude-code",
       "description": "세션을 시작할 때 나 프로필과 이 에이전트의 브리프를, 질문마다 관련 기억을 넣고 대화를 Folio 서버로 올린다.",
-      "version": "0.12.0"
+      "version": "0.13.0"
     }
   ]
 }
