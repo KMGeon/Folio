@@ -60,6 +60,7 @@ class ProviderOut(BaseModel):
     label: str
     llm: bool
     embed: bool
+    rerank: bool
     preset: PresetOut | None
     key: KeyOut | None
 
@@ -72,6 +73,13 @@ class LlmOut(BaseModel):
 
 
 class EmbedOut(BaseModel):
+    provider: ProviderId
+    model: str
+
+
+class RerankOut(BaseModel):
+    """찾은 기억의 순위를 다시 매기는 모델. 할 수 있는 회사의 키가 있으면 저절로 켜진다."""
+
     provider: ProviderId
     model: str
 
@@ -97,6 +105,7 @@ class AiOut(BaseModel):
     providers: list[ProviderOut]
     llm: LlmOut | None
     embed: EmbedOut | None
+    rerank: RerankOut | None
     switching: SwitchOut | None
     index: IndexOut
 

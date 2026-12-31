@@ -160,7 +160,7 @@ server는 `memory` 권한이 있는 토큰으로 온 요청마다 에이전트�
 
 | 경로 | 하는 일 |
 |---|---|
-| `GET /api/memory/ai` | 회사별 키 상태(끝 4자리만)와 기본 모델, 정리용·검색용 모델, 색인 바꾸는 진행 |
+| `GET /api/memory/ai` | 회사별 키 상태(끝 4자리만)와 기본 모델, 정리용·검색용·재정렬 모델, 색인 바꾸는 진행. 재정렬(`rerank`)은 고르는 값이 아니라, 할 수 있는 회사의 키가 있으면 저절로 정해진다 |
 | `GET /api/memory/ai/models/{provider}` | 저장된 키로 쓸 수 있는 모델 |
 | `PUT` · `DELETE /api/memory/ai/keys/{provider}` | 키 저장(회사에 확인 → 암호화) · 지우기 |
 | `PUT /api/memory/ai/setup` | 처음 설정 한 번에: `{provider, key?, voyage_key?}`. 회사의 기본 모델(`providers[].preset`)로 정리와 검색을 켠다. 키와 모델이 모두 맞을 때만 한꺼번에 저장한다. 이미 있는 키는 비워 둔다. 검색용 모델이 이미 있으면 바꾸지 않고, 지금 쓰는 회사를 다시 보내면 고른 정리 모델도 그대로 둔다 |

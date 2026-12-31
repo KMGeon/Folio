@@ -27,6 +27,12 @@ class EmbedChoice:
 
 
 @dataclass(frozen=True)
+class RerankChoice:
+    provider: ProviderId
+    model: str
+
+
+@dataclass(frozen=True)
 class KeyInfo:
     source: str  # "saved" | "env"
     hint: str  # 끝 4자리 (환경 변수 키는 빈 글)
@@ -39,6 +45,7 @@ class AiConfig:
     llm: LlmChoice | None
     embed: EmbedChoice | None
     next_embed: EmbedChoice | None
+    rerank: RerankChoice | None  # 고르지 않는다. 할 수 있는 회사의 키가 있으면 저절로 정해진다
     info: dict[ProviderId, KeyInfo]
     keys: dict[ProviderId, str] = field(repr=False)
 
@@ -73,4 +80,5 @@ def load(s: Session, settings: Settings) -> AiConfig:
     else:
         embed = EmbedChoice("voyage", settings.embed_model) if settings.voyage_api_key else None
     nxt = EmbedChoice(r.next_embed_provider, r.next_embed_model or "") if r.next_embed_provider else None  # pyright: ignore[reportArgumentType]
-    return AiConfig(r.version, llm, embed, nxt, info, keys)
+    rerank = next((RerankChoice(pid, settings.rerank_model) for pid, p in PROVIDERS.items() if p.reranker and pid in keys), None)
+    return AiConfig(r.version, llm, embed, nxt, rerank, info, keys)
