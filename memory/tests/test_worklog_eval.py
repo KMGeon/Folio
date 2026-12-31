@@ -1,5 +1,6 @@
 """한 일 평가(scripts/worklog_eval.py)의 판정: 어긋난 답을 저마다의 숫자로 세는지, 사례 파일의 모양, 가짜 모델로 끝까지 도는지."""
 
+import json
 import re
 import sys
 import threading
@@ -112,11 +113,38 @@ def test_problems_names_a_broken_case():
 
 
 def test_cases_hold_no_real_names_or_addresses():
-    text = worklog_eval.CASES.read_text("utf-8")
+    text = worklog_eval.CASES.read_text("utf-8") + worklog_eval.BIG.read_text("utf-8")
     hosts = re.findall(r"https?://([^/\s\":]+)", text) + re.findall(r"[\w.+-]+@([\w-]+(?:\.[\w-]+)+)", text)
     assert hosts and all(h == "example.com" or h.endswith(".example.com") for h in hosts)
     assert all(ip.startswith("192.0.2.") for ip in re.findall(r"\b\d{1,3}(?:\.\d{1,3}){3}\b", text))
     assert not re.search(r"/Users/|/home/|\.ts\.net|sk-[A-Za-z0-9]", text)
+
+
+def test_merged_pieces_are_counted_in_pairs():
+    """조각 넷 가운데 셋이 한 일이면 짝은 셋이다. 적지 않은 조각은 화면에서 따로 한 줄이다."""
+    pieces = [{"id": i, "work": w} for i, w in enumerate("가가가나", 1)]
+
+    def count(*rows: list[int]) -> tuple[int, ...]:
+        return tuple(worklog_eval.merged(pieces, [{"piece_ids": r} for r in rows]).values())
+
+    assert count([1, 2, 3]) == count([1, 2, 3], [4]) == count([1, 2, 3, 99], [3, 4]) == (3, 3, 0, 2)
+    assert count([1, 2]) == (3, 1, 0, 3)
+    assert count([1, 2, 3, 4]) == (3, 3, 3, 1)
+
+
+def test_the_big_day_is_bigger_than_the_cases():
+    pieces = json.loads(worklog_eval.BIG.read_text("utf-8"))
+    assert [p["id"] for p in pieces] == list(range(1, 71))
+    assert all(len({p["repo"] for p in pieces if p["work"] == w}) == 1 for w in {p["work"] for p in pieces})
+    llm = SimpleNamespace(mine=threading.local())
+    entries = [{"piece_ids": [p["id"] for p in pieces if p["work"] == w]} for w in {p["work"] for p in pieces}]
+
+    def answer(day: str, asked: list[dict]) -> None:
+        llm.mine.calls.append({"answer": {"entries": entries}, "out": 9, "cut": False, "seconds": 1})
+
+    llm.work_day = answer
+    text = worklog_eval.report_big(worklog_eval.run_big(llm, 2))
+    assert text.count("✓ 합친 짝 84/84 · 잘못 합친 짝 0 · 줄 34 · 출력 9토큰") == 2
 
 
 def test_every_case_runs_to_the_end_with_the_fake_model(app):
