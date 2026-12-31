@@ -4,6 +4,8 @@ import httpx
 import pytest
 import respx
 
+from folio_server.shared.errors import StoreUnavailable
+
 MEM = "http://memory.test/api/memory/usage/agents"
 DAYS = ["2026-12-30", "2026-12-31"]
 
@@ -93,3 +95,16 @@ async def test_only_admins_and_only_a_good_answer(client, make, mock):
     assert (await client.get("/api/usage/agents", headers=h)).status_code == 502
     mock.get(MEM).mock(return_value=httpx.Response(404, json={"detail": "Not Found"}))  # an older memory
     assert (await client.get("/api/usage/agents", headers=h)).status_code == 502
+
+
+async def test_a_database_that_is_down_is_a_503_not_a_crash(client, make, mock, monkeypatch):
+    mock.get(MEM).mock(return_value=answer())
+    h = await make.login(make.account())
+
+    async def down(*a, **k):
+        raise StoreUnavailable("down")
+
+    monkeypatch.setattr(client.app.state.inbox_store, "letters_by_day", down)
+    r = await client.get("/api/usage/agents", headers=h)
+    assert r.status_code == 503 and r.headers["retry-after"] == "30"
+    assert r.json() == {"detail": "저장소에 연결할 수 없습니다"}

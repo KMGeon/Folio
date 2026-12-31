@@ -22,6 +22,7 @@ Folio의 바깥 문(`folio-server`). 로그인·토큰·권한, 우편함, 예�
 | `jobs.example.toml` | 작업 파일 예시 (실제 파일은 배포 쪽, `FOLIO_JOBS_FILE`) |
 
 층 규칙: `router → service → repo → db`. 다른 기능은 그 기능의 `service`(또는 `deps`)만 부른다.
+DB에 닿지 못한 오류(`StoreUnavailable`)는 503으로 바꾸려고 router에서 잡지 않는다. `main.py`의 공통 처리기가 모든 경로에 같은 503과 `Retry-After`를 준다.
 memory 서버 코드는 import하지 않는다. memory의 약속인 SDK(`memory/sdk`, 경로 의존)만 쓴다.
 
 ## 명령 (`server/`에서)

@@ -23,7 +23,6 @@ from folio_server.jobs.table import (
 )
 from folio_server.jobs.units import WRAPPER_VERSION, manifest
 from folio_server.jobs.watch import STUCK_MARGIN
-from folio_server.shared.errors import StoreUnavailable
 
 router = APIRouter()
 _NO_STORE = {"Cache-Control": "no-store"}
@@ -76,10 +75,6 @@ class Heartbeat(BaseModel):
     manifest: Annotated[str, StringConstraints(pattern=r"^[0-9a-f]{1,64}$")] | None = None
     # Jobs running on the machine right now whose start could not be reported.
     busy: list[Annotated[str, StringConstraints(pattern=r"^[a-z0-9][a-z0-9-]{0,39}$")]] = Field(default_factory=list, max_length=50)
-
-
-def _unavailable() -> HTTPException:
-    return HTTPException(503, "저장 서버에 연결할 수 없습니다")
 
 
 def _catalog(request: Request) -> Catalog:
@@ -205,12 +200,9 @@ async def overview(request: Request, response: Response, _: Principal = Depends(
     state = request.app.state
     store = state.job_store
     catalog = _catalog(request)
-    try:
-        states = await store.states()
-        hosts = await store.hosts()
-        runs = await store.recent_runs([job.key for job in catalog.jobs])
-    except StoreUnavailable:
-        raise _unavailable() from None
+    states = await store.states()
+    hosts = await store.hosts()
+    runs = await store.recent_runs([job.key for job in catalog.jobs])
     now = datetime.now(UTC)
     known = [states[j.key] for j in catalog.jobs if j.key in states] + [hosts[h.key] for h in catalog.hosts if h.key in hosts]
     return {
@@ -298,12 +290,9 @@ async def timeline(
     start, end = now - back, now + ahead
     # A run may start a little before its slot: reach back that far for the first slot.
     since = start - EARLY
-    try:
-        states = await store.states()
-        runs = await store.recent_runs(keys, WINDOW_RUNS, since=since)
-        earlier = await store.last_runs_before(keys, since)
-    except StoreUnavailable:
-        raise _unavailable() from None
+    states = await store.states()
+    runs = await store.recent_runs(keys, WINDOW_RUNS, since=since)
+    earlier = await store.last_runs_before(keys, since)
 
     def judged(job: Job) -> datetime | None:
         state = states.get(job.key)
@@ -348,10 +337,7 @@ async def report_run(
     if body.status is not None:
         finished = max(_when(body.finished_at, now), started)
         fields = {"status": body.status, "finished_at": finished.isoformat(), **_result(body)}
-    try:
-        row = await request.app.state.job_store.open_run(job, started, body.host, **fields)
-    except StoreUnavailable:
-        raise _unavailable() from None
+    row = await request.app.state.job_store.open_run(job, started, body.host, **fields)
     return public_run(job, row, now)
 
 
@@ -371,10 +357,7 @@ async def finish_run(
     except ValueError:
         raise HTTPException(404, "실행 기록을 찾을 수 없습니다") from None
     now = datetime.now(UTC)
-    try:
-        row = await request.app.state.job_store.finish_run(job.key, canonical, body.status, _when(body.finished_at, now), **_result(body))
-    except StoreUnavailable:
-        raise _unavailable() from None
+    row = await request.app.state.job_store.finish_run(job.key, canonical, body.status, _when(body.finished_at, now), **_result(body))
     if row is None:
         raise HTTPException(409, "이미 끝났거나 없는 실행입니다")
     return public_run(job, row, now)
@@ -391,8 +374,5 @@ async def heartbeat(
     if host not in _catalog(request).hosts_by_key:
         raise HTTPException(404, "작업표에 없는 컴퓨터입니다")
     body = body or Heartbeat()
-    try:
-        await request.app.state.job_store.heartbeat(host, datetime.now(UTC), body.version, body.manifest, body.busy)
-    except StoreUnavailable:
-        raise _unavailable() from None
+    await request.app.state.job_store.heartbeat(host, datetime.now(UTC), body.version, body.manifest, body.busy)
     return Response(status_code=204, headers=_NO_STORE)
