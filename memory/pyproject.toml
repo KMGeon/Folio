@@ -1,6 +1,6 @@
 [project]
 name = "folio-memory-server"
-version = "0.19.0"
+version = "0.20.0"
 description = "Folio 기억 엔진: 원문·노트·페이지·브리프 저장, 검색, 추출·드림 작업자"
 requires-python = ">=3.12"
 dependencies = [
