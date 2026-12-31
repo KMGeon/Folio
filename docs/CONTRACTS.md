@@ -77,7 +77,7 @@
 
 - `worker.state`: `ok` | `stopped`. 작업자는 30초마다 신호를 남긴다. 3분 넘게 없으면 `stopped`다.
 - `ai.state`: `ok` | `missing`(글을 쓰는 AI나 뜻을 찾는 AI가 설정되지 않음. 어느 쪽인지는 `llm`, `embed`) | `refused`(마지막으로 끝난 일이 AI의 거절로 실패함. `since` = 처음 거절당한 때).
-- `work`: 늘 `extract`(노트 뽑기), `dream`(드림), `review`(돌아보기) 차례로 온다. 시킬 때만 도는 일(`reindex`, `switch_index`, `redact`, `purge`)은 마지막 것이 실패했을 때만 뒤에 붙는다.
+- `work`: 늘 `extract`(노트 뽑기), `dream`(드림), `review`(돌아보기) 차례로 온다. 시킬 때만 도는 일(`reindex`, `switch_index`, `redact`, `purge`)은 마지막 것이 실패했을 때만 뒤에 붙는다. 한 일 정리(`worklog`)는 예약으로도 돌지만 마찬가지로 실패했을 때만 붙는다.
 - `work[].state`는 위에서부터 처음 맞는 것 하나다.
 
 | `state` | 언제 | `cause` |
@@ -94,7 +94,7 @@
 - `cause`가 있으면 원인은 그쪽이다. 화면은 원인만 문제로 센다.
 - `reason`: `no_credit`(잔액이 없거나 정해 둔 지출 한도에 닿음) | `key_refused`(키를 거절) | `rate_limited`(짧은 동안 너무 많이 부름) | `unreachable`(닿지 않음) | `other`. `ai.reason`에는 앞의 넷만 온다.
 - `waiting`: 때가 됐거나 실패해서 쉬고 있는 작업의 수.
-- `when`: 언제 도는지의 설정값. `extract`는 `{turns, quiet_seconds}`(`turns`가 0이면 대화 중에는 뽑지 않는다), `dream`은 `{after_seconds}`, `review`는 `{daily_runs}`, 시킬 때만 도는 일은 null.
+- `when`: 언제 도는지의 설정값. `extract`는 `{turns, quiet_seconds}`(`turns`가 0이면 대화 중에는 뽑지 않는다), `dream`은 `{after_seconds}`, `review`는 `{daily_runs}`, 뒤에 붙는 일은 null.
 
 ### 드림 기록 (`GET /dream…`)
 
