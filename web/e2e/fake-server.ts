@@ -337,6 +337,11 @@ export class FakeServer {
       }
       case "PUT mem:ai/llm": return (this.ai = { ...this.ai, llm: body as AiSettings["llm"] });
     }
+    if (method === "PUT" && (m = path.match(/^mem:ai\/keys\/(\w+)$/))) {
+      const id = m[1];
+      const key = { source: "saved", hint: String(body?.key).slice(-4), broken: false };
+      return (this.ai = { ...this.ai, providers: this.ai.providers.map((p) => (p.id === id ? { ...p, key } : p)) });
+    }
     if ((m = path.match(/^mem:ai\/models\/(\w+)$/))) {
       const id = m[1];
       return id === "anthropic"

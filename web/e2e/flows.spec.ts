@@ -330,7 +330,7 @@ test("설정: another company for notes empties only its model, and a long list 
   await page.getByRole("button", { name: /^고급/ }).click();
   const form = page.getByRole("form", { name: "정리용" });
   await form.getByRole("combobox", { name: "노트 뽑기 회사" }).click();
-  await expect(page.getByRole("option", { name: /Google Gemini/ })).toHaveAttribute("aria-disabled", "true");
+  await expect(page.getByRole("option", { name: /^Gemini/ })).toHaveAttribute("aria-disabled", "true");
   await page.keyboard.press("Escape");
   await pick(page, form.getByRole("combobox", { name: "노트 뽑기 회사" }), "OpenAI");
   const extract = form.getByRole("combobox", { name: /노트 뽑기 모델/ });
@@ -345,6 +345,19 @@ test("설정: another company for notes empties only its model, and a long list 
     dream_provider: "anthropic",
     dream_model: "claude-sonnet-5-5",
   });
+});
+
+test("설정: a key is replaced right where it is listed", async ({ page, server }) => {
+  await open(page, "/settings");
+  const row = page.getByRole("region", { name: "API 키" }).getByRole("listitem").filter({ hasText: "Voyage AI" });
+  await expect(row).toContainText("환경 변수 키");
+  await row.getByRole("button", { name: "Voyage AI 키 바꾸기" }).click();
+  const typed = "made-up-voyage-5678";
+  await page.getByLabel("새 API 키").fill(typed);
+  await page.getByRole("button", { name: "확인하고 저장" }).last().click();
+  await expect(page.getByText("Voyage AI 키를 저장했습니다")).toBeVisible();
+  await expect(row).toContainText("····5678");
+  expect(server.sent.at(-1)).toMatchObject({ method: "PUT", body: { key: typed } });
 });
 
 test("설정: a role is changed from its drop-down", async ({ page, server }) => {

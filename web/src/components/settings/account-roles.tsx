@@ -9,7 +9,7 @@ import { FormDialog } from "@/components/app/form-dialog";
 import { NewPasswordField } from "@/components/app/new-password-field";
 import { Section } from "@/components/app/section";
 import { SelectField } from "@/components/app/select-field";
-import { ErrorState, errorMessage, LoadingState } from "@/components/app/states";
+import { ErrorState, errorMessage } from "@/components/app/states";
 import { PASSWORD_MIN, useLoginMethods, type Account } from "@/lib/api/auth";
 import { apiFetch } from "@/lib/api/client";
 import { useMe } from "@/lib/api/me";
@@ -42,10 +42,15 @@ function RoleEditor() {
     onSuccess: refresh,
   });
   // With Google sign-in there are no passwords to give out; people come in by the allowed-email list.
-  const hasPasswords = useLoginMethods().data?.password === true;
+  const login = useLoginMethods();
+  const hasPasswords = login.data?.password === true;
   const [adding, setAdding] = useState(false);
   const [resetting, setResetting] = useState<Account | null>(null);
   const busy = change.isPending || stop.isPending;
+
+  // The master alone, with nobody to add from here: there is nothing to manage, so no card.
+  if (accounts.isPending || login.isPending) return null;
+  if (accounts.data?.length === 1 && !hasPasswords) return null;
 
   return (
     <Section
@@ -61,9 +66,7 @@ function RoleEditor() {
       <p className="text-sm text-fg-muted">
         마스터만 역할을 변경할 수 있습니다. 정지한 계정은 로그인과 토큰이 모두 막히고, 기억은 지워지지 않습니다.
       </p>
-      {accounts.isPending ? (
-        <LoadingState />
-      ) : accounts.isError ? (
+      {accounts.isError ? (
         <ErrorState error={accounts.error} onRetry={() => void accounts.refetch()} />
       ) : (
         <ul className="mt-2 divide-y divide-line">
