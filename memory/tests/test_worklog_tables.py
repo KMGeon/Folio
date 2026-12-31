@@ -126,7 +126,7 @@ def test_raw_lines_survive_going_up_down_and_up(fresh_db):
 
 
 def test_each_step_locks_one_old_table(fresh_db):
-    """전부터 있던 표를 둘 넘게 잠그면 배포 중에 도는 작업자와 서로 기다리다 멈춘다 (0017의 설명)."""
+    """전부터 있던 표를 둘 이상 잠그면 배포 중에 도는 작업자와 서로 기다리다 멈춘다 (0017의 설명)."""
     url = fresh_db()
     with psycopg.connect(url) as c:
         ensure_schema(c, "memory")

@@ -21,7 +21,7 @@ import traceback
 import uuid
 from collections.abc import Iterator
 from contextlib import contextmanager
-from datetime import timedelta
+from datetime import date, timedelta
 from typing import Any
 
 from sqlalchemy import and_, func, or_, select, update
@@ -35,6 +35,9 @@ from folio_memory_server.privacy import service as redact
 from folio_memory_server.providers.http import ProviderError
 from folio_memory_server.search import reindex
 from folio_memory_server.worker.presence import signalling
+from folio_memory_server.worklog import day as worklog_day
+from folio_memory_server.worklog import service as worklog
+from folio_memory_server.worklog import week as worklog_week
 
 log = logging.getLogger("folio_memory.worker")
 WORKER_ID = f"{socket.gethostname()}:{uuid.uuid4().hex[:6]}"
@@ -48,9 +51,14 @@ def _lease(app) -> timedelta:
 
 def _waiting(app) -> list[str]:
     """AI가 설정되지 않아 아직 할 수 없는 작업. 실패시키지 않고 대기열에 그대로 둔다."""
+    kinds = []
+    if not (app.can_think and app.can_embed):
+        kinds += ["extract", "dream", "review"]
     if not app.can_embed:
-        return ["extract", "dream", "review", "reindex", "redact"]
-    return [] if app.can_think else ["extract", "dream", "review"]
+        kinds += ["reindex", "redact"]
+    if not app.can_think:
+        kinds += ["worklog"]  # 검색용 AI는 쓰지 않는다
+    return kinds
 
 
 def claim(app, worker_id: str = WORKER_ID) -> dict[str, Any] | None:
@@ -133,6 +141,10 @@ def run_job(app, job) -> dict:
         return redact.redact_episode(app, acct, p["episode_id"], p.get("phrases", []), p.get("reason", ""))
     if job["kind"] == "purge":
         return redact.purge_profile(app, acct, p["profile"])
+    if job["kind"] == "worklog":
+        if "week" in p:
+            return worklog_week.run(app, acct, p["profile"], date.fromisoformat(p["week"]), job["id"])
+        return worklog_day.run(app, acct, p["profile"], date.fromisoformat(p["day"]), job["id"])
     raise ValueError(f"unknown job kind {job['kind']}")
 
 
@@ -250,6 +262,7 @@ def schedule(app) -> dict:
         "dream": dream.enqueue_due(app),
         "review": review.enqueue_due(app),
         "switch_index": ai_reindex.enqueue_due(app),
+        "worklog": worklog.enqueue_due(app),
     }
 
 
