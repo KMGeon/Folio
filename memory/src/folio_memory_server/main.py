@@ -2,14 +2,17 @@
 
 from __future__ import annotations
 
+from contextlib import asynccontextmanager
+
 from fastapi import FastAPI, Request, Response
 from fastapi.exception_handlers import request_validation_exception_handler
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
 
-from folio_memory_server import __version__
+from folio_memory_server import __version__, container
 from folio_memory_server.admin.router import router as admin_router
 from folio_memory_server.ai.router import router as ai_router
+from folio_memory_server.ai.runtime import Runtime
 from folio_memory_server.ingest.router import router as ingest_router
 from folio_memory_server.mcp.router import router as mcp_router
 from folio_memory_server.pages.router import router as pages_router
@@ -17,8 +20,19 @@ from folio_memory_server.privacy.router import router as privacy_router
 from folio_memory_server.providers.base import NotConfigured
 from folio_memory_server.providers.http import ProviderError
 from folio_memory_server.search.router import router as search_router
-from folio_memory_server.shared.state import lifespan
+from folio_memory_server.shared.state import STATE
 from folio_memory_server.standup.router import router as standup_router
+
+
+@asynccontextmanager
+async def lifespan(_: FastAPI):
+    if "app" not in STATE:
+        STATE["app"] = container.build()
+        STATE["runtime"] = Runtime(STATE["app"])
+    yield
+    STATE.pop("runtime", None)
+    if STATE.pop("owned", True) and "app" in STATE:
+        STATE.pop("app").close()
 
 
 def _not_configured(_: Request, e: Exception) -> JSONResponse:

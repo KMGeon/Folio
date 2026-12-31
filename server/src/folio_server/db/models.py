@@ -66,7 +66,7 @@ class ApiToken(Base):
     prefix: Mapped[str]
     token_hash: Mapped[str] = mapped_column(unique=True)
     scopes: Mapped[list[str]] = mapped_column(server_default="{memory}")
-    # memory 키와 같은 뜻 (memory admin/auth.py): 잠근 profile, 공유 profile 읽기, 브리프 넣기.
+    # memory 키와 같은 뜻 (memory shared/auth.py): 잠근 profile, 공유 profile 읽기, 브리프 넣기.
     profile: Mapped[str | None]
     reads_shared: Mapped[bool] = mapped_column(server_default="true")
     inject_briefs: Mapped[bool] = mapped_column(server_default="true")

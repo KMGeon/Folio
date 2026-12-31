@@ -3,7 +3,7 @@
 ```
  에이전트                       SDK·플러그인 (표준 라이브러리)            server (바깥 문)        memory (folio-memory-server)                 Postgres "folio" / schema memory
  ─────────                      ─────────────────────────               ──────────────          ──────────────────────────                  ────────
- Claude Code ─훅─┐                                                                              ingest/router ── ingest/episodes ─────────▶ memory_raw_lines · memory_episodes
+ Claude Code ─훅─┐                                                                              ingest/router ── lines · episodes ────────▶ memory_raw_lines · memory_episodes
  Codex ─────훅─┼─▶ bin/folio-memory → folio_memory.hooks ─HTTP─▶ /memory/* ─서비스 키─▶     mcp/router    search/service ◀──────────── memory_chunks (HNSW+bigm)
  Antigravity ─훅─┘      (normalize / emit 만 에이전트별)                                         search/router
  (세 에이전트) ─MCP stdio─▶ folio_memory.mcp_stdio ─HTTP─▶ /memory/mcp ──────────────────▶     worker/runner ─▶ extract/service ─▶ (AI)    memory_pages(+history)
@@ -27,7 +27,7 @@
    겹친 페이지를 합치고 어긋난 줄을 바로잡는다. 하루에 칸마다 `MEMORY_REVIEW_DAILY_RUNS`번까지다 (`dream-rules.md`의 "돌아보기").
 
 ## 읽기 흐름
-1. 어느 칸(`profile`)을 볼지는 토큰의 잠금 → 요청의 `profile` → 저장소 이름 규칙(`MEMORY_WORK_REPO_PATTERNS`에 맞으면 `work`, 아니면 `personal`) 순서로 정한다 (`pages/profile.py`). 쓰기도 같다.
+1. 어느 칸(`profile`)을 볼지는 토큰의 잠금 → 요청의 `profile` → 저장소 이름 규칙(`MEMORY_WORK_REPO_PATTERNS`에 맞으면 `work`, 아니면 `personal`) 순서로 정한다 (`shared/profile.py`). 쓰기도 같다.
 2. 검색(`POST /recall`, MCP `memory_search`)은 뜻 후보와 낱말 후보를 등수로 합치고, 같은 `repo`면 점수를 올리고 `kept` 노트면 낮춘 뒤 재정렬한다. 페이지에 반영된 노트(`used`)는 숨기고, 그 노트가 맞으면 담은 페이지가 나온다. `include_evidence`면 노트도 나온다.
 3. 가까운 기억(`POST /related`, MCP `memory_related`)은 저장된 벡터의 평균으로 찾는다. 바깥 모델을 부르지 않는다.
 4. 브리프(`GET /brief`)는 공용 칸과 그 에이전트의 칸을 준다. 이름을 밝히지 않은 요청에는 공용 칸만 준다 (MCP `memory_brief`도 같다). 이름을 밝힌 요청은 자기 칸만 고칠 수 있고, 모든 칸은 관리자로 웹에 로그인한 사람만 고친다. 페이지를 직접 고치는 길은 없다: 드림과 카드만 쓴다.

@@ -159,9 +159,9 @@ def measure(url: str, schema: str | None, runs: int, words: list[str], seed_: in
     """요청마다 runs번 (앞 5번 데우기 뺌). 요청 이름 → 걸린 ms 목록."""
     from fastapi.testclient import TestClient
 
-    from folio_memory_server.admin.auth import create_key
     from folio_memory_server.main import create_app
     from folio_memory_server.shared import state
+    from folio_memory_server.shared.auth import create_key
 
     s = config.Settings(
         database_url=url,

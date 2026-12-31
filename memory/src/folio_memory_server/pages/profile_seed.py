@@ -14,13 +14,13 @@ from pydantic import BaseModel, ValidationError
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from folio_memory_server.admin import metering
 from folio_memory_server.db.models import Brief, Page
 from folio_memory_server.pages import briefs, profile_lines, profile_store
 from folio_memory_server.pages.profile_lines import Line
 from folio_memory_server.pages.schemas import SHARED
 from folio_memory_server.providers.base import OutputTruncated
 from folio_memory_server.providers.llm.schemas import PROFILE_LIMIT, PROFILE_LINE_MAX, ProfileSeed
+from folio_memory_server.shared import metering
 
 
 class SeedError(RuntimeError):

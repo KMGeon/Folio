@@ -40,7 +40,7 @@ def test_purge_allows_delete(app):
 
 
 def test_key_delete_nulls_key_id(app):
-    from folio_memory_server.admin.auth import create_key
+    from folio_memory_server.shared.auth import create_key
 
     with app.db.tx() as s:
         kid, _ = create_key(s, "acct", "k")

@@ -49,6 +49,7 @@ REPO_PREFIXES = (
     "web/public/docs/",
 )
 BOUNDARY_PREFIXES = (
+    "scripts/",
     "server/src/",
     "server/tests/",
     "memory/src/",
@@ -122,7 +123,7 @@ def _matches_repo(path: str) -> bool:
 
 
 def _matches_boundaries(path: str) -> bool:
-    return path == "scripts/check_boundaries.py" or path.startswith(BOUNDARY_PREFIXES)
+    return path.startswith(BOUNDARY_PREFIXES)
 
 
 def plan_checks(changed: list[str]) -> list[tuple[str, list[str]]]:
@@ -131,20 +132,20 @@ def plan_checks(changed: list[str]) -> list[tuple[str, list[str]]]:
         return []
 
     steps: list[tuple[str, list[str]]] = [
-        ("public", ["python3", "scripts/check_public.py"]),
+        ("public", ["scripts/python.sh", "scripts/check_public.py"]),
     ]
 
     if any(_matches_boundaries(p) for p in changed):
-        steps.append(("boundaries", ["python3", "scripts/check_boundaries.py"]))
+        steps.append(("boundaries", ["make", "check-boundaries"]))
 
     if any(_matches_repo(p) for p in changed):
         steps.extend(
             [
-                ("plugins-sync", ["python3", "integrations/sync.py", "--check"]),
-                ("site-docs", ["python3", "scripts/sync_site_docs.py", "--check"]),
-                ("release-check", ["python3", "scripts/release.py", "check"]),
-                ("scripts-tests", ["python3", "-m", "unittest", "discover", "-s", "scripts/tests"]),
-                ("sync-versions-test", ["python3", "-m", "unittest", "integrations/tests/test_sync_versions.py"]),
+                ("plugins-sync", ["scripts/python.sh", "integrations/sync.py", "--check"]),
+                ("site-docs", ["scripts/python.sh", "scripts/sync_site_docs.py", "--check"]),
+                ("release-check", ["scripts/python.sh", "scripts/release.py", "check"]),
+                ("scripts-tests", ["scripts/python.sh", "-m", "unittest", "discover", "-s", "scripts/tests"]),
+                ("sync-versions-test", ["scripts/python.sh", "-m", "unittest", "integrations/tests/test_sync_versions.py"]),
                 (
                     "shell-syntax",
                     ["bash", "-c", 'for f in selfhost/setup.sh selfhost/db/init.sh scripts/*.sh; do bash -n "$f" || exit 1; done'],
