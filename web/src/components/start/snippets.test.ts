@@ -60,8 +60,11 @@ describe("install snippets", () => {
   });
 
   test("Hermes uses the site root and the documented stdio server without putting the token in YAML", () => {
-    const [, env, yaml, test] = codesOf("hermes");
+    const [env, memory, , yaml, test] = codesOf("hermes");
     expect(env).toBe(`FOLIO_BASE_URL=${ORIGIN}\nFOLIO_INBOX_TOKEN=<토큰>\nFOLIO_AGENT=<이름>`);
+    // The memory plugin first: the inbox alone would leave Hermes without memories.
+    expect(memory).toBe("hermes plugins install KMGeon/Folio/integrations/hermes --enable\nhermes gateway restart");
+    expect(DOC_PAGES.hermes.body).toContain(memory);
     expect(yaml).not.toContain("<토큰>");
     expect(DOC_PAGES.hermes.body).toContain(yaml);
     expect(test).toBe("hermes mcp test folio");
