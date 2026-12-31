@@ -4,6 +4,7 @@ import httpx
 import pytest
 import respx
 
+from folio_server.agents import service as agents
 from folio_server.shared.errors import StoreUnavailable
 
 MEM = "http://memory.test/api/memory/usage/agents"
@@ -104,6 +105,8 @@ async def test_a_database_that_is_down_is_a_503_not_a_crash(client, make, mock, 
     async def down(*a, **k):
         raise StoreUnavailable("down")
 
+    # Both reads of the gather: one left running would hold its lock while the next test truncates.
+    monkeypatch.setattr(agents, "list_agents", down)
     monkeypatch.setattr(client.app.state.inbox_store, "letters_by_day", down)
     r = await client.get("/api/usage/agents", headers=h)
     assert r.status_code == 503 and r.headers["retry-after"] == "30"
