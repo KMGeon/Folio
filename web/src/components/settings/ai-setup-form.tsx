@@ -1,26 +1,14 @@
 "use client";
 
-import { useState, type ReactNode } from "react";
+import { useState } from "react";
 
 import { Button } from "@/components/ui/button";
 import { notify } from "@/components/app/notify";
 import { Segmented } from "@/components/app/segmented";
 import { TextField } from "@/components/app/text-field";
-import { ClaudeMark, GeminiMark, OpenAiMark } from "@/components/start/brand-marks";
 import { saveSetup, useSaveAi, type AiProvider, type AiSettings as Ai, type ProviderId } from "@/lib/api/ai";
 
-import { Failure, hasKey } from "./ai-parts";
-
-/** People look for the model's name, not the company's. Any other company shows its own label. */
-const NAME: Partial<Record<ProviderId, { label: string; icon: ReactNode }>> = {
-  openai: { label: "OpenAI", icon: <OpenAiMark /> },
-  gemini: { label: "Gemini", icon: <GeminiMark /> },
-  anthropic: { label: "Claude", icon: <ClaudeMark /> },
-};
-const ORDER: ProviderId[] = ["openai", "gemini", "anthropic"];
-const nameOf = (p: AiProvider) => NAME[p.id]?.label ?? p.label;
-
-const KEY_MIN = 8;
+import { Failure, hasKey, iconOf, inOrder, isKey, KEY_NOTE, nameOf } from "./ai-parts";
 
 /**
  * Pick a company, give its key, and tidying and search both work. A company without a search model
@@ -28,7 +16,7 @@ const KEY_MIN = 8;
  * that would send every memory out again.
  */
 export function AiSetupForm({ ai }: { ai: Ai }) {
-  const companies = ai.providers.filter((p) => p.preset).sort((a, b) => ORDER.indexOf(a.id) - ORDER.indexOf(b.id));
+  const companies = inOrder(ai.providers.filter((p) => p.preset));
   const current = ai.llm && ai.llm.provider === ai.llm.dream_provider ? ai.llm.provider : "";
   const [picked, setPicked] = useState<ProviderId | "">(ai.llm ? current : companies[0].id);
   const [key, setKey] = useState("");
@@ -45,13 +33,12 @@ export function AiSetupForm({ ai }: { ai: Ai }) {
   const voyageMissing = !hasKey(ai, "voyage");
   const needsVoyage = voyageMissing && !searches && company?.preset?.embed_provider === "voyage";
 
-  const typed = (value: string) => value.trim().length >= KEY_MIN;
-  const changes = picked !== current || !searches || typed(key) || typed(voyageKey);
+  const changes = picked !== current || !searches || isKey(key) || isKey(voyageKey);
   const ready =
     company !== undefined &&
     changes &&
-    (!needsKey || typed(key)) &&
-    (typed(voyageKey) || (!needsVoyage && voyageKey.trim() === ""));
+    (!needsKey || isKey(key)) &&
+    (isKey(voyageKey) || (!needsVoyage && voyageKey.trim() === ""));
 
   return (
     <form
@@ -72,7 +59,7 @@ export function AiSetupForm({ ai }: { ai: Ai }) {
           setKey("");
           save.reset();
         }}
-        options={companies.map((p) => ({ value: p.id, label: nameOf(p), icon: NAME[p.id]?.icon }))}
+        options={companies.map((p) => ({ value: p.id, label: nameOf(p), icon: iconOf(p) }))}
       />
       {company ? null : <p className="text-sm text-fg-muted">지금은 두 회사에 나눠 맡기고 있습니다. 하나로 바꾸려면 고르세요.</p>}
 
@@ -116,11 +103,6 @@ export function AiSetupForm({ ai }: { ai: Ai }) {
     </form>
   );
 }
-
-const KEY_NOTE: Partial<Record<ProviderId, string>> = {
-  gemini: "무료 등급의 키로 보낸 글은 Google이 제품 개선에 씁니다. 결제를 켠 키를 권합니다.",
-  anthropic: "Claude 구독이 아니라 Anthropic API 키입니다. 요금도 따로 냅니다.",
-};
 
 /** What will do the work once this is saved. */
 function Models({ ai, company, isCurrent }: { ai: Ai; company: AiProvider; isCurrent: boolean }) {
