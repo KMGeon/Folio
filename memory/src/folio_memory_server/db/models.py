@@ -141,6 +141,9 @@ class Run(Base):
     account: Mapped[str]
     profile: Mapped[str] = mapped_column(PROFILE)
     status: Mapped[str] = mapped_column(server_default=text("'running'"))
+    kind: Mapped[str] = mapped_column(
+        server_default=text("'dream'")
+    )  # dream(노트 → 페이지) · review(페이지 돌아보기). 같은 칸에서 함께 돌지 않는다
     started_at: Mapped[datetime] = _now()
     finished_at: Mapped[datetime | None]
     notes_read: Mapped[int] = mapped_column(server_default=text("0"))
@@ -185,6 +188,7 @@ class Page(Base):
     merged_into: Mapped[int | None] = mapped_column(BigInteger, ForeignKey("memory_pages.id"))
     version: Mapped[int] = mapped_column(server_default=text("1"))
     pinned: Mapped[bool] = mapped_column(server_default=text("false"))  # 고정: 드림·카드가 건드리지 않는다
+    reviewed_at: Mapped[datetime | None]  # 마지막으로 돌아본 때 (pages/review.py). 비었거나 updated_at보다 앞이면 돌아볼 페이지다
     created_at: Mapped[datetime] = _now()
     updated_at: Mapped[datetime] = _now()
 

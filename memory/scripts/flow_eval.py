@@ -67,7 +67,16 @@ from folio_memory_server.db.models import Episode, Job, Page, RawLine
 from folio_memory_server.main import create_app
 from folio_memory_server.providers.base import Embedder, NotConfigured, Usage
 from folio_memory_server.providers.llm.prompting import PromptLLM
-from folio_memory_server.providers.llm.schemas import DreamOutput, Extraction, LineEdit, PageType, PageWrite, StandupOutput, UsedRef
+from folio_memory_server.providers.llm.schemas import (
+    DreamOutput,
+    Extraction,
+    LineEdit,
+    PageType,
+    PageWrite,
+    ReviewOutput,
+    StandupOutput,
+    UsedRef,
+)
 from folio_memory_server.shared import state
 from folio_memory_server.worker import runner
 
@@ -238,6 +247,8 @@ class ScriptedLLM(PromptLLM):
             return schema.model_validate({"notes": self._notes(user)}), usage
         if schema is StandupOutput:  # 평가에 쓰지 않는다
             return schema.model_validate({"yesterday": [], "today": [], "blockers": []}), usage
+        if schema is ReviewOutput:  # 대본에는 겹치거나 어긋난 페이지가 없다. 돌아보기는 돌되 고칠 것을 내지 않는다
+            return schema.model_validate({"fixes": [], "merges": [], "splits": [], "renames": [], "summary": ""}), usage
         raise NotImplementedError(f"대역 모델은 {purpose} 요청에 답하지 않는다")
 
     def _notes(self, user: str) -> list[dict]:

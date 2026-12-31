@@ -109,6 +109,11 @@ def _snapshot(c) -> dict[str, list]:
     return {t: [r[0] for r in c.execute(f"select to_jsonb(t) from {t} t order by to_jsonb(t)::text").fetchall()] for t in tables}
 
 
+def _kept(before: dict[str, list], now: dict[str, list]) -> bool:
+    """먼저 있던 칸의 값이 그대로인가. 뒤의 마이그레이션이 더한 칸은 보지 않는다."""
+    return {t: [{k: r[k] for k in old} for r, old in zip(now[t], rows, strict=True)] for t, rows in before.items()} == before
+
+
 def test_the_rule_keeps_only_entity_me_private(narrow_db):
     """0016: 규칙은 me만 막고, 있던 페이지와 버전·근거는 그대로다. 내렸다 올려도 같다."""
     url = narrow_db
@@ -129,11 +134,11 @@ def test_the_rule_keeps_only_entity_me_private(narrow_db):
         before = _snapshot(c)
     assert migrate(url, "memory")
     with _open(url) as c:
-        assert _snapshot(c) == before and len(before["memory_pages"]) == 2
+        assert _kept(before, _snapshot(c)) and len(before["memory_pages"]) == 2
     command.downgrade(cfg, "0015")
     assert migrate(url, "memory")
     with _open(url) as c:
-        assert _snapshot(c) == before
+        assert _kept(before, _snapshot(c))
         for profile in ("work", None):  # None = 공용
             with pytest.raises(psycopg.errors.CheckViolation) as e:
                 c.execute(PAGE, ("z", profile, "me"))

@@ -14,6 +14,7 @@ from .schemas import (
     PageType,
     PageWrite,
     ProfileSeed,
+    ReviewOutput,
     SeedItem,
     StandupItem,
     StandupOutput,
@@ -99,6 +100,11 @@ class FakeLLM:
             summary=f"{len(writes)} pages",
         )
         return out, Usage("fake", self.dream_model, "dream", sum(len(e["body"]) for e in episodes) // 3, 100)
+
+    def review(self, profile, pages, today):
+        """고칠 것을 찾지 않는다 (가짜 모델은 글의 뜻을 모른다). 돌아보기의 동작은 시험이 답을 바꿔 끼워 본다."""
+        out = ReviewOutput(fixes=[], merges=[], splits=[], renames=[], summary="nothing to fix")
+        return out, Usage("fake", self.dream_model, "dream", sum(len(p["current"]) for p in pages) // 3, 20)
 
     def seed_profile(self, source):
         """'규칙'이 든 줄 = 지침 파일로, '일정'이 든 줄과 제목 = 뺄 것, 나머지 = 선호."""

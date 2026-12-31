@@ -204,9 +204,10 @@ def _wait_until_blocked(c: psycopg.Connection, migration: Future) -> None:
 
 
 @pytest.mark.parametrize("start", ["0013", "0014"])
-@pytest.mark.parametrize("work", ["dream", "read"])
+@pytest.mark.parametrize("work", ["dream", "read", "finish"])
 def test_migration_does_not_deadlock_with_a_running_worker(fresh_db, start, work):
     """옛 작업자가 페이지를 쥔 채(드림은 고치고, 요청은 읽고) 이어서 표시를 만져도 둘 다 끝난다.
+    드림을 끝내는 작업자가 다음 작업을 걸고(작업 표) 이어서 실행을 닫아도(실행 표) 그렇다.
 
     마이그레이션이 정말 기다리기 시작한 것을 보고 나서 다음 문장을 보내므로, 빠르기에 기대지 않는다."""
     url = fresh_db()
@@ -221,6 +222,7 @@ def test_migration_does_not_deadlock_with_a_running_worker(fresh_db, start, work
             "insert into memory_episode_marks (episode_id, outcome, page_id, page_version) select e.id, 'used', p.id, 2 from memory_episodes e, memory_pages p",
         ),
         "read": ("select id from memory_pages", "select episode_id from memory_episode_marks"),
+        "finish": ("insert into memory_jobs (account, kind) values ('a', 'dream')", "update memory_runs set status = status"),
     }[work]
     with ThreadPoolExecutor(1) as pool, psycopg.connect(url, autocommit=True) as watch:
         with psycopg.connect(url, options="-c search_path=memory,public") as worker:

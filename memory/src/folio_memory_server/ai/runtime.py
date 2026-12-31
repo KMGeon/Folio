@@ -34,7 +34,7 @@ class MissingLLM:
     def _stop(self, *_a, **_kw):
         raise NotConfigured("정리용 AI가 설정되지 않았습니다. 관리자가 설정 화면에서 회사와 모델을 골라야 합니다")
 
-    extract = dream = seed_profile = standup = _stop
+    extract = dream = review = seed_profile = standup = _stop
 
 
 class MissingEmbedder:

@@ -33,6 +33,8 @@ def main(argv=None):
     d = sub.add_parser("dream", help="한 profile 드림을 지금 실행")
     d.add_argument("profile")
     d.add_argument("--held", action="store_true", help="보류한 노트를 닫힌 것까지 지금 모두 다시 읽는다")
+    rv = sub.add_parser("review", help="한 profile의 페이지를 지금 한 번 돌아본다 (겹친 페이지 합치기, 어긋난 사실 고치기)")
+    rv.add_argument("profile")
     ps = sub.add_parser("profile-seed", help="사람이 쓴 공용 브리프를 드림이 고치는 나 프로필로 옮기기 (기본은 미리보기, 쓰기 없음)")
     ps.add_argument("--account", help="로그인 아이디 (기본: MEMORY_DEFAULT_ACCOUNT)")
     ps.add_argument("--plan", type=Path, help="미리보기를 이 파일에 남긴다. --apply면 이 파일에 남긴 그대로 반영한다")
@@ -93,6 +95,10 @@ def main(argv=None):
                     ensure_ascii=False,
                 )
             )
+        elif a.cmd == "review":
+            from folio_memory_server.pages import review
+
+            print(json.dumps(review.run(app, s.default_account, a.profile), default=str, ensure_ascii=False))
         elif a.cmd == "profile-seed":
             from folio_memory_server.pages import profile_seed
 
