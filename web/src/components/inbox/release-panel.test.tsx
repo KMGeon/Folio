@@ -21,13 +21,16 @@ const LATER = new Date(Date.parse(PRESSED) + SILENT_AFTER_MS + 60_000);
 
 const AGENTS = [
   agent({ name: "me" }),
-  agent({ name: "laptop", version: "0.4.0", check_ok: true, checked_at: "2026-12-21T08:05:00Z", check_detail: "기억·우편함 연결 정상" }),
-  agent({ name: "home-server", version: "0.3.2", check_ok: true, checked_at: "2026-12-21T08:06:00Z" }),
-  agent({ name: "research-bot", handoff_version: HANDOFF_VERSION, check_ok: false, checked_at: "2026-12-21T08:07:00Z", check_detail: "신호 403" }),
-  agent({ name: "codex" }),
+  agent({ name: "laptop", version: "0.4.0", check_ok: true, checked_at: "2026-12-21T08:05:00Z", last_seen_at: "2026-12-21T08:05:00Z", check_detail: "기억·우편함 연결 정상" }),
+  agent({ name: "home-server", version: "0.3.2", check_ok: true, checked_at: "2026-12-21T08:06:00Z", last_seen_at: "2026-12-21T08:06:00Z" }),
+  agent({ name: "research-bot", handoff_version: HANDOFF_VERSION, check_ok: false, checked_at: "2026-12-21T08:07:00Z", last_seen_at: "2026-12-21T08:07:00Z", check_detail: "신호 403" }),
+  agent({ name: "codex", last_seen_at: "2026-12-20T00:00:00Z" }),
   // No token of its own: it shares one and says its name.
   agent({ name: "claude-code", token_count: 0, last_seen_at: "2026-12-21T08:04:00Z", version: "0.4.0", check_ok: true, checked_at: "2026-12-21T08:04:00Z" }),
   agent({ name: "gone", token_count: 0 }),
+  // A token is pinned to it, and nothing has used that token yet.
+  agent({ name: "pinned", token_count: 1 }),
+  agent({ name: "left", token_count: 0, registered: false }),
   agent({ name: "hermes", retired: true, last_seen_at: "2026-12-20T00:00:00Z" }),
 ];
 
@@ -55,9 +58,9 @@ describe("ReleasePanel", () => {
     expect(row("codex").getByText("응답 없음")).toBeInTheDocument();
     expect(row("codex").getByText("보고 없음")).toBeInTheDocument();
     expect(row("claude-code").getByText("최신")).toBeInTheDocument();
-    // The owner, a name nothing connected under and an agent switched off have no row: none of them is "응답 없음".
+    // The owner, a name nothing connected under, one left only in letters and an agent switched off have no row: none of them is "응답 없음".
     expect(screen.getAllByText("응답 없음")).toHaveLength(1);
-    expect(screen.queryByTestId("release-row-hermes")).toBeNull();
+    for (const name of ["hermes", "pinned", "left"]) expect(screen.queryByTestId(`release-row-${name}`)).toBeNull();
     expect(screen.queryByTestId("release-row-me")).toBeNull();
     expect(screen.queryByTestId("release-row-gone")).toBeNull();
     expect(screen.getByText(/새 판을 직접 붙여 주세요/)).toBeInTheDocument();
