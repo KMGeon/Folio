@@ -43,6 +43,7 @@
 | `GET /episodes/{id}` | 위 항목 하나 + `redacted` 여부 + `occurred_at` |
 | `GET /stats` | `{"episodes": n, "pages": n, "by_profile": {...}, "by_kind": {...}, "pending_cards": n, "last_dream_at": ts|null, "last_review_at": ts|null, "pages_to_review": n, "held_notes": n, "closed_held_notes": n, "skipped_notes_7d": n, "failed_jobs": n, "stale_dream_runs": n}` `last_review_at` = 마지막 돌아보기가 시작한 때, `pages_to_review` = 고쳤거나 한 번도 보지 않아 돌아보기를 기다리는 페이지, `held_notes` = 드림이 보류한 노트, `closed_held_notes` = 그 가운데 세 번 보류되어 드림이 더 읽지 않는 노트, `skipped_notes_7d` = 최근 7일 동안 추출이 버린 노트, `failed_jobs` = 실패로 끝난 작업, `stale_dream_runs` = 임대 시간(`MEMORY_JOB_LEASE_SECONDS`)보다 오래 실행 중인 드림. 잠긴 토큰에는 그 profile 것만 센다 (작업은 그 profile의 드림·지우기와, 그 profile의 줄이 있는 세션의 추출) |
 | `GET /checks` | 관리자만(아니면 403). 설치 전체가 제 일을 하고 있는지: `{"checked_at", "worker": {state, seen_at}, "database": {size_bytes}, "ai": {state, llm, embed, reason, since}, "work": [{kind, state, cause, reason, last_done_at, failed_at, waiting, when}]}` (아래 "점검") |
+| `GET /dream` · `/dream/pages` · `/dream/pages/{id}` · `/dream/cards` · `/dream/briefs` · `/dream/held` | 관리자만(아니면 403). 드림이 무엇을 바꿨는지 (아래 "드림 기록") |
 | `GET /profiles` | `{"profiles":[{name, episodes, pages}]}` |
 | `GET /standup?day=YYYY-MM-DD` | `{"day", "standup": {day, yesterday, today, blockers, episodes_read, model, generated_at, edited_at}|null}` 날짜는 설정한 시간대, 빼면 오늘. 항목 = `{text, tags, episode_ids}` |
 | `POST /standup/generate?day=` | 위와 같은 모양. 어제·오늘 노트(옛 기억·가린 것 제외)와 지난 스탠드업으로 AI가 새로 쓴다 (덮어씀, 사용량 `standup`) |
@@ -90,6 +91,24 @@
 - `reason`: `key_refused`(키를 거절) | `rate_limited`(한도를 넘음) | `unreachable`(닿지 않음) | `other`. `ai.reason`에는 앞의 셋만 온다.
 - `waiting`: 때가 됐거나 실패해서 쉬고 있는 작업의 수.
 - `when`: 언제 도는지의 설정값. `extract`는 `{turns, quiet_seconds}`(`turns`가 0이면 대화 중에는 뽑지 않는다), `dream`은 `{after_seconds}`, `review`는 `{daily_runs}`, 시킬 때만 도는 일은 null.
+
+### 드림 기록 (`GET /dream…`)
+
+드림과 돌아보기가 이미 남긴 기록(페이지 이력, 반영한 카드, 브리프 판, 보류 표시)을 모아 읽기만 한다. 따로 저장하는 것은 없다. 하루는 설정한 시간대로 자른다. 이 경로가 없는 옛 서버는 404를 준다.
+
+| 경로 | 응답 |
+|---|---|
+| `GET /dream` | 오늘의 숫자와 지금 보류 중인 노트: `{"day", "timezone", "pages": {changed, created, edits}, "cards": n, "briefs": {edits, added, changed, removed}, "held": {waiting, closed}}` |
+| `GET /dream/pages?before=YYYY-MM-DD` | `{"days": [{day, changed, created, edits, pages: [{id, profile, type, slug, title, pinned, change, at, edits, created}]}], "next_before"}` 하루에 여러 번 고친 페이지도 한 줄. `edits` = 그날 고친 횟수, `change`·`at` = 그날의 마지막 변경 |
+| `GET /dream/pages/{id}?day=YYYY-MM-DD` | `{"id", "day", "edits": [{version, at, change, by, lines, notes}]}` 새것부터. `by` = `dream` \| `review`(돌아보기), `notes` = 그 고침의 근거 노트 `{id, body, profile, agent, at}` |
+| `GET /dream/cards?before=` | `{"days": [{day, cards: [{id, kind, at, reason, source, targets}]}], "next_before"}` 반영한 합치기·나누기·이름 바꾸기·공용으로 올리기. `source`·`targets` = `{type, slug, title, profile}`. 승인을 기다리는 카드는 `GET /cards`에 있다 |
+| `GET /dream/briefs?before=` | `{"days": [{day, briefs: [{id, scope, version, at, reason, lines}]}], "next_before"}` 드림이 고친 판만. 사람이나 에이전트가 직접 고친 판은 없다 |
+| `GET /dream/held?before_id=&limit=50` | `{"limit": 3, "notes": [{id, body, profile, agent, at, reason, tries, held_at, reread, reread_at, page}], "next_before_id"}` 새 노트부터. `limit` 1~200. 옮겨 온 기억(`legacy`)은 없다 |
+
+- `lines`의 한 줄은 `{before, after}`다. `before`만 있으면 뺀 줄, `after`만 있으면 더한 줄, 둘 다 있으면 고친 줄. 자리만 옮긴 줄과 빈 줄은 없다.
+- `before`는 그날을 빼고 더 앞의 날을 준다. 바꾼 것이 있는 날을 `pages`는 3일씩, `cards`와 `briefs`는 14일씩 준다. 더 없으면 `next_before`가 null이다.
+- `reread`: `next_dream`(다음 드림이 읽는다) | `after`(`reread_at` 뒤의 드림이 읽는다) | `never`(응답의 `limit`번 보류되어 더 읽지 않는다). `reason`은 까닭의 코드이고 옛 표시에는 null이다.
+- 노트 `body`는 600자까지다. 전체는 `GET /episodes/{id}`로 읽는다.
 
 ### 기억과 브리프
 
