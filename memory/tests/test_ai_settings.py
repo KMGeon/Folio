@@ -11,10 +11,11 @@ from folio_memory_server.ai.runtime import Runtime
 from folio_memory_server.ingest import episodes
 from folio_memory_server.pages import dream
 from folio_memory_server.providers.base import NotConfigured, Usage
-from folio_memory_server.providers.fake import FakeEmbedder
+from folio_memory_server.providers.fake import FakeEmbedder, NoopReranker
 from folio_memory_server.providers.http import ProviderError
 from folio_memory_server.providers.llm.fake import FakeLLM
 from folio_memory_server.providers.registry import PROVIDERS, Preset, Provider, embed_label
+from folio_memory_server.providers.voyage import VoyageReranker
 from folio_memory_server.search import service as search
 from folio_memory_server.worker import runner
 
@@ -233,6 +234,22 @@ def test_settings_saved_before_the_split_use_one_company(api, real, admin_h):
         c.execute("update memory_ai_settings set dream_provider = null, version = version + 1")  # 옮기기 전의 줄
     assert service.view(real.current())["llm"]["dream_provider"] == "openai"
     assert real.current().llm.dream_model == "m2"
+
+
+def test_reranking_follows_the_key_of_a_company_that_can_do_it(app, real, monkeypatch):
+    monkeypatch.setitem(PROVIDERS, "voyage", dataclasses.replace(_provider("voyage"), reranker=VoyageReranker))
+    service.save_key(real.current(), "openai", GOOD)
+    before = service.view(real.current())
+    assert [p["id"] for p in before["providers"] if p["rerank"]] == ["voyage"]
+    assert before["rerank"] is None and isinstance(real.current().reranker, NoopReranker)
+
+    service.save_key(real.current(), "voyage", GOOD)
+    now = real.current()
+    assert service.view(now)["rerank"] == {"provider": "voyage", "model": now.settings.rerank_model}
+    assert isinstance(now.reranker, VoyageReranker) and now.reranker.model == now.settings.rerank_model
+
+    service.delete_key(now, "voyage")
+    assert service.view(real.current())["rerank"] is None
 
 
 def test_without_a_secret_keys_cannot_be_saved(app):

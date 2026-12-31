@@ -23,12 +23,13 @@ const FRESH: Ai = {
   fake: false,
   can_save_keys: true,
   providers: [
-    { id: "openai", label: "OpenAI", llm: true, embed: true, key: null, preset: preset("openai", "openai") },
-    { id: "anthropic", label: "Anthropic", llm: true, embed: false, key: null, preset: preset("anthropic", "voyage") },
-    { id: "voyage", label: "Voyage AI", llm: false, embed: true, key: null, preset: null },
+    { id: "openai", label: "OpenAI", llm: true, embed: true, rerank: false, key: null, preset: preset("openai", "openai") },
+    { id: "anthropic", label: "Anthropic", llm: true, embed: false, rerank: false, key: null, preset: preset("anthropic", "voyage") },
+    { id: "voyage", label: "Voyage AI", llm: false, embed: true, rerank: true, key: null, preset: null },
   ],
   llm: null,
   embed: null,
+  rerank: null,
   switching: null,
   index: { chunks: 0, chars: 0 },
 };
