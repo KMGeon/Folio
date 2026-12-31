@@ -6,7 +6,8 @@
                                           (키는 표준 입력으로, 화면에 안 찍힘)
   folio-memory set-server https://<도메인>  우편함 주소(server_url)만 더함 (키는 그대로)
   folio-memory set-agent 이름 | --clear   이 기기의 에이전트 이름(우편함 주소·브리프 칸)만 정하거나 지움
-  folio-memory status [--agent 이름]      연결과 에이전트 이름 확인 (--agent: 저장하지 않고 그 이름으로 확인)
+  folio-memory status [--agent 이름]      연결과 에이전트 이름 확인 (--agent: 설정 파일에 저장하지 않고 그 이름으로 확인.
+                                          서버의 주소록에는 올라간다. 잘못 올린 이름은 웹의 우편함에서 끈다)
   folio-memory remember "사실" [--repo R] [--inferred]
                                           기억 하나 저장. 사용자가 직접 한 말로 남긴다 (AI가 정리한 것이면 --inferred)
   folio-memory search "질문" [-k 5]        검색
@@ -108,7 +109,7 @@ def build_parser() -> argparse.ArgumentParser:
     sa.add_argument("name", nargs="?")
     sa.add_argument("--clear", action="store_true", help="저장된 이름을 지운다")
     st = sub.add_parser("status")
-    st.add_argument("--agent", help="저장하지 않고 이 이름으로 확인한다")
+    st.add_argument("--agent", help="설정 파일에 저장하지 않고 이 이름으로 확인한다. 서버의 주소록에는 올라간다 (잘못 올린 이름은 웹의 우편함에서 끈다)")
     r = sub.add_parser("remember", aliases=["add"])
     r.add_argument("text")
     r.add_argument("--repo")
@@ -299,7 +300,7 @@ def _set_agent(name: str | None) -> int:
     print(f"저장함: {path} · {_agent_label(now)}")
     if now.agent_source == "env":
         print("참고: 환경 변수 FOLIO_MEMORY_AGENT가 설정 파일보다 먼저 쓰입니다.")
-    print("확인: folio-memory status")
+    print("확인: folio-memory status" + (" (이때 이 이름이 서버의 주소록에 올라갑니다)" if now.agent else ""))
     return 0
 
 
@@ -331,8 +332,8 @@ def _status(cfg: Config, as_json: bool) -> int:
     }
 
     def human(o: dict) -> None:
-        chunks = f" · 조각 {o['chunks']}개" if "chunks" in o else ""
-        print(f"서버 {o['url']} · 정상={o['ok']}{chunks} · 키 {'있음' if o['configured'] else '없음'}")
+        chunks = f" · 검색용 글 조각 {o['chunks']}개" if "chunks" in o else ""
+        print(f"서버 {o['url']} · 정상={o['ok']}{chunks} · 토큰 {'있음' if o['configured'] else '없음'}")
         print(f"{_agent_label(cfg)}\n우편함 {o['inbox']}")
 
     _print(out, as_json, human)

@@ -86,6 +86,27 @@ def test_login_saves_the_agent_and_keeps_what_it_was_not_given(folio, config_fil
     assert json.loads(config_file.read_text()) == saved
 
 
+def test_a_name_is_checked_here_before_the_server_hears_it(sent, monkeypatch):
+    """server는 처음 듣는 이름을 주소록에 올린다. 저장하는 명령은 틀린 이름을 보내지 않고, set-agent는 맞는 이름도 보내지 않는다."""
+    _stdin(monkeypatch, KEY + "\n")
+    assert cli.main(["login", "--server", "http://h", "--agent", "Lap Top"]) != 0
+    assert cli.main(["set-agent", "Lap Top"]) != 0
+    assert cli.main(["set-agent", "laptop"]) == 0
+    assert sent == []
+
+
+def test_checking_a_name_puts_it_in_the_address_book_but_not_in_the_file(folio, config_file, capsys):
+    save_config(memory_url_of(folio.url), OPEN_KEY, server_url=folio.url)
+    before = config_file.read_bytes()
+    assert cli.main(["status", "--agent", "Bad_Name"]) == 2  # server가 거절한 이름은 올라가지 않는다
+    assert cli.main(["status", "--agent", "research-bot2"]) == 0
+    names = [a["name"] for a in folio.agents]
+    assert "research-bot2" in names and "Bad_Name" not in names and config_file.read_bytes() == before
+    with pytest.raises(SystemExit):
+        cli.main(["status", "--help"])
+    assert "주소록에는 올라간다" in " ".join(capsys.readouterr().out.split())
+
+
 def test_login_checks_with_the_new_name(folio, config_file, monkeypatch, capsys):
     """저장된 이름이 틀려 거절되던 사람이 login --agent로 고칠 수 있다."""
     monkeypatch.setattr(MemoryClient, "recall", lambda self, *a, **k: self.health())  # 가짜 서버에는 검색이 없다
