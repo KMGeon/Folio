@@ -6,6 +6,8 @@ Folio 서버 묶음(server·memory·web·db 이미지와 설치 묶음)의 버�
 
 ## [다음 버전]
 
+## [0.23.0] - 2026-12-31
+
 - Claude Code나 Codex에 글 두 줄을 붙여 넣으면 서버 설치부터 연결 확인까지 대신합니다. 내가 할 일은 브라우저에서 계정 만들기, AI 키 넣기, 토큰 복사하기뿐입니다. 글은 README와 [에이전트에게 설치 맡기기](docs/guide/agent-install.md)에 있습니다.
 - `./setup.sh`가 끝나면 계정을 만드는 주소(`…/login`)를 알려 줍니다. 전에는 소개 화면 주소만 나와 계정 칸을 찾기 어려웠습니다.
 - `.env`에 적은 `MEMORY_REVIEW_DAILY_RUNS`와 `MEMORY_DREAM_AUTO_APPLY`가 이제 듣습니다. 전에는 문서에만 있고 컨테이너에 넘어가지 않았습니다.
