@@ -2,7 +2,7 @@
 
 - 표준 라이브러리만 쓴다 (플러그인 lib/에 그대로 복사되기 때문). 새 의존성 금지.
 - 에이전트별 차이는 `hooks.py`의 `normalize`·`emit`과 `transcripts.py`의 파서에만 둔다.
-- 1계층을 전하는 자리와 파일 쓰기는 `brief_file.py` 한 곳에 둔다. 세션 시작 훅을 부르는 시험은 `HOME`을 임시 폴더로 바꾼다 (진짜 `~/.claude/rules`에 쓰지 않게).
+- 브리프를 전하는 자리와 파일 쓰기는 `brief_file.py` 한 곳에 둔다. 세션 시작 훅을 부르는 시험은 `HOME`을 임시 폴더로 바꾼다 (진짜 `~/.claude/rules`에 쓰지 않게).
 - 가리기 규칙(`redaction.py`)은 서버도 쓴다. 바꾸면 서버 테스트도 돌린다.
 - 주소 두 개: `url` = memory(`https://<도메인>/memory`), `server_url` = server 뿌리(`https://<도메인>`, 우편함).
   `url`에서 `server_url`을 짐작해 만들지 않는다. 합칠 때는 `config.memory_url_of`(CONTRACTS 4장의 `/memory`)만 쓴다.

@@ -157,7 +157,7 @@ async def test_memory_hears_only_the_settled_name(client, free, memory):
 async def test_a_jobs_token_never_says_who_it_is(client, make, sql, owner):
     token = make.token(owner, agent="home-server", scopes=("jobs:report",))
     for said in ("laptop", "Not A Name"):
-        r = await client.post("/api/jobs/mem0-backup/runs", json={"host": "oracle"}, headers=as_agent(token, said))
+        r = await client.post("/api/jobs/folio-backup/runs", json={"host": "server1"}, headers=as_agent(token, said))
         assert r.status_code == 201, r.text
     assert table(sql) == []
 
@@ -309,6 +309,33 @@ async def test_an_older_name_with_a_slash_can_be_switched(client, make, web, own
         assert r.status_code == 200 and r.json() == {"name": "team/research-bot", "retired": action == "retire"}
         assert (await client.get(BOOK, headers=as_agent(old))).status_code == status
         assert ("team/research-bot" in await book(client, as_agent(free, "laptop"))) is (action == "restore")
+
+
+async def test_a_card_says_whether_its_name_is_an_agent(client, make, web, owner, free):
+    """A name left only in letters has a card too, but there is nothing to switch off or on."""
+    await client.get(BOOK, headers=as_agent(free, "laptop"))
+    for name in ("home-server", "research-bot"):  # made ahead, never connected
+        assert (await client.post(CARDS, json={"name": name}, headers=web)).status_code == 201
+    await client.post(f"{CARDS}/research-bot/retire", headers=web)
+    friend = make.account("friend", "member")
+    for name in ("their-laptop", "old-laptop"):  # agents of another account only
+        await client.get(BOOK, headers=as_agent(make.token(friend), name))
+    await client.app.state.inbox_store.send(owner, "old-laptop", "laptop", "안녕", {})
+
+    shown = await cards(client, web)
+    assert {name: (c["registered"], c["retired"]) for name, c in shown.items()} == {
+        "home-server": (True, False),
+        "laptop": (True, False),
+        "old-laptop": (False, False),
+        "research-bot": (True, True),
+    }
+    for name, card in shown.items():
+        r = await client.post(f"{CARDS}/{name}/retire", headers=web)
+        assert r.status_code == (200 if card["registered"] else 404), name
+    refused = await client.post(f"{CARDS}/old-laptop/retire", headers=web)
+    assert refused.json()["detail"] == (
+        "'old-laptop'은(는) 에이전트 목록에 없는 이름이라 끄거나 켤 수 없습니다. 편지에만 남은 이름일 수 있습니다"
+    )
 
 
 async def test_switching_an_unknown_name_is_404(client, web, sql):

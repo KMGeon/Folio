@@ -7,7 +7,10 @@
 카드(합치기·나누기·이름 바꾸기·공용 승격)도 드림이 끝나면 바로 반영한다 (`dream_auto_apply`).
 에이전트 칸 브리프 카드(`brief_edit`)는 서로 다른 노트 5개 이상(`BRIEF_MIN_EVIDENCE`)을 근거로 댄 것만 만든다.
 공용 칸은 '나 프로필'이라 카드가 아니라 `profile_ops`로 고친다: 모델은 할 일만 내고, 받을지는 코드가 정한다 (profile_lines.py).
-고정(pinned) 페이지는 드림도 카드도 건드리지 않는다."""
+고정(pinned) 페이지는 드림도 카드도 건드리지 않는다.
+
+보류(held)한 노트는 까닭과 횟수를 남긴다. 다음 드림이면 풀리는 까닭(`SOON`)은 다음 드림이, 나머지는 하루 뒤에 다시 읽고,
+`HELD_LIMIT`번 보류되면 닫아서 더는 모델에 보내지 않는다 (검색에는 계속 나온다. 사람이 `dream --held`로 다시 읽힌다)."""
 
 from __future__ import annotations
 
@@ -19,15 +22,17 @@ from typing import NamedTuple
 
 from psycopg.errors import UniqueViolation
 from pydantic import ValidationError
-from sqlalchemy import and_, delete, exists, func, insert, lateral, literal, or_, select, update
+from sqlalchemy import and_, exists, func, insert, lateral, literal, or_, select, update
 from sqlalchemy.exc import IntegrityError
+from sqlalchemy.orm import aliased
 
 from folio_memory_server.admin import metering
 from folio_memory_server.db.models import Card, Chunk, Episode, EpisodeMark, Page, PageHistory, Run
 from folio_memory_server.ingest import chunks
 from folio_memory_server.pages import briefs as brief_ops
 from folio_memory_server.pages import cards as card_ops
-from folio_memory_server.pages import profile_lines, profile_store
+from folio_memory_server.pages import marks, profile_lines, profile_store
+from folio_memory_server.pages.marks import HELD_LIMIT, HELD_WAIT, PINNED, SOON, WHY_HELD, Hold, mark
 from folio_memory_server.pages.schemas import OWNER_SLUGS, SHARED
 from folio_memory_server.providers.base import OutputTruncated
 from folio_memory_server.providers.llm.schemas import (
@@ -62,21 +67,23 @@ def _scope(account: str, profile: str, include_legacy: bool):
 
 
 def enqueue_due(app) -> int:
-    recent_held = exists().where(
-        EpisodeMark.episode_id == Episode.id, EpisodeMark.outcome == "held", EpisodeMark.marked_at > func.now() - timedelta(days=1)
+    """읽을 노트가 있는 칸에 드림을 건다: 때가 된 새 노트, 또는 다시 읽을 때가 된 보류 노트.
+
+    닫힌 보류(`HELD_LIMIT`번)는 세지 않는다. 드림이 읽지 않을 노트로 드림을 걸면 같은 드림이 끝없이 다시 걸린다."""
+    M = EpisodeMark
+    unread = ~exists().where(M.episode_id == Episode.id)
+    arrived = or_(
+        and_(Episode.kind == "event", Episode.received_at < func.now() - timedelta(seconds=app.settings.dream_delay_seconds)),
+        Episode.received_at < func.now() - timedelta(seconds=app.settings.notes_to_dream_seconds),
     )
+    waited = exists().where(M.episode_id == Episode.id, M.outcome == "held", M.tries < HELD_LIMIT, M.marked_at < func.now() - HELD_WAIT)
     with app.db.tx() as s:
         rows = s.execute(
             select(Episode.account, Episode.profile)
             .distinct()
             .where(
                 Episode.kind != "legacy",  # mem0에서 옮긴 기억은 자동 드림 대상이 아님 (import 후 명령으로만)
-                ~_marked("used", "kept"),
-                ~recent_held,
-                or_(
-                    and_(Episode.kind == "event", Episode.received_at < func.now() - timedelta(seconds=app.settings.dream_delay_seconds)),
-                    Episode.received_at < func.now() - timedelta(seconds=app.settings.notes_to_dream_seconds),
-                ),
+                or_(and_(unread, arrived), waited),
             )
         ).all()
         for account, profile in rows:
@@ -88,7 +95,8 @@ class Busy(Exception):
     """같은 (계정, 프로필) 드림이 이미 도는 중."""
 
 
-def run(app, account: str, profile: str, job_id: int | None = None, include_legacy: bool = False) -> dict:
+def run(app, account: str, profile: str, job_id: int | None = None, include_legacy: bool = False, reread_held: bool = False) -> dict:
+    """reread_held: 보류한 노트를 때를 기다리지 않고, 닫힌 것까지 모두 다시 읽는다 (사람이 시킬 때)."""
     try:
         with app.db.tx() as s:
             run_id = s.scalar(insert(Run).values(account=account, profile=profile).returning(Run.id))
@@ -97,16 +105,24 @@ def run(app, account: str, profile: str, job_id: int | None = None, include_lega
             raise Busy(profile) from None
         raise
     try:
-        result = _run(app, account, profile, run_id, job_id, include_legacy)
+        result = _run(app, account, profile, run_id, job_id, include_legacy, reread_held)
         # 실행이 running인 동안 반영한다 → 같은 프로필 드림이 겹쳐 같은 카드를 두 번 반영하지 않는다
         result["auto_applied"] = apply_pending(app, account, profile) if app.settings.dream_auto_apply else {}
         with app.db.tx() as s:
+            # 바로 이어서 할 노트: 한 번도 안 읽은 노트, 그리고 이 드림이 쓴 것과 카드가 반영되어 이제 풀릴 보류 (marks.SOON).
+            # 확신이 없어 보류한 노트로는 잇지 않는다. 풀릴 보류도 HELD_LIMIT번이면 닫히므로 끝없이 이어지지 않는다.
             unread = s.scalar(
                 select(func.count())
                 .select_from(Episode)
-                .where(*_scope(account, profile, include_legacy), ~exists().where(EpisodeMark.episode_id == Episode.id))
+                .where(
+                    *_scope(account, profile, include_legacy),
+                    or_(
+                        ~exists().where(EpisodeMark.episode_id == Episode.id),
+                        exists().where(EpisodeMark.episode_id == Episode.id, marks.soon()),
+                    ),
+                )
             )
-            if unread:  # 한 번도 안 읽은 노트가 남았으면 바로 이어서 (보류 노트만 남았으면 이어 하지 않음 → 무한 반복 방지)
+            if unread:
                 jobs.enqueue(
                     s,
                     account,
@@ -161,20 +177,30 @@ def apply_pending(app, account: str, profile: str) -> dict:
     return out
 
 
-def _run(app, account, profile, run_id, job_id, include_legacy=False) -> dict:
+def _to_read(account: str, profile: str, include_legacy: bool, reread_held: bool):
+    """이번에 읽을 노트: 안 읽은 노트 먼저, 그다음 다시 읽을 때가 된 보류 노트를 오래 안 읽은 것부터.
+
+    보류가 많아도 새 노트가 밀리지 않고, 보류가 `MAX_EPISODES`개를 넘어도 실행마다 다음 것들이 차례로 읽힌다."""
+    held = aliased(EpisodeMark)
+    due = or_(held.reason.in_(SOON), held.marked_at < func.now() - HELD_WAIT)
+    again = literal(True) if reread_held else and_(held.tries < HELD_LIMIT, due)
+    was_held = held.episode_id.is_not(None)
+    return (
+        select(*Episode.__table__.c, was_held.label("was_held"), held.tries.label("held_tries"), held.reason.label("held_reason"))
+        .outerjoin(held, and_(held.episode_id == Episode.id, held.outcome == "held"))
+        .where(*_scope(account, profile, include_legacy), ~_marked("used", "kept"), or_(~was_held, again))
+        .order_by(was_held, held.marked_at, Episode.id)
+        .limit(MAX_EPISODES)
+    )
+
+
+def _run(app, account, profile, run_id, job_id, include_legacy=False, reread_held=False) -> dict:
     with app.db.tx() as s:
-        episodes = [
-            dict(r)
-            for r in s.execute(
-                select(*Episode.__table__.c)
-                .where(*_scope(account, profile, include_legacy), ~_marked("used", "kept"))
-                # 안 읽은 노트 먼저, 보류(held) 노트는 남는 자리에. 보류가 많아도 새 노트가 밀리지 않는다.
-                .order_by(_marked("held"), Episode.id)
-                .limit(MAX_EPISODES)
-            ).mappings()
-        ]
+        episodes = [dict(r) for r in s.execute(_to_read(account, profile, include_legacy, reread_held)).mappings()]
         if not episodes:
             return {"notes_read": 0, "pages_changed": 0, "cards": 0, "profile_changed": False, "summary": "nothing to do"}
+        for e in episodes:  # 지난번에 왜 보류했는지를 모델에 알려 준다 (providers/llm/prompting.py)
+            e["held_why"] = WHY_HELD.get(e["held_reason"])
         pages = [
             dict(r)
             for r in s.execute(
@@ -188,7 +214,7 @@ def _run(app, account, profile, run_id, job_id, include_legacy=False) -> dict:
         candidates = [e["id"] for e in episodes]
         # 페이지가 많아 본문을 다 보여 줄 수 없을 때만 노트마다 가까운 페이지를 알아본다
         near = _near_pages(s, account, profile, candidates) if len(pages) > FULL_PAGES else {}
-    held_before = _held(app, candidates)
+    held_before = {e["id"]: e["held_tries"] for e in episodes if e["was_held"]}
     if len(pages) > FULL_PAGES:
         episodes, full = _pick(episodes, near, held_before)
     else:
@@ -209,13 +235,15 @@ def _run(app, account, profile, run_id, job_id, include_legacy=False) -> dict:
     ep_ids = {e["id"] for e in episodes}
     seen_page = {(p["type"], p["slug"]): p for p in pages}
     shown = {(p["type"], p["slug"]) for p in page_list if p["full"]}
-    writes, known, kept, held, unseen = _assign(out, ep_ids, profile, seen_page, shown)
+    writes, known, kept, held, unseen, on_pinned = _assign(out, ep_ids, profile, seen_page, shown)
     if unseen:  # 요약만 본 페이지에 대한 답이 있었다 → 그 페이지를 본문으로 보여 주며 이 실행에서 한 번만 더 묻는다
         taken = {(w.type, w.slug) for w, _ in writes}
         again = _ask_again(app, account, profile, job_id, episodes, seen_page, today, unseen, taken)
         writes, known, kept = writes + again.writes, known + again.known, kept + again.kept
+        on_pinned |= again.on_pinned
         settled = {i for _, used in again.writes for i in used} | {i for i, _ in again.known} | set(again.kept)
-        held |= set(unseen) - settled  # 다시 물어도 반영하지 못한 노트는 보류
+        for i in set(unseen) - settled:  # 다시 물어도 반영하지 못한 노트는 보류
+            held[i] = again.held.get(i) or Hold("unseen", seen_page[unseen[i]]["id"])
         log.info(
             "dream %s: %d notes pointed at pages shown as summary only, %d settled when asked again", profile, len(unseen), len(settled)
         )
@@ -261,6 +289,15 @@ def _run(app, account, profile, run_id, job_id, include_legacy=False) -> dict:
             base = brief_versions[payload["scope"]]  # 승인 전 사람이 브리프를 고치면 stale
         cards.append((c.kind, c.title, c.reason, payload, base))
 
+    # 지시문은 페이지가 넘칠 때 쓰지 말고 나누기 카드를 내고 노트를 보류하라고 한다. 그 노트는 확신이 없는 것이 아니라 나누기를 기다린다.
+    splitting = [
+        seen_page[key]["id"]
+        for kind, _, _, p, _ in cards
+        if kind == "page_split" and (key := (p["page"]["type"], p["page"]["slug"])) in seen_page
+    ]
+    if splitting:
+        held.update({i: Hold("waits_split", splitting[0]) for i, why in held.items() if why.reason == "unsure"})
+
     # 1) 임베딩 먼저 (실패하면 아무것도 쓰지 않고 작업 재시도)
     plans = []
     for w, ids in writes:
@@ -281,13 +318,11 @@ def _run(app, account, profile, run_id, job_id, include_legacy=False) -> dict:
                 .where(Page.account == account, Page.profile == profile, Page.type == w.type, Page.slug == w.slug)
                 .with_for_update()
             )
-            if cur is not None and cur.status == "merged":
-                held.update(ids)
-                continue
             seen = seen_page.get((w.type, w.slug))
-            if cur is not None and (not seen or seen["version"] != cur.version):
-                held.update(ids)
-                continue  # 그사이 누가 고침 → 다음 드림에서 다시
+            # 그사이 합쳐졌거나 누가 고침 → 다음 드림에서 다시
+            if cur is not None and (cur.status == "merged" or not seen or seen["version"] != cur.version):
+                held.update(dict.fromkeys(ids, Hold("page_changed", cur.id)))
+                continue
             if cur is not None:
                 prev = cur.current
                 cur.title, cur.summary, cur.current = page["title"], page["summary"], page["current"]
@@ -329,20 +364,21 @@ def _run(app, account, profile, run_id, job_id, include_legacy=False) -> dict:
                 repo=repo,
             )
             for eid in ids:
-                _mark(s, eid, "used", page_id, version, run_id)
+                mark(s, eid, "used", page_id, version, run_id)
             changed += 1
         for eid, p in known:
-            _mark(s, eid, "used", p["id"], p["version"], run_id)
+            mark(s, eid, "used", p["id"], p["version"], run_id)
         for eid in kept:
-            _mark(s, eid, "kept", None, None, run_id)
-        for eid in held:
+            page_id = on_pinned.get(eid)
+            mark(s, eid, "kept", None, None, run_id, reason=PINNED if page_id else None, about_page_id=page_id)
+        for eid, why in held.items():
             if eid not in held_before:
-                _mark(s, eid, "held", None, None, run_id)
+                mark(s, eid, "held", None, None, run_id, reason=why.reason, about_page_id=why.page_id)
             else:
                 s.execute(
                     update(EpisodeMark)
                     .where(EpisodeMark.episode_id == eid, EpisodeMark.outcome == "held")
-                    .values(marked_at=func.now(), run_id=run_id)
+                    .values(marked_at=func.now(), run_id=run_id, tries=EpisodeMark.tries + 1, reason=why.reason, about_page_id=why.page_id)
                 )
         for kind, title, reason, payload, base in cards:
             s.execute(
@@ -364,7 +400,7 @@ def _run(app, account, profile, run_id, job_id, include_legacy=False) -> dict:
             run_id,
             out.profile_ops,
             read={e["id"]: e["body"] for e in episodes},
-            fresh=ep_ids - held_before,
+            fresh=ep_ids - set(held_before),
             shown={x["id"]: x["body"] for x in shown_lines},
         )
     return {
@@ -375,6 +411,8 @@ def _run(app, account, profile, run_id, job_id, include_legacy=False) -> dict:
         "used": len(ep_ids) - len(kept) - len(held),
         "kept": len(kept),
         "held": len(held),
+        # 이번 보류로 닫힌 노트: 더는 모델에 보내지 않는다
+        "closed": sum(1 for eid in held if held_before.get(eid, 0) + 1 >= HELD_LIMIT),
         "summary": out.summary[:500],
     }
 
@@ -401,7 +439,7 @@ def _near_pages(s, account: str, profile: str, episode_ids: list[int]) -> dict[i
     return near
 
 
-def _pick(episodes: list[dict], near: dict[int, set[int]], held: set[int]) -> tuple[list[dict], set[int]]:
+def _pick(episodes: list[dict], near: dict[int, set[int]], held: Collection[int]) -> tuple[list[dict], set[int]]:
     """이번에 읽을 노트와 본문으로 보여 줄 페이지 id를 고른다 (페이지가 FULL_PAGES장을 넘을 때).
 
     읽는 순서대로, 가까운 페이지를 모두 본문으로 보여 줄 수 있는 동안만 노트를 넣는다. 첫 노트는 늘 들어간다.
@@ -457,8 +495,9 @@ class _Assigned(NamedTuple):
     writes: list[tuple[PageWrite, list[int]]]  # 반영할 쓰기와 그 근거 노트
     known: list[tuple[int, dict]]  # 이미 있는 사실: (노트, 그 사실이 있는 페이지)
     kept: list[int]
-    held: set[int]
+    held: dict[int, Hold]
     unseen: dict[int, PageKey]  # 요약만 본 페이지에 대한 답이라 받지 않은 노트 → 그 페이지
+    on_pinned: dict[int, int]  # kept 가운데 고정한 페이지의 노트 → 그 페이지 id
 
 
 def _assign(
@@ -472,9 +511,12 @@ def _assign(
     assigned: set[int] = set()
     writes: list[tuple[PageWrite, list[int]]] = []
     known: list[tuple[int, dict]] = []
-    kept_pinned: list[int] = []
-    held: set[int] = set()
+    on_pinned: dict[int, int] = {}
+    held: dict[int, Hold] = {}
     unseen: dict[int, PageKey] = {}
+
+    def hold(ids, reason: str, page: dict | None = None):
+        held.update(dict.fromkeys(ids, Hold(reason, page["id"] if page else None)))
 
     def claim(ids):
         ok = [i for i in ids if i in ep_ids and i not in assigned]
@@ -489,16 +531,17 @@ def _assign(
         page = seen_page.get(key)
         bad = (not SLUG_RE.match(w.slug)) or (w.type == "entity" and w.slug in OWNER_SLUGS and profile != "personal")
         if bad or key in taken:
-            held.update(claim(ids))
+            hold(claim(ids), "bad_name" if bad else "page_taken", page)
             continue
-        if page and page["pinned"]:  # 고정 페이지는 고치지 않는다. 노트는 일회성처럼 남겨 검색에는 나온다
-            kept_pinned.extend(claim(ids))
+        if page and page["pinned"]:  # 고정 페이지는 고치지 않는다. 노트는 일회성처럼 남겨 검색에는 나오고, 고정을 풀면 다시 읽힌다
+            for i in claim(ids):
+                on_pinned[i] = page["id"]
             continue
         if page and key not in shown:
             unseen.update(dict.fromkeys(claim(ids), key))
             continue
         if len(w.current) > MAX_CURRENT:  # 다음 드림에서 page_split 카드로 다시 (지시문)
-            held.update(claim(ids))
+            hold(claim(ids), "page_full", page)
             continue
         writes.append((w, claim(ids)))
     for k in out.already_known:
@@ -509,10 +552,10 @@ def _assign(
             unseen.update(dict.fromkeys(claim([k.episode_id]), key))
         elif claim([k.episode_id]):
             known.append((k.episode_id, seen_page[key]))
-    kept = claim(out.kept) + kept_pinned
-    held.update(claim(out.held))
-    held.update(ep_ids - assigned)  # 모델이 빠뜨린 노트는 보류
-    return _Assigned(writes, known, kept, held, unseen)
+    kept = claim(out.kept) + list(on_pinned)
+    hold(claim(out.held), "unsure")
+    hold(ep_ids - assigned, "missed")  # 모델이 빠뜨린 노트는 보류
+    return _Assigned(writes, known, kept, held, unseen, on_pinned)
 
 
 def _ask_again(
@@ -543,7 +586,7 @@ def _ask_again(
         out, notes = _ask(app, account, profile, job_id, notes, page_list, today, None, None)
     except OutputTruncated:  # 노트 하나로도 잘린다. 첫 답까지 버리지 않게 이 노트들만 보류로 돌린다
         log.warning("dream %s: second ask cut at the output limit; %d notes held", profile, len(notes))
-        return _Assigned([], [], [], set(), {})
+        return _Assigned([], [], [], {}, {}, {})
     return _assign(out, {e["id"] for e in notes}, profile, seen_page, targets, taken)
 
 
@@ -593,20 +636,3 @@ def _real_evidence(app, account: str, ids: list[int]) -> list[int]:
                 .order_by(Episode.id)
             ).all()
         )
-
-
-def _held(app, ids) -> set[int]:
-    with app.db.tx() as s:
-        return set(s.scalars(select(EpisodeMark.episode_id).where(EpisodeMark.outcome == "held", EpisodeMark.episode_id.in_(list(ids)))))
-
-
-def _mark(s, episode_id: int, outcome: str, page_id: int | None, page_version: int | None, run_id) -> None:
-    from sqlalchemy.dialects.postgresql import insert as pg_insert
-
-    if outcome != "held":
-        s.execute(delete(EpisodeMark).where(EpisodeMark.episode_id == episode_id, EpisodeMark.outcome == "held"))
-    s.execute(
-        pg_insert(EpisodeMark)
-        .values(episode_id=episode_id, outcome=outcome, page_id=page_id, page_version=page_version, run_id=run_id)
-        .on_conflict_do_nothing()
-    )

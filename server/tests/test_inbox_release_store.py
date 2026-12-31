@@ -63,9 +63,9 @@ async def test_put_release_upserts_one_row(app, make, sql):
 async def test_put_profile_saves_report_and_keeps_role(app, make):
     acc = make.account("owner")
     store = app.state.inbox_store
-    await store.put_profile(acc, "macmini", {"role": "맥미니"}, "macmini")
-    got = await store.put_profile(acc, "macmini", {"version": "0.4.0", "check_ok": True, "check_detail": "정상"}, "macmini")
-    assert (got.role, got.version, got.check_ok, got.check_detail) == ("맥미니", "0.4.0", True, "정상")
+    await store.put_profile(acc, "home-server", {"role": "집 서버"}, "home-server")
+    got = await store.put_profile(acc, "home-server", {"version": "0.4.0", "check_ok": True, "check_detail": "정상"}, "home-server")
+    assert (got.role, got.version, got.check_ok, got.check_detail) == ("집 서버", "0.4.0", True, "정상")
     assert got.handoff_version is None and got.checked_at is None
     profiles = await store.profiles(acc)
-    assert profiles["macmini"].version == "0.4.0"
+    assert profiles["home-server"].version == "0.4.0"

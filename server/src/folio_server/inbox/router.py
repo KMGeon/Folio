@@ -194,7 +194,7 @@ async def _recipient(request: Request, account_id: str, to: str) -> str:
 
 
 def _tailnet_ok(p: Principal) -> bool:
-    """Tailscale addresses reach the owner's home machines: only admin accounts may post there."""
+    """Tailscale addresses reach machines at home: only admin accounts may post there."""
     return permits(p.role, "system:manage")
 
 
@@ -449,6 +449,7 @@ async def web_agents(request: Request, response: Response, p: Principal = Depend
             "last_seen_at": agent.last_seen_at if agent else None,
             "tool": agent.tool if agent else None,
             "last_token": agent.last_token if agent else None,
+            "registered": agent is not None,
         }
 
     return {
@@ -483,7 +484,10 @@ async def _switch(request: Request, p: Principal, agent: str, retired: bool) -> 
     except StoreUnavailable:
         raise _unavailable() from None
     if not found:
-        raise HTTPException(status_code=404, detail=f"'{agent}' 에이전트가 없습니다")
+        raise HTTPException(
+            status_code=404,
+            detail=f"'{agent}'은(는) 에이전트 목록에 없는 이름이라 끄거나 켤 수 없습니다. 편지에만 남은 이름일 수 있습니다",
+        )
     return {"name": agent, "retired": retired}
 
 

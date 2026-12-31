@@ -22,7 +22,7 @@
   `new_pages`([적어도, 많아도]: 이 드림이 새로 만든 페이지 수),
   `intact`(true면 드림 전에 있던 줄이 드림 뒤 어느 페이지에든 남아야 한다. `pages_not`과 `changing`에 맞는 줄은 뺀다),
   `changing`(이번 노트가 고쳐도 되는 줄의 정규식. 노트가 옛 줄에 말을 보태거나 다시 확인해 주면 그 줄의 글과 날짜가 바뀐다),
-  `rounds`(보류한 노트를 다음 드림이 다시 읽는 것까지 모두 몇 번 돌리나. 처음 값 1).
+  `rounds`(보류한 노트를 다음 날의 드림이 다시 읽는 것까지 모두 몇 번 돌리나. 처음 값 1).
 
 줄이 남았는지는 세 가지로 센다: 그대로(글자까지 같다), 글만 바뀜(그 줄의 값이 한 줄에 모두 남았다), 사라짐.
 값은 숫자, 영문 낱말, `백틱` 안의 글이다. 값이 없는 줄은 글이 75% 넘게 같은 줄이 있으면 남은 것으로 본다.
@@ -39,6 +39,7 @@ from __future__ import annotations
 
 import argparse
 import hashlib
+import inspect
 import json
 import os
 import re
@@ -73,6 +74,8 @@ PROFILE = "personal"
 MODEL = config.Settings.model_fields["dream_model"].default
 TITLES = {"me": "나", "preference": "선호", "correction": "교정받은 것"}
 TRIES = 3  # 명령이 답을 주지 못했을 때(한도·끊김) 다시 부르는 횟수까지
+# 다음 날의 드림처럼 보류한 노트를 다시 읽힌다. 옛 코드에는 이 인자가 없다 (그때는 드림마다 보류를 다시 읽었다)
+NEXT_DAY: dict[str, Any] = {"reread_held": True} if "reread_held" in inspect.signature(dream.run).parameters else {}
 SAME_TEXT = 0.75  # 값이 없는 줄이 남았다고 보는 글의 같은 정도
 _VALUE = re.compile(r"`[^`]+`|[A-Za-z_/<][A-Za-z0-9_./<>+-]{2,}|\d[\d,.:]*\d|\d")
 Line = getattr(models, "ProfileLine", None)  # 옛 코드에는 없다
@@ -348,7 +351,7 @@ def run_case(app: container.App, llm: Any, case: dict, name: str, shelf: dict, l
             for _ in range(want.get("rounds", 1) - 1):  # 보류한 노트를 다음 드림이 다시 읽는다
                 if "held" not in now["marks"].values():
                     break
-                dream.run(app, account, PROFILE)
+                dream.run(app, account, PROFILE, **NEXT_DAY)
                 now = look(app, account)
             bad, pages_bad = judge(want, before, now, ids)
             more, seen = judge_pages(want, before["pages"], now["pages"])

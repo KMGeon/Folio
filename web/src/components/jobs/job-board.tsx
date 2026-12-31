@@ -8,6 +8,7 @@ import { useWidth } from "@/components/app/use-width";
 import { formatUntil } from "@/lib/format";
 import type { JobHost, JobLane, JobMark, JobMarkStatus, JobTimeline, ScheduledJob } from "@/lib/api/types";
 import { formatDateTime, formatRelative } from "@/lib/format";
+import { timeZone } from "@/lib/time-zone";
 
 import { HOST_STATUS, hostDisplay, JOB_STATUS, jobDisplay } from "./job-stats";
 import {
@@ -416,7 +417,7 @@ export function JobBoard({
     <div>
       <div className="flex flex-wrap items-center justify-between gap-x-6 gap-y-2 px-4 pb-2.5">
         <Legend present={present} />
-        <span className="text-xs text-fg-faint">한국 시간</span>
+        <span className="text-xs text-fg-faint">서버 시간대 {timeZone()}</span>
       </div>
 
       <div className={`${ROW} items-end border-t border-line`}>

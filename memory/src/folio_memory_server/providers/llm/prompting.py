@@ -33,6 +33,11 @@ def context_line(ln: dict) -> str:
     return f"[{ln['line_uuid']}] {ln['role']}: {text if len(text) <= CONTEXT_LINE_CHARS else '…' + text[-CONTEXT_LINE_CHARS:]}"
 
 
+def _held_before(e: dict) -> str:
+    """지난 드림이 이 노트를 보류한 까닭 (pages/dream.py의 WHY_HELD). 처음 읽는 노트는 빈 글."""
+    return f", 지난번에 보류함: {e['held_why']}" if e.get("held_why") else ""
+
+
 class PromptLLM(ABC):
     language = "한국어"  # 만든 뒤 설정에서 넣는다 (ai/runtime.py)
 
@@ -67,7 +72,7 @@ class PromptLLM(ABC):
         """profile_lines: 나 프로필의 지금 줄 (id, section, status, origin, body). None이면 이 드림은 프로필을 고칠 수 없다."""
         ep = "\n".join(
             f"- id={e['id']} ({(e['occurred_at'] or e['received_at']).date()}, {e['kind']}, "
-            f"repo={e['repo'] or '-'}, agent={e.get('agent') or '-'}): {e['body']}"
+            f"repo={e['repo'] or '-'}, agent={e.get('agent') or '-'}{_held_before(e)}): {e['body']}"
             for e in episodes
         )
         pg = (

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""플러그인 묶기: SDK(sdk/python/src/folio_memory)를 각 플러그인 lib/에 복사한다.
+"""플러그인 묶기: SDK(memory/sdk/src/folio_memory)를 각 플러그인 lib/에 복사한다.
 
 원본은 SDK 한 곳뿐이다. 플러그인 안의 lib/는 손으로 고치지 않는다.
     python integrations/sync.py          # 복사

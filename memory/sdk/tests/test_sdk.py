@@ -1,5 +1,7 @@
 import io
 import json
+import os
+import subprocess
 from pathlib import Path
 
 import fake_secrets
@@ -93,6 +95,58 @@ def test_private_folders_send_nothing(monkeypatch, tmp_path, claude_fx):
 
 
 # ── 대화 기록 ──
+def _git(cwd, *args):
+    env = {"GIT_CONFIG_GLOBAL": os.devnull, "GIT_CONFIG_SYSTEM": os.devnull, "PATH": os.environ["PATH"], "HOME": str(cwd)}
+    subprocess.run(["git", "-c", "user.name=t", "-c", "user.email=t@example.com", *args], cwd=cwd, check=True, capture_output=True, env=env)
+
+
+def test_repo_name_comes_from_the_repository_not_the_worktree_folder(tmp_path, monkeypatch):
+    """워크트리 폴더 이름(별명)이 저장소 이름으로 올라가면 같은 저장소의 기억이 별명마다 다른 프로젝트로 갈린다."""
+    monkeypatch.setattr(hooks, "GIT_SECONDS", 30)  # 시험 기계가 바빠도 git의 답을 기다린다
+    main = tmp_path / "shop-order"
+    (main / "src").mkdir(parents=True)
+    _git(main, "init", "-q")
+    _git(main, "commit", "-q", "--allow-empty", "-m", "first")
+    assert hooks.repo_of(str(main)) == "shop-order"
+    assert hooks.repo_of(str(main / "src")) == "shop-order"  # 저장소 안의 아래 폴더
+    alias = tmp_path / "workspaces" / "bluefin"
+    _git(main, "worktree", "add", "-q", str(alias))
+    (alias / "deep").mkdir()
+    assert hooks.repo_of(str(alias)) == "shop-order"
+    assert hooks.repo_of(str(alias / "deep")) == "shop-order"
+    other = tmp_path / "elsewhere"
+    other.mkdir()
+    _git(other, "init", "-q")
+    monkeypatch.setenv("GIT_DIR", str(other / ".git"))  # git 훅 안처럼 다른 저장소를 가리키는 값을 물려받아도 이 폴더의 저장소로 답한다
+    assert hooks.repo_of(str(alias)) == "shop-order"
+
+
+def test_repo_name_for_a_bare_repository_and_outside_git(tmp_path, monkeypatch):
+    monkeypatch.setattr(hooks, "GIT_SECONDS", 30)  # 시험 기계가 바빠도 git의 답을 기다린다
+    bare = tmp_path / "homelab.git"
+    bare.mkdir()
+    _git(bare, "init", "-q", "--bare")
+    seed = tmp_path / "seed"
+    seed.mkdir()
+    _git(seed, "init", "-q")
+    _git(seed, "commit", "-q", "--allow-empty", "-m", "first")
+    _git(seed, "push", "-q", str(bare), "HEAD:refs/heads/main")
+    tree = tmp_path / "osprey"
+    _git(bare, "worktree", "add", "-q", str(tree), "main")
+    assert hooks.repo_of(str(tree)) == "homelab"  # 작업 폴더 없는 저장소(<이름>.git)에 단 워크트리
+    plain = tmp_path / "notes"
+    plain.mkdir()
+    assert hooks.repo_of(str(plain)) == "notes"  # git 저장소가 아니면 폴더 이름
+    assert hooks.repo_of("") is None
+
+
+def test_repo_name_of_a_submodule_is_its_own_folder(tmp_path):
+    from folio_memory.hooks import _repo_name
+
+    # 서브모듈의 git 폴더는 바깥 저장소의 .git/modules 아래에 있다. 바깥 저장소의 이름을 쓰지 않는다
+    assert _repo_name(tmp_path / "outer" / ".git" / "modules" / "lib", tmp_path / "outer" / "lib") == "lib"
+
+
 def test_parse_claude(claude_fx):
     lines, end = transcripts.parse_claude(str(claude_fx))
     assert [ln["uuid"] for ln in lines] == ["c-u1", "c-a1", "c-u4"]
@@ -351,7 +405,7 @@ def test_hit_says_what_its_score_is_made_of(monkeypatch):
 
 
 # ── 브리프 파일 (유저 CLAUDE.md가 가져오기) ──
-def test_session_start_writes_brief_file_and_import_is_added_once(tmp_path):
+def test_session_start_writes_brief_file_and_the_import_reads_it(tmp_path):
     from folio_memory import brief_file
 
     c = FakeClient()
@@ -360,51 +414,52 @@ def test_session_start_writes_brief_file_and_import_is_added_once(tmp_path):
     text = brief_file.path("claude-code").read_text()
     assert text.startswith(brief_file.HEADER) and "# claude-code 전용\ncontext7로 문서를 찾는다." in text
 
-    target, added = brief_file.install("claude-code")
-    assert added and target == tmp_path / "home" / ".claude" / "CLAUDE.md"
-    assert brief_file.install("claude-code") == (target, False)  # 두 번 넣지 않는다
-    assert target.read_text().count(brief_file.import_line("claude-code")) == 1
+    (tmp_path / "home" / ".claude" / "CLAUDE.md").write_text(f"@{brief_file.path('claude-code')}\n")
     # 가져오게 된 뒤: 파일만 새로 쓰고 대화에는 안 넣는다 (CLAUDE.md로 들어가니까)
     assert hooks.run("session-start", "claude-code", json.dumps({"session_id": "s2", "source": "startup"}), c) == {}
 
 
 def test_session_start_uses_the_tokens_agent_scope():
-    """칸은 서버가 정한 에이전트로 정해진다: macbook이라고 답하면 macbook 칸. 에이전트 칸엔 직접 관리 안내가 붙는다."""
+    """칸은 서버가 정한 에이전트로 정해진다: laptop이라고 답하면 laptop 칸. 에이전트 칸엔 직접 관리 안내가 붙는다."""
     from folio_memory import brief_file
 
     class DeviceClient(FakeClient):
         def brief(self, agent=None):
             self.calls.append(("brief", agent))
-            return {"shared": "사용자님.", "agent": agent or "macbook", "agent_body": "" if agent else "orca 워크트리", "agent_version": 1}
+            return {
+                "shared": "사용자님.",
+                "agent": agent or "laptop",
+                "agent_body": "" if agent else "작업 폴더는 ~/work",
+                "agent_version": 1,
+            }
 
     c = DeviceClient()
     hooks.run("session-start", "claude-code", json.dumps({"session_id": "d1", "source": "startup"}), c)
     assert c.calls == [("brief", None)]  # 토큰에 이름이 있으면 플러그인 이름으로 다시 묻지 않는다
     text = brief_file.path("claude-code").read_text()
-    assert "# macbook 전용\norca 워크트리\n\n" + brief_file.OWN_NOTE in text
-    empty = brief_file.sections({"shared": "", "agent": "macmini", "agent_body": ""}, "claude-code")
-    assert empty == [("macmini 전용", "(비어 있음)\n\n" + brief_file.OWN_NOTE)]  # 비어 있어도 채울 수 있게 안내
+    assert "# laptop 전용\n작업 폴더는 ~/work\n\n" + brief_file.OWN_NOTE in text
+    empty = brief_file.sections({"shared": "", "agent": "home-server", "agent_body": ""}, "claude-code")
+    assert empty == [("home-server 전용", "(비어 있음)\n\n" + brief_file.OWN_NOTE)]  # 비어 있어도 채울 수 있게 안내
     assert brief_file.sections({"shared": "공용만", "agent": None, "agent_body": ""}, "claude-code") == [
         ("공용", f"{brief_file.NOTICE}\n\n공용만")
     ]
 
 
-def test_brief_install_keeps_existing_text_and_follows_config_dir(tmp_path, monkeypatch):
+def test_import_is_looked_up_where_this_claude_reads(tmp_path, monkeypatch):
     from folio_memory import brief_file
 
     cfg = tmp_path / "profile"
     cfg.mkdir()
-    (cfg / "CLAUDE.md").write_text("@~/.claude/CLAUDE.md")
+    line = f"@{brief_file.path('claude-code')}\n"
+    (cfg / "CLAUDE.md").write_text("@~/.claude/CLAUDE.md\n\n" + line)
     monkeypatch.setenv("CLAUDE_CONFIG_DIR", str(cfg))
-    target, added = brief_file.install("claude-code")
-    assert added and target == cfg / "CLAUDE.md"
-    assert target.read_text() == f"@~/.claude/CLAUDE.md\n\n{brief_file.INSTALL_NOTE}\n{brief_file.import_line('claude-code')}\n"
     assert brief_file.imported("claude-code")
     # CLAUDE_CONFIG_DIR가 없으면 Claude Code는 ~/.claude/CLAUDE.md만 읽는다 → 거기엔 아직 없음
     monkeypatch.delenv("CLAUDE_CONFIG_DIR")
     assert not brief_file.imported("claude-code")
     home_md = tmp_path / "home" / ".claude" / "CLAUDE.md"
-    brief_file.install("claude-code", home_md)
+    home_md.parent.mkdir(parents=True)
+    home_md.write_text(line)
     assert brief_file.imported("claude-code")
     # 다른 프로필은 자기 CLAUDE.md만 읽는다: ~/.claude/CLAUDE.md를 안 가져오면 가져온 것이 아니다 (대화에 넣어야 함)
     other = tmp_path / "other"
@@ -412,16 +467,12 @@ def test_brief_install_keeps_existing_text_and_follows_config_dir(tmp_path, monk
     (other / "CLAUDE.md").write_text("프로필 지침\n")
     monkeypatch.setenv("CLAUDE_CONFIG_DIR", str(other))
     assert not brief_file.imported("claude-code")
-    # 가져오기를 따라가서 닿으면 가져온 것이다 (사용자님 프로필: @~/.claude/CLAUDE.md)
+    # 가져오기를 따라가서 닿으면 가져온 것이다 (@~/.claude/CLAUDE.md)
     (other / "CLAUDE.md").write_text("@~/.claude/CLAUDE.md\n")
     assert brief_file.imported("claude-code")
-    with pytest.raises(ValueError):
-        brief_file.install("antigravity")  # 아직 방법 없음
-    with pytest.raises(ValueError):
-        brief_file.install("codex")  # AGENTS.md에는 가져오기가 없다
 
 
-def test_brief_file_kept_when_server_fails_and_old_server_shape():
+def test_brief_file_kept_when_server_fails():
     from folio_memory import brief_file
 
     brief_file.write("claude-code", {"shared": "마지막 브리프", "agent": "claude-code", "agent_body": ""})
@@ -433,7 +484,6 @@ def test_brief_file_kept_when_server_fails_and_old_server_shape():
     out = hooks.run("session-start", "claude-code", json.dumps({"session_id": "s1"}), Down())
     assert "마지막 브리프" in out["hookSpecificOutput"]["additionalContext"]  # 읽을 파일이 아직 없으면 마지막 글을 대화에
     assert "마지막 브리프" in brief_file.path("claude-code").read_text()  # 서버가 죽어도 지우지 않는다
-    assert brief_file.sections({"USER": "예전 서버", "MEMORY": ""}, "claude-code") == [("USER", "예전 서버")]
 
 
 def test_brief_still_injected_when_file_cannot_be_written(monkeypatch):

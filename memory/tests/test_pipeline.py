@@ -123,9 +123,10 @@ def test_full_flow(client, app, admin_h):
     assert hist[0]["previous_current"] and "alembic" not in hist[0]["previous_current"]
     assert len(page["evidence"]) == 2
 
-    # held 노트는 다음 드림이 다시 읽는다 (재표시), 확정되면 used로 전환
+    # 확신이 없어 보류한 노트는 하루 뒤에 다시 읽는다. 그 전의 드림은 읽지 않는다
+    assert dream.run(app, "acct", "personal")["notes_read"] == 0
     with app.db.raw_tx() as conn:
-        conn.execute("select episode_id from memory_episode_marks where outcome='held'").fetchone()["episode_id"]
+        conn.execute("update memory_episode_marks set marked_at = now() - interval '2 days' where outcome='held'")
     r2 = dream.run(app, "acct", "personal")
     assert r2["notes_read"] == 1 and r2["held"] == 1
 

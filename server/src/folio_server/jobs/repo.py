@@ -1,7 +1,7 @@
 """app.job_* tables behind the scheduled jobs: runs, each job's state, each machine's state.
 
-Rows come back as plain dicts with ISO time strings (shared/rows.py): watch.py and the router
-read them the way they read the old PostgREST answers.
+Rows come back as plain dicts with ISO time strings (shared/rows.py), as watch.py and
+the router read them.
 """
 
 import asyncio

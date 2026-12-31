@@ -734,6 +734,160 @@ def test_held_notes_are_reread_even_when_their_pages_cannot_all_be_shown(app):
     assert dream.enqueue_due(app) == 0  # 20개 모두 다시 읽혀 표시가 새로워졌다 → 더 걸지 않는다
 
 
+# ── 보류의 끝: 까닭과 횟수를 남기고, 돌아가며 읽고, 세 번이면 닫는다 ──
+
+
+def _held_rows(app):
+    with app.db.raw_tx() as conn:
+        rows = conn.execute("select episode_id, tries, reason, about_page_id from memory_episode_marks where outcome='held'").fetchall()
+    return {r["episode_id"]: (r["tries"], r["reason"], r["about_page_id"]) for r in rows}
+
+
+def _a_day_later(app):
+    with app.db.raw_tx() as conn:
+        conn.execute("update memory_episode_marks set marked_at = marked_at - interval '2 days' where outcome='held'")
+        conn.execute("update memory_jobs set run_after = now()")
+
+
+def test_held_notes_past_the_read_limit_take_turns(app, monkeypatch):
+    """보류가 한 번에 읽는 수를 넘어도 오래 안 읽은 것부터 돌아가며 모두 다시 읽고, 다 읽으면 드림을 더 걸지 않는다."""
+    monkeypatch.setattr(dream, "MAX_EPISODES", 4)
+    ids = [_note(app, f"아마 확실하지 않은 이야기 {i}", f"turn{i}") for i in range(10)]
+    worker.drain(app)
+    dream.run(app, "acct", "personal")
+    worker.drain(app)  # 안 읽은 노트가 남아 이어 걸린 드림까지
+    assert set(_held_rows(app)) == set(ids)
+    _a_day_later(app)
+    real, read = app.llm.dream, []
+
+    def watching(profile, eps, pages, today, briefs=None, profile_lines=None):
+        read.append([e["id"] for e in eps])
+        return real(profile, eps, pages, today, briefs=briefs)
+
+    monkeypatch.setattr(app.llm, "dream", watching)
+    rounds = 0
+    while dream.enqueue_due(app):  # 예약이 걸리는 동안 작업자가 돈다
+        worker.drain(app)
+        rounds += 1
+        assert rounds <= 3, "같은 노트로 드림이 끝없이 걸린다"
+    assert [len(x) for x in read] == [4, 4, 2] and sorted(i for x in read for i in x) == ids
+    assert {tries for tries, _, _ in _held_rows(app).values()} == {2}
+
+
+def test_a_note_held_three_times_is_closed(app, monkeypatch):
+    """세 번 보류된 노트는 닫는다: 모델에 더 보내지 않고 드림도 걸지 않는다. 검색에는 그대로 나오고, 사람이 시키면 다시 읽는다."""
+    ids = [_note(app, f"아마 확실하지 않은 이야기 {i}", f"close{i}") for i in range(3)]
+    real, calls = app.llm.dream, []
+    monkeypatch.setattr(app.llm, "dream", lambda *a, **k: (calls.append(1), real(*a, **k))[1])
+    closed = []
+    for _day in range(7):
+        dream.enqueue_due(app)
+        closed += [r["result"]["closed"] for r in worker.drain(app) if r["kind"] == "dream"]
+        _a_day_later(app)
+    assert len(calls) == 3 and closed == [0, 0, 3]
+    assert _held_rows(app) == {i: (3, "unsure", None) for i in ids}
+    assert dream.enqueue_due(app) == 0 and dream.run(app, "acct", "personal")["notes_read"] == 0
+    found = search.search(app, account="acct", profiles=["personal"], include_shared=False, query="확실하지 않은 이야기")
+    assert {r["source_id"] for r in found["results"] if r["source_type"] == "episode"} == set(ids)
+    again = dream.run(app, "acct", "personal", reread_held=True)  # folio-memory-server dream personal --held
+    assert again["notes_read"] == 3 and len(calls) == 4
+
+
+def test_hold_keeps_its_reason_and_the_next_dream_is_told(app, monkeypatch):
+    """본문이 6,000자를 넘어 보류한 노트는 까닭과 그 페이지를 남긴다. 다음 드림이 하루를 기다리지 않고 다시 읽고, 모델은 왜 보류했는지 본다."""
+    pid = page(app, "big", "- 원래 줄")
+    eid, maybe = _note(app, "큰 페이지에 넣을 새 사실", "full1"), _note(app, "아마 확실하지 않은 이야기", "full2")
+    too_long = PageWrite(type="work", slug="big", title="t", summary="s", current="가" * 6001, change="추가", episode_ids=[eid])
+    monkeypatch.setattr(app.llm, "dream", lambda *a, **k: (_answer(writes=[too_long], held=[maybe]), None))
+    assert dream.run(app, "acct", "personal")["held"] == 2
+    assert _held_rows(app) == {eid: (1, "page_full", pid), maybe: (1, "unsure", None)}
+    seen = []
+
+    def fits(profile, eps, pages, today, briefs=None, profile_lines=None):
+        seen.extend(eps)
+        w = PageWrite(type="work", slug="big", title="t", summary="s", current="- 원래 줄\n- 새 사실", change="추가", episode_ids=[eid])
+        return _answer(writes=[w]), None
+
+    monkeypatch.setattr(app.llm, "dream", fits)
+    r = dream.run(app, "acct", "personal")  # 확신이 없어 보류한 노트는 하루 뒤에야 다시 읽는다
+    assert [e["id"] for e in seen] == [eid] and seen[0]["held_why"] == "쓰면 그 페이지 본문이 6,000자를 넘었다"
+    assert (r["used"], r["held"]) == (1, 0) and _marks(app, eid) == ["used"]
+
+
+def test_notes_waiting_for_a_split_are_written_right_after_it(app, monkeypatch):
+    """페이지가 넘칠 때 모델은 나누기 카드를 내고 노트를 보류한다. 그 노트는 나누기가 반영된 바로 다음 드림이 새 페이지에 쓴다."""
+    pid = page(app, "big", "- 원래 줄 하나\n- 원래 줄 둘")
+    eid, maybe = _note(app, "큰 페이지에 넣을 새 사실", "split1"), _note(app, "아마 확실하지 않은 이야기", "split2")
+    split = {
+        "page": {"type": "work", "slug": "big"},
+        "new_pages": [{"type": "work", "slug": "big-two", "title": "t", "summary": "s", "current": "- 원래 줄 둘"}],
+        "hub_current": "- 원래 줄 하나",
+    }
+    card_ = CardProposal(kind="page_split", title="t", reason="r", payload_json=json.dumps(split))
+    answers = [
+        _answer(cards=[card_], held=[eid, maybe]),
+        _answer(
+            writes=[
+                PageWrite(
+                    type="work", slug="big-two", title="t", summary="s", current="- 원래 줄 둘\n- 새 사실", change="추가", episode_ids=[eid]
+                )
+            ]
+        ),
+    ]
+    asked = []
+
+    def model(profile, eps, pages, today, briefs=None, profile_lines=None):
+        asked.append([e["id"] for e in eps])
+        return answers[len(asked) - 1], None
+
+    monkeypatch.setattr(app.llm, "dream", model)
+    with app.db.raw_tx() as conn:
+        conn.execute("delete from memory_jobs")
+    first = dream.run(app, "acct", "personal")
+    assert first["auto_applied"] == {"applied": 1} and first["held"] == 2
+    assert _held_rows(app)[eid] == (1, "waits_split", pid)
+    (done,) = worker.drain(app)  # 나누기가 반영됐으니 하루를 기다리지 않고 바로 이어서 돈다
+    assert asked == [[eid, maybe], [eid, maybe]] and done["result"]["used"] == 1
+    assert _marks(app, eid) == ["used"] and _bodies(app)["big-two"] == "- 원래 줄 둘\n- 새 사실"
+    assert worker.drain(app) == []  # 모델이 빠뜨려 다시 보류된 노트로는 더 잇지 않는다
+
+
+def test_the_model_reads_why_a_note_was_held(app):
+    """보류한 까닭은 그 노트 줄에 함께 적혀 모델에 간다. 처음 읽는 노트의 줄은 전과 같다."""
+    asked = {}
+
+    class Recording(type(app.llm)):
+        def _parse(self, model, system, user, schema, purpose, max_tokens):
+            asked["user"] = user
+            raise RuntimeError("stop")
+
+    from datetime import UTC, datetime
+
+    from folio_memory_server.providers.llm.prompting import PromptLLM
+
+    note = {"id": 7, "occurred_at": datetime(2026, 12, 30, tzinfo=UTC), "received_at": None, "kind": "note", "repo": "shop", "body": "본문"}
+    llm = type("L", (PromptLLM,), {"_parse": Recording._parse})("m", "m")
+    for held_why, tail in (("답에서 이 노트를 빠뜨렸다", ", 지난번에 보류함: 답에서 이 노트를 빠뜨렸다"), (None, "")):
+        with pytest.raises(RuntimeError):
+            llm.dream("personal", [{**note, "held_why": held_why}], [], "2026-12-31")
+        assert f"- id=7 (2026-12-30, note, repo=shop, agent=-{tail}): 본문" in asked["user"]
+
+
+def test_unpinning_a_page_rereads_the_notes_left_out_for_it(client, app, admin_h, monkeypatch):
+    """고정한 페이지의 노트는 일회성으로 남는다. 고정을 풀면 그 표시를 지워 다음 드림이 페이지에 넣는다."""
+    pid = page(app, "pinned-one", "- 고정 본문")
+    with app.db.raw_tx() as conn:
+        conn.execute("update memory_pages set pinned=true where id=%s", (pid,))
+    eid, other = _note(app, "[work/pinned-one] 고정한 뒤에 나온 사실", "pin1"), _note(app, "일회성 기록 하나", "pin2")
+    dream.run(app, "acct", "personal")
+    assert _marks(app, eid) == ["kept"] and _marks(app, other) == ["kept"]
+    assert client.post(f"/api/memory/pages/{pid}/unpin", headers=admin_h).json() == {"id": pid, "pinned": False}
+    assert _marks(app, eid) == [] and _marks(app, other) == ["kept"]  # 정말 일회성인 노트는 그대로다
+    assert dream.enqueue_due(app) == 1
+    worker.drain(app)
+    assert _marks(app, eid) == ["used"] and "고정한 뒤에 나온 사실" in _bodies(app)["pinned-one"]
+
+
 # ── 가리기: 메모에서 옮겨 간 글을 끝까지 따라간다 ──
 
 SECRET = "hunter2"

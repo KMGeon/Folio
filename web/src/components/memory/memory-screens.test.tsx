@@ -88,6 +88,7 @@ function stats(over: Partial<MemoryStats> = {}): MemoryStats {
     pending_cards: 0,
     last_dream_at: null,
     held_notes: 0,
+    closed_held_notes: 0,
     skipped_notes_7d: 0,
     failed_jobs: 0,
     stale_dream_runs: 0,
@@ -143,7 +144,7 @@ describe("EpisodesView", () => {
     const onChange = show({ profile: "work", id: 9 });
     expect(await screen.findByText("맞는 기억이 없습니다")).toBeInTheDocument();
 
-    await pickOption(screen.getByRole("combobox", { name: "종류" }), "사건");
+    await pickOption(screen.getByRole("combobox", { name: "종류" }), "직접 남긴 기억");
     expect(onChange).toHaveBeenLastCalledWith({ profile: "work", kind: "event", q: undefined, id: undefined });
 
     onChange.mockClear();
@@ -319,7 +320,7 @@ describe("pages", () => {
         limit: 7000,
         scopes: [
           { scope: "shared", body: "한국어로 답한다", version: 1, approved_at: null, edited_by: "person", limit: 3000 },
-          { scope: "macbook", body: "", version: 0, approved_at: null, edited_by: null },
+          { scope: "laptop", body: "", version: 0, approved_at: null, edited_by: null },
         ],
       }),
       "GET /memory/api/memory/stats": () => stats({ episodes: 1234, by_profile: { personal: 1000, work: 234 }, by_kind: { note: 1000, legacy: 234 } }),
@@ -388,8 +389,8 @@ describe("BriefView", () => {
     limit: 6000,
     scopes: [
       { scope: "shared", body: shared, version: 1, approved_at: "2026-12-21T08:40:00Z", edited_by: "person" },
-      { scope: "macmini", body: "", version: 0, approved_at: null, edited_by: null },
-      { scope: "macbook", body: claude, version: claude ? 4 : 0, approved_at: claude ? "2026-12-21T09:10:00Z" : null, edited_by: claude ? "macbook" : null },
+      { scope: "home-server", body: "", version: 0, approved_at: null, edited_by: null },
+      { scope: "laptop", body: claude, version: claude ? 4 : 0, approved_at: claude ? "2026-12-21T09:10:00Z" : null, edited_by: claude ? "laptop" : null },
     ],
   });
 
@@ -402,24 +403,24 @@ describe("BriefView", () => {
     const shared = await screen.findByRole("region", { name: "공용 · 모든 에이전트" });
     expect(within(shared).getByText("한국어로 답한다")).toBeInTheDocument();
     expect(within(shared).getByText(/드림이 대화를 보고/)).toBeInTheDocument();
-    const claude = screen.getByRole("region", { name: "macbook 전용" });
+    const claude = screen.getByRole("region", { name: "laptop 전용" });
     expect(within(claude).getByText("context7로 문서를 찾는다")).toBeInTheDocument();
-    expect(within(screen.getByRole("region", { name: "macmini 전용" })).getByText("비어 있습니다")).toBeInTheDocument();
+    expect(within(screen.getByRole("region", { name: "home-server 전용" })).getByText("비어 있습니다")).toBeInTheDocument();
     // Each agent keeps its own scope like its CLAUDE.md; the screen says who wrote the latest version.
     expect(within(claude).getByText(/자기 CLAUDE.md처럼 직접 관리합니다/)).toBeInTheDocument();
-    expect(within(claude).getByText(/^마지막 수정: macbook 에이전트 · .* · 4판$/)).toBeInTheDocument();
+    expect(within(claude).getByText(/^마지막 수정: laptop 에이전트 · .* · 4판$/)).toBeInTheDocument();
     expect(within(shared).getByText(/^마지막 수정: 나 · /)).toBeInTheDocument();
 
     await userEvent.click(within(claude).getByRole("button", { name: "고치기" }));
-    const box = within(claude).getByRole("textbox", { name: "macbook 전용 내용" });
+    const box = within(claude).getByRole("textbox", { name: "laptop 전용 내용" });
     await userEvent.clear(box);
     await userEvent.type(box, "표로 보여 준다");
     expect(within(claude).getByText(`${"표로 보여 준다".length} / 6,000자`)).toBeInTheDocument();
     await userEvent.click(within(claude).getByRole("button", { name: "저장" }));
 
     await waitFor(() => expect(calls("PUT", "/memory/api/memory/brief")).toHaveLength(1));
-    expect(JSON.parse(String(calls("PUT", "/memory/api/memory/brief")[0].init.body))).toEqual({ scope: "macbook", body: "표로 보여 준다", base_version: 4 });
-    expect(mocks.notify.success).toHaveBeenCalledWith("macbook 전용을 저장했습니다");
+    expect(JSON.parse(String(calls("PUT", "/memory/api/memory/brief")[0].init.body))).toEqual({ scope: "laptop", body: "표로 보여 준다", base_version: 4 });
+    expect(mocks.notify.success).toHaveBeenCalledWith("laptop 전용을 저장했습니다");
   });
 
   test("an edit does not overwrite what the dream wrote meanwhile", async () => {
@@ -465,7 +466,7 @@ describe("BriefView", () => {
 
   test("the profile has its own limit, and the server's reason is shown when the text does not fit", async () => {
     const detail = "나 프로필은 3,000자까지라 120자 넘습니다";
-    const answer = scopes("x".repeat(2999), "맥북");
+    const answer = scopes("x".repeat(2999), "표로");
     serve({
       "GET /memory/api/memory/briefs": () => ({
         ...answer,
@@ -485,7 +486,7 @@ describe("BriefView", () => {
     expect(await within(shared).findByRole("alert")).toHaveTextContent(detail);
     expect(box).toHaveValue(`${"x".repeat(2999)}1`);
 
-    const own = screen.getByRole("region", { name: "macbook 전용" });
+    const own = screen.getByRole("region", { name: "laptop 전용" });
     await userEvent.click(within(own).getByRole("button", { name: "고치기" }));
     expect(within(own).getByText("2 / 6,000자")).toBeInTheDocument();
   });

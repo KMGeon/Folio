@@ -375,7 +375,7 @@ function NotesTable({
     {
       key: "kind",
       header: <ColumnLabel icon={Layers} label="종류" />,
-      width: 96,
+      width: 128,
       renderCell: (row) => <span className="text-fg-muted">{episodeKindLabel(row.kind)}</span>,
     },
     {

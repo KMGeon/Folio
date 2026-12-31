@@ -127,8 +127,8 @@ async def test_valid_token_returns_principal(auth, owner, tid, T):
     assert (p.memory_account, p.agent, p.profile, p.reads_shared, p.inject_briefs) == ("owner", "claude-code", "work", False, True)
 
 
-async def test_token_hash_is_the_old_supabase_scheme(auth, sql, owner):
-    """A row moved from Supabase keeps its sha256 hex hash: the same raw token still works."""
+async def test_token_hash_is_plain_sha256(auth, sql, owner):
+    """A row whose hash is the sha256 hex of the raw token lets that token in."""
     import hashlib
 
     raw = "folio_" + "M" * 43
