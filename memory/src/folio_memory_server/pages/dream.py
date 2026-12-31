@@ -552,6 +552,10 @@ def _assign(
             unseen.update(dict.fromkeys(claim([k.episode_id]), key))
         elif claim([k.episode_id]):
             known.append((k.episode_id, seen_page[key]))
+    for k in out.need_body:  # 본문을 보여 달라는 노트. 이미 보여 준 페이지나 없는 페이지를 가리켰으면 받지 않는다 (갈 곳이 없으니 보류된다)
+        key = (k.type, k.slug)
+        if key in seen_page and key not in shown:
+            unseen.update(dict.fromkeys(claim([k.episode_id]), key))
     kept = claim(out.kept) + list(on_pinned)
     hold(claim(out.held), "unsure")
     hold(ep_ids - assigned, "missed")  # 모델이 빠뜨린 노트는 보류

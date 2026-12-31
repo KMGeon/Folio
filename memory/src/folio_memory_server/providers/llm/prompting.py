@@ -38,6 +38,11 @@ def _held_before(e: dict) -> str:
     return f", 지난번에 보류함: {e['held_why']}" if e.get("held_why") else ""
 
 
+def _body_note(p: dict) -> str:
+    """페이지 제목 옆에 적는 말: 본문이 붙었으면 그 글자 수(모델은 6,000자 한도를 이 수로 셈한다), 아니면 안 보인다는 표시."""
+    return f"본문 {len(p['current']):,}자" if p.get("full") else "본문 안 보임"
+
+
 class PromptLLM(ABC):
     language = "한국어"  # 만든 뒤 설정에서 넣는다 (ai/runtime.py)
 
@@ -77,7 +82,7 @@ class PromptLLM(ABC):
         )
         pg = (
             "\n\n".join(
-                f"### {p['type']}/{p['slug']} v{p['version']} — {p['title']}\n요약: {p['summary']}"
+                f"### {p['type']}/{p['slug']} v{p['version']} — {p['title']} ({_body_note(p)})\n요약: {p['summary']}"
                 + (f"\n{p['current']}" if p.get("full") else "")
                 + (f"\n근거 노트 id: {', '.join(map(str, p['evidence']))}" if p.get("evidence") else "")
                 for p in pages
