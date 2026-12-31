@@ -1,5 +1,5 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { render, screen, within } from "@testing-library/react";
+import { act, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, expect, test, vi } from "vitest";
 const state = vi.hoisted(() => ({ role: "master", password: false, fetch: vi.fn() }));
@@ -24,6 +24,17 @@ test.each(["admin", "member"])("%s cannot load the role editor", (role) => {
   show();
   expect(state.fetch).not.toHaveBeenCalled();
   expect(screen.queryByText("계정 권한")).not.toBeInTheDocument();
+});
+test("a master alone with nobody to add sees no card; with password sign-in it stays, to add someone", async () => {
+  state.fetch.mockResolvedValue(LIST.slice(0, 1));
+  const { unmount } = show();
+  await waitFor(() => expect(state.fetch).toHaveBeenCalled());
+  await act(async () => {});
+  expect(screen.queryByText("계정 권한")).not.toBeInTheDocument();
+  unmount();
+  state.password = true;
+  show();
+  expect(await screen.findByRole("button", { name: "계정 추가" })).toBeInTheDocument();
 });
 test("master can edit members, but its own role is not editable", async () => {
   state.fetch.mockResolvedValue(LIST);
