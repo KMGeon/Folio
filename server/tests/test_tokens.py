@@ -30,8 +30,8 @@ def test_a_scope_this_version_does_not_know_grants_nothing():
 
     assert normalize_scopes(None) == DEFAULT_SCOPES  # made before scopes existed
     assert normalize_scopes("memory") == DEFAULT_SCOPES  # not a list at all
-    assert normalize_scopes(["memory", "sessions:write"]) == ("memory",)  # the old upload scope grants nothing now
-    assert normalize_scopes(["sessions:write"]) == ()
+    assert normalize_scopes(["memory", "unknown:scope"]) == ("memory",)
+    assert normalize_scopes(["unknown:scope"]) == ()
     assert normalize_scopes(["jobs:report"]) == ("jobs:report",)
     assert normalize_scopes(["jobs:report", "something:new"]) == ("jobs:report",)
     assert normalize_scopes(["something:new"]) == ()

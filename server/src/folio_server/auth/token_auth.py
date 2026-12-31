@@ -119,7 +119,6 @@ class TokenAuthenticator:
             scopes=frozenset(found.scopes),
             agent=found.agent,
             memory_account=found.memory_account,
-            email=found.email,
             profile=found.profile,
             reads_shared=found.reads_shared,
             inject_briefs=found.inject_briefs,

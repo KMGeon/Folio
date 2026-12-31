@@ -22,7 +22,7 @@ async def test_release_post_then_get_and_no_letters(client, box, sql):  # noqa: 
     made = r.json()
     assert (made["plugin_version"], made["handoff_version"], made["released_by"]) == (PLUGIN_VERSION, 3, "owner")
 
-    agent = (await client.get("/mcp/inbox/release", headers=box.h("tok-muse"))).json()
+    agent = (await client.get("/mcp/inbox/release", headers=box.h("tok-bot"))).json()
     assert agent == {"plugin_version": PLUGIN_VERSION, "handoff_version": 3, "released_at": made["released_at"]}
     web = (await client.get("/api/inbox/release", headers=box.web)).json()
     assert web == made
@@ -66,10 +66,10 @@ async def test_report_shows_on_agent_card(client, box):  # noqa: F811
     assert "sk-ant-api03" not in card["check_detail"] and card["check_detail"].startswith("업데이트 실패")
 
     await client.put(
-        "/mcp/inbox/me", json={"handoff_version": 2, "check_ok": True, "check_detail": "신호 훅 정상"}, headers=box.h("tok-muse")
+        "/mcp/inbox/me", json={"handoff_version": 2, "check_ok": True, "check_detail": "신호 훅 정상"}, headers=box.h("tok-bot")
     )
-    muse = await _card(client, box, "muse")
-    assert (muse["version"], muse["handoff_version"], muse["check_ok"]) == (None, 2, True)
+    bot = await _card(client, box, "research-bot")
+    assert (bot["version"], bot["handoff_version"], bot["check_ok"]) == (None, 2, True)
 
 
 @pytest.mark.parametrize(
@@ -82,12 +82,12 @@ async def test_report_rejects_bad_version(client, box, body):  # noqa: F811
 
 async def test_put_me_compat_role_only(client, box):  # noqa: F811
     """옛 플러그인(0.3.x)처럼 role·receives 만 보내도 그대로 되고, 보고 칸은 비어 있다."""
-    r = await client.put("/mcp/inbox/me", json={"role": "맥미니 세션", "receives": "pull"}, headers=box.h("tok-claude"))
+    r = await client.put("/mcp/inbox/me", json={"role": "집 서버 세션", "receives": "pull"}, headers=box.h("tok-claude"))
     assert r.status_code == 200
     got = r.json()
-    assert (got["role"], got["receives"], got["version"], got["checked_at"]) == ("맥미니 세션", "pull", None, None)
+    assert (got["role"], got["receives"], got["version"], got["checked_at"]) == ("집 서버 세션", "pull", None, None)
     card = await _card(client, box, "claude-code")
-    assert card["role"] == "맥미니 세션" and card["version"] is None
+    assert card["role"] == "집 서버 세션" and card["version"] is None
     # 아무 칸도 없으면 여전히 400.
     assert (await client.put("/mcp/inbox/me", json={}, headers=box.h("tok-claude"))).status_code == 400
     # 보고 뒤 role 만 다시 써도 보고는 그대로 남는다.
@@ -101,6 +101,6 @@ async def test_report_detail_stays_within_limit_after_masking(client, box):  # n
     """손으로 보고하는 에이전트: 가린 뒤에도 500자를 넘지 않는다 (DB 검사에 걸려 500이 나지 않게)."""
     detail = ("token=sk-ant-api03-" + "a" * 40 + " ") * 8
     detail = detail[:500]
-    r = await client.put("/mcp/inbox/me", json={"check_ok": False, "check_detail": detail}, headers=box.h("tok-muse"))
+    r = await client.put("/mcp/inbox/me", json={"check_ok": False, "check_detail": detail}, headers=box.h("tok-bot"))
     assert r.status_code == 200, r.text
     assert len(r.json()["check_detail"]) <= 500
