@@ -337,11 +337,31 @@ test("예약 작업: every job and every server on one screen, whatever the widt
   }
 });
 
-test("사용량: the numbers switch the chart", async ({ page }) => {
+test("사용량: the numbers switch the chart, a finding leads to its tab, and a picture turns into its table", async ({ page }) => {
   await open(page, "/usage");
   await expect(page.locator(".recharts-bar-rectangle path").first()).toBeVisible();
   await page.getByRole("button", { name: /^토큰/ }).click();
   await expect(page.getByRole("table", { name: "하루 토큰" })).toBeAttached();
+  await page.getByRole("region", { name: "요점" }).getByRole("link", { name: /^에이전트/ }).click();
+  await expect(page).toHaveURL(/\/usage\?tab=agents$/);
+  const ways = page.getByRole("region", { name: "일하는 방식" });
+  // Two marks of the first row: what is pointed at says its number.
+  await ways.getByRole("listitem").first().locator("[data-tip]").nth(1).hover();
+  await expect(page.getByText("laptop · 직접 찾기")).toBeVisible();
+  await ways.getByRole("button", { name: "일하는 방식, 표로 보기" }).click();
+  await expect(ways.getByRole("table", { name: "일하는 방식" }).getByRole("row", { name: /^laptop/ })).toBeVisible();
+});
+
+test("사용량: the span stays from tab to tab, and the picked agent comes forward", async ({ page }) => {
+  await open(page, "/usage?tab=cost");
+  await page.getByRole("radio", { name: "7일" }).click();
+  await expect(page.getByRole("region", { name: "쌓인 비용과 앞으로" }).locator("path[stroke-dasharray]")).toBeVisible();
+  await page.getByRole("navigation", { name: "사용량 보기" }).getByRole("link", { name: "에이전트" }).click();
+  await expect(page.getByRole("radio", { name: "7일" })).toBeChecked();
+  const lines = page.getByRole("region", { name: "에이전트별 활동" }).locator(".recharts-line-curve");
+  await expect(lines).toHaveCount(5);
+  await page.getByRole("button", { name: "hermes", exact: true }).click();
+  await expect(page.getByRole("region", { name: "에이전트별 활동" }).locator('.recharts-line-curve[stroke-opacity="1"]')).toHaveCount(1);
 });
 
 test("a new server: the install screen sends the admin to the settings, where Claude takes two keys", async ({ page, server }) => {

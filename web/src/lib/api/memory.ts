@@ -4,6 +4,7 @@ import { keepPreviousData, useInfiniteQuery, useQuery } from "@tanstack/react-qu
 
 import { ApiError, apiFetch, buildQuery, json, pathSegment } from "./client";
 import type { components, paths } from "./memory-schema.gen";
+import type { ServerSchemas } from "./schemas";
 
 /**
  * The memory API (docs/CONTRACTS.md §3, §4). The server mounts the memory service at
@@ -237,23 +238,13 @@ export interface Card {
   decided_at: string | null;
 }
 
-/** One row of `GET /api/usage`: AI calls of one day, provider, model and purpose. */
-export interface UsageRow {
-  day: string;
-  provider: string;
-  model: string;
-  purpose: string;
-  calls: number;
-  input_tokens: number | null;
-  output_tokens: number | null;
-  rate_limited: number | null;
-  avg_latency_ms: number | null;
-}
-
-export interface Usage {
-  usage: UsageRow[];
-  jobs: { kind: string; status: string; n: number }[];
-}
+/** AI calls of the last days with what they cost, and the memory engine's job queue (`GET /api/usage`). */
+export type Usage = ServerSchemas["Usage"];
+/** AI calls of one day, provider, model and purpose. */
+export type UsageRow = ServerSchemas["UsageRow"];
+/** What each agent did with the memory (`GET /api/usage/agents`). */
+export type AgentsUsage = ServerSchemas["AgentsUsage"];
+export type AgentUsage = ServerSchemas["AgentUsage"];
 
 /** One line of a standup: the sentence, short evidence labels ("PR #31", an agent) and the notes it came from. */
 export type StandupItem = MemorySchemas["StandupItem"];
@@ -417,11 +408,17 @@ export function useTrend(span: TrendSpan, profile?: string) {
   });
 }
 
-/** AI calls and background jobs of the last `days` days (`GET /api/usage`, memory's `/usage`). */
-export function useUsage(days = 30) {
+export function useUsage(days: number) {
   return useQuery({
     queryKey: ["usage", days],
     queryFn: ({ signal }) => apiFetch<Usage>(`/api/usage${buildQuery({ days })}`, { signal }),
+  });
+}
+
+export function useUsageAgents(days: number) {
+  return useQuery({
+    queryKey: ["usage", "agents", days],
+    queryFn: ({ signal }) => apiFetch<AgentsUsage>(`/api/usage/agents${buildQuery({ days })}`, { signal }),
   });
 }
 
