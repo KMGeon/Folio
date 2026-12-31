@@ -11,6 +11,7 @@ from sqlalchemy.orm import Session
 
 from folio_memory_server.admin.auth import Principal
 from folio_memory_server.db.models import Card, Chunk, Episode, EpisodeMark, Job, Page, RawLine, Run, UsageRow
+from folio_memory_server.pages import marks
 from folio_memory_server.shared.deps import principal
 from folio_memory_server.shared.state import A
 
@@ -79,6 +80,7 @@ def _left_behind(s: Session, acct: str, lock: str | None, lease_seconds: int) ->
     """뒤 작업(추출·드림)이 조용히 남긴 것. 숫자가 늘면 사실이 빠지고 있거나 정리가 멈춘 것이다."""
     mine = [Episode.profile == lock] if lock else []
     held = exists().where(EpisodeMark.episode_id == Episode.id, EpisodeMark.outcome == "held")
+    closed = exists().where(EpisodeMark.episode_id == Episode.id, marks.closed())
     job_where = _job_scope(acct, lock)
     this_week = Job.finished_at > func.now() - timedelta(days=SKIPPED_DAYS)
     # 드림 실행 표시에는 심장박동이 없다. 임대 시간보다 오래 실행 중이면 작업자가 죽어 표시만 남은 것으로 본다
@@ -88,6 +90,8 @@ def _left_behind(s: Session, acct: str, lock: str | None, lease_seconds: int) ->
     skipped = select(func.sum(Job.result["skipped"].as_integer())).where(*job_where, Job.kind == "extract", this_week)
     return {
         "held_notes": s.scalar(select(func.count()).select_from(Episode).where(Episode.account == acct, *mine, held)) or 0,
+        # 보류 가운데 닫힌 것: 드림이 더는 다시 읽지 않아 사람이 봐야 한다
+        "closed_held_notes": s.scalar(select(func.count()).select_from(Episode).where(Episode.account == acct, *mine, closed)) or 0,
         "skipped_notes_7d": s.scalar(skipped) or 0,
         "failed_jobs": s.scalar(select(func.count()).select_from(Job).where(*job_where, Job.status == "failed")) or 0,
         "stale_dream_runs": s.scalar(select(func.count()).select_from(Run).where(*stale)) or 0,

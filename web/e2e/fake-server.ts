@@ -87,6 +87,7 @@ const STATS: MemoryStats = {
   pending_cards: 0,
   last_dream_at: ago(6 * MINUTE),
   held_notes: 0,
+  closed_held_notes: 0,
   skipped_notes_7d: 0,
   failed_jobs: 0,
   stale_dream_runs: 0,
