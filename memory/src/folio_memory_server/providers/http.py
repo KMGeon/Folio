@@ -11,6 +11,8 @@ import httpx
 from folio_memory.redaction import redact
 
 ATTEMPTS = 3
+# 찾기는 몇십 초에 한 번씩 온다. 기본값(5초)이면 그때마다 연결을 새로 맺느라 한 번에 50ms쯤을 더 쓴다
+KEEP = httpx.Limits(max_connections=100, max_keepalive_connections=20, keepalive_expiry=60.0)
 RETRY_STATUS = frozenset({408, 409, 429, 500, 502, 503, 504, 529})
 Reason = Literal["no_credit", "key_refused", "rate_limited", "unreachable"]
 
@@ -56,6 +58,11 @@ class ProviderError(RuntimeError):
         if self.status is None or self.status == 408 or self.status >= 500:
             return "unreachable"
         return None
+
+
+def connect(read_seconds: float) -> httpx.Client:
+    """오래 쓰는 연결 묶음. 회사가 달라도 함께 쓸 수 있다 (연결은 주소마다 따로 둔다)."""
+    return httpx.Client(timeout=httpx.Timeout(read_seconds, connect=5.0), limits=KEEP)
 
 
 def _refusal(r: httpx.Response) -> tuple[str, str | None]:

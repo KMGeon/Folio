@@ -7,7 +7,7 @@ import time
 import httpx
 
 from .base import Usage
-from .http import call
+from .http import call, connect
 
 
 class VoyageEmbedder:
@@ -16,7 +16,7 @@ class VoyageEmbedder:
     def __init__(self, api_key: str, model: str, client: httpx.Client | None = None):
         self.model = model
         self._key = api_key
-        self._http = client or httpx.Client(timeout=httpx.Timeout(20.0, connect=5.0))
+        self._http = client or connect(20.0)
 
     def embed(self, texts, input_type):
         started = time.perf_counter()
@@ -50,7 +50,7 @@ class VoyageReranker:
         self.model = model
         self._key = api_key
         self._timeout = timeout
-        self._http = client or httpx.Client(timeout=httpx.Timeout(timeout, connect=2.0))
+        self._http = client or connect(20.0)
 
     def rerank(self, query, docs, top_k):
         if not docs:

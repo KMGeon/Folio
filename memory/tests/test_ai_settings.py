@@ -31,7 +31,7 @@ class Calls:
 
 def _provider(pid, embeds=True):
     class Embedder(FakeEmbedder):
-        def __init__(self, key, model):
+        def __init__(self, key, model, web=None):
             self.model = embed_label(pid, model)
 
         def embed(self, texts, input_type):
@@ -327,7 +327,7 @@ def test_a_note_written_with_the_old_model_after_the_switch_is_healed(indexed):
 def test_a_failed_switch_keeps_the_old_index_and_a_new_choice_wins(indexed, monkeypatch):
     a = indexed.current()
     service.save_embed(a, "gemini", "e1", "acct")
-    broken = dataclasses.replace(PROVIDERS["gemini"], embedder=lambda k, m: _Broken())
+    broken = dataclasses.replace(PROVIDERS["gemini"], embedder=lambda k, m, web: _Broken())
     monkeypatch.setitem(PROVIDERS, "gemini", broken)
     assert "error" in runner.drain(a)[0]
     v = service.view(a)
@@ -421,7 +421,7 @@ def test_everyday_work_is_the_check(indexed):
     a = indexed.current()
     assert _states(a)["gemini"] == "ok"
     service.save_embed(a, "gemini", "e1", "acct")
-    broken = dataclasses.replace(PROVIDERS["gemini"], embedder=lambda k, m: _Broken())
+    broken = dataclasses.replace(PROVIDERS["gemini"], embedder=lambda k, m, web: _Broken())
     with pytest.MonkeyPatch.context() as m:
         m.setitem(PROVIDERS, "gemini", broken)
         assert "error" in runner.drain(a)[0]

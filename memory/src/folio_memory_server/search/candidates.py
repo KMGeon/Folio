@@ -11,7 +11,7 @@ import math
 from collections.abc import Mapping, Sequence
 from typing import NamedTuple
 
-from sqlalchemy import ColumnElement, Integer, RowMapping, cast, desc, func, or_, select
+from sqlalchemy import ColumnElement, RowMapping, func, select, union_all
 from sqlalchemy.orm import Session
 
 from folio_memory_server.db.models import Chunk
@@ -49,19 +49,15 @@ def worded(s: Session, vis: Sequence[ColumnElement[bool]], terms: Sequence[str],
     # 낱말은 소문자로 뽑았으니(_terms) 저장된 글도 소문자로 견준다. 그래야 대문자로 적힌 이름(오류 코드, 환경 변수)이 걸린다.
     # 색인 memory_chunks_lower_bigm 이 lower(text) 에 걸려 있다. 거르는 식이 색인의 식과 다르면 색인이 쓰이지 않는다
     low = func.lower(C.text)
-    # 맞은 조각마다 소문자 글(low)을 한 번만 만든다. OFFSET 0 이 없으면 계획기가 이 하위 질의를 풀어, 아래의 low 자리마다
-    # lower(text)를 다시 넣는다 (낱말 수 + 1번)
-    matched = (
-        select(C.id, C.source_type, C.source_id, low.label("low"))
-        .where(*vis, or_(*[low.like(func.likequery(t)) for t in terms]))
-        .offset(0)
-        .subquery("matched")
-    )
-    found = [cast(matched.c.low.like(func.likequery(t)), Integer) for t in terms]
-    hits = sum(found[1:], found[0])
-    alike = func.bigm_similarity(matched.c.low, func.lower(query))
-    best = select(matched.c.id, matched.c.source_type, matched.c.source_id, hits.label("hits"))
-    return list(s.execute(best.order_by(desc("hits"), alike.desc(), matched.c.id).limit(FETCH)).mappings().all())
+    # 낱말마다 색인으로 찾아 조각별로 센다. OR 로 묶어 찾으면 맞은 조각마다 모든 낱말을 글과 다시 견줘야 한다
+    found = union_all(*[select(C.id).where(*vis, low.like(func.likequery(t))) for t in terms]).subquery("found")
+    hits = func.count().label("hits")
+    # 글자가 닮은 정도는 조각마다 글을 쪼개 세어야 해서 이 문장에서 가장 비싸다. 낱말 수만으로 FETCH개 안에 들 수 없는 조각은 먼저 뺀다
+    # (FETCH번째와 낱말 수가 같은 조각은 모두 남기므로 결과는 같다)
+    top = select(found.c.id, hits).group_by(found.c.id).order_by(hits.desc()).fetch(FETCH, with_ties=True).subquery("top")
+    alike = func.bigm_similarity(low, func.lower(query))
+    best = select(C.id, C.source_type, C.source_id, top.c.hits).join(top, top.c.id == C.id)
+    return list(s.execute(best.order_by(top.c.hits.desc(), alike.desc(), C.id).limit(FETCH)).mappings().all())
 
 
 def place(rows: Sequence[RowMapping], sources: Mapping[int, frozenset[Source]], limit: int = CANDIDATES) -> list[Placed]:

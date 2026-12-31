@@ -223,7 +223,7 @@ def save_embed(app, provider: ProviderId, model: str, account: str) -> None:
 def _check_embed(key: str, choice: config.EmbedChoice) -> Usage:
     make = PROVIDERS[choice.provider].embedder
     assert make is not None
-    vecs, usage = make(key, choice.model).embed(["연결 확인"], "query")
+    vecs, usage = make(key, choice.model, None).embed(["연결 확인"], "query")
     if len(vecs[0]) != DIM:
         raise Refused(f"이 모델은 {DIM:,}차원 벡터를 내지 않아 쓸 수 없습니다 (받은 차원: {len(vecs[0]):,})")
     usage.purpose = "check"
