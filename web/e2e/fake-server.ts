@@ -5,7 +5,7 @@ import type { LoginMethods } from "@/lib/api/auth";
 import type { InboxAgent, InboxAgents, InboxMessage, InboxRelease } from "@/lib/api/inbox";
 import type { Me } from "@/lib/api/me";
 import type { Briefs, Card, Episode, MemoryStats, PageDetail, PageSummary, Standup, Trend, TrendSpan, Usage } from "@/lib/api/memory";
-import type { ApiTokenInfo, JobMark, JobRun, JobsOverview, JobTimeline } from "@/lib/api/types";
+import type { ApiTokenInfo, JobRun, JobsOverview } from "@/lib/api/types";
 
 /**
  * A server that lives in the browser: it answers what the screens ask and remembers what they
@@ -131,9 +131,6 @@ const run = (hours: number, over: Partial<JobRun> = {}): JobRun => ({
   id: `r${hours}`, job: "folio-backup", status: "ok", overdue: false, scheduled_for: ago(hours * HOUR), started_at: ago(hours * HOUR),
   finished_at: ago(hours * HOUR), duration_seconds: 15, host: "server1", attempts: 1, exit_code: 0, summary: "backup ok 86M", error: null, ...over,
 });
-const mark = (hours: number, status: JobMark["status"], over: Partial<JobMark> = {}): JobMark => ({
-  at: new Date(NOW + hours * HOUR).toISOString(), status, scheduled: true, run: null, ...over,
-});
 
 const JOBS: JobsOverview = {
   alerts: { enabled: true, unsent: 0 },
@@ -155,20 +152,6 @@ const JOBS: JobsOverview = {
   ],
   judged_at: ago(20_000),
   judging: "ok",
-};
-
-const jobTimeline = (span: JobTimeline["span"]): JobTimeline => {
-  const [back, ahead] = span === "day" ? [24, 6] : [168, 24];
-  return {
-    span, from: ago(back * HOUR), until: new Date(NOW + ahead * HOUR).toISOString(), now: ago(0),
-    jobs: [
-      {
-        key: "folio-backup", before: null,
-        marks: [mark(-16.75, "ok", { run: run(16.75) }), mark(-10.75, "failed", { run: run(10.75, { status: "failed", error: "disk full" }) }), mark(-4.75, "ok", { run: run(4.75) }), mark(1.25, "upcoming")],
-      },
-      { key: "daily", before: "ok", marks: [mark(-9.5, "ok", { run: run(9.5) })] },
-    ],
-  };
 };
 
 function usage(days: number): Usage {
@@ -285,6 +268,7 @@ export class FakeServer {
     switch (`${method} ${path}`) {
       case "GET /api/me": return this.me;
       case "GET /api/health": return { status: "ok", version: "0.8.0" };
+      case "GET /memory/health": return { ok: true };
       case "GET /api/inbox/agents": return this.overview();
       case "POST /api/inbox/agents": {
         const name = String(body?.name);
@@ -302,7 +286,6 @@ export class FakeServer {
       case "GET /api/inbox/release":
         return { plugin_version: null, handoff_version: null, released_at: null, released_by: null, latest_plugin_version: "0.7.0" } satisfies InboxRelease;
       case "GET /api/jobs": return JOBS;
-      case "GET /api/jobs/timeline": return jobTimeline(of("span") === "week" ? "week" : "day");
       case "GET /api/usage": return usage(Number(of("days")));
       case "GET /api/tokens": return this.tokens;
       case "POST /api/tokens": {

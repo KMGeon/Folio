@@ -300,13 +300,18 @@ test("토큰: made, shown once, then revoked", async ({ page }) => {
   await expect(page.getByRole("row", { name: /시험 토큰/ })).toHaveCount(0);
 });
 
-test("예약 작업: the board and the runs answer the span and the picked job", async ({ page }) => {
+test("예약 작업: every job and every server on one screen, whatever the width", async ({ page }) => {
   await open(page, "/jobs");
-  await expect(page.getByTestId("job-mark")).toHaveCount(5);
-  await page.getByRole("radio", { name: "7일" }).click();
-  await expect(page.getByRole("group", { name: "지난 7일 성공률" })).toContainText("75%");
-  await page.getByRole("button", { name: "하루 정리" }).click();
-  await expect(page.getByRole("region", { name: "최근 실행 · 하루 정리" }).getByRole("row")).toHaveCount(2);
+  for (const width of [1440, 390]) {
+    await page.setViewportSize({ width, height: 900 });
+    const jobs = page.getByRole("region", { name: "스케줄러" }).getByRole("listitem");
+    await expect(jobs).toHaveCount(2);
+    await expect(jobs.filter({ hasText: "DB 백업" })).toContainText("매일 03:15, 09:15, 15:15, 21:15 · 서버 1");
+    const servers = page.getByRole("region", { name: "서버", exact: true }).getByRole("listitem");
+    await expect(servers).toHaveCount(3);
+    await expect(servers.filter({ hasText: "서버 1" })).toContainText("연락됨");
+    await expect(servers.last()).toBeInViewport({ ratio: 1 });
+  }
 });
 
 test("사용량: the numbers switch the chart", async ({ page }) => {
