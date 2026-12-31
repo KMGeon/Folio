@@ -2,10 +2,11 @@
 
 from __future__ import annotations
 
-from fastapi import APIRouter, Depends
+from fastapi import APIRouter, Depends, Query
 
 from folio_memory_server.admin import checks as checkmod
 from folio_memory_server.admin import stats as statmod
+from folio_memory_server.admin import usage as usagemod
 from folio_memory_server.shared.auth import Principal
 from folio_memory_server.shared.deps import admin, principal
 from folio_memory_server.shared.state import A
@@ -26,7 +27,12 @@ def checks(_: Principal = Depends(admin)):
 
 @router.get("/api/memory/usage")
 def usage(days: int = 30, p: Principal = Depends(principal)):
-    return statmod.usage(A(), p.account, days)
+    return usagemod.usage(A(), p.account, days, p.profile)
+
+
+@router.get("/api/memory/usage/agents")
+def usage_agents(days: int = Query(30, ge=1, le=366), p: Principal = Depends(principal)):
+    return usagemod.agents(A(), p.account, days, p.profile)
 
 
 @router.get("/api/memory/stats")
