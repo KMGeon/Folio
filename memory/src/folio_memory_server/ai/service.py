@@ -84,7 +84,9 @@ def _checked_key(app, provider: ProviderId, key: str) -> str:
 
 
 def _store_key(s: Session, app, provider: ProviderId, key: str) -> None:
-    values = {"sealed": crypto.seal(app.settings.secret_key, provider, key), "hint": key[-4:], "updated_at": func.now()}
+    secret = app.settings.secret_key
+    assert secret is not None  # _checked_key가 먼저 확인한다
+    values = {"sealed": crypto.seal(secret.get_secret_value(), provider, key), "hint": key[-4:], "updated_at": func.now()}
     s.execute(insert(AiKey).values(provider=provider, **values).on_conflict_do_update(index_elements=[AiKey.provider], set_=values))
     status.forget(s, provider)
 

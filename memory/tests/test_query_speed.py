@@ -3,6 +3,7 @@
 import dataclasses
 import threading
 
+import httpx
 from sqlalchemy import text
 
 from folio_memory_server.ai import config
@@ -66,3 +67,17 @@ def test_both_models_of_one_search_share_a_connection(app):
     embedder, reranker, _ = build_models(app.settings, voyage)
     assert isinstance(embedder, VoyageEmbedder) and isinstance(reranker, VoyageReranker)
     assert embedder._http is reranker._http
+
+
+def test_the_shared_connection_keeps_the_rerankers_own_time_limit():
+    """검색은 재정렬을 오래 기다리지 않는다. 연결을 임베딩과 함께 써도 그 한도는 요청마다 따로 건다."""
+    waits = {}
+
+    def answer(request):
+        waits[request.url.path] = request.extensions["timeout"]["read"]
+        return httpx.Response(200, json={"data": []})
+
+    web = httpx.Client(transport=httpx.MockTransport(answer), timeout=20.0)
+    VoyageEmbedder("k", "a", web).embed(["q"], "query")
+    VoyageReranker("k", "b", 1.5, web).rerank("q", ["d"], 1)
+    assert waits == {"/v1/embeddings": 20.0, "/v1/rerank": 1.5}

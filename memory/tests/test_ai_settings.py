@@ -3,6 +3,7 @@
 import dataclasses
 
 import pytest
+from pydantic import SecretStr
 
 from folio_memory_server import container
 from folio_memory_server.ai import config as ai_config
@@ -71,7 +72,7 @@ def real(app, monkeypatch):
     for pid in ("openai", "gemini", "voyage"):
         monkeypatch.setitem(PROVIDERS, pid, _provider(pid))
     monkeypatch.setitem(PROVIDERS, "anthropic", _provider("anthropic", embeds=False))
-    s = app.settings.model_copy(update={"fake_models": False, "secret_key": SECRET})
+    s = app.settings.model_copy(update={"fake_models": False, "secret_key": SecretStr(SECRET)})
     a = container.build(s)
     yield Runtime(a, recheck=0)
     a.close()
@@ -140,7 +141,9 @@ def test_keys_are_sealed_and_never_come_back(api, admin_h, real):
     with real.current().db.tx() as s:
         cfg = ai_config.load(s, real.current().settings)
         assert GOOD not in repr(cfg)
-        changed = ai_config.load(s, real.current().settings.model_copy(update={"secret_key": "y" * 40, "openai_api_key": "env-key"}))
+        changed = ai_config.load(
+            s, real.current().settings.model_copy(update={"secret_key": SecretStr("y" * 40), "openai_api_key": SecretStr("env-key")})
+        )
     assert changed.info["openai"].broken and "openai" not in changed.keys  # 환경 변수 키로 몰래 넘어가지 않는다
 
 
@@ -264,7 +267,7 @@ def test_without_a_secret_keys_cannot_be_saved(app):
 
 
 def test_environment_keys_work_as_before(app, real):
-    s = real.current().settings.model_copy(update={"voyage_api_key": "v", "anthropic_api_key": "a"})
+    s = real.current().settings.model_copy(update={"voyage_api_key": SecretStr("v"), "anthropic_api_key": SecretStr("a")})
     a = container.build(s)
     try:
         assert a.embedder.model == "voyage-4-lite" and a.llm.dream_model == "claude-sonnet-5-5"

@@ -91,16 +91,21 @@ def call(
     json: Any = None,
     params: dict | None = None,
     refused: Callable[[ProviderError], ProviderError] | None = None,
+    attempts: int = ATTEMPTS,
+    timeout: float | None = None,
 ) -> dict:
     """JSON 하나를 주고받는다. 붐비거나(429) 잠깐 아픈 서버(5xx)는 쉬었다 다시, 나머지는 ProviderError.
     잔액이 없다는 429는 다시 보내도 같으므로 바로 알린다.
 
+    attempts: 모두 몇 번 보내나. 기다릴 틈이 없는 일(검색 중의 재정렬)은 1을 준다.
+    timeout: 이 요청만 기다리는 시간(초). 없으면 연결의 것을 쓴다.
     refused: 거절 응답으로 만든 오류를 회사마다 더 좁은 오류로 바꾼다 (예: 입력이 너무 길다는 거절).
     """
-    for attempt in range(ATTEMPTS):
-        last = attempt == ATTEMPTS - 1
+    wait = httpx.USE_CLIENT_DEFAULT if timeout is None else timeout
+    for attempt in range(attempts):
+        last = attempt == attempts - 1
         try:
-            r = client.request(method, url, headers=headers, json=json, params=params)
+            r = client.request(method, url, headers=headers, json=json, params=params, timeout=wait)
         except httpx.TimeoutException:
             raise ProviderError(label, None, "응답이 너무 늦습니다") from None  # 이미 돈이 나갔을 수 있어 다시 보내지 않는다
         except httpx.TransportError:

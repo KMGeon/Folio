@@ -71,7 +71,7 @@ def create_key(
 def authenticate(db, settings, raw: str | None) -> Principal | None:
     if not raw:
         return None
-    if settings.admin_key and hmac.compare_digest(raw.encode(), settings.admin_key.encode()):
+    if settings.admin_key and hmac.compare_digest(raw.encode(), settings.admin_key.get_secret_value().encode()):
         return Principal(settings.default_account, None, None, True, True, None, admin=True)
     with db.tx() as s:
         key = s.scalar(
@@ -93,7 +93,7 @@ def _flag(v: str | None) -> bool:
 def authenticate_service(settings, service_key: str, headers) -> Principal:
     """X-Folio-Service-Key가 맞을 때만 X-Folio-* 머리글을 믿는다 (CONTRACTS §2). headers는 소문자 키로 읽는 Mapping."""
     expected = settings.service_key
-    if not expected or not hmac.compare_digest(service_key.encode(), expected.encode()):
+    if not expected or not hmac.compare_digest(service_key.encode(), expected.get_secret_value().encode()):
         raise ServiceAuthError("invalid service key")
     account = (headers.get("x-folio-account") or "").strip()
     if not account:

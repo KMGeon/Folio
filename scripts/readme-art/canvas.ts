@@ -16,11 +16,13 @@ const FONTS = join(ROOT, "web/src/assets/fonts");
 
 Object.assign(globalThis, { ImageData, document: { createElement: () => createCanvas(1, 1) } });
 
-// The canvas does not read woff2, and draws in another font without a word when it lacks one.
-for (const [name, file] of [["Pixel", "Galmuri11.woff2"], ["PixelBold", "Galmuri11-Bold.woff2"]]) {
-  const font = Buffer.from(await decompress(readFileSync(join(FONTS, file))));
+/** The canvas does not read woff2, and draws in another font without a word when it lacks one. */
+export async function useFont(name: string, file: string): Promise<void> {
+  const font = Buffer.from(await decompress(readFileSync(file)));
   if (!GlobalFonts.register(font, name)) throw new Error(`글꼴을 읽지 못했습니다: ${file}`);
 }
+await useFont("Pixel", join(FONTS, "Galmuri11.woff2"));
+await useFont("PixelBold", join(FONTS, "Galmuri11-Bold.woff2"));
 
 /** What the scenes draw on. The two canvases agree on everything the scenes use. */
 export type Ctx = CanvasRenderingContext2D;
