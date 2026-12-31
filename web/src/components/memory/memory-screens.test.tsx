@@ -6,6 +6,7 @@ import userEvent from "@testing-library/user-event";
 import { useState, type ReactNode } from "react";
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 
+import type { DreamBrief, DreamOverview, DreamPage, DreamPageEdit, HeldNote } from "@/lib/api/dream";
 import type { Card, Episode, MemoryStats, PageDetail } from "@/lib/api/memory";
 
 const mocks = vi.hoisted(() => ({
@@ -24,7 +25,7 @@ vi.mock("@/lib/api/me", () => ({ useMe: () => ({ account_id: "a1", handle: "owne
 vi.mock("@/components/app/notify", () => ({ notify: mocks.notify }));
 
 import { BriefView } from "./brief-view";
-import { CardsView } from "./cards-view";
+import { DreamView, type DreamTab } from "./dream/dream-view";
 import { EpisodesView, type EpisodeParams } from "./episodes-view";
 import { PageView } from "./page-view";
 import { PagesView } from "./pages-view";
@@ -527,77 +528,243 @@ describe("BriefView", () => {
   });
 });
 
-describe("CardsView", () => {
+describe("DreamView", () => {
+  const DAY = "2026-12-20";
+  const overview = (over: Partial<DreamOverview> = {}): DreamOverview => ({
+    day: DAY,
+    timezone: "Asia/Seoul",
+    pages: { changed: 2, created: 1, edits: 4 },
+    cards: 1,
+    briefs: { edits: 2, added: 1, changed: 1, removed: 0 },
+    held: { waiting: 2, closed: 1 },
+    ...over,
+  });
+  const page = (id: number, over: Partial<DreamPage> = {}): DreamPage => ({
+    id, profile: "personal", type: "work", slug: `page-${id}`, title: `페이지 ${id}`, pinned: false, created: false, edits: 1, change: "추가: 한 줄", at: "2026-12-20T03:00:00Z", ...over,
+  });
   const card = (over: Partial<Card>): Card => ({
     id: "c1",
     profile: "personal",
     run_id: null,
     kind: "brief_edit",
-    title: "공용 브리프 정리",
+    title: "laptop 브리프 정리",
     reason: "지난 프로젝트가 끝남",
-    payload: { scope: "shared", body: "새 공용 브리프", evidence_episode_ids: [1, 2, 3, 4, 5] },
+    payload: { scope: "laptop", body: "새 브리프", evidence_episode_ids: [1, 2, 3, 4, 5] },
     base_version: null,
     status: "pending",
     created_at: "2026-12-20T00:00:00Z",
     decided_at: null,
     ...over,
   });
+  const base = {
+    "GET /memory/api/memory/stats": () => stats(),
+    "GET /memory/api/memory/cards": () => ({ cards: [] }),
+    "GET /memory/api/memory/dream": () => overview(),
+    "GET /memory/api/memory/dream/pages": () => ({ days: [], next_before: null }),
+    "GET /memory/api/memory/dream/cards": () => ({ days: [], next_before: null }),
+    "GET /memory/api/memory/dream/briefs": () => ({ days: [], next_before: null }),
+    "GET /memory/api/memory/dream/held": () => ({ limit: 3, notes: [], next_before_id: null }),
+  };
+  function Screen({ start = "pages" }: { start?: DreamTab }) {
+    const [tab, setTab] = useState<DreamTab>(start);
+    return <DreamView tab={tab} onTab={setTab} />;
+  }
+  const painted = (el: HTMLElement) => [...el.querySelectorAll("mark")].map((m) => m.textContent);
 
-  test("pending cards can be approved or rejected", async () => {
+  test("the four numbers pick the list under them", async () => {
+    serve(base);
+    wrap(<Screen />);
+    expect(await screen.findByRole("tab", { name: /오늘 고친 페이지 ?2장/ })).toHaveAttribute("aria-selected", "true");
+    expect(screen.getByRole("tab", { name: /오늘 고친 페이지/ })).toHaveTextContent("새 페이지 1 · 모두 4번 고침");
+    expect(screen.getByRole("tab", { name: /오늘 큰 변경 ?1건/ })).toBeInTheDocument();
+    expect(screen.getByRole("tab", { name: /오늘 브리프 ?2번/ })).toHaveTextContent("1줄 더함 · 1줄 고침");
+    expect(await screen.findByText("드림이 고친 페이지가 없습니다")).toBeInTheDocument();
+    await userEvent.click(screen.getByRole("tab", { name: /못 넣은 노트 ?3개/ }));
+    expect(await screen.findByText("못 넣은 노트가 없습니다")).toBeInTheDocument();
+    expect(screen.queryByText("드림이 고친 페이지가 없습니다")).not.toBeInTheDocument();
+  });
+
+  test("a page edited many times a day is one line with its count, and older days follow", async () => {
     serve({
-      "GET /memory/api/memory/stats": () => stats({ episodes: 1, pages: 1, pending_cards: 2 }),
-      "GET /memory/api/memory/cards": (url) =>
-        url.searchParams.get("status") === "pending"
-          ? { cards: [card({}), card({ id: "c2", kind: "page_merge", title: "합치기", payload: { source: "topic/a", target: "topic/b" } })] }
-          : { cards: [] },
-      "POST /memory/api/memory/cards/c1/approve": () => ({ status: "applied" }),
-      "POST /memory/api/memory/cards/c2/reject": () => ({ status: "rejected" }),
+      ...base,
+      "GET /memory/api/memory/dream/pages": (url) =>
+        url.searchParams.get("before") === DAY
+          ? { days: [{ day: "2026-12-18", changed: 1, created: 0, edits: 1, pages: [page(3)] }], next_before: null }
+          : { days: [{ day: DAY, changed: 2, created: 1, edits: 4, pages: [page(1, { edits: 3, change: "화요일 → 목요일" }), page(2, { created: true })] }], next_before: DAY },
     });
-    wrap(<CardsView />);
-    await userEvent.click(await screen.findByRole("radio", { name: "검토 대기" }));
-    const list = await screen.findByRole("list", { name: "카드" });
-    const [first, second] = within(list).getAllByRole("listitem");
-    expect(within(first).getByText("공용 브리프를 이렇게 바꿉니다 (근거 노트 5개)")).toBeInTheDocument();
-    expect(within(first).getByText("새 공용 브리프")).toBeInTheDocument();
-    expect(within(second).getByText("topic/a를 topic/b에 합칩니다")).toBeInTheDocument();
-    expect(screen.getByText(/마지막 드림: 아직 없음/)).toBeInTheDocument();
+    wrap(<Screen />);
+    const list = await screen.findByRole("list", { name: "2026-12-20에 고친 페이지" });
+    const rows = within(list).getAllByRole("button");
+    expect(rows).toHaveLength(2);
+    expect(rows[0]).toHaveTextContent("3번 고침페이지 1화요일 → 목요일12:00");
+    expect(rows[1]).toHaveTextContent("새 페이지페이지 2");
+    await userEvent.click(screen.getByRole("button", { name: "더 앞의 날 보기" }));
+    expect(await screen.findByRole("list", { name: "2026-12-18에 고친 페이지" })).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "더 앞의 날 보기" })).not.toBeInTheDocument();
+  });
 
+  test("a long day shows its first pages and the rest on request", async () => {
+    const pages = Array.from({ length: 25 }, (_, i) => page(i + 1));
+    serve({ ...base, "GET /memory/api/memory/dream/pages": () => ({ days: [{ day: DAY, changed: 25, created: 0, edits: 25, pages }], next_before: null }) });
+    wrap(<Screen />);
+    const list = await screen.findByRole("list", { name: "2026-12-20에 고친 페이지" });
+    expect(within(list).getAllByRole("listitem")).toHaveLength(10);
+    await userEvent.click(screen.getByRole("button", { name: "이날 고친 페이지 15장 더 보기" }));
+    expect(within(list).getAllByRole("listitem")).toHaveLength(25);
+  });
+
+  test("an open line shows each edit's words, painted, and the notes it came from", async () => {
+    const edit = (over: Partial<DreamPageEdit>): DreamPageEdit => ({ version: 2, at: "2026-12-20T03:00:00Z", change: "화요일 → 목요일", by: "dream", lines: [], notes: [], ...over });
+    serve({
+      ...base,
+      "GET /memory/api/memory/dream/pages": () => ({ days: [{ day: DAY, changed: 1, created: 0, edits: 2, pages: [page(1, { edits: 2 })] }], next_before: null }),
+      "GET /memory/api/memory/dream/pages/1": (url) => ({
+        id: 1,
+        day: url.searchParams.get("day"),
+        edits: [
+          edit({ version: 3, at: "2026-12-20T04:00:00Z", change: "겹친 줄을 뺐다", by: "review", lines: [{ before: "- 태그로 배포한다", after: null }] }),
+          edit({
+            lines: [
+              { before: "- 배포는 화요일에 한다", after: "- 배포는 목요일에 한다" },
+              { before: null, after: "- 배포 전에 덤프를 만든다" },
+            ],
+            notes: [{ id: 7, body: "배포를 목요일로 옮겼다", profile: "personal", agent: "laptop", at: "2026-12-20T02:00:00Z" }],
+          }),
+        ],
+      }),
+      "POST /memory/api/memory/pages/1/pin": () => ({ id: 1, pinned: true }),
+    });
+    wrap(<Screen />);
+    const row = await screen.findByRole("button", { name: /페이지 1/ });
+    expect(row).toHaveAttribute("aria-expanded", "false");
+    await userEvent.click(row);
+    expect(row).toHaveAttribute("aria-expanded", "true");
+    const first = await screen.findByRole("region", { name: "12:00 화요일 → 목요일" });
+    expect(painted(first)).toEqual(["화요일에", "목요일에"]);
+    expect(within(first).getByText("전").parentElement).toHaveTextContent("전배포는 화요일에 한다");
+    expect(within(first).getByText("후").parentElement).toHaveTextContent("후배포는 목요일에 한다");
+    expect(within(first).getByText("더함").parentElement).toHaveTextContent("더함배포 전에 덤프를 만든다");
+    const review = screen.getByRole("region", { name: "13:00 겹친 줄을 뺐다" });
+    expect(within(review).getByText("돌아보기")).toBeInTheDocument();
+    expect(within(review).getByText("뺌").parentElement).toHaveTextContent("뺌태그로 배포한다");
+
+    const notes = screen.getByRole("list", { name: "근거 노트" });
+    expect(within(notes).getAllByRole("listitem")).toHaveLength(1);
+    expect(within(notes).getByRole("link", { name: "배포를 목요일로 옮겼다" })).toHaveAttribute("href", "/memories?id=7");
+    expect(notes).toHaveTextContent("12:00 고침");
+    expect(calls("GET", "/memory/api/memory/dream/pages/1")[0].url.searchParams.get("day")).toBe(DAY);
+    expect(screen.getByRole("link", { name: "페이지 열기" })).toHaveAttribute("href", "/pages/work/page-1?profile=personal");
+    await userEvent.click(screen.getByRole("button", { name: "고정" }));
+    await waitFor(() => expect(calls("POST", "/memory/api/memory/pages/1/pin")).toHaveLength(1));
+  });
+
+  test("cards that wait are on top of the big changes, to approve or reject", async () => {
+    let waiting = [
+      card({}),
+      card({ id: "c2", kind: "page_merge", title: "합치기", payload: { source: { type: "work", slug: "a" }, target: { type: "work", slug: "b" } } }),
+    ];
+    serve({
+      ...base,
+      "GET /memory/api/memory/stats": () => stats({ pending_cards: 2 }),
+      "GET /memory/api/memory/cards": (url) => ({ cards: url.searchParams.get("status") === "pending" ? waiting : [] }),
+      "POST /memory/api/memory/cards/c1/approve": () => ((waiting = waiting.filter((c) => c.id !== "c1")), { status: "applied" }),
+      "POST /memory/api/memory/cards/c2/reject": () => ((waiting = []), { status: "rejected" }),
+      "GET /memory/api/memory/dream/cards": () => ({
+        days: [
+          {
+            day: DAY,
+            cards: [
+              { id: "m1", kind: "page_split", at: "2026-12-20T03:00:00Z", reason: "주제가 둘이다", source: ref("big"), targets: [ref("one"), ref("two")] },
+              { id: "m2", kind: "page_edit", at: "2026-12-20T02:00:00Z", reason: "이름이 내용과 다르다", source: ref("old"), targets: [ref("new")] },
+            ],
+          },
+        ],
+        next_before: null,
+      }),
+    });
+    wrap(<Screen />);
+    const tile = await screen.findByRole("tab", { name: /오늘 큰 변경/ });
+    await waitFor(() => expect(tile).toHaveTextContent("기다리는 카드 2"));
+    await userEvent.click(tile);
+    const list = await screen.findByRole("list", { name: "승인을 기다리는 카드" });
+    const done = await screen.findByRole("list", { name: "2026-12-20의 큰 변경" });
+    expect(list.compareDocumentPosition(done) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(within(done).getAllByRole("listitem").map((x) => x.textContent)).toEqual(["나누기big → one, two주제가 둘이다12:00", "이름 바꾸기old → new이름이 내용과 다르다11:00"]);
+    expect(within(done).getByRole("link", { name: "one" })).toHaveAttribute("href", "/pages/work/one?profile=personal");
+
+    const [first, second] = within(list).getAllByRole("listitem");
+    expect(within(first).getByText("laptop 브리프를 이렇게 바꿉니다 (근거 노트 5개)")).toBeInTheDocument();
+    expect(within(first).getByText("새 브리프")).toBeInTheDocument();
+    expect(within(second).getByText("work/a를 work/b에 합칩니다")).toBeInTheDocument();
     await userEvent.click(within(first).getByRole("button", { name: "승인" }));
     await waitFor(() => expect(calls("POST", "/memory/api/memory/cards/c1/approve")).toHaveLength(1));
     expect(mocks.notify.success).toHaveBeenCalledWith("승인했습니다");
-
-    await userEvent.click(within(second).getByRole("button", { name: "거절" }));
+    await userEvent.click(await screen.findByRole("button", { name: "거절" }));
     await waitFor(() => expect(calls("POST", "/memory/api/memory/cards/c2/reject")).toHaveLength(1));
+    await waitFor(() => expect(screen.queryByRole("list", { name: "승인을 기다리는 카드" })).not.toBeInTheDocument());
   });
+  const ref = (slug: string) => ({ type: "work", slug, title: null, profile: "personal" });
 
-  test("other statuses are read only", async () => {
+  test("a waiting card the page has moved past says so", async () => {
     serve({
-      "GET /memory/api/memory/stats": () => stats(),
-      "GET /memory/api/memory/cards": (url) =>
-        url.searchParams.get("status") === "applied" ? { cards: [card({ status: "applied" })] } : { cards: [] },
-    });
-    wrap(<CardsView />);
-    const list = await screen.findByRole("list", { name: "카드" }); // 드림이 바로 반영하니 반영됨이 첫 탭
-    // Closed to one line until it is picked; a card that waits for a decision (above) starts open.
-    const line = within(list).getByRole("button", { name: /공용 브리프 정리/ });
-    expect(line).toHaveAttribute("aria-expanded", "false");
-    expect(within(list).getByText("새 공용 브리프")).not.toBeVisible();
-    await userEvent.click(line);
-    expect(within(list).getByText("새 공용 브리프")).toBeVisible();
-    expect(within(list).queryByRole("button", { name: "승인" })).not.toBeInTheDocument();
-    await userEvent.click(screen.getByRole("radio", { name: "반영 못 함" }));
-    expect((await screen.findAllByText("반영 못 함 카드가 없습니다")).length).toBeGreaterThan(0);
-  });
-
-  test("a stale card says the page moved on", async () => {
-    serve({
-      "GET /memory/api/memory/stats": () => stats({ pending_cards: 1 }),
+      ...base,
       "GET /memory/api/memory/cards": () => ({ cards: [card({})] }),
       "POST /memory/api/memory/cards/c1/approve": () => ({ status: "stale" }),
     });
-    wrap(<CardsView />);
+    wrap(<Screen start="cards" />);
     await userEvent.click(await screen.findByRole("button", { name: "승인" }));
     await waitFor(() => expect(mocks.notify.error).toHaveBeenCalledWith("페이지가 그 사이 바뀌어 이 카드는 지난 제안이 되었습니다"));
+  });
+
+  test("brief lines the dream added, reworded and took out, each with its scope", async () => {
+    const brief = (over: Partial<DreamBrief>): DreamBrief => ({ id: 1, scope: "shared", version: 4, at: "2026-12-20T03:00:00Z", reason: "새 노트에서 고침", lines: [], ...over });
+    serve({
+      ...base,
+      "GET /memory/api/memory/dream/briefs": () => ({
+        days: [
+          {
+            day: DAY,
+            briefs: [
+              brief({ lines: [{ before: "- 답은 길게", after: "- 답은 짧게" }, { before: null, after: "- 표를 좋아한다" }] }),
+              brief({ id: 2, scope: "laptop", at: "2026-12-20T02:00:00Z", lines: [{ before: "- 옛 경로", after: null }] }),
+            ],
+          },
+        ],
+        next_before: null,
+      }),
+    });
+    wrap(<Screen start="briefs" />);
+    const rows = within(await screen.findByRole("list", { name: "2026-12-20에 고친 브리프" })).getAllByRole("listitem");
+    expect(rows.map((r) => r.textContent)).toEqual(["고침답은 길게답은 짧게공용12:00", "더함표를 좋아한다공용12:00", "뺌옛 경로laptop11:00"]);
+    expect(painted(rows[0])).toEqual(["길게", "짧게"]);
+    expect(within(rows[2]).getByRole("link", { name: "laptop" })).toHaveAttribute("href", "/brief?scope=laptop");
+  });
+
+  test("held notes say why, and when they are read again or that they are not", async () => {
+    const held = (id: number, over: Partial<HeldNote>): HeldNote => ({
+      id, body: `노트 ${id}`, profile: "personal", agent: null, at: "2026-12-20T01:00:00Z", reason: "unsure", tries: 1, held_at: "2026-12-20T01:00:00Z", reread: "after", reread_at: new Date(Date.now() + 5.5 * 3_600_000).toISOString(), page: null, ...over,
+    });
+    serve({
+      ...base,
+      "GET /memory/api/memory/dream/held": (url) =>
+        url.searchParams.get("before_id")
+          ? { limit: 3, notes: [held(5, { reason: null })], next_before_id: null }
+          : {
+              limit: 3,
+              notes: [held(9, {}), held(8, { reason: "page_full", tries: 2, reread: "next_dream", reread_at: null, page: { ...ref("big"), title: "큰 페이지" } }), held(7, { tries: 3, reread: "never", reread_at: null })],
+              next_before_id: 7,
+            },
+    });
+    wrap(<Screen start="held" />);
+    const list = await screen.findByRole("list", { name: "못 넣은 노트" });
+    const [soon, next, never] = within(list).getAllByRole("listitem");
+    expect(soon).toHaveTextContent("5시간 뒤 · 1/3번");
+    expect(next).toHaveTextContent("다음 드림 · 2/3번");
+    expect(within(next).getByRole("link", { name: "큰 페이지" })).toBeInTheDocument();
+    expect(never).toHaveTextContent("더 읽지 않음");
+    expect(screen.getByText(/3번 읽어도 못 넣은 노트는 더 읽지 않습니다/)).toBeInTheDocument();
+    await userEvent.click(screen.getByRole("button", { name: "더 불러오기" }));
+    await waitFor(() => expect(within(list).getAllByRole("listitem")).toHaveLength(4));
   });
 });
 

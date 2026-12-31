@@ -5,7 +5,8 @@ import { expect, open, test } from "./fake-server";
 /** The numbers of docs/design-system.md, measured on every signed-in screen. */
 
 const SCREENS = [
-  "/home", "/inbox", "/memories", "/memories?id=900", "/memories?tab=recall", "/pages", "/pages/work/page-1", "/brief", "/brief?scope=claude-code", "/dream",
+  "/home", "/inbox", "/memories", "/memories?id=900", "/memories?tab=recall", "/pages", "/pages/work/page-1", "/brief", "/brief?scope=claude-code",
+  "/dream", "/dream?tab=cards", "/dream?tab=briefs", "/dream?tab=held",
   "/start", "/tokens", "/usage", "/jobs", "/settings",
 ];
 /** Text sizes of the app. 18 and 24px: the pixel font, sharp only at multiples of its grid. */
@@ -99,6 +100,11 @@ for (const mode of ["dark", "light"] as const) {
         await expect(page.locator("html")).toHaveAttribute("data-theme", mode);
         expect.soft(await breaches(page), path).toEqual([]);
       }
+      // A page the dream edited, opened: the edits, their painted words and their notes.
+      await open(page, "/dream");
+      await page.getByRole("button", { name: /20번 고침/ }).click();
+      await expect(page.getByRole("list", { name: "근거 노트" })).toBeVisible();
+      expect.soft(await breaches(page), "/dream, a page opened").toEqual([]);
       // What one agent looks like: on, switched off, and a name left only in letters.
       for (const name of ["laptop", "home-server, 꺼짐", "codex, 편지에만 남은 이름"]) {
         await open(page, "/inbox");

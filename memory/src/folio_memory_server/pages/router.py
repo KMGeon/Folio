@@ -1,10 +1,12 @@
-"""페이지(2층) 읽기 (쓰기는 드림과 카드만, 사람은 고정만), 브리프(3층), 카드."""
+"""페이지(2층) 읽기 (쓰기는 드림과 카드만, 사람은 고정만), 브리프(3층), 드림 기록, 카드."""
 
 from __future__ import annotations
 
-from fastapi import APIRouter, Depends, HTTPException
+from datetime import date
 
-from folio_memory_server.pages import briefs, cards, service
+from fastapi import APIRouter, Depends, HTTPException, Query
+
+from folio_memory_server.pages import briefs, cards, changes, service
 from folio_memory_server.pages.schemas import BRIEF_LIMIT, BriefIn
 from folio_memory_server.shared.auth import Principal
 from folio_memory_server.shared.deps import admin, principal, resolve
@@ -96,6 +98,48 @@ def put_brief(b: BriefIn, p: Principal = Depends(principal)):
     나 프로필은 줄로 다시 적는다. 다 들어가지 않으면 쓰지 않고 422로 몇 자 넘는지 알린다.
     base_version을 주면 그사이 다른 쪽이 고치거나 가렸을 때 덮어쓰지 않고 stale을 돌려준다."""
     return write_brief(p, b.scope, b.body, b.base_version)
+
+
+# ── 드림 기록 (읽기만, 관리자) ──
+
+
+@router.get("/dream")
+def dream_overview(p: Principal = Depends(admin)):
+    """드림 화면 위의 숫자: 오늘 고친 페이지·큰 변경·브리프, 못 넣은 노트."""
+    return changes.overview(A(), p.account)
+
+
+@router.get("/dream/pages")
+def dream_pages(before: date | None = None, p: Principal = Depends(admin)):
+    """드림이 고친 페이지를 날짜별로. 더 앞의 날은 응답의 next_before를 before로 준다 (다음 둘도 같다)."""
+    return changes.pages(A(), p.account, before)
+
+
+@router.get("/dream/pages/{page_id:int}")
+def dream_page_edits(page_id: int, day: date, p: Principal = Depends(admin)):
+    """페이지 하나를 그날 고친 것들: 바뀐 줄과 근거 노트."""
+    out = changes.page_edits(A(), p.account, page_id, day)
+    if out is None:
+        raise HTTPException(404, "page not found")
+    return out
+
+
+@router.get("/dream/cards")
+def dream_cards(before: date | None = None, p: Principal = Depends(admin)):
+    """반영한 큰 변경: 합치기·나누기·이름 바꾸기·공용으로 올리기. 승인을 기다리는 카드는 /cards에 있다."""
+    return changes.cards(A(), p.account, before)
+
+
+@router.get("/dream/briefs")
+def dream_briefs(before: date | None = None, p: Principal = Depends(admin)):
+    """드림이 고친 브리프. 사람이나 에이전트가 직접 고친 것은 없다."""
+    return changes.briefs(A(), p.account, before)
+
+
+@router.get("/dream/held")
+def dream_held(before_id: int | None = None, limit: int = Query(50, ge=1, le=200), p: Principal = Depends(admin)):
+    """드림이 페이지에 넣지 못한 노트와 까닭, 다시 읽는 때."""
+    return changes.held(A(), p.account, before_id, limit)
 
 
 # ── 승인 카드 ──

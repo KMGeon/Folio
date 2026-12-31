@@ -209,7 +209,7 @@ describe("HomeView", () => {
     expect(number("정리된 페이지").getByRole("link", { name: "정리된 페이지" })).toHaveAttribute("href", "/pages");
     expect(card("안 읽은 편지")).toHaveTextContent("3통");
     expect(number("안 읽은 편지").getByRole("link")).toHaveAttribute("href", "/inbox");
-    expect(screen.getByRole("link", { name: "검토할 드림 카드 4" })).toHaveAttribute("href", "/dream");
+    expect(screen.getByRole("link", { name: "검토할 드림 카드 4" })).toHaveAttribute("href", "/dream?tab=cards");
     unmount();
     if (mocks.stats) mocks.stats.pending_cards = 0;
     render(<HomeView />);

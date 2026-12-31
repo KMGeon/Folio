@@ -2,29 +2,11 @@ import { describe, expect, test } from "vitest";
 
 import type { InboxMessage } from "@/lib/api/inbox";
 
-import { FOLD_CHARS, FOLD_LINES, dayLabel, isLong, isMine, calendarDay, clockTime, threadDays } from "./thread";
+import { FOLD_CHARS, FOLD_LINES, isLong, isMine, threadDays } from "./thread";
 
 function letter(id: number, created_at: string, over: Partial<InboxMessage> = {}): InboxMessage {
   return { id, from_agent: "research-bot", to_agent: "me", body: "편지", payload: {}, created_at, read_at: null, read_via: null, ...over };
 }
-
-// 14:00 on 6 December 2026 in Korea; every date below is relative to this fixed time.
-const NOW = new Date("2026-12-06T05:00:00Z");
-
-describe("Korean time", () => {
-  test("a day and a time are read in Korea, not in UTC", () => {
-    expect(calendarDay("2026-12-05T16:00:00Z")).toBe("2026-12-06"); // 01:00 on the 6th in Korea
-    expect(calendarDay(NOW)).toBe("2026-12-06");
-    expect(clockTime("2026-12-05T16:05:00Z")).toBe("01:05");
-  });
-
-  test("days are named 오늘, 어제, then by date, with the year only for another year", () => {
-    expect(dayLabel("2026-12-06", NOW)).toBe("오늘");
-    expect(dayLabel("2026-12-05", NOW)).toBe("어제");
-    expect(dayLabel("2026-11-30", NOW)).toBe("11월 30일");
-    expect(dayLabel("2025-12-31", NOW)).toBe("2025년 12월 31일");
-  });
-});
 
 describe("threadDays", () => {
   const newestFirst = [
