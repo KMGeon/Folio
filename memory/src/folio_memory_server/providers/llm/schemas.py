@@ -266,3 +266,31 @@ def standup_prompt(day: str, yesterday: list[dict], today: list[dict], previous:
     if previous:
         prev = "\n".join(f"- [{k}] {it.get('text', '')}" for k in ("today", "blockers") for it in previous.get(k, [])) or "(없음)"
     return f"오늘: {day}\n\n## 지난 스탠드업\n{prev}\n\n## 어제 노트\n{notes(yesterday)}\n\n## 오늘 노트 (지금까지)\n{notes(today)}"
+
+
+# ── 기억에 물어보기 (ask/) ──
+
+
+class AnswerOutput(BaseModel):
+    found: bool = Field(description="찾은 기억에 물음의 답이 적혀 있는가")
+    answer: str = Field(description="물음에 바로 답하는 한 문장 (60자 안팎). found가 false면 빈 글")
+    detail: str = Field(description="답을 이해하는 데 필요한 배경 두세 문장: 언제, 왜, 무엇이 바뀌었나. 더할 것이 없으면 빈 글")
+    sources: list[int] = Field(description="답이 적혀 있는 기억의 번호, 가장 중요한 것부터 셋까지. found가 false면 빈 배열")
+    near: list[int] = Field(
+        description="found가 false일 때: 물음이 가리키는 바로 그 대상을 다루는 주제 페이지의 번호, 둘까지. 없으면 빈 배열"
+    )
+
+
+class QuestionsOutput(BaseModel):
+    questions: list[str] = Field(description="단추에 넣을 질문 네 개")
+
+
+def answer_prompt(question: str, today: str, memories: list[dict]) -> str:
+    """물음에 답하는 요청 글. 기억 dict: title(노트는 None), date, text, notes[{date, text}]. 번호는 1부터."""
+
+    def one(n: int, m: dict) -> str:
+        kind = f"주제 페이지 '{m['title']}'" if m["title"] else "노트"
+        notes = "".join(f"\n(이 페이지의 근거 노트, {x['date'] or '날짜 모름'}) {x['text']}" for x in m["notes"])
+        return f"### 기억 {n} · {kind} · {m['date'] or '날짜 모름'}\n{m['text']}{notes}"
+
+    return f"오늘: {today}\n물음: {question}\n\n## 찾은 기억\n" + "\n\n".join(one(i, m) for i, m in enumerate(memories, 1))

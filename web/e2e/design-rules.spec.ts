@@ -5,7 +5,7 @@ import { expect, open, test } from "./fake-server";
 /** The numbers of docs/design-system.md, measured on every signed-in screen. */
 
 const SCREENS = [
-  "/home", "/inbox", "/memories", "/memories?id=900", "/memories?tab=recall", "/pages", "/pages/work/page-1", "/brief", "/brief?scope=claude-code",
+  "/home", "/inbox", "/memories", "/memories?q=배포", "/memories?q=자동차", "/memories?q=고장", "/memories?q=AI 없음", "/memories?id=898", "/pages", "/pages/work/page-1", "/brief", "/brief?scope=claude-code",
   "/dream", "/dream?tab=cards", "/dream?tab=briefs", "/dream?tab=held",
   "/start", "/tokens", "/usage", "/usage?tab=agents", "/usage?tab=cost", "/jobs", "/settings",
 ];

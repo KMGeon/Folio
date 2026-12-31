@@ -13,6 +13,7 @@ from folio_memory_server import __version__, container
 from folio_memory_server.admin.router import router as admin_router
 from folio_memory_server.ai.router import router as ai_router
 from folio_memory_server.ai.runtime import Runtime
+from folio_memory_server.ask.router import router as ask_router
 from folio_memory_server.ingest.router import router as ingest_router
 from folio_memory_server.mcp.router import router as mcp_router
 from folio_memory_server.pages.router import router as pages_router
@@ -53,7 +54,8 @@ async def _refused_body(request: Request, e: Exception) -> Response:
 
 def create_app() -> FastAPI:
     api = FastAPI(title="folio-memory", version=__version__, lifespan=lifespan)
-    for r in (admin_router, ai_router, search_router, ingest_router, pages_router, privacy_router, standup_router, mcp_router):
+    routers = (admin_router, ai_router, search_router, ask_router, ingest_router, pages_router, privacy_router, standup_router, mcp_router)
+    for r in routers:
         api.include_router(r)
     api.add_exception_handler(NotConfigured, _not_configured)
     api.add_exception_handler(ProviderError, _provider_failed)

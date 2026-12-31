@@ -451,21 +451,11 @@ function NotesTable({
           />
           <div className="mt-3 flex items-center justify-between gap-2 text-[13px] text-fg-muted">
             <span className="tabular-nums">{formatNumber(rows.length)}개 보는 중</span>
-            <span className="flex items-center gap-3">
-              {episodes.hasNextPage ? (
-                <Button
-                  variant="outline"
-                  size="sm"
-                  disabled={episodes.isFetchingNextPage}
-                  onClick={() => void episodes.fetchNextPage()}
-                >
-                  {episodes.isFetchingNextPage ? "불러오는 중" : "더 불러오기"}
-                </Button>
-              ) : null}
-              <Link href="/memories" className="hover:text-fg hover:underline">
-                기억 화면에서 보기 →
-              </Link>
-            </span>
+            {episodes.hasNextPage ? (
+              <Button variant="outline" size="sm" disabled={episodes.isFetchingNextPage} onClick={() => void episodes.fetchNextPage()}>
+                {episodes.isFetchingNextPage ? "불러오는 중" : "더 불러오기"}
+              </Button>
+            ) : null}
           </div>
         </>
       )}

@@ -1,7 +1,7 @@
 import { describe, expect, expectTypeOf, test } from "vitest";
 
 import type { Me } from "./me";
-import { EPISODE_KINDS, episodeKindFrom, type EpisodeKind, type RecallBody } from "./memory";
+import { EPISODE_KINDS, episodeKindFrom, type AskBody, type EpisodeKind } from "./memory";
 import type { InboxAgent } from "./inbox";
 import type { ScheduledJob, TokenScope } from "./types";
 
@@ -24,7 +24,7 @@ describe("generated API types", () => {
   });
 
   test("memory request shapes come from memory's document", () => {
-    expectTypeOf<RecallBody["query"]>().toEqualTypeOf<string>();
+    expectTypeOf<AskBody["question"]>().toEqualTypeOf<string>();
     expectTypeOf<EpisodeKind>().toEqualTypeOf<"note" | "event" | "legacy">();
   });
 });

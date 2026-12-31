@@ -335,7 +335,7 @@ function FeedRow({ who, at, children }: { who: string | null; at: string; childr
 function MemoryFeed({ episodes }: { episodes: ReturnType<typeof useEpisodes> }) {
   const newest = episodes.data?.pages[0]?.episodes.slice(0, RECENT) ?? [];
   return (
-    <Section title="최근 기억" href="/memories" more="모두 보기">
+    <Section title="최근 기억" href="/memories" more="기억에 물어보기">
       {episodes.isError ? (
         <Quiet>기억을 불러오지 못했습니다</Quiet>
       ) : episodes.isPending ? (
