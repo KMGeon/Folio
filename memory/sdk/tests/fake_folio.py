@@ -19,9 +19,16 @@ OPEN_KEY = "test-open-token"  # allow-secret: 에이전트를 고정하지 않�
 ME = "claude-code"  # KEY에 고정된 에이전트
 NAME_RULE = "에이전트 이름은 영어 소문자·숫자·하이픈으로 40자까지입니다 (예: laptop). 'me'와 'shared'는 쓸 수 없습니다"
 NEEDS_NAME = (
-    "우편함은 에이전트 이름을 밝힌 요청만 쓸 수 있습니다. "
-    "설정에 에이전트 이름을 넣어 주세요 (folio-memory set-agent <이름>, 또는 머리글 X-Agent-Id)"
+    "에이전트 이름을 정해 주세요. 우편함은 이름을 밝힌 요청만 쓸 수 있습니다. "
+    "플러그인과 명령줄은 설정의 agent(set-agent <이름>)에, 직접 부를 때는 머리글 X-Agent-Id에 적습니다"
 )
+OWNER = "사용자님"  # server 설정 folio_owner_name의 처음 값
+
+
+def retired_text(name: str) -> str:
+    return f"'{name}'은(는) 꺼 둔 에이전트입니다. folio 웹의 우편함에서 다시 켤 수 있습니다"
+
+
 MEMORY_TOOLS = [{"name": "memory_search", "description": "검색", "inputSchema": {"type": "object"}}]
 
 
@@ -71,7 +78,7 @@ class FakeFolio:
                 body = self._body()
                 key = self.headers.get("X-API-Key")
                 if key not in folio.tokens:
-                    return self._answer(401, {"detail": "토큰이 없습니다"})
+                    return self._answer(401, {"detail": "유효하지 않은 토큰" if key else "토큰이 필요합니다"})
                 refused, agent = folio.agent_of(folio.tokens[key], (self.headers.get("X-Agent-Id") or "").strip())
                 if refused:
                     return self._answer(refused, {"detail": agent})
@@ -123,7 +130,7 @@ class FakeFolio:
             return 422, NAME_RULE
         name = pinned or claimed or None
         if name in self.retired:
-            return 403, f"'{name}'은(는) 꺼 둔 에이전트입니다. folio 웹의 우편함에서 다시 켤 수 있습니다"
+            return 403, retired_text(name)
         if name and name != "me" and name not in [a["name"] for a in self.agents]:
             self.agents.append({"name": name, "role": None})
         return 0, name
@@ -164,8 +171,13 @@ class FakeFolio:
             return 200, {"marked": len(marked)}
         if (method, path) == ("POST", "/mcp/inbox"):
             names = [a["name"] for a in self.agents if a["name"] not in self.retired]
-            if body["to"] not in names:
-                return 404, {"detail": f"'{body['to']}' 에이전트가 없습니다. 보낼 수 있는 곳: {', '.join(names)}"}
+            to = body["to"]
+            if to == "me":
+                ask = f"{OWNER}께 직접 물어보세요"
+                return 404, {"detail": f"'me'({OWNER}) 칸은 없습니다. 사람의 허락·결정이 필요하면 {ask}"}
+            if to not in names:
+                why = retired_text(to) if to in self.retired else f"'{to}' 에이전트가 없습니다"
+                return 404, {"detail": f"{why}. 보낼 수 있는 곳: {', '.join(names)}"}
             self.sent.append(body)
             return 201, {
                 "id": 100 + len(self.sent),
@@ -177,9 +189,15 @@ class FakeFolio:
         if (method, path) == ("GET", "/mcp/inbox/agents"):
             return 200, {
                 "you": me,
-                "rules": ["받는 이는 agents의 name 가운데 하나다."],
+                "rules": ["받는 이는 아래 agents의 name 가운데 하나다. 자기 자신에게는 보내지 않는다."],
                 "agents": [
-                    {**a, "receives": "pull", "reply_speed": "몇 초 안에", "last_seen": None, "is_you": a["name"] == me}
+                    {
+                        **a,
+                        "receives": "pull",
+                        "reply_speed": "몇 초 안에 (에이전트가 확인하는 주기마다)",
+                        "last_seen": None,
+                        "is_you": a["name"] == me,
+                    }
                     for a in self.agents
                     if a["name"] not in self.retired
                 ],
