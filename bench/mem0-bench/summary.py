@@ -17,7 +17,7 @@ from pathlib import Path
 
 TOTAL = {"locomo": 1540, "longmemeval": 500, "beam-1m": 700, "beam-10m": 200}
 NAMES = {"locomo": "LoCoMo", "longmemeval": "LongMemEval", "beam-1m": "BEAM 1M", "beam-10m": "BEAM 10M"}
-# mem0 README 가 적은 점수 (2026-12-31 확인). 답변·채점은 GPT-5, 유료 클라우드판
+# mem0 README 가 적은 점수 (2026-12-31 확인). 답변·채점은 GPT-5(LongMemEval 은 결과 파일에 적혀 있지 않다), 유료 클라우드판
 MEM0 = {"locomo": 92.5, "longmemeval": 94.4, "beam-1m": 64.1, "beam-10m": 48.6}
 
 
