@@ -2,7 +2,8 @@
 
     python3 bench/mem0-bench/compare.py --out bench/results/compare-2026-12-31 --latency <latency.py 가 남긴 폴더> md
 
-마지막 값은 결과 이름의 앞머리다: results/<시험>/predicted_md-folio-locomo 처럼 <앞머리>-<제품>-<시험> 으로 찾는다.
+md 자리는 결과 이름의 앞머리다: results/<시험>/predicted_md-folio-locomo 처럼 <앞머리>-<제품>-<시험> 으로 찾는다.
+뒤에 시험 이름을 적으면 그 시험만 담는다. 적지 않으면 LoCoMo · LongMemEval · BEAM 1M 이다.
 점수 계산은 summary.py 와 같다.
 """
 
@@ -25,10 +26,11 @@ def main() -> None:
     ap.add_argument("--out", type=Path, required=True)
     ap.add_argument("--latency", type=Path, required=True)
     ap.add_argument("prefix")
+    ap.add_argument("benches", nargs="*", default=["locomo", "longmemeval", "beam-1m"])
     args = ap.parse_args()
     root = Path(os.getenv("MEM0_BENCH_DIR") or Path.home() / "memory-benchmarks")
     out: dict[str, dict] = {}
-    for bench, short in SHORT.items():
+    for bench, short in ((b, SHORT[b]) for b in args.benches):
         out[bench] = {}
         for product in PRODUCTS:
             name = f"{args.prefix}-{product}-{short}"

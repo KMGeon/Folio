@@ -55,7 +55,7 @@ if [[ "$PRODUCT" == folio ]]; then set -a; source "${FOLIO_BENCH_ENV:-$ROOT/benc
 cd "$DIR"; mkdir -p logs
 export TZ=UTC OPENAI_API_KEY=proxy OPENAI_BASE_URL="http://127.0.0.1:$PROXY/answer-$NAME/v1"
 export BENCH_JOURNAL_DIR="$STATE/journal/$NAME" BENCH_USAGE_LOG="$PWD/logs/$NAME-usage.jsonl"
-if [[ "$MODE" == latency ]]; then exec .venv/bin/python -m benchmarks.common.latency "$PRODUCT" "$MOD" "$NAME" "$STATE/latency/$NAME.json"; fi
+if [[ "$MODE" == latency ]]; then FOLIO_RERANK_TRIES=1 exec .venv/bin/python -m benchmarks.common.latency "$PRODUCT" "$MOD" "$NAME" "$STATE/latency/$NAME.json"; fi
 exec .venv/bin/python -m "benchmarks.$MOD.run" --project-name "$NAME" --backend "$PRODUCT" --provider openai \
   --answerer-model deepseek/deepseek-v4.1-flash-eco --judge-model deepseek/deepseek-v4.1-flash-eco \
   --top-k 200 --top-k-cutoffs 200 --rpm 2000 --max-workers "${WORKERS:-10}" "${OPTS[@]}" "$@"
