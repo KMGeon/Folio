@@ -13,7 +13,7 @@
 하루를 모두 만든 뒤 그 주를 한 번 만든다.
 - `set`: tune은 지시문을 고칠 때 보는 상황, hold는 고친 지시문이 처음 보는 말에도 맞는지 보는 상황. 지시문은 tune만 보고 고친다.
 - `talks`: 그날의 대화들. `tool`, `repo`, `lines`([시:분, 말한 쪽(user·assistant·automation), 글]). 04:00 전의 시각은 그날 밤(다음 날 새벽)이다.
-- `want`: 그날의 한 일. 하나가 화면의 한 줄이다. `name`, `match`(한 일의 제목이나 설명에서 찾을 정규식), `repo`,
+- `want`: 그날의 한 일. 하나가 화면의 한 줄이다. `name`, `match`(한 일의 제목에서 찾을 정규식), `repo`,
   `done`(끝났나. null이면 어느 쪽이어도 된다), `outputs`(그 일의 PR·이슈. 여기 없는 번호가 그 줄에 나오면 틀린 번호다).
 """
 
@@ -132,13 +132,10 @@ def problems(cases: list[dict]) -> list[str]:
 def judge(want: list[dict], entries: list[dict]) -> dict[str, list[str]]:
     """저장된 한 일(화면의 줄)이 바라는 한 일과 맞는지 세어 숫자마다 그 이름을 준다.
 
-    줄 하나는 한 일 하나의 것이다. 제목이 가리키는 일을 먼저 보고, 제목으로 모르면 설명까지 본다.
+    줄 하나는 한 일 하나의 것이고, 제목이 가리키는 일로만 센다. 지어낸 줄의 설명에도 다른 일의 말은 나온다.
     나뉜 일의 끝남과 프로젝트는 마지막 줄로 본다."""
 
-    def fits(text: str) -> list[str]:
-        return [w["name"] for w in want if re.search(w["match"], text, re.I)]
-
-    hits = [(fits(e["title"]) or fits(f"{e['title']} {e['detail']}"), i) for i, e in enumerate(entries)]
+    hits = [([w["name"] for w in want if re.search(w["match"], e["title"], re.I)], i) for i, e in enumerate(entries)]
     lines: dict[str, list[int]] = {w["name"]: [] for w in want}
     out: dict[str, list[str]] = {k: [] for k in COUNTS}
     for names, i in sorted(hits, key=lambda x: len(x[0])):  # 갈 곳이 하나뿐인 줄부터 자리를 정한다

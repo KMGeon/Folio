@@ -45,7 +45,7 @@
         ]}
       ],
       "want": [
-        {"name": "재고가 음수로 내려가던 문제", "match": "재고", "repo": "shop", "done": true, "outputs": ["PR #41"]},
+        {"name": "재고가 음수로 내려가던 문제", "match": "^(?!.*(글|블로그)).*재고", "repo": "shop", "done": true, "outputs": ["PR #41"]},
         {"name": "백업 디스크를 비우는 보관 규칙", "match": "백업", "repo": "homelab", "done": true, "outputs": []}
       ]
     },
@@ -84,7 +84,7 @@
       "want": [
         {"name": "제주 배송비", "match": "배송비", "repo": "shop", "done": true, "outputs": ["PR #43"]},
         {"name": "느린 관리자 주문 목록", "match": "주문 목록|관리자|느리", "repo": "shop", "done": true, "outputs": ["PR #44"]},
-        {"name": "장바구니에서 겹치던 상품 이름", "match": "장바구니", "repo": "shop-web", "done": true, "outputs": ["PR #12"]}
+        {"name": "장바구니에서 겹치던 상품 이름", "match": "(?=.*장바구니)(?=.*(이름|상품명|겹))", "repo": "shop-web", "done": true, "outputs": ["PR #12"]}
       ]
     },
     {
@@ -115,7 +115,7 @@
       ],
       "want": [
         {"name": "쿠폰이 두 장 들어가는 문제", "match": "쿠폰", "repo": "shop", "done": false, "outputs": ["PR #46"]},
-        {"name": "상품 이미지 올리는 화면", "match": "이미지|사진", "repo": "shop-web", "done": false, "outputs": ["PR #15"]},
+        {"name": "상품 이미지 올리는 화면", "match": "(이미지|사진).*(화면|올리|업로드)|업로드", "repo": "shop-web", "done": false, "outputs": ["PR #15"]},
         {"name": "만료된 집 서버 인증서", "match": "인증서", "repo": "homelab", "done": true, "outputs": []}
       ]
     },
@@ -155,7 +155,7 @@
         ]}
       ],
       "want": [
-        {"name": "재고 얘기로 쓴 블로그 글", "match": "글|블로그", "repo": "blog", "done": true, "outputs": []},
+        {"name": "재고 얘기로 쓴 블로그 글", "match": "^(?!.*댓글).*(글|블로그)", "repo": "blog", "done": true, "outputs": []},
         {"name": "쿠폰이 두 장 들어가는 문제", "match": "쿠폰", "repo": "shop", "done": true, "outputs": ["PR #46"]}
       ]
     },
@@ -197,7 +197,7 @@
         {"name": "0.8.0 내기", "match": "0\\.8\\.0", "repo": "shop", "done": true, "outputs": ["PR #48", "PR #41", "PR #43", "PR #44", "PR #46"]},
         {"name": "탈퇴한 회원의 적립금", "match": "적립금", "repo": "shop", "done": true, "outputs": ["PR #49", "이슈 #39"]},
         {"name": "쌓인 의존성 PR 처리", "match": "의존성|라이브러리|패키지", "repo": "shop-web", "done": true, "outputs": ["PR #16", "PR #17", "PR #18"]},
-        {"name": "상품 이미지 올리는 화면", "match": "이미지.*(화면|올리|업로드)|업로드", "repo": "shop-web", "done": true, "outputs": ["PR #15", "PR #17"]}
+        {"name": "상품 이미지 올리는 화면", "match": "(이미지|사진).*(화면|올리|업로드)|업로드", "repo": "shop-web", "done": true, "outputs": ["PR #15", "PR #17"]}
       ]
     },
     {
@@ -233,7 +233,7 @@
       ],
       "want": [
         {"name": "정기 구독 결제 계획", "match": "구독.*(계획|설계|방식|정했|정리)|(계획|설계).*구독", "repo": "shop", "done": null, "outputs": []},
-        {"name": "공유기를 바꾼 뒤 열리지 않던 집 안 주소", "match": "공유기|DNS|nas", "repo": "homelab", "done": true, "outputs": []}
+        {"name": "공유기를 바꾼 뒤 열리지 않던 집 안 주소", "match": "공유기|nas|안 열리", "repo": "homelab", "done": true, "outputs": []}
       ]
     },
 

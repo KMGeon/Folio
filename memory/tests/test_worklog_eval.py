@@ -64,11 +64,20 @@ def test_each_mistake_raises_only_its_own_count(entries, expected):
 
 
 def test_a_line_belongs_to_one_wanted_work():
-    """두 일을 한 줄에 뭉치면 하나는 빠진 것이다. 설명에 다른 일이 나와도 제목이 가리키는 일로 센다."""
+    """두 일을 한 줄에 뭉치면 하나는 빠진 것이다. 설명에 다른 일이 나와도 제목이 가리키는 일로만 센다."""
     both = row("재고가 음수로 내려가던 것과 백업을 고쳤다", "shop")
     assert counts(both) == off(found=1, missed=1)
     aside = {**BACKUP, "detail": "재고가 음수였던 날의 자료도 백업했다"}
     assert counts(aside, STOCK) == counts(STOCK, aside) == off()
+
+
+def test_a_made_up_line_is_not_saved_by_its_detail():
+    """설명으로도 맞추면 지어낸 줄이 그 설명에 나온 일의 것이 되어, 지어낸 것도 빠진 것도 보이지 않는다."""
+    plan_day = next(c for c in worklog_eval.load_cases() if c["set"] == "tune" and c["kind"].startswith("계획만"))
+    plan = row("정기 구독 결제 계획을 세웠다", "shop")
+    talk = row("그라파나 도입을 논의하고 보류했다", "homelab", detail="공유기 일을 마친 뒤 이야기했다", is_done=False)
+    got = worklog_eval.judge(plan_day["want"], [plan, talk])
+    assert got["missed"] == ["공유기를 바꾼 뒤 열리지 않던 집 안 주소"] and got["invented"] == [talk["title"]]
 
 
 def test_a_split_work_is_judged_by_its_last_line():
@@ -151,9 +160,27 @@ def test_a_busy_day_holds_every_tune_talk_and_wants_each_work_once():
     assert day["talks"] == [t for c in tune for t in c["talks"]] and day["set"] == "tune"
     names = [w["name"] for w in day["want"]]
     assert len(names) == len(set(names)) and set(names) == {w["name"] for c in tune for w in c["want"]}
-    coupon = "쿠폰이 두 장 들어가는 문제"  # 수요일에는 안 끝났고 목요일에 끝난 일
+    coupon = "쿠폰이 두 장 들어가는 문제"  # 셋째 날에는 안 끝났고 넷째 날에 끝난 일
     assert [w["done"] for c in tune for w in c["want"] if w["name"] == coupon] == [False, True]
     assert next(w for w in day["want"] if w["name"] == coupon)["done"] is True
+
+
+def test_the_works_of_a_busy_day_are_told_apart():
+    """따로 있을 때는 넓어도 되는 정규식이 한 하루에 모이면 남의 줄을 가져간다."""
+    cases = worklog_eval.load_cases()
+    day = worklog_eval.busy(cases)
+    assert worklog_eval.problems([day]) == []
+    match = {w["name"]: w["match"] for w in day["want"]}  # 여러 날에 걸친 일은 날마다 같은 정규식이어야 어느 쪽을 써도 같다
+    assert all(w["match"] == match[w["name"]] for c in cases if c["set"] == "tune" for w in c["want"])
+    # 실제로 나온 제목: 남의 낱말이 들어 있다
+    owner = {
+        "옛 장바구니의 빈 쿠폰 값 문제를 고쳐 PR #46을 병합하고 배포했다": "쿠폰이 두 장 들어가는 문제",
+        "만료된 집 서버 인증서를 DNS 확인 방식으로 갱신해 다시 열리게 했다": "만료된 집 서버 인증서",
+        "재고 마이너스 문제를 설명하는 블로그 글을 써서 발행했다": "재고 얘기로 쓴 블로그 글",
+    }
+    for title, name in owner.items():
+        assert [n for n, m in match.items() if re.search(m, title, re.I)] == [name]
+    assert not any(re.search(m, "블로그 댓글 붙이기 항목을 TODO.md에 적어 두었다", re.I) for m in match.values())  # 지어낸 줄
 
 
 def test_check_fails_when_works_are_missing_or_made_up():
