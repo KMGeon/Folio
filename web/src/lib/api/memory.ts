@@ -63,6 +63,10 @@ export interface MemoryStats {
   by_kind: Record<string, number>;
   pending_cards: number;
   last_dream_at: string | null;
+  /** When the last review of existing pages started. */
+  last_review_at: string | null;
+  /** Pages changed or never looked at, waiting for a review. */
+  pages_to_review: number;
   /** Notes the dream put on hold. */
   held_notes: number;
   /** Held notes the dream no longer rereads (held three times). */

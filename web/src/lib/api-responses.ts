@@ -227,6 +227,8 @@ export const API_RESPONSES: Record<string, string> = {
   "pending_cards": 0,
   "last_dream_at": "2026-12-24T13:56:00+00:00",
   "held_notes": 0,
+  "last_review_at": null,
+  "pages_to_review": 0,
   "closed_held_notes": 0,
   "skipped_notes_7d": 0,
   "failed_jobs": 0,

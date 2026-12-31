@@ -156,6 +156,8 @@ beforeEach(() => {
     pending_cards: 4,
     last_dream_at: new Date(Date.now() - 2 * 3_600_000).toISOString(),
     held_notes: 0,
+    last_review_at: null,
+    pages_to_review: 0,
     closed_held_notes: 0,
     skipped_notes_7d: 0,
     failed_jobs: 0,

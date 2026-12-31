@@ -106,12 +106,15 @@ def stats(p: Principal = Depends(principal)):
     page_where = [Page.account == acct, Page.status != "merged"] + ([Page.profile == lock] if lock else [])
     card_where = [Card.account == acct, Card.status == "pending"] + ([Card.profile == lock] if lock else [])
     run_where = [Run.account == acct, Run.status == "done"] + ([Run.profile == lock] if lock else [])
+    to_review = [*page_where, ~Page.pinned, or_(Page.reviewed_at.is_(None), Page.updated_at > Page.reviewed_at)]
     with app.db.tx() as s:
         by_profile = {k: n for k, n in s.execute(select(Episode.profile, func.count()).where(*ep_where).group_by(Episode.profile))}
         by_kind = {k: n for k, n in s.execute(select(Episode.kind, func.count()).where(*ep_where).group_by(Episode.kind))}
         pages = s.scalar(select(func.count()).select_from(Page).where(*page_where)) or 0
         pending = s.scalar(select(func.count()).select_from(Card).where(*card_where)) or 0
-        last_dream = s.scalar(select(func.max(Run.finished_at)).where(*run_where))
+        last_dream = s.scalar(select(func.max(Run.finished_at)).where(*run_where, Run.kind == "dream"))
+        last_review = s.scalar(select(func.max(Run.finished_at)).where(*run_where, Run.kind == "review"))
+        waiting = s.scalar(select(func.count()).select_from(Page).where(*to_review)) or 0
         left = _left_behind(s, acct, lock, app.settings.job_lease_seconds)
     return {
         "episodes": sum(by_profile.values()),
@@ -120,6 +123,8 @@ def stats(p: Principal = Depends(principal)):
         "by_kind": by_kind,
         "pending_cards": pending,
         "last_dream_at": last_dream,
+        "last_review_at": last_review,
+        "pages_to_review": waiting,  # 고쳤거나 한 번도 보지 않아 돌아보기를 기다리는 페이지
         **left,
     }
 

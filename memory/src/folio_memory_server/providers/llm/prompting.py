@@ -10,8 +10,8 @@ import anthropic
 from pydantic import BaseModel
 
 from ..base import Usage
-from .prompts import DREAM_SYSTEM, EXTRACT_SYSTEM, SEED_SYSTEM, STANDUP_SYSTEM, in_language
-from .schemas import PROFILE_LIMIT, DreamOutput, Extraction, ProfileSeed, StandupOutput, standup_prompt
+from .prompts import DREAM_SYSTEM, EXTRACT_SYSTEM, REVIEW_SYSTEM, SEED_SYSTEM, STANDUP_SYSTEM, in_language
+from .schemas import PROFILE_LIMIT, DreamOutput, Extraction, ProfileSeed, ReviewOutput, StandupOutput, standup_prompt
 
 EXTRACT_TOKENS = 8000
 DREAM_TOKENS = 32000
@@ -105,6 +105,15 @@ class PromptLLM(ABC):
             f"## 지금 페이지\n{pg}\n\n## 새 노트\n{ep}"
         )
         return self._parse(self.dream_model, in_language(DREAM_SYSTEM, self.language), user, DreamOutput, "dream", DREAM_TOKENS)
+
+    def review(self, profile: str, pages: list[dict], today: str):
+        """pages: 돌아볼 페이지(첫 장)와 그와 가까운 페이지. 모두 본문까지 준다 (type, slug, version, title, summary, current)."""
+        pg = "\n\n".join(
+            f"### {p['type']}/{p['slug']} v{p['version']} — {p['title']} (본문 {len(p['current']):,}자)\n요약: {p['summary']}\n{p['current']}"
+            for p in pages
+        )
+        user = f"오늘: {today}\nprofile: {profile}\n\n## 페이지\n{pg}"
+        return self._parse(self.dream_model, in_language(REVIEW_SYSTEM, self.language), user, ReviewOutput, "dream", DREAM_TOKENS)
 
     def seed_profile(self, source: str):
         """사람이 쓴 공용 브리프를 나 프로필로 옮길 때 줄마다 갈 곳. source: 줄 번호를 붙인 원본."""

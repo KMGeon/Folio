@@ -168,6 +168,43 @@ class SplitProposal(BaseModel):
     new_pages: list[SplitPart] = Field(min_length=1)
 
 
+# ── 돌아보기 결과 (pages/review.py). 본문은 받지 않는다: 고칠 줄과, 무엇을 어디로 옮길지만 ──
+
+
+class PageFix(BaseModel):
+    page: PageRef
+    edits: list[LineEdit] = Field(description="바꿀 줄(replace)과 뺄 줄(remove). 새 사실을 더하지 않는다")
+    change: str = Field(description="무엇을 왜 고쳤나")
+
+
+class MergeOp(BaseModel):
+    source: PageRef = Field(description="없어질 페이지")
+    target: PageRef = Field(description="남을 페이지")
+    reason: str
+
+
+class SplitOp(BaseModel):
+    page: PageRef
+    new_pages: list[SplitPart]
+    reason: str
+
+
+class RenameOp(BaseModel):
+    page: PageRef
+    new_type: PageType | None = None
+    new_slug: str | None = None
+    title: str | None = None
+    reason: str
+
+
+class ReviewOutput(BaseModel):
+    fixes: list[PageFix] = Field(description="어긋나거나 겹친 줄 고치기. 없으면 빈 배열")
+    merges: list[MergeOp] = Field(description="같은 주제의 두 페이지 합치기. 없으면 빈 배열")
+    splits: list[SplitOp] = Field(description="여러 주제가 섞여 긴 페이지 나누기. 없으면 빈 배열")
+    renames: list[RenameOp] = Field(description="내용과 맞지 않는 이름·종류 바꾸기. 없으면 빈 배열")
+    summary: str
+
+
 BRIEF_MIN_EVIDENCE = 5  # 에이전트 칸은 서로 다른 노트 5개 이상에서 되풀이된 것만 (드림 카드)
 
 
