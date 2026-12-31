@@ -8,6 +8,7 @@
  Antigravity ─훅─┘      (normalize / emit 만 에이전트별)                                         search/router
  (세 에이전트) ─MCP stdio─▶ folio_memory.mcp_stdio ─HTTP─▶ /memory/mcp ──────────────────▶     worker/runner ─▶ extract/service ─▶ (AI)    memory_pages(+history)
                                                                                                (memory_jobs)    pages/dream ─▶ (AI)         memory_episode_marks
+                                                                                                                worklog/day · week ─▶ (AI)  memory_worklogs
  사람 ── web · folio-memory CLI ──────────────────────HTTP─▶ /memory/api/memory/* ────────▶     pages/router · pages/cards ◀─ 자동 반영     memory_cards · memory_briefs
 ```
 
@@ -25,6 +26,7 @@
    페이지가 15장을 넘으면 가까운 페이지를 본문으로 보여 줄 수 있는 노트까지만 읽고, 본문을 보여 주지 않은 페이지는 고치지 않는다 (`dream-rules.md`).
    안 읽은 노트가 없는 칸에서는 돌아보기(`pages/review.py`)가 돈다. 고쳤거나 아직 보지 않은 페이지 한 장과 가까운 페이지 4장을 함께 보고,
    겹친 페이지를 합치고 어긋난 줄을 바로잡는다. 하루에 칸마다 `MEMORY_REVIEW_DAILY_RUNS`번까지다 (`dream-rules.md`의 "돌아보기").
+5. 한 일(`worklog/`)은 노트를 거치지 않고 원문 줄을 바로 읽는다. 작업자의 예약(`schedule`)이 어제까지의 날 가운데 읽지 않은 줄이 있는 날에(최근 7일, 켠 날부터), 화면이 오늘과 사람이 시킨 날에 `worklog` 작업을 건다. 새 줄이 생긴 대화만 다시 읽어 조각을 저장하고, 조각을 합쳐 하루를 쓴 뒤 그 주를 다시 만드는 작업을 건다. 하루는 `MEMORY_TIMEZONE`의 새벽 4시에 바뀐다 (`docs/CONTRACTS.md`의 "한 일").
 
 ## 읽기 흐름
 1. 어느 칸(`profile`)을 볼지는 토큰의 잠금 → 요청의 `profile` → 저장소 이름 규칙(`MEMORY_WORK_REPO_PATTERNS`에 맞으면 `work`, 아니면 `personal`) 순서로 정한다 (`shared/profile.py`). 쓰기도 같다.

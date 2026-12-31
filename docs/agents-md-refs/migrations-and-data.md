@@ -28,8 +28,8 @@
 
 - `memory_raw_lines`와 `memory_episodes`는 **덧붙이기만** 허용한다. 일반 경로에서 `UPDATE`나 `DELETE`를 실행하면 DB 트리거가 막는다.
 - **유일한 예외**: `memory/src/folio_memory_server/privacy/service.py`.
-  - 가리기(`redact`): 한 트랜잭션 안에서 `SET LOCAL folio.redact = 'on'`을 켠 뒤 에피소드·조각·연결된 페이지·이력·드림 요약·카드·브리프·프로필 줄·스탠드업에서 문구를 가린다.
-  - 지우기(`purge`, 계정·프로필 삭제): `SET LOCAL folio.purge = 'on'` 안에서만 허용한다.
+  - 가리기(`redact`): 한 트랜잭션 안에서 `SET LOCAL folio.redact = 'on'`을 켠 뒤 에피소드·조각·연결된 페이지·이력·드림 요약·카드·브리프·프로필 줄·스탠드업·한 일(`memory_worklogs`)에서 문구를 가린다.
+  - 지우기(`purge`, 계정·프로필 삭제): `SET LOCAL folio.purge = 'on'` 안에서만 허용한다. 그 칸의 한 일도 지운다.
 - 다른 모듈에 `folio.redact`나 `folio.purge`를 복사해 우회로를 만들지 않는다.
 
 ## 4. 드림·AI 설정 불변식

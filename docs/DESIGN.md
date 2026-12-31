@@ -94,6 +94,7 @@ Folio/
 | `search/` | 벡터(HNSW) + 낱말(`pg_bigm`) + RRF + 재정렬, 재색인 |
 | `pages/` | 주제 페이지·브리프·드림·승인 카드 |
 | `standup/` | 하루 스탠드업 생성·조회·수정 |
+| `worklog/` | 한 일: 세션 원문을 읽어 하루와 한 주에 한 일을 정리·조회 |
 | `privacy/` | 가리기(`redact`) · 지우기(`purge`) 유일 경로 |
 | `worker/` | `SKIP LOCKED`로 작업을 가져가는 임대·심장박동 작업자 |
 | `admin/` | 점검(`doctor`), 상태·통계(`stats`), 사용량과 비용(`usage`) |
@@ -174,7 +175,8 @@ database "folio"
     memory_keys · memory_raw_lines · memory_session_extracts · memory_episodes · memory_chunks · memory_episode_marks ·
     memory_pages · memory_page_history · memory_briefs · memory_brief_agents ·
     memory_profile_lines · memory_profile_evidence · memory_cards ·
-    memory_runs · memory_jobs · memory_workers · memory_usage · memory_standups · memory_ai_settings · memory_ai_keys · alembic_version
+    memory_runs · memory_jobs · memory_workers · memory_usage · memory_standups ·
+    memory_worklogs · memory_worklog_since · memory_ai_settings · memory_ai_keys · alembic_version
 ```
 
 ## 7. 비밀값 · 실행 환경
