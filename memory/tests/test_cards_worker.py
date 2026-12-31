@@ -94,12 +94,12 @@ def test_promote_rules(app):
     cid = card(app, "promote_shared", {"page": {"type": "entity", "slug": "me"}})
     try:
         cards.decide(app, "acct", cid, True)
-        raise AssertionError("R1")
+        raise AssertionError("본인 페이지가 공용으로 올라갔다")
     except cards.CardError:
         pass
-    page(app, "oracle-ssh", "ssh oracle", type="playbook")
-    page(app, "oracle-ssh", "공용 ssh", type="playbook", profile=None)
-    cid = card(app, "promote_shared", {"page": {"type": "playbook", "slug": "oracle-ssh"}}, base=1)
+    page(app, "server-ssh", "ssh main", type="playbook")
+    page(app, "server-ssh", "공용 ssh", type="playbook", profile=None)
+    cid = card(app, "promote_shared", {"page": {"type": "playbook", "slug": "server-ssh"}}, base=1)
     assert cards.decide(app, "acct", cid, True) == {"status": "stale", "replaced_by": "page_merge"}
     page(app, "voyage", "voyage 임베딩", type="entity")
     cid = card(app, "promote_shared", {"page": {"type": "entity", "slug": "voyage"}}, base=1)
@@ -151,9 +151,9 @@ def test_redact_reaches_pages(app):
 
 
 def test_purge(app):
-    episodes.add_episode(app, account="acct", profile="hermes-x", kind="event", body="[work/h] 헤르메스 기록", idempotency_key="h1")
-    dream.run(app, "acct", "hermes-x")
-    r = redact.purge_profile(app, "acct", "hermes-x")
+    episodes.add_episode(app, account="acct", profile="bot-x", kind="event", body="[work/h] 봇 기록", idempotency_key="h1")
+    dream.run(app, "acct", "bot-x")
+    r = redact.purge_profile(app, "acct", "bot-x")
     assert r["episodes"] == 1 and r["pages"] == 1
 
 
@@ -189,15 +189,7 @@ def test_worker_retry_and_busy(app):
         assert conn.execute("select status, attempts from memory_jobs where kind='dream'").fetchone() == {"status": "queued", "attempts": 1}
 
 
-def test_recover_stale(app):
-    with app.db.raw_tx() as conn:
-        conn.execute(
-            "insert into memory_jobs (account, kind, status, locked_at) values ('acct','reindex','running', now() - interval '1 hour')"
-        )
-    assert worker.recover_stale(app) == 1
-
-
-# ── 자동 반영 (mem0처럼 승인 없이) · 고정 페이지 ──
+# ── 자동 반영 (승인 없이) · 고정 페이지 ──
 
 
 def _dream_with(app, profile, out_cards, writes=(), kept=(1,)):
@@ -364,17 +356,17 @@ def _seen(app, agent, account="acct"):
 
 def test_agent_scope_brief_card_applied_without_human(app):
     """에이전트 칸 브리프 카드는 바로 반영한다. 공용 칸은 드림이 카드로 고치지 못한다 (test_profile_lines.py)."""
-    _seen(app, "macmini")
+    _seen(app, "home-server")
     ids = _notes(app, 5, "ba")
     r = _dream_with(
-        app, "personal", [_brief_card("macmini", "- 맥미니는 24시간 켜 둔다", ids), _brief_card("shared", "- 호칭", ids)], kept=ids
+        app, "personal", [_brief_card("home-server", "- 집 서버는 24시간 켜 둔다", ids), _brief_card("shared", "- 호칭", ids)], kept=ids
     )
     assert r["cards"] == 1 and r["auto_applied"] == {"applied": 1}
     with app.db.raw_tx() as conn:
         rows = conn.execute("select payload->>'scope' as scope, status from memory_cards order by created_at").fetchall()
         briefs = conn.execute("select scope, body from memory_briefs").fetchall()
-    assert {r["scope"]: r["status"] for r in rows} == {"macmini": "applied"}
-    assert [(b["scope"], b["body"]) for b in briefs] == [("macmini", "- 맥미니는 24시간 켜 둔다")]
+    assert {r["scope"]: r["status"] for r in rows} == {"home-server": "applied"}
+    assert [(b["scope"], b["body"]) for b in briefs] == [("home-server", "- 집 서버는 24시간 켜 둔다")]
 
 
 def _brief_card(scope, body, ids):
@@ -402,26 +394,26 @@ def test_old_shared_card_waits_for_human(app):
 
 def test_brief_card_needs_five_real_notes(app):
     """근거가 4개뿐이거나 없는 id로 채운 브리프 카드는 버린다."""
-    _seen(app, "macmini")
+    _seen(app, "home-server")
     ids = _notes(app, 4, "bf")
-    r = _dream_with(app, "personal", [_brief_card("macmini", "x", ids + [999901, 999902])], kept=ids)
+    r = _dream_with(app, "personal", [_brief_card("home-server", "x", ids + [999901, 999902])], kept=ids)
     assert r["cards"] == 0 and _card_status(app) == {}
 
 
 @pytest.mark.parametrize("origin, made", [("user", 1), ("inferred", 1), (None, 1), ("automation", 0)])
 def test_agent_brief_does_not_count_automation(app, origin, made):
     """자동 지시는 에이전트 칸에서도 근거가 아니다."""
-    _seen(app, "macmini")
+    _seen(app, "home-server")
     ids = _notes(app, 5, "bo", origin)
-    r = _dream_with(app, "personal", [_brief_card("macmini", "x", ids)], kept=ids)
+    r = _dream_with(app, "personal", [_brief_card("home-server", "x", ids)], kept=ids)
     assert r["cards"] == made
 
 
 def test_brief_card_from_work_profile_dropped(app):
-    _seen(app, "macmini")
+    _seen(app, "home-server")
     ids = _notes(app, 5, "bp")
     eid = episodes.add_episode(app, account="acct", profile="work", kind="event", body="일회성 업무", idempotency_key="bpw")[0]
-    r = _dream_with(app, "work", [_brief_card("macmini", "x", ids)], kept=(eid,))
+    r = _dream_with(app, "work", [_brief_card("home-server", "x", ids)], kept=(eid,))
     assert r["cards"] == 0
 
 
@@ -439,7 +431,7 @@ def test_dream_sees_briefs_only_in_personal(app):
     """드림은 지금 브리프와 페이지 근거 노트 id를 보고 카드를 쓴다 (안 보면 기존 문장을 지운다). work 드림은 브리프를 안 받는다."""
     manual = card(app, "brief_edit", {"scope": "shared", "body": "기존 지침"})
     cards.decide(app, "acct", manual, True)
-    _seen(app, "macbook")
+    _seen(app, "laptop")
     episodes.add_episode(app, account="acct", profile="personal", kind="event", body="[work/a-b] 사실 하나 입니다", idempotency_key="sb1")
     dream.run(app, "acct", "personal")  # 페이지 a-b에 노트가 쓰인다
     episodes.add_episode(app, account="acct", profile="personal", kind="event", body="[work/a-b] 사실 둘 입니다", idempotency_key="sb2")
@@ -458,7 +450,7 @@ def test_dream_sees_briefs_only_in_personal(app):
     finally:
         app.llm.dream = orig
     briefs, evidence = seen["personal"]
-    assert briefs == {"shared": "기존 지침", "macbook": ""}  # 브리프를 받아 간 에이전트 칸
+    assert briefs == {"shared": "기존 지침", "laptop": ""}  # 브리프를 받아 간 에이전트 칸
     assert evidence["a-b"] and all(isinstance(i, int) for i in evidence["a-b"])
     assert seen["work"][0] is None
 

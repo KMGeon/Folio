@@ -119,7 +119,7 @@ def run_job(app, job) -> dict:
     if job["kind"] == "extract":
         return extract.run(app, acct, p["session_id"], job["id"])
     if job["kind"] == "dream":
-        return dream.run(app, acct, p["profile"], job["id"], bool(p.get("include_legacy")))
+        return dream.run(app, acct, p["profile"], job["id"])
     if job["kind"] == "reindex":
         return reindex.reindex(app, acct)
     if job["kind"] == ai_reindex.KIND:
@@ -177,16 +177,6 @@ def finish(app, job, error: str | None, retry_in: float | None = None, result: A
     if n == 0:
         log.warning("job %s: lease lost, result not recorded", job["id"])
     return n == 1
-
-
-def recover_stale(app, minutes: int = 15) -> int:
-    """오래 running인 작업을 대기로 되돌린다 (수동 점검용. 평소에는 claim이 끝난 임대를 바로 가져간다)."""
-    with app.db.tx() as s:
-        return s.execute(
-            update(Job)
-            .where(Job.status == "running", Job.locked_at < func.now() - timedelta(minutes=minutes))
-            .values(status="queued", run_after=func.now())
-        ).rowcount
 
 
 class Current:

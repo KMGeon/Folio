@@ -5,11 +5,11 @@
     uv run python scripts/search_eval.py --modes rerank --show-misses
     uv run python scripts/search_eval.py --golden 다른/파일.json --json 결과.json
 
-접속은 SDK 설정(~/.config/folio-memory/config.json 또는 FOLIO_MEMORY_* 환경 변수)을 쓴다. 운영 데이터를 읽기만 한다.
+접속은 SDK 설정(~/.config/folio-memory/config.json 또는 FOLIO_MEMORY_* 환경 변수)을 쓴다. 기억을 읽기만 한다.
 질문 모음은 개인 기억 제목이 들어가서 저장소에 두지 않는다. 기본 위치: ~/.config/folio-memory/search-golden.json
 
 질문 모음 모양 (JSON 목록):
-    [{"q": "도메인 만료일이랑 갱신 비용", "exp": ["entity/folio-ai-kr-domain"], "kind": "ko"}, ...]
+    [{"q": "도메인 만료일이랑 갱신 비용", "exp": ["entity/example-domain"], "kind": "ko"}, ...]
 `exp`는 맞는 페이지(type/slug) 목록이고, 그중 하나가 몇 등에 나왔는지로 채점한다. `kind`는 묶어 볼 갈래 이름.
 `must`(없어도 된다)는 답하려면 있어야 하는 값의 목록이다: {"q": ..., "exp": [...], "must": ["47초"]}.
 맞는 페이지가 1등이어도 그 값이 결과 글 어디에도 없으면 에이전트는 답을 받지 못한다. 위 결과들(TOP_K개)의 글에 값이 모두 있으면 "값 포함"으로 센다.

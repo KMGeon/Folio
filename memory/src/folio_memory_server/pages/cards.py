@@ -270,7 +270,7 @@ def _promote_shared(app, account: str, card: Card, p: dict) -> dict:
         if src is None:
             raise CardError("page not found")
         if src.type == "entity" and src.slug in OWNER_SLUGS:
-            raise CardError("entity/me cannot be shared (R1)")
+            raise CardError("entity/me cannot be shared")
         texts = chunks.page_chunk_texts(src)
     vecs = metering.embed(app, texts, "document", account, None)
     with app.db.tx() as s:

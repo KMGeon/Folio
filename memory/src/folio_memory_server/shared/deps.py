@@ -15,7 +15,7 @@ def principal(
     authorization: str | None = Header(None),
     x_folio_service_key: str | None = Header(None),
 ) -> Principal:
-    """서비스 키(server → memory)가 있으면 그 방식만, 없으면 기존 API 키. X-Folio-* 머리글은 서비스 키 없이는 무시."""
+    """서비스 키(server → memory)가 있으면 그 방식만, 없으면 memory 키 (memory만 따로 띄울 때와 시험). X-Folio-* 머리글은 서비스 키 없이는 무시."""
     if x_folio_service_key is not None:
         try:
             return authenticate_service(A().settings, x_folio_service_key, request.headers)

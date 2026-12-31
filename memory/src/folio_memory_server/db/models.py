@@ -1,7 +1,7 @@
 """DB 표의 타입 있는 정의 (SQLAlchemy 2.0). 쿼리는 이 클래스로 쓴다: select(Episode).where(Episode.profile == p).
 
 - 열 이름·타입을 틀리면 pyright가 실행 전에 잡는다.
-- 트리거·도메인·검사 규칙(덧붙이기만, R1 등)은 마이그레이션 SQL이 맡는다. 여기는 모양만.
+- 트리거·도메인·검사 규칙(덧붙이기만, 본인 페이지는 공용으로 올리지 않기 등)은 마이그레이션 SQL이 맡는다. 여기는 모양만.
 - 표를 바꾸면 alembic 마이그레이션을 만들고, tests/test_models.py가 모델과 DB가 같은지 확인한다.
 """
 
@@ -184,7 +184,7 @@ class Page(Base):
     status: Mapped[str] = mapped_column(server_default=text("'active'"))
     merged_into: Mapped[int | None] = mapped_column(BigInteger, ForeignKey("memory_pages.id"))
     version: Mapped[int] = mapped_column(server_default=text("1"))
-    pinned: Mapped[bool] = mapped_column(server_default=text("false"))  # 고정: 드림·카드가 건드리지 않는다 (mem0 immutable)
+    pinned: Mapped[bool] = mapped_column(server_default=text("false"))  # 고정: 드림·카드가 건드리지 않는다
     created_at: Mapped[datetime] = _now()
     updated_at: Mapped[datetime] = _now()
 

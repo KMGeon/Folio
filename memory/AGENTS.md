@@ -3,22 +3,23 @@
 패키지 `folio-memory-server` (`src/folio_memory_server`). 바깥 포트 없이 compose 내부망에서만 돈다. 바깥 문은 server(`/memory/*` → 여기).
 약속은 `docs/CONTRACTS.md` §1~§3. 경로는 `/api/memory/...` (예외 `/api/sessions/{id}/lines`, `/mcp`, `/health`).
 
-## 폴더 (기능별, DESIGN §2.4)
+## 폴더 (기능별, DESIGN §2.3)
 
 | 폴더 | 하는 일 | 주요 파일 |
 |---|---|---|
-| `main.py` | 앱 조립 (기능마다 router 하나). `api/app.py`는 예전 경로 호환 | |
+| `main.py` | 앱 조립 (기능마다 router 하나). 새 설치는 `folio_memory_server.main:app`을 쓰고, `api/app.py`는 전에 설치한 서버가 뜨는 경로라 남겨 둔다 | |
 | `config.py` · `container.py` · `cli.py` | 환경 변수 · 실행 묶음(DB+모델) · 명령 | |
-| `db/` | 엔진·세션(`pool.py`), 표 모델(`models.py`), Alembic, `move_to_schema.sql` | |
+| `db/` | 엔진·세션(`pool.py`), 표 모델(`models.py`), Alembic | |
 | `shared/` | 인증 의존성(`deps.py`), 실행 묶음 보관(`state.py`) | |
-| `ingest/` | 세션 원문 줄·에피소드 쓰기(덧붙이기만), 에피소드 목록·하나 읽기, 색인 조각, mem0 가져오기 | `router.py` `episodes.py` `chunks.py` `importer.py` |
+| `ingest/` | 세션 원문 줄·에피소드 쓰기(덧붙이기만), 에피소드 목록·하나 읽기, 색인 조각 | `router.py` `episodes.py` `chunks.py` |
 | `extract/` | 세션 원문 → 노트. 언제 뽑을지(`reserve`)와 앞선 대화를 함께 주는 일도 여기 | `service.py` |
 | `search/` | 벡터 + pg_bigm 후보와 등수, RRF + 재정렬, 주입 기준 판정, 색인 다시 만들기 | `router.py` `service.py` `candidates.py` `gate.py` `reindex.py` |
 | `pages/` | 주제 페이지·브리프·승인 카드, 드림, 노트 표시, 나 프로필, profile 결정 | `router.py` `dream.py` `marks.py`(노트 표시·보류 규칙) `cards.py` `profile_lines.py`(규칙) `profile_store.py`(저장) `profile.py` |
+| `standup/` | 하루 스탠드업 읽기·만들기·고치기, 시간대별 활동과 추이 | `router.py` `service.py` |
 | `privacy/` | 가리기·지우기 (**purge는 `privacy/service.py`가 유일한 경로**) | `router.py` `service.py` |
 | `worker/` | 작업 큐 넣기(`queue.py`)와 작업자(`runner.py`: SKIP LOCKED, 임대·심장박동, SIGTERM) | |
 | `admin/` | 인증·키(`auth.py`), 사용량 기록(`metering.py`), 점검(`doctor.py`), `/health` `/usage` `/stats` `/profiles` | |
-| `mcp/` | MCP 입구 (`/mcp`, 도구 4개) | |
+| `mcp/` | MCP 입구 (`/mcp`, 도구 7개) | |
 | `ai/` | 웹에서 고르는 AI 회사·모델·키: 읽기(`config.py`), 암호화(`crypto.py`), 다시 켜지 않고 갈아 끼우기(`runtime.py`), 검색용 모델 바꾸기(`reindex.py`) | `router.py` `service.py` |
 | `providers/` | OpenAI · Anthropic · Gemini · Voyage · 가짜 모델. 회사를 더하려면 파일 하나 + `registry.py` 한 줄 + 마이그레이션의 회사 목록 | |
 
@@ -26,17 +27,17 @@
 
 ## DB (CONTRACTS §1)
 
-- 스키마 `MEMORY_DB_SCHEMA`(기본 `memory`). 연결은 `search_path=memory,public`, Alembic 기록표도 `memory`. 빈 값이면 예전처럼 public.
+- 스키마 `MEMORY_DB_SCHEMA`(기본 `memory`). 연결은 `search_path=memory,public`, Alembic 기록표도 `memory`. `public`으로 두면 스키마를 따로 만들지 않고 public을 쓴다. public에 표가 있는데 `MEMORY_DB_SCHEMA`의 스키마가 비어 있으면 `migrate`가 멈추고 할 일을 알려 준다 (빈 DB로 뜨지 않게).
+- 밀린 마이그레이션은 하나씩 커밋한다 (`alembic/env.py`). 한 파일 안에서는 드림과 같은 순서로 표를 잠근다: 페이지 → 조각·노트·표시.
 - 확장(vector·pg_bigm)은 public에 미리(운영은 `selfhost/db/init.sh`). 이미 있으면 마이그레이션이 건드리지 않아 일반 계정으로도 `migrate`가 된다.
-- 예전 배치(public.memory_*)는 `folio-memory-server move-to-schema`로 `MEMORY_DB_SCHEMA`에 한 번 옮긴다 (표·시퀀스·함수·도메인·트리거·기록표, 다시 실행해도 안전). public에 예전 표가 남아 있으면 `migrate`가 멈추고 이 명령을 알려 준다.
 - 표를 바꾸면: `db/models.py` 고침 → `db/alembic/versions/`에 새 마이그레이션 → `tests/test_models.py`(모델 = DB) 통과 확인.
-- 트리거·도메인·검사 규칙(덧붙이기만, R1 등)은 마이그레이션 SQL에 둔다. 모델로 옮기지 않는다. 트리거 함수는 search_path를 고정해 둔다(0002).
-- SQL 문자열은 마이그레이션, `admin/doctor.py`, `db/move_to_schema.sql`에만. 나머지는 모델 + `select()`.
+- 트리거·도메인·검사 규칙(덧붙이기만, `entity/me`는 `personal`에만 등)은 마이그레이션 SQL에 둔다. 모델로 옮기지 않는다. 트리거 함수는 search_path를 고정해 둔다(0002).
+- SQL 문자열은 마이그레이션, `admin/doctor.py`에만. 나머지는 모델 + `select()`.
 
 ## 인증 (CONTRACTS §2)
 
-- 기존: `X-API-Key` / `Authorization: Bearer` = `memory_keys` 또는 `MEMORY_ADMIN_KEY`.
-- 서비스: `X-Folio-Service-Key` = `MEMORY_SERVICE_KEY` (상수 시간 비교)일 때만 `X-Folio-Account` 등으로 Principal. 틀리거나 계정이 없으면 401. 서비스 키 없이 온 `X-Folio-*`는 무시.
+- 서비스 (server가 부르는 길): `X-Folio-Service-Key` = `MEMORY_SERVICE_KEY` (상수 시간 비교)일 때만 `X-Folio-Account` 등으로 Principal. 틀리거나 계정이 없으면 401. 서비스 키 없이 온 `X-Folio-*`는 무시.
+- memory 키: `X-API-Key` / `Authorization: Bearer` = `memory_keys`(`create-key`) 또는 `MEMORY_ADMIN_KEY`. memory를 따로 띄울 때와 시험에 쓴다. `selfhost/`는 쓰지 않는다.
 
 ## AI 설정
 
@@ -58,7 +59,7 @@
 
 - `folio-memory-server worker`: 여러 개 띄워도 된다. 임대 `MEMORY_JOB_LEASE_SECONDS`(기본 900) 안에 심장박동이 없으면 다른 작업자가 다시 가져간다.
 - SIGTERM이면 지금 작업을 끝내고 0으로 끝난다. `MEMORY_WORKER_STOP_TIMEOUT_SECONDS`(기본 240) 안에 안 끝나면 작업을 바로 대기로 되돌리고 끝낸다 → compose `stop_grace_period`(300초)보다 작게 둔다. compose에서는 `exec`로 띄운다.
-- 배포 전 한 번: `folio-memory-server migrate` (여러 번 돌려도 같음, `MEMORY_DB_SCHEMA` 사용). API는 `uvicorn folio_memory_server.api.app:app` 8000번, `GET /health`.
+- 배포 전 한 번: `folio-memory-server migrate` (여러 번 돌려도 같음, `MEMORY_DB_SCHEMA` 사용). API는 `uvicorn folio_memory_server.main:app` 8000번, `GET /health`.
 
 ## 명령 (memory/ 에서)
 

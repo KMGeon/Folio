@@ -1,8 +1,9 @@
 """DB 구조 적용: Alembic upgrade head. 서버·작업자가 같이 떠도 advisory lock으로 한 번만.
 
 - schema가 있으면(기본 "memory") 연결은 search_path=<schema>,public, Alembic 기록표도 그 스키마에 둔다.
-- 예전 방식(schema_migrations 표)으로 0001을 적용한 DB는 Alembic 0001로 표시(stamp)만 하고 이어 간다.
-- public에 예전 memory_* 표가 남아 있고 스키마는 비었으면 멈춘다 → `folio-memory-server move-to-schema` 먼저.
+- 밀린 마이그레이션은 하나씩 커밋한다 (alembic/env.py).
+- public에 memory의 표가 있는데 schema에는 없으면 멈춘다: 빈 DB로 뜨면 기억이 사라진 것처럼 보인다.
+- schema가 없으면(MEMORY_DB_SCHEMA=public) 표와 기록표를 public에 둔다.
 """
 
 from __future__ import annotations
@@ -17,12 +18,17 @@ from psycopg import sql
 from .pool import connect_args, sqlalchemy_url
 
 ALEMBIC_DIR = pathlib.Path(__file__).parent / "alembic"
-MOVE_SQL = pathlib.Path(__file__).parent / "move_to_schema.sql"
 LOCK_ID = 727201
 
 
-class LegacyLayoutError(RuntimeError):
-    """public에 예전 표가 남아 있다."""
+class TablesInPublicError(RuntimeError):
+    """public에 memory의 표가 있는데 목표 스키마는 비어 있다."""
+
+    def __init__(self, schema: str):
+        super().__init__(
+            f"기억이 든 표가 스키마 public에 있는데 MEMORY_DB_SCHEMA는 {schema}입니다. 이대로 올리면 빈 DB로 시작하므로 멈췄습니다. "
+            "public의 표를 계속 쓰려면 memory의 환경 변수에 MEMORY_DB_SCHEMA=public을 넣고 다시 실행해 주세요"
+        )
 
 
 def alembic_config(url: str, schema: str | None = None) -> Config:
@@ -52,17 +58,9 @@ def migrate(url: str, schema: str | None = None) -> list[str]:
         try:
             if schema:
                 if _exists(conn, "public.memory_episodes") and not _exists(conn, f"{schema}.memory_episodes"):
-                    raise LegacyLayoutError(
-                        f"memory tables are still in public; run `folio-memory-server move-to-schema` (→ {schema}) first"
-                    )
+                    raise TablesInPublicError(schema)
                 ensure_schema(conn, schema)
-            version_table = f"{target}.alembic_version"
-            has_alembic = _exists(conn, version_table)
-            legacy = _exists(conn, f"{target}.schema_migrations")
-            before = _version(conn, target) if has_alembic else None
-            if not has_alembic and legacy:
-                command.stamp(cfg, "0001")
-                before = "0001"
+            before = _version(conn, target) if _exists(conn, f"{target}.alembic_version") else None
             command.upgrade(cfg, "head")
             after = _version(conn, target)
         finally:
@@ -73,17 +71,3 @@ def migrate(url: str, schema: str | None = None) -> list[str]:
 def _version(conn: psycopg.Connection, schema: str) -> str | None:
     row = conn.execute(sql.SQL("select version_num from {}.alembic_version").format(sql.Identifier(schema))).fetchone()
     return row[0] if row else None
-
-
-def move_to_schema(url: str, schema: str | None) -> dict:
-    """예전 배치(public.memory_*)를 schema로 옮긴다. 한 트랜잭션, 다시 실행해도 안전."""
-    if not schema:
-        raise ValueError("move-to-schema needs a target schema (MEMORY_DB_SCHEMA other than public)")
-    with psycopg.connect(url) as conn:
-        conn.execute("select set_config('folio.target_schema', %s, true)", (schema,))
-        conn.execute(MOVE_SQL.read_text("utf-8"))  # type: ignore[arg-type]
-        moved = conn.execute(
-            "select count(*) from pg_class c join pg_namespace n on n.oid = c.relnamespace where n.nspname = %s and c.relkind = 'r'",
-            (schema,),
-        ).fetchone()
-    return {"schema": schema, "tables": moved[0] if moved else 0}
