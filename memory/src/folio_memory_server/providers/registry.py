@@ -46,8 +46,8 @@ class Provider:
     models: Callable[[str, httpx.Client], Models]
     ping: Callable[[str], Usage]  # 가장 싼 진짜 요청 한 번. 모델 목록은 잔액이 없어도 답하므로 점검에 쓸 수 없다
     llm: Callable[[str, str, str], PromptLLM] | None = None  # (key, extract_model, dream_model)
-    embedder: Callable[[str, str], Embedder] | None = None  # (key, model)
-    reranker: Callable[[str, str, float], Reranker] | None = None  # (key, model, timeout)
+    embedder: Callable[[str, str, httpx.Client | None], Embedder] | None = None  # (key, model, 연결)
+    reranker: Callable[[str, str, float, httpx.Client | None], Reranker] | None = None  # (key, model, timeout, 연결)
     preset: Preset | None = None  # 정리를 맡길 수 있는 회사만
 
 

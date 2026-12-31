@@ -7,7 +7,7 @@ import time
 import httpx
 
 from .base import Usage
-from .http import ProviderError, call
+from .http import ProviderError, call, connect
 
 
 class VoyageEmbedder:
@@ -16,7 +16,7 @@ class VoyageEmbedder:
     def __init__(self, api_key: str, model: str, client: httpx.Client | None = None):
         self.model = model
         self._key = api_key
-        self._http = client or httpx.Client(timeout=httpx.Timeout(20.0, connect=5.0))
+        self._http = client or connect(20.0)
 
     def embed(self, texts: list[str], input_type: str):
         started = time.perf_counter()
@@ -49,7 +49,8 @@ class VoyageReranker:
     def __init__(self, api_key: str, model: str, timeout: float, client: httpx.Client | None = None):
         self.model = model
         self._key = api_key
-        self._http = client or httpx.Client(timeout=timeout)
+        self._timeout = timeout
+        self._http = client or connect(20.0)
 
     def rerank(self, query: str, docs: list[str], top_k: int):
         if not docs:
@@ -62,6 +63,7 @@ class VoyageReranker:
             self.URL,
             headers={"Authorization": f"Bearer {self._key}"},
             json={"query": query, "documents": docs, "model": self.model, "top_k": top_k},
+            timeout=self._timeout,  # 연결은 임베딩과 함께 쓰고, 기다리는 시간은 따로다
             attempts=1,  # 검색이 기다리는 중이다. 다시 보내느니 원래 순위로 답한다
         )
         try:
