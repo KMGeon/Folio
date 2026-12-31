@@ -42,6 +42,7 @@
 | `GET /episodes?profile=&kind=&q=&before_id=&limit=50` | `{"episodes":[{id, profile, kind, body, repo, agent, tool, source, created_at}], "next_before_id": int|null}` 최신순. `limit` 1~200, `agent` = 에이전트 이름, `tool` = 그 에이전트가 도는 도구(모르면 null, 아래), `source` = 세션 id(없으면 null), `created_at` = 받은 시각 |
 | `GET /episodes/{id}` | 위 항목 하나 + `redacted` 여부 + `occurred_at` |
 | `GET /stats` | `{"episodes": n, "pages": n, "by_profile": {...}, "by_kind": {...}, "pending_cards": n, "last_dream_at": ts|null, "last_review_at": ts|null, "pages_to_review": n, "held_notes": n, "closed_held_notes": n, "skipped_notes_7d": n, "failed_jobs": n, "stale_dream_runs": n}` `last_review_at` = 마지막 돌아보기가 시작한 때, `pages_to_review` = 고쳤거나 한 번도 보지 않아 돌아보기를 기다리는 페이지, `held_notes` = 드림이 보류한 노트, `closed_held_notes` = 그 가운데 세 번 보류되어 드림이 더 읽지 않는 노트, `skipped_notes_7d` = 최근 7일 동안 추출이 버린 노트, `failed_jobs` = 실패로 끝난 작업, `stale_dream_runs` = 임대 시간(`MEMORY_JOB_LEASE_SECONDS`)보다 오래 실행 중인 드림. 잠긴 토큰에는 그 profile 것만 센다 (작업은 그 profile의 드림·지우기와, 그 profile의 줄이 있는 세션의 추출) |
+| `GET /checks` | 관리자만(아니면 403). 설치 전체가 제 일을 하고 있는지: `{"checked_at", "worker": {state, seen_at}, "database": {size_bytes}, "ai": {state, llm, embed, reason, since}, "work": [{kind, state, cause, reason, last_done_at, failed_at, waiting, when}]}` (아래 "점검") |
 | `GET /profiles` | `{"profiles":[{name, episodes, pages}]}` |
 | `GET /standup?day=YYYY-MM-DD` | `{"day", "standup": {day, yesterday, today, blockers, episodes_read, model, generated_at, edited_at}|null}` 날짜는 설정한 시간대, 빼면 오늘. 항목 = `{text, tags, episode_ids}` |
 | `POST /standup/generate?day=` | 위와 같은 모양. 어제·오늘 노트(옛 기억·가린 것 제외)와 지난 스탠드업으로 AI가 새로 쓴다 (덮어씀, 사용량 `standup`) |
@@ -64,6 +65,33 @@
 - 본문 `agent`는 앞뒤 공백을 떼고, 빈 값은 없는 것으로 친다.
 - 걸리는 곳: `POST /api/sessions/{id}/lines`, `POST /episodes`, MCP `memory_remember`(도구는 `mcp`). 뽑은 노트는 근거 첫 줄의 두 꼬리표를 물려받는다.
 - `tool` 칸이 생기기 전에 쌓인 기억은 `tool`이 null이고 `agent`도 전에 적힌 값 그대로다. 고치지 않는다. `/trend`와 `/activity`는 저장된 `agent`로 묶는다.
+
+### 점검 (`GET /checks`)
+
+상태는 memory가 정하고 web은 그리기만 한다. 기억 내용, 원래 오류 글, 계정 이름은 싣지 않는다. 이 경로가 없는 옛 서버는 404를 준다.
+
+- `worker.state`: `ok` | `stopped`. 작업자는 30초마다 신호를 남긴다. 3분 넘게 없으면 `stopped`다.
+- `ai.state`: `ok` | `missing`(글을 쓰는 AI나 뜻을 찾는 AI가 설정되지 않음. 어느 쪽인지는 `llm`, `embed`) | `refused`(마지막으로 끝난 일이 AI의 거절로 실패함. `since` = 처음 거절당한 때).
+- `work`: 늘 `extract`(노트 뽑기), `dream`(드림), `review`(돌아보기) 차례로 온다. 시킬 때만 도는 일(`reindex`, `switch_index`, `redact`, `purge`)은 마지막 것이 실패했을 때만 뒤에 붙는다.
+- `work[].state`는 위에서부터 처음 맞는 것 하나다.
+
+| `state` | 언제 | `cause` |
+|---|---|---|
+| `off` | 설정에서 껐다 (`MEMORY_REVIEW_DAILY_RUNS=0`인 돌아보기) | |
+| `stopped` | 작업자의 신호가 없다 | `worker` |
+| `waiting` | AI가 설정되지 않았다 | `ai` |
+| `stopped` | 마지막으로 끝난 작업이 AI의 거절로 실패했고, AI가 아직 거절하고 있다 | `ai` |
+| `failed` | 그 밖의 까닭으로 실패했다. 이 일만 거절당한 것도 여기다 | |
+| `late` | 때가 된 작업이 15분 넘게 기다린다 | |
+| `running` | 지금 돌고 있다 | |
+| `ok` · `never` | 끝낸 적이 있다 · 한 번도 없다 | |
+
+- `cause`가 있으면 원인은 그쪽이다. 화면은 원인만 문제로 센다.
+- `reason`: `key_refused`(키를 거절) | `rate_limited`(한도를 넘음) | `unreachable`(닿지 않음) | `other`. `ai.reason`에는 앞의 셋만 온다.
+- `waiting`: 때가 됐거나 실패해서 쉬고 있는 작업의 수.
+- `when`: 언제 도는지의 설정값. `extract`는 `{turns, quiet_seconds}`(`turns`가 0이면 대화 중에는 뽑지 않는다), `dream`은 `{after_seconds}`, `review`는 `{daily_runs}`, 시킬 때만 도는 일은 null.
+
+### 기억과 브리프
 
 브리프의 `shared` 칸은 '나 프로필'이다.
 

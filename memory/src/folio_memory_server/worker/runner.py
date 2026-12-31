@@ -4,6 +4,7 @@
 - 가져간 작업은 임대(lease)다. 실행 중에는 심장박동이 locked_at을 늘리고, 작업자가 죽어 박동이 멈추면
   임대가 끝난 뒤 다른 작업자가 다시 가져간다. 늦게 돌아온 옛 작업자의 결과 기록은 locked_by가 달라 무시된다.
 - 성공한 작업이 한 일(만든 노트·버린 노트 수 등)은 memory_jobs.result에 남고 통계(/stats)가 읽는다.
+- 실패한 까닭의 종류는 memory_jobs.failure에, 살아 있다는 신호는 memory_workers에 남고 점검(/checks)이 읽는다.
 - SIGTERM·SIGINT: 지금 작업은 끝내고 멈춘다.
 """
 
@@ -31,7 +32,9 @@ from folio_memory_server.db.models import Job
 from folio_memory_server.extract import service as extract
 from folio_memory_server.pages import dream, review
 from folio_memory_server.privacy import service as redact
+from folio_memory_server.providers.http import ProviderError
 from folio_memory_server.search import reindex
+from folio_memory_server.worker.presence import signalling
 
 log = logging.getLogger("folio_memory.worker")
 WORKER_ID = f"{socket.gethostname()}:{uuid.uuid4().hex[:6]}"
@@ -147,14 +150,19 @@ def _stored(result: Any) -> Any:
     return json.loads(text) if len(text) <= RESULT_MAX else {"truncated": True}
 
 
-def finish(app, job, error: str | None, retry_in: float | None = None, result: Any = None) -> bool:
+def _failure(e: Exception) -> str:
+    return (e.reason if isinstance(e, ProviderError) else None) or "other"
+
+
+def finish(app, job, error: str | None, retry_in: float | None = None, result: Any = None, failure: str = "other") -> bool:
     """결과 기록. 임대를 잃었으면(다른 작업자가 가져감) 아무것도 바꾸지 않고 False.
 
-    result: 성공한 작업이 돌려준 값. 통계(/stats)가 읽는다. 실패·재시도한 작업에는 남기지 않는다."""
+    result: 성공한 작업이 돌려준 값. 통계(/stats)가 읽는다. 실패·재시도한 작업에는 남기지 않는다.
+    failure: 실패한 까닭의 종류. 점검(/checks)이 읽는다."""
     q = update(Job).where(Job.id == job["id"], Job.status == "running", Job.locked_by == job.get("locked_by"))
     with app.db.tx() as s:
         if error is None:
-            done: dict[str, Any] = {"status": "done", "finished_at": func.now(), "last_error": None}
+            done: dict[str, Any] = {"status": "done", "finished_at": func.now(), "last_error": None, "failure": None}
             if result is not None:  # 없으면 칸을 비워 둔다 (None을 넣으면 JSON null이 들어간다)
                 done["result"] = _stored(result)
             n = s.execute(q.values(**done)).rowcount
@@ -164,6 +172,7 @@ def finish(app, job, error: str | None, retry_in: float | None = None, result: A
                 status="queued",
                 run_after=func.now() + timedelta(seconds=delay),
                 last_error=error[:4000],
+                failure=failure,
                 attempts=Job.attempts - (1 if retry_in is not None else 0),  # Busy 재시도는 시도 횟수에 안 셈
             )
             try:
@@ -175,7 +184,7 @@ def finish(app, job, error: str | None, retry_in: float | None = None, result: A
                     q.values(status="done", finished_at=func.now(), last_error=f"superseded by queued duplicate: {error[:3900]}")
                 ).rowcount
         else:
-            n = s.execute(q.values(status="failed", finished_at=func.now(), last_error=error[:4000])).rowcount
+            n = s.execute(q.values(status="failed", finished_at=func.now(), last_error=error[:4000], failure=failure)).rowcount
     if n == 0:
         log.warning("job %s: lease lost, result not recorded", job["id"])
     return n == 1
@@ -229,7 +238,7 @@ def _execute(app, job) -> dict:
         return {"job": job["id"], "kind": job["kind"], "busy": True}
     except Exception as e:
         log.warning("job %s failed: %s", job["id"], e)
-        finish(app, job, f"{type(e).__name__}: {e}\n{traceback.format_exc()[-1500:]}")
+        finish(app, job, f"{type(e).__name__}: {e}\n{traceback.format_exc()[-1500:]}", failure=_failure(e))
         return {"job": job["id"], "kind": job["kind"], "error": str(e)}
     finish(app, job, None, result=result)
     return {"job": job["id"], "kind": job["kind"], "result": result}
@@ -296,24 +305,25 @@ def loop(app, stop: threading.Event | None = None, on_deadline=_exit_now, curren
     last = 0.0
     log.info("worker %s started (lease %ss, stop timeout %ss)", WORKER_ID, s.job_lease_seconds, s.worker_stop_timeout_seconds)
     try:
-        while not stop.is_set():
-            try:
-                app = current_app() if current_app else app
-            except Exception:  # DB 끊김: 갖고 있던 묶음으로 계속
-                log.exception("ai settings check failed")
-            if time.monotonic() - last > s.worker_schedule_seconds:
+        with signalling(app, WORKER_ID):
+            while not stop.is_set():
                 try:
-                    schedule(app)
-                except Exception:
-                    log.exception("schedule failed")
-                last = time.monotonic()
-            try:
-                r = tick(app, current=current)
-            except Exception:  # DB 끊김 등: 잠깐 쉬고 다시
-                log.exception("tick failed")
-                r = None
-            if r is None:
-                stop.wait(s.worker_idle_seconds)
+                    app = current_app() if current_app else app
+                except Exception:  # DB 끊김: 갖고 있던 묶음으로 계속
+                    log.exception("ai settings check failed")
+                if time.monotonic() - last > s.worker_schedule_seconds:
+                    try:
+                        schedule(app)
+                    except Exception:
+                        log.exception("schedule failed")
+                    last = time.monotonic()
+                try:
+                    r = tick(app, current=current)
+                except Exception:  # DB 끊김 등: 잠깐 쉬고 다시
+                    log.exception("tick failed")
+                    r = None
+                if r is None:
+                    stop.wait(s.worker_idle_seconds)
     finally:
         done.set()
         stop.set()  # 감시 스레드도 끝낸다 (done이 먼저 켜져 있어 되돌리기는 안 한다)

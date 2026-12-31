@@ -94,7 +94,7 @@ class OpenAIEmbedder:
             )
             vecs = [d["embedding"] for d in sorted(body.get("data") or [], key=lambda d: d["index"])]
             if len(vecs) != len(batch):
-                raise ProviderError(LABEL, None, "임베딩 개수가 보낸 글과 다릅니다")
+                raise ProviderError(LABEL, 200, "임베딩 개수가 보낸 글과 다릅니다")
             out.extend(vecs)
             tokens += (body.get("usage") or {}).get("total_tokens", 0)
         purpose = "embed" if input_type == "document" else "recall_embed"

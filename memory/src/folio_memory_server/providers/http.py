@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import time
 from collections.abc import Callable
-from typing import Any
+from typing import Any, Literal
 
 import httpx
 
@@ -12,6 +12,7 @@ from folio_memory.redaction import redact
 
 ATTEMPTS = 3
 RETRY_STATUS = frozenset({408, 409, 429, 500, 502, 503, 504, 529})
+Reason = Literal["key_refused", "rate_limited", "unreachable"]
 
 
 class ProviderError(RuntimeError):
@@ -23,6 +24,17 @@ class ProviderError(RuntimeError):
         super().__init__(f"{label}: {message}" + (f" (HTTP {status})" if status else ""))
         self.status, self.message, self.code = status, message, code
 
+    @property
+    def reason(self) -> Reason | None:
+        """사람이 할 일이 갈리는 까닭: 키를 고친다 · 한도를 본다 · 기다린다. 요청 쪽 문제면 None."""
+        if self.status in (401, 403) or self.code == "API_KEY_INVALID":
+            return "key_refused"
+        if self.status in (402, 429):
+            return "rate_limited"
+        if self.status is None or self.status == 408 or self.status >= 500:
+            return "unreachable"
+        return None
+
 
 def _refusal(r: httpx.Response) -> tuple[str, str | None]:
     """거절 응답에서 (보여 줄 글, 오류 코드)."""
@@ -32,6 +44,8 @@ def _refusal(r: httpx.Response) -> tuple[str, str | None]:
         err = body.get("error") if isinstance(body, dict) else None
         if isinstance(err, dict):
             msg, code = err.get("message"), err.get("code")
+            if not isinstance(code, str):  # Google은 code에 HTTP 숫자를, 까닭의 이름은 details에 적는다
+                code = next((d["reason"] for d in err.get("details") or [] if isinstance(d, dict) and d.get("reason")), None)
         msg = msg or (body.get("detail") if isinstance(body, dict) else None)
     except ValueError:
         pass
