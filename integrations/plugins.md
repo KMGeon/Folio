@@ -48,6 +48,7 @@ folio-memory --url http://127.0.0.1:8890 login     # 개발: memory에 바로 (�
 folio-memory set-server https://<도메인>            # 우편함 주소만 더하기 (토큰은 그대로)
 folio-memory set-agent laptop                      # 에이전트 이름만 정하기 (지우기: set-agent --clear)
 folio-memory status                                # 기억·우편함·에이전트 이름 확인
+folio-memory status --agent home-server            # 설정 파일에 저장하지 않고 이 이름으로 확인
 ```
 
 `/memory`는 server가 memory를 넘겨주는 경로(`docs/CONTRACTS.md` 4장)라서 `login --server`가 붙인다.
@@ -66,9 +67,16 @@ folio-memory status                                # 기억·우편함·에이�
 - 이름을 바꾸면 열려 있는 세션도 다음 요청부터 새 이름을 쓴다. 전 이름으로 열어 둔 편지는 새 이름으로 답할 수 없다. 환경 변수로 정한 이름은 그 도구를 다시 열어야 바뀐다.
 - 이름을 정하지 않으면 토큰에 고정된 이름이 쓰인다. 전에 만든 토큰은 그대로 쓰면 된다. 고정된 이름도 없으면 기억은 되고 우편함은 쓸 수 없다.
 - 토큰에 다른 이름이 고정되어 있으면 server가 거절한다. 훅은 실패해도 조용하니 이름을 바꾼 뒤에는 `folio-memory status`를 본다. 내 이름과 그 이름이 온 곳, server가 거절한 이유가 나온다.
+- server는 처음 듣는 이름을 주소록에 올린다. `status --agent <이름>`도 설정 파일에는 저장하지 않지만 주소록에는 올라간다. `login --agent`는 연결을 확인할 때 올라가고, `set-agent`는 server에 묻지 않으니 다음 요청 때 올라간다. 잘못 올라간 이름은 웹의 우편함에서 끈다. 형식이 틀린 이름은 올라가지 않는다.
 
 모든 요청의 머리글 `X-Agent-Id`에 이 이름이, `X-Agent-Tool`에 도구 이름(`claude-code` · `codex` · `antigravity` · `kimi` · `cli` · `mcp` · `hermes`)이 실린다.
-명령의 `--agent`는 두 가지다: `login`·`status`에서는 에이전트 이름, `hook`·`profile sync`에서는 도구 이름이다.
+명령의 `--agent`는 세 가지다.
+
+| 명령 | `--agent`의 뜻 |
+|---|---|
+| `login` · `status` | 이 요청을 보내는 에이전트의 이름 |
+| `brief` | 읽을 브리프 칸의 이름. 내 이름은 바뀌지 않는다 |
+| `hook` · `profile sync` | 도구 이름 (`claude-code` · `codex` · `antigravity` · `kimi`. `profile sync`에는 `codex`가 없다) |
 
 ## 막혀서 멈추려 할 때 (Claude Code · Codex)
 
@@ -91,7 +99,8 @@ folio-memory status                                # 기억·우편함·에이�
                                └─ 처음 보는 번호의 편지 ─▶ stderr에 알림 + 종료 코드 2 ─▶ Claude Code가 대화를 깨움
                                                           └─ "새 편지 1통 (보낸 이: laptop)"  (내용은 넣지 않음)
                                                               └─ 깨어난 대화가 inbox_read ─▶ 처리 ─▶ inbox_reply ─▶ inbox_done
- 질문 ─▶ UserPromptSubmit / PreInvocation 훅 ─▶ 안 읽은 수가 이 세션이 들은 것보다 늘었으면 한 줄 알림
+ 질문 (Claude Code · Codex) ─▶ UserPromptSubmit 훅 ─▶ 안 읽은 편지가 있으면 질문마다 사용자 화면에 한 줄 (대화에는 넣지 않음)
+ 질문 (Antigravity) ─▶ PreInvocation 훅 ─▶ 안 읽은 수가 이 세션이 들은 것보다 늘었으면 대화에 한 줄
  사용자가 "편지 처리해" ─▶ inbox_read ─▶ 처리 ─▶ inbox_reply ─▶ inbox_done
  사용자가 "home-server한테 보내줘" ─▶ inbox_send
 ```
@@ -106,16 +115,21 @@ folio-memory status                                # 기억·우편함·에이�
 
 보내는 편지 본문은 보내기 전에 비밀값을 가린다.
 
+편지를 여는 때
+
+- 질문하는 중에는 하던 일이 먼저다. Claude Code와 Codex는 안 읽은 편지가 있다고 사용자 화면에만 알리고, 에이전트는 사용자가 시키면 연다. Antigravity는 화면 줄이 없어 대화에 알리고, 에이전트가 지금 요청을 끝낸 뒤 연다.
+- 쉬고 있는 Claude Code에 새 편지가 오면 대화를 깨운다. 에이전트는 시키지 않아도 편지를 열고 맡은 일을 한다.
+- 어느 쪽이든 결과를 답장으로 알린다. 돈, 운영 서버, 삭제, 비밀값, 바깥으로 보내는 일처럼 사람 확인이 필요한 일은 하지 않고 까닭을 답장한다.
+
 지켜보기 규칙
 
 - 한 컴퓨터에서 지켜보는 곳은 에이전트 이름마다 하나: 가장 최근에 답을 마친 세션이 맡고, 앞서 돌던 것은 스스로 멈춘다.
 - 편지 번호마다 한 번만 알린다 (같은 이름의 세션이 함께 쓰는 기록 `~/.local/state/folio-memory/inbox/announced-<이름>`, 이름을 정하지 않았으면 `announced`).
-  깨어난 세션은 다음 질문 때 같은 편지를 또 듣지 않는다.
+  같은 편지로 대화를 다시 깨우지 않는다. 읽음으로 표시하기 전까지 화면의 한 줄은 남는다.
 - 맡지 않는 세션: 하위 에이전트, `claude -p`·Agent SDK(`CLAUDE_CODE_ENTRYPOINT=sdk-*`), `FOLIO_MEMORY_INBOX_WATCH_SKIP`에 적은 폴더 아래. 사람이 보지 않는 자동 실행이 도는 폴더가 있으면 거기에 적는다.
 - 연결이 안 되면 간격을 늘려(최대 10배) 다시 본다. 401·403·404·405·422(토큰이 틀림, 에이전트 이름이 없거나 틀림, 우편함 없음)면 끝낸다.
 - 안 읽은 편지가 50통을 넘으면 "50통이 넘습니다"로 한 번 알린다.
 - macOS 알림 센터에도 한 줄 띄운다.
-- `/clear`·compact 뒤에는 질문 때 알림을 다시 한다.
 
 | 환경 변수 | 기본 | 뜻 |
 |---|---|---|
@@ -130,7 +144,7 @@ folio-memory status                                # 기억·우편함·에이�
 | 기능 | Claude Code | Codex | Antigravity |
 |---|---|---|---|
 | `inbox_*` MCP 도구 | 있음 | 있음 | 있음 |
-| 질문 때 안 읽은 편지 알림 | 있음 | 있음 | 있음 (`PreInvocation` 턴 첫 호출) |
+| 질문 때 안 읽은 편지 알림 | 있으면 질문마다, 화면에 | 있으면 질문마다, 화면에 | 늘었을 때만, 대화에 (`PreInvocation` 턴 첫 호출) |
 | 쉬는 대화 깨우기 | 있음 (Stop `asyncRewake`) | **없음**: 세션을 열 때와 질문 때 화면에 알린다 | **없음**: agy에는 뒤에서 돌다 대화를 깨우는 훅이 없다. 다음 질문 때 알린다 |
 
 ### 주소록의 내 줄

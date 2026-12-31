@@ -37,7 +37,7 @@ from .redaction import redact
 from .state import log, state_dir
 from .transport import FolioMemoryError
 
-if TYPE_CHECKING:  # 플러그인은 macOS 기본 python3(3.9)로도 돈다: TypeGuard 는 3.10부터
+if TYPE_CHECKING:  # 약속한 버전은 3.10 이상이다 (pyproject.toml). TypeGuard 가 없는 3.9(macOS 기본 python3)에서도 훅이 멈추지는 않게 한다
     from typing import TypeGuard
 
 UPDATE_COMMANDS: tuple[tuple[str, ...], ...] = (

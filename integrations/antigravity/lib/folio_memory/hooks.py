@@ -197,10 +197,12 @@ INBOX_TIMEOUT = {"session-start": 2.0, "user-prompt": RECALL_TIMEOUT}
 def brief_for(client: MemoryClient, agent: str) -> dict:
     """이 세션이 받을 브리프. 칸은 server가 정한 에이전트(설정에서 밝힌 이름 또는 토큰에 고정된 이름)의 것이다.
 
-    에이전트가 정해지지 않으면 플러그인 이름(claude-code 등) 칸을 받는다."""
+    에이전트가 정해지지 않으면 플러그인 이름(claude-code 등) 칸을 읽기만 한다 (`borrowed`)."""
     data = client.brief()
     if isinstance(data, dict) and "shared" in data and not data.get("agent"):
         data = client.brief(agent=agent)
+        if isinstance(data, dict):
+            data = {**data, "borrowed": True}
     return data
 
 
