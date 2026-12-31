@@ -2,6 +2,7 @@ import { test as base, expect, type Page, type Route } from "@playwright/test";
 
 import type { AiSettings } from "@/lib/api/ai";
 import type { LoginMethods } from "@/lib/api/auth";
+import type { DreamBriefsDay, DreamCardsDay, DreamOverview, DreamPageEdit, DreamPagesDay, HeldNotes } from "@/lib/api/dream";
 import type { InboxAgent, InboxAgents, InboxMessage, InboxRelease } from "@/lib/api/inbox";
 import type { Me } from "@/lib/api/me";
 import type { Briefs, Card, Episode, MemoryStats, PageDetail, PageSummary, Standup, Trend, TrendSpan, Usage } from "@/lib/api/memory";
@@ -60,6 +61,60 @@ const PAGES: PageSummary[] = Array.from({ length: 60 }, (_, i) => ({
   pinned: i === 0,
   updated_at: ago(i * 3 * HOUR),
 }));
+
+const TODAY = "2026-12-25";
+const DREAM: DreamOverview = {
+  day: TODAY, timezone: "Asia/Seoul", pages: { changed: 14, created: 5, edits: 31 }, cards: 0, briefs: { edits: 2, added: 2, changed: 1, removed: 1 }, held: { waiting: 3, closed: 1 },
+};
+const dreamPages = (day: string, back: number, n: number): DreamPagesDay => ({
+  day, changed: n, created: 1, edits: n * 2,
+  pages: PAGES.slice(0, n).map((p, i) => ({
+    id: p.id, profile: p.profile, type: p.type, slug: p.slug, title: p.title, pinned: p.pinned, created: i === 2, edits: i === 3 ? 20 : i + 1,
+    change: i === 1 ? LONG : "추가: 배포 전에 덤프를 만든다", at: ago(back + i * 5 * MINUTE),
+  })),
+});
+const DREAM_EDITS: DreamPageEdit[] = [
+  { version: 7, at: ago(10 * MINUTE), change: "겹친 줄을 뺐다", by: "review", lines: [{ before: "- 배포는 태그로 한다", after: null }], notes: [] },
+  {
+    version: 6, at: ago(20 * MINUTE), change: LONG, by: "dream",
+    lines: [
+      { before: "- 정기 배포는 화요일 오전에 한다", after: "- 정기 배포는 목요일 오전에 한다" },
+      { before: null, after: `- 아주긴낱말${"가".repeat(80)} ${LONG}` },
+      ...Array.from({ length: 9 }, (_, i) => ({ before: null, after: `- 새로 더한 줄 ${i + 1}` })),
+    ],
+    notes: [{ id: 899, body: LONG, profile: "personal", agent: "laptop", at: ago(HOUR) }, { id: 898, body: "정기 배포를 목요일로 옮겼다", profile: "personal", agent: null, at: ago(HOUR) }],
+  },
+  ...Array.from({ length: 6 }, (_, i): DreamPageEdit => ({ version: 5 - i, at: ago((30 + i) * MINUTE), change: `추가: 앞선 고침 ${i + 1}`, by: "dream", lines: [{ before: null, after: "- 한 줄" }], notes: [] })),
+];
+const pageRef = (slug: string, title: string | null = null) => ({ type: "work", slug, title, profile: "personal" });
+const DREAM_CARDS: DreamCardsDay[] = [
+  {
+    day: "2026-12-24",
+    cards: [
+      { id: "m1", kind: "page_merge", at: ago(20 * HOUR), reason: "같은 주제를 두 페이지가 나눠 갖고 있었다", source: pageRef("shop-release"), targets: [pageRef("release")] },
+      { id: "m2", kind: "page_split", at: ago(21 * HOUR), reason: LONG, source: pageRef("web"), targets: [pageRef("web-inbox", "우편함"), pageRef(`web-brief-${"long-".repeat(10)}name`, "브리프")] },
+      { id: "m3", kind: "promote_shared", at: ago(22 * HOUR), reason: "두 칸에서 함께 쓴다", source: pageRef("git-rules"), targets: [{ ...pageRef("git-rules"), profile: null }] },
+    ],
+  },
+];
+const DREAM_BRIEFS: DreamBriefsDay[] = [
+  {
+    day: TODAY,
+    briefs: [
+      { id: 1, scope: "shared", version: 4, at: ago(HOUR), reason: "새 노트에서 고침", lines: [{ before: "- 답은 길게 쓴다", after: "- 답은 짧게 쓴다" }, { before: null, after: `- ${LONG}` }] },
+      { id: 2, scope: "claude-code", version: 2, at: ago(2 * HOUR), reason: "경로가 바뀌었다", lines: [{ before: "- 옛 경로", after: null }, { before: null, after: "- 새 경로" }] },
+    ],
+  },
+];
+const HELD: HeldNotes = {
+  limit: 3,
+  next_before_id: null,
+  notes: [
+    { id: 897, body: "배포 창을 금요일로 옮기는 것도 괜찮겠다고 했다", profile: "personal", agent: "laptop", at: ago(HOUR), reason: "unsure", tries: 1, held_at: ago(HOUR), reread: "after", reread_at: new Date(NOW + 23 * HOUR).toISOString(), page: null },
+    { id: 896, body: LONG, profile: "personal", agent: null, at: ago(HOUR), reason: "page_full", tries: 2, held_at: ago(HOUR), reread: "next_dream", reread_at: null, page: pageRef("page-2", `아주 긴 제목 ${LONG}`) },
+    { id: 895, body: "신호 주소는 나중에 정한다", profile: "work", agent: null, at: ago(90 * HOUR), reason: "unsure", tries: 3, held_at: ago(HOUR), reread: "never", reread_at: null, page: null },
+  ],
+};
 
 const SPAN_DAYS: Record<TrendSpan, number> = { today: 15, "7d": 7, "30d": 30, all: 8 };
 
@@ -300,7 +355,7 @@ export class FakeServer {
         return { ...made, token: "folio_example-token-shown-once" };
       }
       case "GET /api/accounts": return this.accounts;
-      case "GET mem:stats": return STATS;
+      case "GET mem:stats": return { ...STATS, pending_cards: this.cards.filter((c) => c.status === "pending").length } satisfies MemoryStats;
       case "GET mem:profiles": return { profiles: [{ name: "personal", episodes: 9000, pages: 600 }, { name: "work", episodes: 5838, pages: 258 }] };
       case "GET mem:trend": return trend(of("span") as TrendSpan);
       case "GET mem:standup": return { day: of("day"), standup: STANDUP };
@@ -310,6 +365,14 @@ export class FakeServer {
         this.briefs.scopes = this.briefs.scopes.map((s) => (s.scope === body?.scope ? { ...s, body: String(body.body), version: s.version + 1 } : s));
         return { status: "applied" };
       case "GET mem:cards": return { cards: this.cards.filter((c) => c.status === of("status")) };
+      case "GET mem:dream": return DREAM;
+      case "GET mem:dream/pages":
+        return of("before")
+          ? { days: [dreamPages("2026-12-23", 48 * HOUR, 1)], next_before: null }
+          : { days: [dreamPages(TODAY, 6 * MINUTE, 14), dreamPages("2026-12-24", 24 * HOUR, 3)], next_before: "2026-12-24" };
+      case "GET mem:dream/cards": return { days: DREAM_CARDS, next_before: null };
+      case "GET mem:dream/briefs": return { days: DREAM_BRIEFS, next_before: null };
+      case "GET mem:dream/held": return HELD;
       case "GET mem:pages": return { profile: of("profile") ?? "personal", pages: PAGES };
       case "GET mem:episodes":
         return {
@@ -362,6 +425,7 @@ export class FakeServer {
         evidence: [{ id: 900, kind: "note", body: "배포는 태그를 달면 나간다", at: ago(HOUR) }],
       } satisfies PageDetail;
     }
+    if ((m = path.match(/^mem:dream\/pages\/(\d+)$/))) return { id: Number(m[1]), day: of("day"), edits: DREAM_EDITS };
     if ((m = path.match(/^mem:cards\/(\w+)\/(approve|reject)$/))) {
       const status = m[2] === "approve" ? "applied" : "rejected";
       this.cards = this.cards.map((c) => (c.id === m![1] ? { ...c, status } : c));

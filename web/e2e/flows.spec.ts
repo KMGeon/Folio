@@ -168,13 +168,36 @@ test("브리프: the picked scope is drawn from its markdown and stays in the ad
   await expect(own.getByRole("cell", { name: "8000" })).toBeVisible();
 });
 
-test("드림: a waiting card is approved and moves to 반영됨", async ({ page }) => {
+test("드림: what a day changed, down to the words and the notes behind them", async ({ page }) => {
   await open(page, "/dream");
-  await page.getByRole("radio", { name: "검토 대기" }).click();
-  await page.getByRole("button", { name: "승인" }).click();
-  await expect(page.getByText("검토 대기 카드가 없습니다")).toBeVisible();
-  await page.getByRole("radio", { name: "반영됨" }).click();
-  await expect(page.getByRole("button", { name: /페이지 합치기 제안/ })).toBeVisible();
+  const today = page.getByRole("list", { name: "2026-12-25에 고친 페이지" });
+  await expect(today.getByRole("listitem")).toHaveCount(10);
+  await page.getByRole("button", { name: "이날 고친 페이지 4장 더 보기" }).click();
+  await expect(today.getByRole("listitem")).toHaveCount(14);
+  await today.getByRole("button", { name: /20번 고침/ }).click();
+  await expect(page.locator("mark")).toHaveText(["화요일", "목요일"].map((d) => new RegExp(d)));
+  await page.getByRole("button", { name: "바뀐 줄 3개 더 보기" }).click();
+  await expect(page.getByText("새로 더한 줄 9")).toBeVisible();
+  await page.getByRole("button", { name: "더 앞의 날 보기" }).click();
+  await expect(page.getByRole("list", { name: "2026-12-23에 고친 페이지" })).toBeVisible();
+  await page.getByRole("link", { name: "정기 배포를 목요일로 옮겼다" }).click();
+  await expect(page).toHaveURL(/\/memories\?id=898$/);
+});
+
+test("드림: a waiting card is reached from home and approved on top of the big changes", async ({ page }) => {
+  await open(page, "/home");
+  await page.getByRole("link", { name: "검토할 드림 카드 1" }).click();
+  await expect(page).toHaveURL(/\/dream\?tab=cards$/);
+  const waiting = page.getByRole("list", { name: "승인을 기다리는 카드" });
+  await expect(waiting.getByText("페이지 합치기 제안")).toBeVisible();
+  await waiting.getByRole("button", { name: "승인" }).click();
+  await expect(waiting).toBeHidden();
+  await expect(page.getByRole("list", { name: "2026-12-24의 큰 변경" })).toBeVisible();
+  // The picked list stays in the address.
+  await page.getByRole("tab", { name: /못 넣은 노트/ }).click();
+  await expect(page).toHaveURL(/\/dream\?tab=held$/);
+  await page.reload();
+  await expect(page.getByRole("list", { name: "못 넣은 노트" }).getByRole("listitem")).toHaveCount(3);
 });
 
 test("우편함: a letter is marked read and every count follows", async ({ page }) => {
