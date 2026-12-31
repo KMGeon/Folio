@@ -68,9 +68,9 @@
 브리프의 `shared` 칸은 '나 프로필'이다.
 
 - 드림이 승인 카드를 기다리지 않고 고친다. 사람은 `PUT /brief`로 직접 고친다. 사람이 써 둔 `shared`는 `profile-seed`로 옮기기 전까지 드림이 바꾸지 않는다 ([옮기는 방법](guide/brief.md#써-둔-공용-브리프-옮기기)).
-- 드림은 최근 30일 안에 `GET /brief`나 MCP `memory_brief`로 받아 간 에이전트 칸만 고친다. 받아 간 이름은 `X-Folio-Agent`다. 이름 없는 토큰이 `GET /brief?agent=<이름>`으로 본문이 있는 칸을 받아 가면 그 이름이 받아 간 것으로 친다. 이름 있는 토큰이 남의 칸을 읽은 것은 치지 않는다.
+- 드림은 최근 30일 안에 `GET /brief`나 MCP `memory_brief`로 받아 간 에이전트 칸만 고친다. 받아 간 이름은 `X-Folio-Agent`다. 이름을 밝히지 않은 요청이 `GET /brief?agent=<이름>`으로 본문이 있는 칸을 받아 가면 그 이름이 받아 간 것으로 친다. 이름을 밝힌 요청이 남의 칸을 읽은 것은 치지 않는다.
 - `GET /briefs`의 `scopes[].limit`이 그 칸의 글자 한도다: 프로필이 시작된 `shared`는 3,000, 나머지는 6,000. 맨 위 `limit`(6,000)은 옛 화면을 위해 남긴다. 옛 서버는 `scopes[].limit`을 주지 않는다.
-- `PUT /brief`: 이름을 밝힌 요청은 자기 칸만 고친다(다른 칸은 403). 공용 칸과 다른 칸은 이름 없는 관리자 요청(웹 포함)이 고친다. 프로필이 시작된 `shared`에 다 들어가지 않으면 쓰지 않고 422와 넘친 글자 수(`detail`)를 준다. `base_version` 뒤에 바뀌었으면 쓰지 않고 `{"status": "stale"}`을 준다.
+- `PUT /brief`: 이름을 밝힌 요청은 자기 칸만 고친다(다른 칸은 403). 공용 칸과 다른 칸은 이름을 밝히지 않은 관리자 요청(웹 포함)이 고친다. 프로필이 시작된 `shared`에 다 들어가지 않으면 쓰지 않고 422와 넘친 글자 수(`detail`)를 준다. `base_version` 뒤에 바뀌었으면 쓰지 않고 `{"status": "stale"}`을 준다.
 
 `POST /episodes`의 `origin`(선택): `user`는 사용자가 직접 한 말, `inferred`는 AI가 정리하거나 짐작한 것. 비우면 모름으로 두고 직접 한 말로 치지 않는다. MCP `memory_remember`와 커넥터 `add_memory`에서는 `said_by_user`(`true`/`false`)로 받는다. 옛 서버는 두 칸을 모두 무시한다.
 
