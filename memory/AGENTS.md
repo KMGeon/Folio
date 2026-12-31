@@ -17,8 +17,8 @@
 | `pages/` | 주제 페이지 읽기·고정과 브리프 화면·직접 고치기(`service.py`), 브리프, 승인 카드, 드림, 돌아보기, 노트 표시, 나 프로필 | `router.py` `service.py` `briefs.py` `cards.py` `dream.py` `review.py`(겹치고 어긋난 페이지 돌아보기) `page_edits.py`(본문 고치기 규칙) `marks.py`(노트 표시·보류 규칙) `profile_lines.py`(규칙) `profile_store.py`(저장) |
 | `standup/` | 하루 스탠드업 읽기·만들기·고치기, 시간대별 활동과 추이 | `router.py` `service.py` |
 | `privacy/` | 가리기·지우기 (**purge는 `privacy/service.py`가 유일한 경로**) | `router.py` `service.py` |
-| `worker/` | 작업자(`runner.py`: SKIP LOCKED, 임대·심장박동, SIGTERM). 작업 넣기는 `shared/queue.py` | |
-| `admin/` | 점검(`doctor.py`), `/health` `/usage` `/stats` `/profiles`의 조회(`stats.py`) | `router.py` |
+| `worker/` | 작업자(`runner.py`: SKIP LOCKED, 임대·심장박동, SIGTERM)와 살아 있다는 신호(`presence.py`). 작업 넣기는 `shared/queue.py` | |
+| `admin/` | 저장 상태 점검(`doctor.py`), 제 일을 하고 있는지의 판정(`checks.py`, `/checks`), `/health` `/usage` `/stats` `/profiles`의 조회(`stats.py`) | `router.py` |
 | `mcp/` | MCP 입구 (`/mcp`, 도구 7개) | |
 | `ai/` | 웹에서 고르는 AI 회사·모델·키: 읽기(`config.py`), 암호화(`crypto.py`), 다시 켜지 않고 갈아 끼우기(`runtime.py`), 검색용 모델 바꾸기(`reindex.py`) | `router.py` `service.py` |
 | `providers/` | OpenAI · Anthropic · Gemini · Voyage · 가짜 모델. 회사를 더하려면 파일 하나 + `registry.py` 한 줄 + 마이그레이션의 회사 목록 | |
@@ -64,6 +64,8 @@
 ## 작업자
 
 - `folio-memory-server worker`: 여러 개 띄워도 된다. 임대 `MEMORY_JOB_LEASE_SECONDS`(기본 900) 안에 심장박동이 없으면 다른 작업자가 다시 가져간다.
+- 작업과 따로 도는 실이 30초마다 `memory_workers`에 신호를 남긴다. 점검(`/checks`)은 3분 넘게 신호가 없으면 멈춘 것으로 본다.
+- 실패한 까닭은 `ProviderError.reason`으로 종류만 가려 `memory_jobs.failure`에 남긴다. `last_error`에는 기억 내용이 섞일 수 있어 화면에 보내지 않는다.
 - SIGTERM이면 지금 작업을 끝내고 0으로 끝난다. `MEMORY_WORKER_STOP_TIMEOUT_SECONDS`(기본 240) 안에 안 끝나면 작업을 바로 대기로 되돌리고 끝낸다 → compose `stop_grace_period`(300초)보다 작게 둔다. compose에서는 `exec`로 띄운다.
 - 배포 전 한 번: `folio-memory-server migrate` (여러 번 돌려도 같음, `MEMORY_DB_SCHEMA` 사용). API는 `uvicorn folio_memory_server.main:app` 8000번, `GET /health`.
 

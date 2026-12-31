@@ -4,9 +4,10 @@ from __future__ import annotations
 
 from fastapi import APIRouter, Depends
 
+from folio_memory_server.admin import checks as checkmod
 from folio_memory_server.admin import stats as statmod
 from folio_memory_server.shared.auth import Principal
-from folio_memory_server.shared.deps import principal
+from folio_memory_server.shared.deps import admin, principal
 from folio_memory_server.shared.state import A
 
 router = APIRouter()
@@ -16,6 +17,11 @@ router = APIRouter()
 def health():
     n = statmod.chunk_count(A())
     return {"ok": True, "chunks": n, "fake_models": A().settings.fake_models, "llm": A().can_think, "embed": A().can_embed}
+
+
+@router.get("/api/memory/checks")
+def checks(_: Principal = Depends(admin)):
+    return checkmod.checks(A())
 
 
 @router.get("/api/memory/usage")
