@@ -110,7 +110,7 @@ const STANDUP: Standup = {
 function agent(name: string, over: Partial<InboxAgent> = {}): InboxAgent {
   return {
     name, is_me: name === "me", role: "", receives: "unknown", reply_speed: "알 수 없음", token_count: 0,
-    last_used_at: ago(HOUR), last_seen_at: ago(HOUR), tool: null, last_token: "노트북", retired: false, unread: 0, sent: 3, received: 4, webhook: null, ...over,
+    last_used_at: ago(HOUR), last_seen_at: ago(HOUR), tool: null, last_token: "노트북", retired: false, registered: true, unread: 0, sent: 3, received: 4, webhook: null, ...over,
   };
 }
 
@@ -213,6 +213,8 @@ export class FakeServer {
   cards: Card[] = [card("c1"), card("c2", { status: "pending", title: "페이지 합치기 제안", kind: "page_merge", payload: { source: "work/a", target: "work/b" } })];
   letters: InboxMessage[] = [
     letter(130, { from_agent: "laptop", to_agent: "hermes", body: "배포가 끝났습니다. 확인 부탁합니다.", read_at: null, read_via: null }),
+    letter(100, { from_agent: "codex", to_agent: "laptop", body: "정리를 마쳤습니다." }),
+    letter(99, { from_agent: "laptop", to_agent: "codex", body: "고맙습니다.", read_at: null, read_via: null }),
     ...Array.from({ length: 14 }, (_, i) => letter(129 - i, i === 3 ? { body: LONG } : {})),
   ];
   accounts = [
@@ -245,6 +247,8 @@ export class FakeServer {
     agent("hermes", { role: LONG, tool: "hermes", last_token: "집 서버" }),
     agent("research-bot", { tool: "codex", last_seen_at: ago(3 * MINUTE) }),
     agent("home-server", { retired: true, token_count: 1, last_seen_at: ago(400 * HOUR), tool: "cli", last_token: "집 서버" }),
+    // No agent any more: only letters still say this name.
+    agent("codex", { registered: false, last_used_at: null, last_seen_at: null, last_token: null, sent: 1, received: 1 }),
   ];
 
   private overview(): InboxAgents {
@@ -280,7 +284,8 @@ export class FakeServer {
         const name = String(body?.name);
         const bad = this.badName("name", name);
         if (bad) return bad;
-        if (this.agents.some((a) => a.name === name)) return this.refuse(409, `'${name}' 에이전트가 이미 있습니다`);
+        if (this.agents.some((a) => a.name === name && a.registered)) return this.refuse(409, `'${name}' 에이전트가 이미 있습니다`);
+        this.agents = this.agents.filter((a) => a.name !== name);
         this.agents.push(agent(name, { last_used_at: null, last_seen_at: null, last_token: null, sent: 0, received: 0 }));
         return { name, retired: false };
       }
@@ -370,7 +375,7 @@ export class FakeServer {
     }
     if ((m = path.match(/^\/api\/inbox\/agents\/([^/]+)\/(retire|restore)$/))) {
       const state = { name: decodeURIComponent(m[1]), retired: m[2] === "retire" };
-      if (!this.agents.some((a) => a.name === state.name)) return this.refuse(404, `'${state.name}' 에이전트가 없습니다`);
+      if (!this.agents.some((a) => a.name === state.name && a.registered)) return this.refuse(404, `'${state.name}' 에이전트가 없습니다`);
       this.agents = this.agents.map((a) => (a.name === state.name ? { ...a, ...state } : a));
       return state;
     }

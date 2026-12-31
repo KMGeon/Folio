@@ -99,8 +99,8 @@ for (const mode of ["dark", "light"] as const) {
         await expect(page.locator("html")).toHaveAttribute("data-theme", mode);
         expect.soft(await breaches(page), path).toEqual([]);
       }
-      // What one agent looks like, on and switched off.
-      for (const name of ["laptop", "home-server, 꺼짐"]) {
+      // What one agent looks like: on, switched off, and a name left only in letters.
+      for (const name of ["laptop", "home-server, 꺼짐", "codex, 편지에만 남은 이름"]) {
         await open(page, "/inbox");
         await page.getByRole("button", { name, exact: true }).click();
         await page.getByRole("button", { name: "자세히" }).click();
