@@ -1,6 +1,6 @@
 manifest_version: 2
 name: folio-memory
-version: "0.12.0"
+version: "0.13.0"
 kind: standalone
 description: "Folio 기억: 질문에 관련 기억을 붙이고, 대화를 저장하고, 기억 도구 세 개를 더한다. memory.provider 자리는 쓰지 않는다."
 author: Folio
