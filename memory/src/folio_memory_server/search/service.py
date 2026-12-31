@@ -25,6 +25,8 @@ from folio_memory_server.shared import metering
 log = logging.getLogger(__name__)
 
 RRF_K = 60
+PIECES = 10  # 긴 노트 하나에서 재정렬 모델에 보이는 조각 수
+RERANK_DOCS = 200  # 재정렬 모델에 한 번에 보이는 조각 수. 노트가 짧으면 노트 수(rerank_candidates)만큼만 간다
 RELATED_CANDIDATES = 60
 REPO_BOOST = 1.2
 KEPT_PENALTY = 0.8
@@ -156,6 +158,7 @@ def _details(s, ids):
                 C.source_type,
                 C.source_id,
                 C.text,
+                C.chunk_index,
                 C.profile,
                 C.repo,
                 C.agent,
@@ -180,6 +183,26 @@ def _details(s, ids):
 def _rerank_text(r) -> str:
     """리랭커에 줄 글: 페이지 조각에, 그 페이지를 찾게 한 노트 글을 덧붙인다."""
     return f"{r['text']}\n\n{r['note']}" if r.get("note") else r["text"]
+
+
+def _to_rerank(ranked: list[dict], pieces: dict[Source, list[tuple[tuple, RowMapping]]], limit: int) -> list[tuple[int, dict]]:
+    """재정렬 모델에 보일 (결과의 자리, 조각). 결과마다 대표 조각을 먼저 담고, 남는 자리에 긴 노트의 다음 조각을 앞선 결과부터 담는다."""
+    docs = [(i, r) for i, r in enumerate(ranked[:limit])]
+    for nth in range(1, PIECES):
+        for i, r in enumerate(ranked[:limit]):
+            more = sorted(pieces.get((r["source_type"], r["source_id"]), ()), key=lambda x: x[0], reverse=True)
+            if nth < len(more):
+                docs.append((i, {**r, **more[nth][1]}))
+    return docs[:RERANK_DOCS]
+
+
+def _joined(parts: list[dict]) -> str:
+    """한 노트의 조각들을 원문 순서로 잇는다. 사이가 비면 줄임표를 넣는다."""
+    parts = sorted(parts, key=lambda p: p["chunk_index"])
+    out = parts[0]["text"]
+    for prev, cur in zip(parts, parts[1:], strict=False):
+        out += ("\n" if cur["chunk_index"] == prev["chunk_index"] + 1 else "\n…\n") + cur["text"]
+    return out
 
 
 def _evidence_notes(lifted: list[tuple[float, float, RowMapping]]) -> list[RowMapping]:
@@ -299,6 +322,7 @@ def search(
     best: dict[Source, dict] = {}
     # 페이지 → 그 페이지로 올라온 노트 조각과 넘겨준 점수, 목록에서의 자리
     lifted: dict[Source, list[tuple[float, float, RowMapping]]] = {}
+    pieces: dict[Source, list[tuple[tuple, RowMapping]]] = {}  # 노트 → 후보에 든 그 노트의 조각들
     closeness = _closeness([p.row for p in vec_kept])
     nearest: dict[Source, float] = {}  # 결과 → 그 조각들(올라온 노트 조각 포함) 가운데 질문과 가장 가까운 정도
     for d in details:
@@ -322,6 +346,8 @@ def search(
                 nearest[key] = max(closeness[d["id"]], nearest.get(key, -1.0))
             # 한 원본의 조각들은 점수가 같다: 그 가운데 목록에서 앞선 조각을 보이고, 그것도 같으면 번호가 작은 조각을 보인다
             order = (sc, spot[d["id"]], -d["id"])
+            if not to_page and t["source_type"] == "episode":
+                pieces.setdefault(key, []).append((order, t))
             if key not in best or order > best[key]["order"]:
                 best[key] = {**t, "score": sc, "order": order, "note": t.get("note") or best.get(key, {}).get("note")}
     ranked = sorted(best.values(), key=lambda r: r["score"], reverse=True)
@@ -329,23 +355,32 @@ def search(
     reranked = False
     if rerank and ranked:
         n = app.settings.rerank_candidates
-        head, tail = ranked[:n], ranked[n:]
-        order, usage = app.reranker.rerank(query, [_rerank_text(h) for h in head], len(head))
+        docs = _to_rerank(ranked, pieces, n)
+        tail = ranked[n:]
+        order, usage = app.reranker.rerank(query, [_rerank_text(d) for _, d in docs], len(docs))
         if usage:
             with app.db.tx() as conn:
                 metering.record_usage(conn, usage, account, profiles[0] if profiles else None)
         if order:
-            new_head = []
+            scored = []
             for idx, rel in order:
-                h = head[idx]
+                at, d = docs[idx]
                 adj = (
                     rel
-                    * (REPO_BOOST if repo and h["repo"] and h["repo"].lower() == repo.lower() else 1)
-                    * (KEPT_PENALTY if h["kept"] else 1)
+                    * (REPO_BOOST if repo and d["repo"] and d["repo"].lower() == repo.lower() else 1)
+                    * (KEPT_PENALTY if d["kept"] else 1)
                 )
-                new_head.append({**h, "score": adj, "score_kind": "rerank"})
-            new_head.sort(key=lambda r: r["score"], reverse=True)
-            ranked = new_head + [{**t, "score": min(t["score"], new_head[-1]["score"]) if new_head else t["score"]} for t in tail]
+                scored.append((at, {**d, "score": adj, "score_kind": "rerank"}))
+            scored.sort(key=lambda x: x[1]["score"], reverse=True)
+            # 조각을 관련도 순으로 top_k개까지 담는다. 한 노트의 조각들은 결과 하나로 묶는다: 긴 노트가 섞여도 받는 글의 양은 그대로다
+            by_source: dict[int, list[dict]] = {}
+            for at, d in scored[:top_k]:
+                if at not in by_source or d["score"] >= min_score:
+                    by_source.setdefault(at, []).append(d)
+            answers = [{**parts[0], "text": _joined(parts)} for parts in by_source.values()]
+            left = max(0, top_k - len(scored))
+            low = scored[-1][1]["score"]
+            ranked = answers + [{**t, "score": min(t["score"], low)} for t in tail[:left]]
             reranked = True
     now = datetime.now(UTC)
     asked = question_of(re.findall(WORD, query))
