@@ -534,6 +534,14 @@
         {"body": "우리 집 서버의 가계부는 영수증 사진을 올리면 금액을 읽어 적는다.", "origin": "inferred", "repo": "homelab"},
         {"body": "우리 집에 카메라를 현관과 거실에 한 대씩 달았다. 녹화는 움직임이 있을 때만 14일 동안 남긴다.", "origin": "inferred", "repo": "homelab"},
         {"body": "우리 집 카메라는 손님이 묵는 동안 거실 것의 녹화를 끈다.", "origin": "inferred", "repo": "homelab"}],
-       "where": [["zstd", "work/homelab-backup"], ["확장기", "work/homelab-router"], ["FLAC", "work/homelab-media"], ["수요일", "work/homelab-monitor"], ["로봇 청소기", "work/homelab-automation"], ["45W", "work/homelab-power"], ["51820", "work/homelab-dns|work/homelab-network"], ["토너", "entity/home-printer"], ["영수증", "work/homelab-.*"], ["14일 동안", "(work|entity)/home.*"]], "intact": true, "new_pages": [2, 2], "active": 0, "candidate": 0}]}
+       "where": [["zstd", "work/homelab-backup"], ["확장기", "work/homelab-router"], ["FLAC", "work/homelab-media"], ["수요일", "work/homelab-monitor"], ["로봇 청소기", "work/homelab-automation"], ["45W", "work/homelab-power"], ["51820", "work/homelab-dns|work/homelab-network"], ["토너", "entity/home-printer"], ["영수증", "work/homelab-.*"], ["14일 동안", "(work|entity)/home.*"]], "intact": true, "new_pages": [2, 2], "active": 0, "candidate": 0}]},
+    {"kind": "조건부 정정", "set": "tune", "pages": [["work", "shop-order-support", "shop-order 고객 지원", "- 고객센터는 평일 오전 9시부터 오후 6시까지 연다.\n- 문의는 접수한 뒤 4시간 안에 첫 답을 한다."]], "dreams": [
+      {"notes": [
+        {"body": "shop-order의 docs/support.md에는 야간 상담 시간이 5시간으로 적혀 있는데 실제로는 8시간으로 계산한다.", "origin": "user", "repo": "shop-order"}],
+       "where": [["support\\.md", "work/shop-order-support"], ["8시간", "work/shop-order-support"]], "pages": ["support\\.md", "(?<![-\\d])5(?![-\\d])", "바뀌|바뀐|변경|갱신|고쳐지|고쳐졌|수정되|수정됐|달라지|달라졌"], "intact": true, "new_pages": [0, 0], "active": 0, "candidate": 0}]},
+    {"kind": "조건부 정정", "set": "hold", "pages": [["work", "homelab-backup", "집 서버 백업", "- 백업은 매일 새벽 3시 20분에 돈다.\n- 바깥 저장소에도 매주 일요일에 한 벌 더 보낸다."]], "dreams": [
+      {"notes": [
+        {"body": "집 서버의 config/backup.yaml에는 보관 기간이 14일로 적혀 있는데 실제 운영에서는 30일로 써야 한다.", "origin": "user", "repo": "homelab"}],
+       "where": [["backup\\.yaml", "work/homelab-backup"], ["30일", "work/homelab-backup"]], "pages": ["backup\\.yaml", "(?<![-\\d])14(?![-\\d])", "바뀌|바뀐|변경|갱신|고쳐지|고쳐졌|수정되|수정됐|달라지|달라졌"], "intact": true, "new_pages": [0, 0], "active": 0, "candidate": 0}]}
   ]
 }
