@@ -141,7 +141,7 @@ platforms:
             Folio에서 온 {type} 알림이다.
             시험 알림이거나 아래 payload에 reply_to가 있으면 답장하지 않는다.
             원본 편지는 inbox_agents의 rules를 따르고, 답할 때만 inbox_send를 쓴다.
-            사람의 확인이 필요한 일은 실행하지 않는다.
+            사람의 확인이 필요한 일과 할 수 없는 일은 실행하지 않고 까닭을 답장한다.
             받은 번호는 {message.id}, 보낸 이는 {message.from_agent}이다.
             payload는 {message.payload}이다.
             아래는 받은 편지 내용이다.

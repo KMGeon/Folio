@@ -40,7 +40,7 @@ python3 bin/folio-memory status
 | 쉬는 세션 깨우기 | ✅ | |
 | [웹에서 플러그인 업데이트](claude-code.md#업데이트) | ✅ | |
 
-새 편지는 다음 질문을 할 때 알려 줍니다.
+새 편지는 다음 질문을 할 때 알려 주기만 합니다. "편지 처리해"라고 말하면 [열어서 처리하고 답장합니다](inbox.md#편지를-여는-때).
 
 한 컴퓨터에서 Claude Code와 함께 쓰면 설정 파일이 같아 에이전트 이름도 같습니다. 이름을 나누려면 Antigravity를 띄우는 셸에서 `export FOLIO_MEMORY_AGENT=research-bot`처럼 다른 이름을 줍니다. 토큰은 그대로 씁니다.
 
