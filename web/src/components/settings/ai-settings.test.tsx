@@ -11,6 +11,7 @@ vi.mock("@/lib/api/client", async (orig) => ({
   ...(await orig<typeof import("@/lib/api/client")>()),
   apiFetch: (...args: unknown[]) => calls.fetch(...args),
 }));
+import { AiKeys } from "./ai-keys";
 import { AiMissingNotice } from "./ai-missing-notice";
 import { AiSettings } from "./ai-settings";
 import { pickOption } from "@/test/pick-option";
@@ -59,7 +60,7 @@ beforeEach(() => {
 const setupForm = async () => within(await screen.findByRole("form", { name: "AI 회사" }));
 const openAdvanced = async (user: ReturnType<typeof show>) => user.click(await screen.findByRole("button", { name: /^고급/ }));
 
-function show(ai: Ai, screenUnderTest = <AiSettings />) {
+function show(ai: Ai, screenUnderTest = <><AiSettings /><AiKeys /></>) {
   now = ai;
   render(
     <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
@@ -131,11 +132,15 @@ test.each([["member", FRESH], ["admin", READY]])("no notice for a %s with nothin
   expect(screen.queryByRole("link")).not.toBeInTheDocument();
 });
 
-test("a fresh server says what does not work yet, and takes a key", async () => {
+const keyRow = async (name: string) => {
+  const card = within(await screen.findByRole("region", { name: "API 키" }));
+  return within(card.getAllByRole("listitem").find((row) => within(row).queryByText(name))!);
+};
+
+test("a fresh server says what does not work yet, and takes a key without opening anything", async () => {
   const user = show(FRESH);
   expect(await screen.findByText("아직 설정이 끝나지 않았습니다")).toBeInTheDocument();
-  await openAdvanced(user);
-  expect(within(screen.getByRole("form", { name: "검색용" })).queryByRole("option", { name: /Anthropic/ })).not.toBeInTheDocument();
+  expect((await keyRow("OpenAI")).getByText("정리용 · 검색용으로 쓸 수 있음")).toBeInTheDocument();
   const sent: unknown[] = [];
   answers["PUT /keys/openai"] = (body) => {
     sent.push(body);
@@ -144,13 +149,43 @@ test("a fresh server says what does not work yet, and takes a key", async () => 
   };
   await user.click(screen.getByRole("button", { name: "OpenAI 키 넣기" }));
   const dialog = within(screen.getByRole("dialog"));
-  await user.type(dialog.getByLabelText("API 키"), "key-value-1234");
+  await user.type(dialog.getByLabelText("새 API 키"), " key-value-1234 ");
   await user.click(dialog.getByRole("button", { name: "확인하고 저장" }));
   expect(await dialog.findByRole("alert")).toHaveTextContent("Incorrect API key");
   await user.click(dialog.getByRole("button", { name: "확인하고 저장" }));
-  expect(await screen.findByText(/저장된 키 ····1234/)).toBeInTheDocument();
+  expect(await screen.findByText("····1234")).toBeInTheDocument();
   expect(sent[1]).toEqual({ key: "key-value-1234" });
-  expect(screen.queryByDisplayValue("key-value-1234")).not.toBeInTheDocument();
+  expect(screen.queryByDisplayValue(/key-value-1234/)).not.toBeInTheDocument();
+});
+
+test("each key says what it is used for, and one from the environment can be replaced here", async () => {
+  const env = { source: "env", hint: "", broken: false };
+  const user = show({
+    ...READY,
+    providers: READY.providers.map((p) => (p.id === "openai" ? p : { ...p, key: env })),
+    embed: { provider: "voyage", model: "voyage-embed" },
+  });
+  expect((await keyRow("OpenAI")).getByText("정리용 · 검색용으로 쓸 수 있음")).toBeInTheDocument();
+  expect((await keyRow("Voyage AI")).getByText("검색 · 검색 순위에 쓰는 중")).toBeInTheDocument();
+  const claude = await keyRow("Claude");
+  expect(claude.getByText("노트 뽑기 · 페이지 정리에 쓰는 중")).toBeInTheDocument();
+  expect(claude.getByText("환경 변수 키")).toBeInTheDocument();
+  expect(claude.queryByRole("button", { name: "Claude 키 지우기" })).not.toBeInTheDocument(); // not ours to remove
+  await user.click(claude.getByRole("button", { name: "Claude 키 바꾸기" }));
+  expect(screen.getByRole("dialog")).toHaveTextContent("환경 변수 키 대신 이 키를 씁니다");
+});
+
+test("a saved key is removed only after asking, and a refusal is shown where it was asked", async () => {
+  const user = show(READY);
+  const remove = vi.fn(() => {
+    throw new ApiError(422, "지금 쓰는 회사의 키입니다. 다른 회사로 바꾼 뒤 지워 주세요");
+  });
+  answers["DELETE /keys/anthropic"] = remove;
+  await user.click(await screen.findByRole("button", { name: "Claude 키 지우기" }));
+  expect(remove).not.toHaveBeenCalled();
+  const dialog = within(screen.getByRole("alertdialog"));
+  await user.click(dialog.getByRole("button", { name: "지우기" }));
+  expect(await dialog.findByRole("alert")).toHaveTextContent("다른 회사로 바꾼 뒤");
 });
 
 test("notes and pages can come from different companies; changing one keeps the other", async () => {
@@ -186,9 +221,9 @@ test("a new search model says what it will send, then shows how far it is", asyn
   expect(screen.getByText(/크레딧 없음/)).toBeInTheDocument();
 });
 
-test("without a server secret keys cannot be typed in, and a key that no longer opens is told apart", async () => {
+test("without a server secret the card says how to turn keys on, and a key that no longer opens is told apart", async () => {
   show({ ...READY, can_save_keys: false, providers: [{ ...READY.providers[0], key: { ...saved, broken: true } }, ...READY.providers.slice(1)] });
-  expect(await screen.findByText(/MEMORY_SECRET_KEY가 없어 여기서는/)).toBeInTheDocument();
+  expect(await screen.findByText(/서버에 키를 잠글 열쇠\(MEMORY_SECRET_KEY\)가 없어/)).toBeInTheDocument();
   expect(screen.getByText(/저장한 키를 열 수 없습니다/)).toBeInTheDocument();
-  expect(screen.queryByRole("button", { name: /키 (넣기|바꾸기)/ })).not.toBeInTheDocument();
+  expect(screen.queryByRole("button", { name: /키 (넣기|바꾸기|지우기)/ })).not.toBeInTheDocument();
 });

@@ -5,28 +5,23 @@ import { useId, useState, type ReactNode } from "react";
 
 import { Button } from "@/components/ui/button";
 import { Progress } from "@/components/ui/progress";
-import { TextField } from "@/components/app/text-field";
-import { FormDialog } from "@/components/app/form-dialog";
 import { SelectField } from "@/components/app/select-field";
 import {
-  deleteKey,
   saveEmbed,
-  saveKey,
   saveLlm,
   useAiModels,
   useSaveAi,
-  type AiProvider,
   type AiSettings as Ai,
   type ProviderId,
 } from "@/lib/api/ai";
 import { formatNumber } from "@/lib/format";
 import { cn } from "@/lib/utils";
 
-import { Failure, hasKey } from "./ai-parts";
+import { Failure, hasKey, inOrder, nameOf } from "./ai-parts";
 
-/** Every key and model by hand, folded away. It starts open when something in it needs a look. */
+/** Every model by hand, folded away. It starts open while the search index is being rebuilt. */
 export function AiAdvanced({ ai }: { ai: Ai }) {
-  const [open, setOpen] = useState(ai.switching !== null || ai.providers.some((p) => p.key?.broken));
+  const [open, setOpen] = useState(ai.switching !== null);
   const bodyId = useId();
   return (
     <div className="mt-4 border-t border-line pt-2">
@@ -39,111 +34,14 @@ export function AiAdvanced({ ai }: { ai: Ai }) {
       >
         <ChevronRight aria-hidden className={cn("size-4 shrink-0 text-fg-faint transition-transform", open && "rotate-90")} />
         <span className="font-semibold">고급</span>
-        <span className="text-fg-muted">키 관리, 회사와 모델 따로 고르기</span>
+        <span className="text-fg-muted">회사와 모델 따로 고르기</span>
       </button>
       <div id={bodyId} hidden={!open}>
-        <Keys ai={ai} />
         {/* A saved change arrives as new props; the key starts the form over from what is saved. */}
         <LlmForm key={JSON.stringify(ai.llm)} ai={ai} />
         <EmbedForm key={JSON.stringify([ai.embed, ai.switching?.provider, ai.switching?.model])} ai={ai} />
       </div>
     </div>
-  );
-}
-
-function Keys({ ai }: { ai: Ai }) {
-  const [editing, setEditing] = useState<AiProvider | null>(null);
-  const save = useSaveAi(saveKey);
-  const remove = useSaveAi(deleteKey);
-  return (
-    <div className="mt-4">
-      <h3 className="font-semibold">API 키</h3>
-      {ai.can_save_keys ? null : (
-        <p className="mt-1 text-sm text-fg-muted">
-          서버에 MEMORY_SECRET_KEY가 없어 여기서는 키를 저장할 수 없습니다. 환경 변수로 준 키는 그대로 쓸 수 있습니다.
-        </p>
-      )}
-      <ul className="mt-2 divide-y divide-line">
-        {ai.providers.map((p) => (
-          <li key={p.id} className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2 py-3">
-            <div>
-              <p>{p.label}</p>
-              <p className="text-sm text-fg-muted">
-                {[p.llm ? "정리용" : null, p.embed ? "검색용" : null].filter(Boolean).join(" · ")} · <KeyState provider={p} />
-              </p>
-            </div>
-            {ai.can_save_keys ? (
-              <div className="flex gap-2">
-                <Button
-                  variant="outline"
-                  size="sm"
-                  aria-label={`${p.label} ${p.key ? "키 바꾸기" : "키 넣기"}`}
-                  disabled={remove.isPending}
-                  onClick={() => setEditing(p)}
-                >
-                  {p.key ? "키 바꾸기" : "키 넣기"}
-                </Button>
-                {p.key?.source === "saved" ? (
-                  <Button
-                    variant="outline"
-                    size="sm"
-                    aria-label={`${p.label} 키 지우기`}
-                    disabled={remove.isPending}
-                    onClick={() => remove.mutate(p.id)}
-                  >
-                    지우기
-                  </Button>
-                ) : null}
-              </div>
-            ) : null}
-          </li>
-        ))}
-      </ul>
-      <Failure error={remove.error} />
-      {editing ? (
-        <KeyDialog
-          provider={editing}
-          onSave={(value) => save.mutateAsync({ provider: editing.id, key: value })}
-          onClose={() => setEditing(null)}
-        />
-      ) : null}
-    </div>
-  );
-}
-
-function KeyState({ provider: { key } }: { provider: AiProvider }) {
-  if (!key) return "키 없음";
-  if (key.broken) return <span className="text-danger">저장한 키를 열 수 없습니다. 다시 넣어 주세요</span>;
-  return key.source === "env" ? "환경 변수 키 사용" : `저장된 키 ····${key.hint}`;
-}
-
-function KeyDialog({
-  provider,
-  onSave,
-  onClose,
-}: {
-  provider: AiProvider;
-  onSave: (key: string) => Promise<unknown>;
-  onClose: () => void;
-}) {
-  const [value, setValue] = useState("");
-  return (
-    <FormDialog
-      title={`${provider.label} API 키`}
-      subtitle="회사에 물어 맞는 키인지 확인한 뒤 암호화해 저장합니다. 저장한 키는 다시 볼 수 없습니다."
-      submitLabel="확인하고 저장"
-      ready={value.trim().length >= 8}
-      onSubmit={() => onSave(value.trim())}
-      onClose={onClose}
-    >
-      <TextField
-        label="API 키"
-        type="password"
-        value={value}
-        onChange={setValue}
-        autoComplete="off"
-      />
-    </FormDialog>
   );
 }
 
@@ -321,11 +219,11 @@ function ProviderSelect({
       label={label}
       value={value}
       onChange={(v) => onChange(v as ProviderId | "")}
-      options={ai.providers
+      options={inOrder(ai.providers)
         .filter((p) => p[use])
         .map((p) => {
           const ready = hasKey(ai, p.id);
-          return { value: p.id, label: ready ? p.label : `${p.label} (키를 먼저 넣으세요)`, disabled: !ready };
+          return { value: p.id, label: ready ? nameOf(p) : `${nameOf(p)} (키를 먼저 넣으세요)`, disabled: !ready };
         })}
       className={SELECT}
     />

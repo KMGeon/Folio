@@ -8,8 +8,8 @@ import { AiAdvanced } from "./ai-advanced";
 import { AiSetupForm } from "./ai-setup-form";
 
 /**
- * The AI companies behind the memory. One company and its key turn everything on; the keys and
- * the models one by one are folded under it.
+ * The AI companies behind the memory. One company and its key turn everything on; choosing the
+ * models one by one is folded under it.
  */
 export function AiSettings() {
   const settings = useAiSettings();
