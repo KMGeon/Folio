@@ -18,7 +18,6 @@ from folio_server.auth.google import GoogleOAuth, LoginFailed, new_verifier
 from folio_server.auth.principal import Principal
 from folio_server.auth.schemas import Me
 from folio_server.auth.session import COOKIE
-from folio_server.shared.errors import StoreUnavailable
 
 router = APIRouter()
 logger = logging.getLogger(__name__)
@@ -59,11 +58,8 @@ async def google_start(request: Request, next: str | None = None) -> Response:
     google = _google(request)
     state, verifier, nonce = secrets.token_urlsafe(32), new_verifier(), secrets.token_urlsafe(16)
     now = datetime.now(UTC)
-    try:
-        async with request.app.state.db.tx() as s:
-            await repo.put_state(s, _hash(state), verifier, nonce, safe_next(next), now + STATE_TTL)
-    except StoreUnavailable:
-        raise HTTPException(status_code=503, detail="인증 서버에 연결할 수 없습니다") from None
+    async with request.app.state.db.tx() as s:
+        await repo.put_state(s, _hash(state), verifier, nonce, safe_next(next), now + STATE_TTL)
     resp = RedirectResponse(google.authorize_url(state, verifier, nonce), status_code=302, headers=_NO_STORE)
     # Binds the flow to this browser: a callback carrying someone else's state is refused.
     set_cookie(request, resp, STATE_COOKIE, state, path="/api/auth", max_age=STATE_TTL.total_seconds())
@@ -79,11 +75,8 @@ async def google_callback(request: Request, state: str = "", code: str = "", err
     if not state or not code or not secrets.compare_digest(state, cookie_state):
         return _back_to_login(request, "state")
     now = datetime.now(UTC)
-    try:
-        async with request.app.state.db.tx() as s:
-            flow = await repo.take_state(s, _hash(state), now)
-    except StoreUnavailable:
-        raise HTTPException(status_code=503, detail="인증 서버에 연결할 수 없습니다") from None
+    async with request.app.state.db.tx() as s:
+        flow = await repo.take_state(s, _hash(state), now)
     if flow is None:
         return _back_to_login(request, "expired")
     try:
@@ -100,8 +93,6 @@ async def google_callback(request: Request, state: str = "", code: str = "", err
     except accounts.NotAllowed:
         logger.warning("google_login_not_allowed")
         return _back_to_login(request, "not_allowed")
-    except StoreUnavailable:
-        raise HTTPException(status_code=503, detail="인증 서버에 연결할 수 없습니다") from None
     resp = RedirectResponse(settings.public_url + safe_next(flow.next_path), status_code=302, headers=_NO_STORE)
     drop_cookie(request, resp, STATE_COOKIE, path="/api/auth")
     set_session(request, resp, raw)
@@ -113,10 +104,7 @@ async def logout(request: Request) -> Response:
     """Ends the session even when it is already gone; only a cross-site request is refused."""
     if not same_origin(request):
         raise HTTPException(status_code=403, detail="다른 사이트에서 온 요청은 받지 않습니다")
-    try:
-        await request.app.state.session_auth.destroy(request.cookies.get(COOKIE))
-    except StoreUnavailable:
-        raise HTTPException(status_code=503, detail="인증 서버에 연결할 수 없습니다") from None
+    await request.app.state.session_auth.destroy(request.cookies.get(COOKIE))
     resp = Response(status_code=204, headers=_NO_STORE)
     drop_cookie(request, resp, COOKIE, path="/")
     return resp

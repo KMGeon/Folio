@@ -1,6 +1,7 @@
 """App assembly: settings → database → auth → features."""
 
 import asyncio
+import logging
 import time
 from contextlib import asynccontextmanager
 from datetime import UTC, datetime
@@ -21,7 +22,7 @@ from folio_server.auth.password_router import router as password_router
 from folio_server.auth.passwords import Passwords
 from folio_server.auth.router import router as auth_router
 from folio_server.auth.session import SessionAuthenticator
-from folio_server.auth.token_auth import TokenAuthenticator
+from folio_server.auth.token_auth import RETRY_AFTER_SECONDS, TokenAuthenticator
 from folio_server.auth.tokens_router import router as tokens_router
 from folio_server.config import Settings
 from folio_server.db.engine import Database
@@ -36,9 +37,11 @@ from folio_server.jobs.router import router as jobs_router
 from folio_server.mcp.router import router as mcp_router
 from folio_server.memory_gateway.router import router as memory_router
 from folio_server.memory_gateway.service import MemoryClient
+from folio_server.shared.errors import StoreUnavailable
 from folio_server.usage.router import router as usage_router
 
 VERSION = version("folio-server")
+logger = logging.getLogger(__name__)
 
 health_router = APIRouter()
 
@@ -70,10 +73,17 @@ async def refused_body(request: Request, exc: RequestValidationError) -> Respons
     return JSONResponse({"detail": errors}, status_code=422)
 
 
+async def store_unavailable(_: Request, exc: StoreUnavailable) -> Response:
+    """The database cannot be reached: the same 503 from every route, so no route has to catch it."""
+    logger.warning("store_unavailable error=%s", exc)
+    return JSONResponse({"detail": "저장소에 연결할 수 없습니다"}, status_code=503, headers={"Retry-After": RETRY_AFTER_SECONDS})
+
+
 def _new_app(lifespan=None) -> FastAPI:
     """The app with every route and no state: what create_app runs and what the OpenAPI document describes."""
     app = FastAPI(title="folio-server", lifespan=lifespan, docs_url=None, redoc_url=None, openapi_url="/api/openapi.json")
     app.add_exception_handler(RequestValidationError, refused_body)  # pyright: ignore[reportArgumentType]
+    app.add_exception_handler(StoreUnavailable, store_unavailable)  # pyright: ignore[reportArgumentType]
     for router in ROUTERS:
         app.include_router(router)
     return app
