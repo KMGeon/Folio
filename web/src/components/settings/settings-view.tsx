@@ -7,33 +7,28 @@ import { PageHeader } from "@/components/app/page-header";
 import { apiFetch } from "@/lib/api/client";
 
 import { AccountRoles } from "./account-roles";
-import { AiKeys } from "./ai-keys";
 import { AiSettings } from "./ai-settings";
 
-/** The AI models behind the memory and their keys (admins), accounts and roles (the master), then the version that is running. */
+/** Cards as wide as the screen, one under the other: the AI models and their keys (admins), then accounts and roles (the master). */
 export function SettingsView() {
   return (
     <>
-      <PageHeader title="설정" description="AI 모델과 API 키를 관리합니다." />
-      {/* Side by side on a wide screen, once the second column has a card. */}
-      <div className="grid items-start gap-3 xl:has-[>div>section]:grid-cols-2">
+      <PageHeader title="설정" description="기억을 정리하고 찾는 AI와 그 키를 관리합니다." actions={<Version />} />
+      <div className="flex flex-col gap-3">
         <AiSettings />
-        <div className="grid min-w-0 gap-3 empty:hidden">
-          <AiKeys />
-          <AccountRoles />
-        </div>
+        <AccountRoles />
       </div>
-      <Version />
     </>
   );
 }
 
+/** The version that is running. */
 function Version() {
   const health = useQuery({ queryKey: ["health"], queryFn: () => apiFetch<{ version: string }>("/api/health") });
   if (!health.data) return null;
   return (
-    <p className="mt-4 text-sm text-fg-muted">
-      Folio {health.data.version} ·{" "}
+    <p className="text-sm text-fg-muted">
+      Folio {health.data.version}{" "}
       <a className="underline" href="https://github.com/KMGeon/Folio/releases" target="_blank" rel="noreferrer">
         새 버전 보기
       </a>
