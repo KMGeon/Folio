@@ -1,6 +1,6 @@
 import { describe, expect, test } from "vitest";
 
-import { API_SECTIONS, buildLlmsTxt, curlFor, memoryBaseUrl } from "./api-docs";
+import { API_SECTIONS, ERROR_CODES, buildLlmsTxt, curlFor, memoryBaseUrl } from "./api-docs";
 import { API_RESPONSES } from "./api-responses";
 
 const ORIGIN = "https://folio.example.com";
@@ -67,6 +67,13 @@ describe("API docs", () => {
       "POST /api/inbox/agents/{agent}/retire",
       "POST /api/inbox/agents/{agent}/restore",
     ]);
+  });
+
+  test("the error table covers what the agent and token addresses answer", () => {
+    const meaning = (status: number) => ERROR_CODES.find((e) => e.status === status)?.meaning;
+    expect(meaning(409)).toMatch(/이미 있는 이름.*꺼 둔 에이전트/);
+    expect(meaning(503)).toContain("Retry-After");
+    expect(endpoints.find((e) => e.id === "token-create")?.description).toMatch(/409.*422/);
   });
 
   test("admin-only addresses are the ones the memory service guards", () => {

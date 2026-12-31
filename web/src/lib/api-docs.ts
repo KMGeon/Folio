@@ -334,7 +334,7 @@ export const API_SECTIONS: ApiSection[] = [
         method: "POST",
         path: "/api/tokens",
         summary: "토큰을 만듭니다. 토큰 글자는 이 응답에서 한 번만 보입니다.",
-        description: "agent를 비우면 토큰 하나를 여러 프로그램이 저마다의 이름으로 같이 씁니다.",
+        description: "agent를 비우면 토큰 하나를 여러 프로그램이 저마다의 이름으로 같이 씁니다. 꺼 둔 에이전트에 고정하면 409, 고정할 이름의 모양이 틀리면 422입니다.",
         webOnly: true,
         body: [
           { name: "name", type: "string", required: true, description: "알아보기 위한 토큰 이름. 60자까지." },
@@ -435,9 +435,10 @@ export const ERROR_CODES: { status: number; meaning: string }[] = [
   { status: 401, meaning: "토큰이 없거나, 틀렸거나, 폐기되었습니다." },
   { status: 403, meaning: "관리자 전용 주소이거나, 토큰이 잠긴 칸 밖을 읽으려 했거나, 에이전트 이름이 없거나 토큰에 고정된 이름과 다르거나 꺼져 있습니다. detail에 고치는 법이 있습니다." },
   { status: 404, meaning: "없는 주소이거나 내 기억이 아닙니다." },
-  { status: 409, meaning: "카드가 없거나 이미 처리되었습니다." },
+  { status: 409, meaning: "이미 있는 이름으로 에이전트를 만들었거나, 꺼 둔 에이전트에 토큰을 고정했거나, 카드가 없거나 이미 처리되었습니다. detail에 까닭이 있습니다." },
   { status: 422, meaning: "본문 모양이 틀렸습니다(빠진 칸, 너무 긴 글). 이때 detail은 어느 칸이 왜 틀렸는지 적은 목록입니다. X-Agent-Id의 이름 모양이 틀려도 422이고, 이때 detail은 글입니다." },
   { status: 502, meaning: "기억 엔진에 연결할 수 없습니다. 잠시 뒤 다시 시도하세요." },
+  { status: 503, meaning: "서버가 저장소에 닿지 못했습니다. Retry-After에 적힌 초만큼 기다렸다가 다시 시도하세요." },
 ];
 
 export const authRules = (origin: string) => [
