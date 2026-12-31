@@ -7,7 +7,7 @@ from zoneinfo import ZoneInfo
 
 from sqlalchemy import or_, select
 
-from folio_memory_server.db.models import Worklog, WorklogSince
+from folio_memory_server.db.models import Job, Worklog, WorklogSince
 from folio_memory_server.worklog import clock, lines, store
 
 BACK = timedelta(days=7)  # 늦게 올라온 줄을 이만큼 앞의 날까지 저절로 정리한다
@@ -28,6 +28,9 @@ def enqueue_due(app) -> int:
             due |= {(account, profile, "day", day) for account, profile, day in lines.unread_days(s, start, end, zone.key)}
         stale = select(W.account, W.profile, W.span, W.day).where(W.stale, or_(W.span == "week", W.day < today))
         due |= {(account, profile, "week" if span == "week" else "day", day) for account, profile, span, day in s.execute(stale)}
+        # 도는 중인 것을 또 넣으면, 그 작업이 실패할 때 새 작업에 자리를 내주고 끝나 쉬는 시간이 걸리지 않는다
+        running = set(s.scalars(select(Job.dedupe_key).where(Job.kind == "worklog", Job.status == "running")))
+        due = {x for x in due if store.key(*x) not in running}
         for account, profile, span, day in sorted(due):  # 언제나 같은 차례로 넣어, 함께 예약하는 작업자끼리 서로 기다리지 않게 한다
             # 쌓인 줄이 한꺼번에 올라오는 동안 거듭 만들지 않게 조금 늦춘다
             store.enqueue(s, account, profile, span, day, delay_seconds=app.settings.extract_quiet_seconds)

@@ -18,11 +18,19 @@ from folio_memory_server.worklog import clock, store
 # 저장하는 글의 한도. 답 모양에는 한도가 없다: 글 하나가 길다고 하루가 통째로 실패하지 않게 여기서 자른다
 TITLE, DETAIL, SUMMARY, ITEM, ITEMS = 80, 400, 200, 120, 8
 
-_NUMBER = re.compile(r"(?:#|/pull/|/issues/)(\d+)")
+# PR·이슈 번호를 적는 꼴. 근거와 답에서 꼴이 달라도 같은 번호로 본다. 개수(PR 3개)·때(PR 12월)·버전(PR 0.3.0)은 번호가 아니다
+_N = r"\d+(?!\d|\.\d|[개건차회명년월일시분초종곳]|가지|단계|\s(?:개|건)(?![가-힣]))"
+_NUMBER = re.compile(
+    r"(?<![a-z])(?:PR|pull request|이슈|issue)s?[\s:(-]{0,5}(?:번호\s?|[a-z]+\s+(?:--[a-z]+\s+){0,3})?"  # PR 12 · PR 번호 12 · gh pr merge --squash 12
+    rf"#?{_N}(?:번?(?:,|·|와|과|이?랑)\s*#?{_N})*"  # PR 12, 13
+    rf"|(?<!\d){_N}번\s*(?:PR|이슈)"
+    r"|(?:#|/pulls?/|/issues/)\d+",
+    re.I,
+)
 
 
 def short(text: str, limit: int) -> str:
-    text = " ".join(text.split())
+    text = " ".join(text.replace("\x00", "").split())  # JSONB는 NUL 글자를 담지 못한다
     return text if len(text) <= limit else text[: limit - 1].rstrip() + "…"
 
 
@@ -38,7 +46,7 @@ def summary(texts: Iterable[str]) -> str:
 
 
 def _numbers(text: str) -> set[str]:
-    return set(_NUMBER.findall(text))
+    return {n for found in _NUMBER.finditer(text) for n in re.findall(r"\d+", found[0])}
 
 
 def in_halves[T, R](
@@ -89,15 +97,20 @@ def _runs(ids: list[int], mine: set[int]) -> list[list[int]]:
     return [[run[0], run[-1]] for run in runs]
 
 
-def _piece(x: WorkPiece, sent: list[dict]) -> dict[str, Any] | None:
-    """AI의 답 하나 → 저장할 조각. 보낸 줄 가운데 근거가 하나도 없으면 버린다."""
+def _pieces(x: WorkPiece, sent: list[dict]) -> list[dict[str, Any]]:
+    """AI의 답 하나 → 저장할 조각. 보낸 줄 가운데 근거가 하나도 없으면 버린다.
+
+    조각은 한 대화의 일이다. 답이 여러 대화에 걸치면 대화마다 하나씩 만든다: 하루로 합칠 때 다시 한 줄이 된다."""
     spans = [sorted((span.first, span.last)) for span in x.spans]
     found = [ln for ln in sent if any(first <= ln["n"] <= last for first, last in spans)]
-    title = short(x.title, TITLE)
-    if not found or not title:
-        return None
-    session = Counter(ln["conversation"] for ln in found).most_common(1)[0][0]  # 조각은 한 대화의 일이다
-    lines = [ln for ln in found if ln["conversation"] == session]
+    if not short(x.title, TITLE):
+        return []
+    return [_piece(x, sent, list(lines)) for _, lines in groupby(found, key=lambda ln: ln["conversation"])]
+
+
+def _piece(x: WorkPiece, sent: list[dict], lines: list[dict]) -> dict[str, Any]:
+    """lines: 이 일의 근거가 된 한 대화의 줄."""
+    session = lines[0]["conversation"]
     by_number = {ln["n"]: ln for ln in lines}
     refs: set[str] = set().union(*(_numbers(ln["text"]) for ln in lines))  # 요청에서 잘라 낸 가운데까지, 원래 글에서 찾는다
     steps = [(by_number[step.line]["when"], short(step.text, ITEM)) for step in x.steps if step.line in by_number]
@@ -106,7 +119,7 @@ def _piece(x: WorkPiece, sent: list[dict]) -> dict[str, Any] | None:
         "session": session,
         "repo": repos.most_common(1)[0][0] if repos else None,
         "sources": sources({"tool": ln["tool"], "agent": ln["agent"]} for ln in lines),
-        "title": title,
+        "title": short(x.title, TITLE),
         "detail": short(x.detail, DETAIL),
         "outputs": short_list(x.outputs, refs),
         "is_done": x.is_done,
@@ -127,4 +140,4 @@ def sources(found: Iterable[dict[str, Any]]) -> list[dict[str, Any]]:
 def make(app, lines: list[dict], account: str, profile: str, job_id: int | None) -> list[dict[str, Any]]:
     """줄 묶음 하나에서 조각을 뽑는다."""
     answers = in_halves(app, app.llm.work_pieces, lines, account, profile, job_id)
-    return [p for sent, out, _ in answers for x in out.pieces if (p := _piece(x, sent))]
+    return [p for sent, out, _ in answers for x in out.pieces for p in _pieces(x, sent)]

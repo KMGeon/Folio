@@ -231,6 +231,43 @@ def test_made_up_pr_number_is_dropped(app, monkeypatch):
     assert row.pieces[0]["outputs"] == body(app)["entries"][0]["outputs"] == ["PR #12 병합", "0.3.0 냄", "PR #31 열기"]
     assert [s["text"] for s in body(app)["entries"][0]["steps"]] == ["PR #12 병합", "PR #31 병합"]
 
+    # 번호를 적는 꼴이 근거와 답에서 달라도 같은 번호로 본다: (근거, 모델이 적은 것, 남는 것)
+    fake = [
+        "PR #999 병합",
+        "PR 999 병합",
+        "PR 999번 병합",
+        "999번 PR 병합",
+        "PR-999",
+        "이슈 999 닫음",
+        "PR 12, 999 병합",
+        "gh pr merge 999",
+    ]
+    real = ["PR #12 병합", "PR 12 병합", "12번 PR 병합", "PR-12"]
+    counts = ["PR 3개 병합", "PR 2건 검토", "PR 1차 검토", "PR 0.3.0 냄", "Apr 30 배포", "이슈 3가지 정리", "PR 5곳 고침", "PR 3 개"]
+    cases = [
+        ("PR #12 병합해 줘", [*fake[:4], *real], real),
+        ("https://example.com/shop/pull/12 병합해 줘", [*fake[4:], *real], real),
+        ("PR 12 병합해 줘", [*fake[:4], *real], real),
+        ("12번 PR 병합해 줘", real, real),
+        ("gh pr merge 12", real, real),
+        ("gh pr merge --squash 12", real, real),
+        ("repos/example/shop/pulls/12", real, real),
+        ("PR 번호 12 병합해 줘", real, real),
+        ("PR 12 개선해 줘", real, real),
+        ("PR 12, 13이랑 이슈 14번을 봐 줘", ["PR #13 병합", "이슈 #14 닫음", "PR #15"], ["PR #13 병합", "이슈 #14 닫음"]),
+        ("PR 3개를 병합해 줘", [*counts, "PR #3 병합"], counts),  # 개수는 번호가 아니다
+    ]
+    later = DAY + timedelta(days=1)
+    for n, (said, _, _) in enumerate(cases):
+        say(app, f"c{n}", (at(6 + n, on=later), "user", said))
+    asked = [(f"일 {n}", n, wrote) for n, (_, wrote, _) in enumerate(cases, 1)]
+    _answer(app, monkeypatch, "work_pieces", WorkPieces(pieces=[piece(t, n, n, outputs=wrote) for t, n, wrote in asked]))
+    _answer(app, monkeypatch, "work_day", WorkDay(summary="", entries=[merge(t, n, outputs=wrote) for t, n, wrote in asked]))
+    day.run(app, "acct", "personal", later)
+    row = saved(app, later)
+    assert row is not None and [p["outputs"] for p in row.pieces] == [kept for _, _, kept in cases]
+    assert [e["outputs"] for e in body(app, later)["entries"]] == [kept for _, _, kept in cases]
+
 
 def test_pieces_the_model_forgot_stay(app, monkeypatch):
     for n, text in enumerate(("결제 알림", "검색", "문서")):
@@ -247,12 +284,39 @@ def test_pieces_the_model_forgot_stay(app, monkeypatch):
 def test_a_piece_without_evidence_is_dropped(app, monkeypatch):
     say(app, "s1", (at(10), "user", "하나"), (at(10, 5), "assistant", "둘"))
     say(app, "s2", (at(11), "user", "셋"))
-    answer = [piece("모르는 줄", 40, 60), piece("넘친 구간", 2, 900), piece(" ", 1, 1), piece("거꾸로 적은 구간", 2, 1)]
+    answer = [
+        piece("모르는 줄", 40, 60),
+        piece("넘친 구간", 2, 900),
+        piece(" ", 1, 1),
+        piece("\x00", 1, 1),
+        piece("거꾸로 적은 구간", 2, 1),
+    ]
     _answer(app, monkeypatch, "work_pieces", WorkPieces(pieces=answer))
     day.run(app, "acct", "personal", DAY)
     row = saved(app)
-    assert row is not None and [(p["title"], p["session"]) for p in row.pieces] == [("넘친 구간", "s1"), ("거꾸로 적은 구간", "s1")]
-    assert times(row.pieces[0]["blocks"]) == [(at(10, 5), at(10, 5))]  # 한 조각은 한 대화의 줄로만 잰다
+    found = [(p["title"], p["session"], times(p["blocks"])) for p in row.pieces] if row else []
+    assert found == [
+        ("넘친 구간", "s1", [(at(10, 5), at(10, 5))]),
+        ("거꾸로 적은 구간", "s1", [(at(10), at(10, 5))]),
+        ("넘친 구간", "s2", [(at(11), at(11))]),
+    ]
+
+
+def test_a_piece_over_two_conversations_keeps_both(app, monkeypatch):
+    """모델이 한 조각에 두 대화의 줄을 넣어도 어느 쪽 시각도 사라지지 않는다. 두 대화 모두 다 읽은 것으로 남기 때문이다."""
+    say(app, "s1", (at(10), "user", "결제를 고쳐 줘"), (at(10, 5), "assistant", "고쳤습니다"), (at(10, 10), "assistant", "PR #12 병합"))
+    say(app, "s2", (at(15), "user", "마저 해 줘"), (at(15, 20), "assistant", "PR #13 병합"), tool="codex")
+    both = piece("결제를 고쳤다", 1, 5, outputs=["PR #12 병합", "PR #13 병합"], steps=[StepLine(line=5, text="PR #13 병합")])
+    _answer(app, monkeypatch, "work_pieces", WorkPieces(pieces=[both]))
+    day.run(app, "acct", "personal", DAY)
+    row = saved(app)
+    assert row is not None and [(p["session"], p["outputs"], len(p["steps"])) for p in row.pieces] == [
+        ("s1", ["PR #12 병합"], 0),
+        ("s2", ["PR #13 병합"], 1),
+    ]
+    (work,) = body(app)["entries"]  # 하루로 합치면 다시 한 줄이다
+    assert times(work["blocks"]) == [(at(10), at(10, 10)), (at(15), at(15, 20))]
+    assert work["outputs"] == ["PR #12 병합", "PR #13 병합"] and [x["tool"] for x in work["sources"]] == ["claude-code", "codex"]
 
 
 def test_two_works_from_the_same_line_keep_their_own_key(app, monkeypatch):
@@ -489,6 +553,13 @@ def test_a_removed_day_does_not_come_back(app, monkeypatch):
     assert saved(app) is None and saved(app, MONDAY, span="week") is None
 
 
+def test_dropping_a_talk_does_not_bring_back_a_removed_row(app):
+    """버릴 대화만 있는데 그사이 칸을 지워 행이 없어졌으면 새로 만들지 않는다."""
+    with app.db.tx() as s:
+        store.save_pieces(s, "acct", "personal", DAY, {}, {"s1"})
+    assert saved(app) is None
+
+
 def test_an_older_reading_does_not_undo_a_newer_one(app):
     """같은 날을 두 작업자가 함께 만들 때: 더 많이 읽은 쪽의 조각이 남는다."""
     with app.db.tx() as s:
@@ -592,3 +663,12 @@ def test_saving_a_day_asks_for_its_week(app):
     with app.db.tx() as s:
         jobs = [(j.kind, j.payload, j.dedupe_key) for j in s.scalars(select(Job))]
     assert jobs == [("worklog", {"profile": "personal", "week": "2026-12-28"}, "worklog-week:acct:personal:2026-12-28")]
+
+
+def test_a_broken_letter_in_the_answer_is_dropped(app, monkeypatch):
+    """JSONB는 NUL 글자를 담지 못한다. 저장이 실패하면 읽은 대화를 되풀이해 AI에 보낸다."""
+    say(app, "s1", (at(10), "user", "결제 알림을 고쳐 줘"))
+    _answer(app, monkeypatch, "work_pieces", WorkPieces(pieces=[piece("결제\x00 알림을 고쳤다", 1, 1, todos=["배포\x00"])]))
+    _answer(app, monkeypatch, "work_day", WorkDay(summary="고\x00쳤다", entries=[merge("고쳤\x00다", 1)]))
+    day.run(app, "acct", "personal", DAY)
+    assert (body(app)["summary"], body(app)["entries"][0]["title"]) == ("고쳤다", "고쳤다")

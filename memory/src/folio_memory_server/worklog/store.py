@@ -32,10 +32,13 @@ def week_key(account: str, profile: str, week: date) -> str:
     return f"worklog-week:{account}:{profile}:{week.isoformat()}"
 
 
+def key(account: str, profile: str, span: Span, day: date) -> str:
+    return (day_key if span == "day" else week_key)(account, profile, day)
+
+
 def enqueue(s: Session, account: str, profile: str, span: Span, day: date, **when: Any) -> None:
     """하루나 주를 만드는 작업을 넣는다. when은 queue.enqueue의 때 고르기 그대로다."""
-    key = day_key if span == "day" else week_key
-    jobs.enqueue(s, account, "worklog", {"profile": profile, span: day.isoformat()}, key(account, profile, day), **when)
+    jobs.enqueue(s, account, "worklog", {"profile": profile, span: day.isoformat()}, key(account, profile, span, day), **when)
 
 
 def dump_blocks(blocks: list[clock.Block]) -> list[list[str]]:
@@ -84,7 +87,7 @@ def save_pieces(
     read, kept = (w.read, w.pieces) if w else ({}, [])
     fresh = {c: v for c, v in done.items() if v[0] > read.get(c, 0)}  # 같은 날을 함께 만드는 작업자가 더 읽었으면 그쪽이 남는다
     out = {*fresh, *gone}
-    if not out:
+    if not out or (w is None and not fresh):  # 버릴 것만 있는데 행이 없다: 그사이 칸을 지웠다
         return
     if w is None:
         w = Worklog(account=account, profile=profile, span="day", day=day)

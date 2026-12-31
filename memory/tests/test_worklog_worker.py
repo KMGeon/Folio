@@ -155,9 +155,11 @@ def _down(*_):
 
 def _use_up(app) -> None:
     """기다리는 작업이 시도를 다 쓸 때까지 돌린다."""
-    while queued(app):
+    for _ in range(10):
         hurry(app)
-        runner.drain(app)
+        if not runner.drain(app, max_jobs=1):
+            return
+    raise AssertionError("실패한 작업이 끝나지 않는다")
 
 
 def test_failed_days_and_weeks_come_back(app, turn, monkeypatch):
@@ -197,6 +199,42 @@ def _rests(app) -> bool:
     with app.db.raw_tx() as c:
         rows = c.execute("select run_after > now() + interval '55 minutes' as rests from memory_jobs where status = 'queued'").fetchall()
     return [r["rests"] for r in rows] == [True]
+
+
+def test_a_running_day_or_week_is_not_added_again(app, turn, monkeypatch):
+    """작업자가 둘이면 한쪽이 만드는 사이에 다른 쪽이 예약을 돌린다. 그때 또 넣으면 실패한 작업이 새 작업에 자리를 내주고 끝나, 쉬지 않고 AI를 부른다."""
+    say(app, "s1", (at(10), "user", "일"))
+    turn(NEXT)
+    seen = []
+
+    def other_worker_then(answer):
+        def ask(*a):
+            seen.append(runner.schedule(app)["worklog"])
+            return answer(*a)
+
+        return ask
+
+    for name, kind in (("work_pieces", "day"), ("work_week", "week")):
+        with monkeypatch.context() as broken:
+            broken.setattr(app.llm, name, other_worker_then(_down))
+            runner.schedule(app)
+            _use_up(app)
+        last = jobs(app)[-1]
+        assert (last.status, last.attempts, kind in last.payload) == ("failed", 5, True)
+        assert seen == [0] * 5
+        seen.clear()
+        assert runner.schedule(app)["worklog"] == 1 and _rests(app)  # 끝난 뒤에는 쉬는 시간을 두고 다시 넣는다
+        hurry(app)
+        if kind == "day":
+            with monkeypatch.context() as broken:  # 하루가 되고 이어서 주를 만들 차례
+                broken.setattr(app.llm, "work_week", other_worker_then(_down))
+                runner.drain(app)
+            assert titles(app) == ["일"] and seen == [0]
+            seen.clear()
+            with app.db.raw_tx() as c:
+                c.execute("delete from memory_jobs")
+    runner.drain(app)
+    assert body(app, MONDAY, span="week")["summary"] == "한 일 1개를 했다"
 
 
 def test_scheduled_days_wait_until_the_lines_are_in(app, turn):
