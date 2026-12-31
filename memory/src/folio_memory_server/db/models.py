@@ -346,10 +346,19 @@ class Job(Base):
     run_after: Mapped[datetime] = _now()
     locked_at: Mapped[datetime | None]
     locked_by: Mapped[str | None]
-    last_error: Mapped[str | None]
+    last_error: Mapped[str | None]  # 기억 내용이 섞일 수 있다. 화면에는 failure만 보낸다
+    failure: Mapped[str | None]  # 실패한 까닭의 종류 (key_refused · rate_limited · unreachable · other). 0021 전 작업은 비어 있다
     result: Mapped[dict[str, Any] | None]  # 성공한 작업이 한 일 (worker/runner.py). 실패한 작업과 0010 전 작업은 비어 있다
     created_at: Mapped[datetime] = _now()
     finished_at: Mapped[datetime | None]
+
+
+class WorkerSignal(Base):
+    """작업자마다 한 줄: 마지막으로 살아 있다고 알린 때 (worker/presence.py). 점검(admin/checks.py)이 읽는다."""
+
+    __tablename__ = "memory_workers"
+    worker_id: Mapped[str] = mapped_column(primary_key=True)
+    seen_at: Mapped[datetime] = _now()
 
 
 class UsageRow(Base):
