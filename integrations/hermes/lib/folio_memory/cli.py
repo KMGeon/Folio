@@ -14,7 +14,7 @@
   folio-memory brief [--agent A]          브리프 (공용 + 이 에이전트 칸)
   folio-memory brief all                  모든 칸
   folio-memory brief set [SCOPE] < 파일   칸 하나 고치기 (SCOPE 없으면 이 에이전트 칸.
-                                          에이전트 토큰은 자기 칸만. 공용 칸은 드림이 자동으로 고친다)
+                                          이름을 밝힌 요청은 자기 칸만. 공용 칸은 드림이 자동으로 고친다)
   folio-memory profile sync [--agent claude-code|antigravity|kimi]
                                           지금 프로필을 그 AI가 읽는 파일에 쓴다 (세션 시작 훅이 하는 일)
   folio-memory pages / page TYPE SLUG / history TYPE SLUG
@@ -109,7 +109,9 @@ def build_parser() -> argparse.ArgumentParser:
     sa.add_argument("name", nargs="?")
     sa.add_argument("--clear", action="store_true", help="저장된 이름을 지운다")
     st = sub.add_parser("status")
-    st.add_argument("--agent", help="설정 파일에 저장하지 않고 이 이름으로 확인한다. 서버의 주소록에는 올라간다 (잘못 올린 이름은 웹의 우편함에서 끈다)")
+    st.add_argument(
+        "--agent", help="설정 파일에 저장하지 않고 이 이름으로 확인한다. 서버의 주소록에는 올라간다 (잘못 올린 이름은 웹의 우편함에서 끈다)"
+    )
     r = sub.add_parser("remember", aliases=["add"])
     r.add_argument("text")
     r.add_argument("--repo")
