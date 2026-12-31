@@ -1,4 +1,4 @@
-"""1계층(공용 칸 '나 프로필' + 에이전트 칸)을 AI마다 스스로 읽는 자리에 둔다.
+"""브리프(공용 칸 '나 프로필' + 에이전트 칸)을 AI마다 스스로 읽는 자리에 둔다.
 
 | AI | 자리 |
 |---|---|
@@ -14,6 +14,7 @@ Claude Code는 세션 시작 훅이 끝난 뒤 rules와 CLAUDE.md를 읽으므�
 
 from __future__ import annotations
 
+import contextlib
 import os
 import re
 import shutil
@@ -34,24 +35,31 @@ OWN_NOTE = (
     "'이 기기에선 앞으로 X'라고 하면 memory_brief로 읽고 memory_brief_update로 고친다. "
     "공용 칸은 드림이 대화를 보고 자동으로 고친다. 에이전트는 자기 칸만 고친다._"
 )
-INSTALL_NOTE = "# Folio 브리프 (공용 + 이 에이전트 칸, folio-memory가 관리)"
 FILE_AGENTS = ("claude-code", "antigravity", "kimi")  # 스스로 읽는 자리가 있는 AI
 
 
 def path(agent: str) -> Path:
-    """마지막으로 받은 글. 옛 방식(`@경로` 가져오기)이 읽고, 서버가 안 될 때 훅이 꺼내 쓴다."""
+    """마지막으로 받은 글. CLAUDE.md의 `@경로` 줄이 가져오고, 서버가 안 될 때 훅이 꺼내 쓴다."""
     return state_dir() / "brief" / f"{safe_name(agent)}.md"
+
+
+def copies(agent: str, name: str | None) -> list[Path]:
+    """받은 글을 남기는 우리 파일. 마지막 것이 이 이름의 글이다.
+
+    에이전트 이름을 설정했으면 이름마다 따로 둔다: 한 컴퓨터에서 같은 AI를 다른 이름으로 쓰면 에이전트 칸이 다르다.
+    CLAUDE.md가 `@경로`로 가져오는 파일은 이름이 있어도 함께 쓴다."""
+    if not name:
+        return [path(agent)]
+    mine = path(f"{agent}-{name}")
+    return [path(agent), mine] if instruction_files(agent) else [mine]
 
 
 # ── 글 만들기 ──
 def sections(data: dict, agent: str) -> list[tuple[str, str]]:
     """서버 응답 → (제목, 본문). 에이전트 칸 이름은 서버가 정한 에이전트 이름(예: laptop).
 
-    에이전트 칸은 비어 있어도 관리 안내를 넣는다 (에이전트가 채울 수 있게). 예전 서버(USER·MEMORY)도 받는다.
+    에이전트 칸은 비어 있어도 관리 안내를 넣는다 (에이전트가 채울 수 있게).
     모르는 모양은 오류다: 빈 답으로 보면 마지막 글을 지우게 된다."""
-    if isinstance(data, dict) and "shared" not in data and ("USER" in data or "MEMORY" in data):
-        out = [(k, v.strip()) for k, v in data.items() if isinstance(v, str)]
-        return [(t, b) for t, b in out if b]
     if not isinstance(data, dict) or not isinstance(data.get("shared"), str):
         raise ValueError("브리프 응답의 모양이 다릅니다")
     out = []
@@ -75,10 +83,10 @@ def render(data: dict, agent: str) -> str:
     return f"{HEADER}\n\n{text}\n" if text else HEADER + "\n"
 
 
-def last(agent: str) -> str:
-    """마지막으로 받은 글 (머리글 없이). 없으면 빈 글."""
+def last(agent: str, name: str | None = None) -> str:
+    """이 에이전트 이름으로 마지막에 받은 글 (머리글 없이). 없으면 빈 글: 다른 이름의 글을 대신 쓰지 않는다."""
     try:
-        text = path(agent).read_text("utf-8")
+        text = copies(agent, name)[-1].read_text("utf-8")
     except (OSError, ValueError):
         return ""
     text = text.split("\n", 1)[-1].strip()
@@ -127,11 +135,16 @@ def _replace(file: Path, old: bytes | None, new: bytes) -> bool:
     return True
 
 
-def write(agent: str, data: dict) -> Path:
-    """받은 글을 우리 상태 폴더에 남긴다."""
-    p = path(agent)
-    _replace(p, _read(p), render(data, agent).encode())
-    return p
+def write(agent: str, data: dict, name: str | None = None) -> dict[Path, Exception]:
+    """받은 글을 우리 상태 폴더에 남긴다. 못 쓴 파일과 이유를 돌려준다."""
+    failed: dict[Path, Exception] = {}
+    for p in copies(agent, name):
+        try:
+            _replace(p, _read(p), render(data, agent).encode())
+        except (OSError, ValueError) as e:
+            log(f"{agent} brief copy: {type(e).__name__}: {e}")
+            failed[p] = e
+    return failed
 
 
 # ── AI마다 읽는 자리 ──
@@ -168,25 +181,22 @@ def in_place(agent: str) -> bool:
         return False
 
 
-def deliver(agent: str, data: dict) -> tuple[Path | None, bool]:
+def deliver(agent: str, data: dict, name: str | None = None) -> tuple[Path | None, bool]:
     """이 AI가 읽는 자리에 쓴다. (파일, 바뀌었나). 파일이 None이면 훅이 대화에 넣어야 한다.
 
-    쓰면 안 되는 자리면 ValueError나 OSError로 이유를 알리고, 그 파일은 그대로 둔다."""
-    cache, before, failed = path(agent), None, None
-    try:
+    name: 설정한 에이전트 이름. 쓰면 안 되는 자리면 ValueError나 OSError로 이유를 알리고, 그 파일은 그대로 둔다."""
+    cache, before = path(agent), None
+    with contextlib.suppress(OSError, ValueError):
         before = _read(cache)
-        write(agent, data)
-    except (OSError, ValueError) as e:  # 상태 폴더에 못 써도 AI가 읽는 파일에는 쓴다
-        log(f"{agent} brief copy: {type(e).__name__}: {e}")
-        failed = e
+    failed = write(agent, data, name)  # 상태 폴더에 못 써도 AI가 읽는 파일에는 쓴다
     if agent not in FILE_AGENTS:
         return None, False
     file = profile_file(agent)
     if agent == "kimi":
         return file, _write_section(file, body(data, agent))
     if agent == "claude-code" and imported(agent):
-        if failed:  # 이때는 상태 폴더의 글이 AI가 읽는 파일이다
-            raise failed
+        if cache in failed:  # 이때는 상태 폴더의 글이 AI가 읽는 파일이다
+            raise failed[cache]
         if _is_ours(_read(file)):
             file.unlink()
         return cache, _read(cache) != before
@@ -229,7 +239,8 @@ def _write_section(file: Path, text: str) -> bool:
     return _replace(file, old, raw[:head] + section + raw[tail:])
 
 
-# ── Claude Code: CLAUDE.md의 `@경로` 가져오기 (예전 방식) ──
+# ── Claude Code: CLAUDE.md의 `@경로` 가져오기 ──
+# 새로 넣어 주지는 않는다. 이미 넣은 사람에게 같은 글이 두 번 들어가지 않게 알아본다.
 MAX_IMPORT_HOPS = 4  # Claude Code는 가져오기를 네 번까지 따라간다 (2.1.358에서 확인)
 # Claude Code가 가져오기로 보지 않는 곳: 코드 블록, 주석, 한 줄 코드
 _NOT_IMPORTED = re.compile(r"^ {0,3}(```|~~~).*?(?:^ {0,3}\1|\Z)|<!--.*?-->|`[^`\n]*`", re.S | re.M)
@@ -241,10 +252,6 @@ def instruction_files(agent: str) -> list[Path]:
 
     Claude Code는 CLAUDE_CONFIG_DIR가 있으면 그 폴더의 CLAUDE.md만, 없으면 ~/.claude/CLAUDE.md를 읽는다."""
     return [_claude_dir() / "CLAUDE.md"] if agent == "claude-code" else []
-
-
-def import_line(agent: str) -> str:
-    return f"@{path(agent)}"
 
 
 def _imports(file: Path) -> list[Path]:
@@ -278,19 +285,3 @@ def imported(agent: str) -> bool:
                 return True
             todo.append((child, hops + 1))
     return False
-
-
-def install(agent: str, file: Path | None = None) -> tuple[Path, bool]:
-    """유저 지침 파일 끝에 `@브리프 경로` 한 줄을 더한다 (이미 있으면 그대로). (파일, 더했나)."""
-    targets = [file] if file else instruction_files(agent)
-    if not targets:
-        raise ValueError(f"{agent}: 유저 지침 파일에 가져오기를 넣는 방법이 아직 없습니다")
-    target = targets[0]
-    want = import_line(agent).encode()
-    old = _read(target)
-    raw = old or b""
-    if any(line.strip() == want for line in raw.splitlines()):
-        return target, False
-    sep = b"" if not raw or raw.endswith(b"\n\n") else (b"\n" if raw.endswith(b"\n") else b"\n\n")
-    _replace(target, old, raw + sep + INSTALL_NOTE.encode() + b"\n" + want + b"\n")
-    return target, True

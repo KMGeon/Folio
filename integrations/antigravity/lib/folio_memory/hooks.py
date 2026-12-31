@@ -3,7 +3,7 @@
     folio-memory hook <event> --agent claude-code|codex|antigravity|kimi   (stdin: 에이전트가 주는 JSON)
 
 이벤트
-- session-start : 1계층(공용 칸 '나 프로필' + 이 에이전트 칸)을 이 AI가 스스로 읽는 파일에 쓴다 (brief_file.py).
+- session-start : 브리프(공용 칸 '나 프로필' + 이 에이전트 칸)을 이 AI가 스스로 읽는 파일에 쓴다 (brief_file.py).
                   파일로 들어가면 대화에는 넣지 않는다. 그런 파일이 없는 Codex에는 대화에 넣는다.
                   서버가 답하지 않으면 마지막으로 받은 글이 남는다. Kimi는 이 이벤트만 쓴다.
                   우편함의 원하는 판과 맞추고 내 판 보고 (release.py)
@@ -212,9 +212,9 @@ def on_session_start(client: MemoryClient, agent: str, inp: dict) -> str | None:
         context = format_brief(data, agent)
     except (FolioMemoryError, OSError, ValueError) as e:  # 파일은 그대로 두고, 파일이 없는 에이전트에는 마지막 글을 넣는다
         log(f"{agent} brief: {type(e).__name__}: {e}")
-        return None if brief_file.in_place(agent) else _once(agent, inp, _wrap_brief(brief_file.last(agent)))
+        return None if brief_file.in_place(agent) else _once(agent, inp, _wrap_brief(brief_file.last(agent, client.config.agent)))
     try:
-        file, _ = brief_file.deliver(agent, data)
+        file, _ = brief_file.deliver(agent, data, client.config.agent)
         if file:  # 에이전트가 스스로 읽는다 → 같은 글을 두 번 넣지 않는다
             return None
     except (OSError, ValueError) as e:

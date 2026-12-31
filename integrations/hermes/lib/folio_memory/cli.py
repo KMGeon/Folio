@@ -4,19 +4,16 @@
                                           server 주소·키 저장: server_url = 그 주소, url = 그 주소/memory
   folio-memory --url http://127.0.0.1:8890 login  memory에 바로 붙기 (개발용, 우편함 없음)
                                           (키는 표준 입력으로, 화면에 안 찍힘)
-  folio-memory set-server https://<도메인>  옛 설정에 우편함 주소(server_url)만 더함 (키는 그대로)
+  folio-memory set-server https://<도메인>  우편함 주소(server_url)만 더함 (키는 그대로)
   folio-memory set-agent 이름 | --clear   이 기기의 에이전트 이름(우편함 주소·브리프 칸)만 정하거나 지움
   folio-memory status [--agent 이름]      연결과 에이전트 이름 확인 (--agent: 저장하지 않고 그 이름으로 확인)
   folio-memory remember "사실" [--repo R] [--inferred]
                                           기억 하나 저장. 사용자가 직접 한 말로 남긴다 (AI가 정리한 것이면 --inferred)
   folio-memory search "질문" [-k 5]        검색
-  folio-memory brief [--agent A]          1계층 브리프 (공용 + 이 에이전트 칸)
+  folio-memory brief [--agent A]          브리프 (공용 + 이 에이전트 칸)
   folio-memory brief all                  모든 칸
   folio-memory brief set [SCOPE] < 파일   칸 하나 고치기 (SCOPE 없으면 이 에이전트 칸.
                                           에이전트 토큰은 자기 칸만. 공용 칸은 드림이 자동으로 고친다)
-  folio-memory brief install [--agent claude-code] [--file 경로]
-                                          (예전 방식) 유저 CLAUDE.md에 `@브리프 파일` 한 줄을 넣는다. 넣지 않아도
-                                          Claude Code는 rules/folio-profile.md로 읽는다
   folio-memory profile sync [--agent claude-code|antigravity|kimi]
                                           지금 프로필을 그 AI가 읽는 파일에 쓴다 (세션 시작 훅이 하는 일)
   folio-memory pages / page TYPE SLUG / history TYPE SLUG
@@ -76,7 +73,7 @@ def _brief(c: MemoryClient, a) -> None:
             a.json,
             lambda o: [print(f"## {s['scope']} (v{s['version']})\n{s['body'] or '(비어 있음)'}\n") for s in o["scopes"]],
         )
-    elif a.action == "set":
+    else:
         scope = a.scope or c.brief().get("agent")
         if not scope:
             raise SystemExit("에이전트 이름이 없습니다: folio-memory set-agent <이름> 으로 정하거나 folio-memory brief set SCOPE < 파일")
@@ -84,22 +81,11 @@ def _brief(c: MemoryClient, a) -> None:
         if saved["status"] == "stale":
             raise FolioMemoryError(409, "읽은 뒤에 이 칸이 바뀌어 저장하지 않았습니다. 다시 읽고 고쳐 주세요")
         _print(saved, a.json, lambda o: print(f"{scope}: {o['status']} v{o.get('brief_version', '-')}"))
-    else:
-        try:
-            target, added = brief_file.install(plugin, a.file)
-            data = hooks.brief_for(c, plugin)
-            written = brief_file.write(plugin, data)
-            if brief_file.imported(plugin):
-                brief_file.deliver(plugin, data)  # 이제 CLAUDE.md로 읽으니 rules 파일을 치운다
-        except (OSError, ValueError) as e:
-            raise SystemExit(f"오류: {e}") from None
-        out = {"file": str(target), "added": added, "brief": str(written)}
-        _print(out, a.json, lambda o: print(f"{'넣음' if added else '이미 있음'}: {target}\n브리프 파일: {written}"))
 
 
 def _profile_sync(c: MemoryClient, agent: str, as_json: bool) -> None:
     try:
-        file, changed = brief_file.deliver(agent, hooks.brief_for(c, agent))
+        file, changed = brief_file.deliver(agent, hooks.brief_for(c, agent), c.config.agent)
     except (OSError, ValueError) as e:
         raise SystemExit(f"오류: {e}") from None
     out = {"agent": agent, "file": str(file), "changed": changed}
@@ -134,14 +120,11 @@ def build_parser() -> argparse.ArgumentParser:
     s.add_argument("--repo")
     s.add_argument("--type")
     s.add_argument("--evidence", action="store_true")
-    br = sub.add_parser("brief", help="1계층 브리프")
-    br.add_argument("action", nargs="?", default="show", choices=["show", "all", "set", "install"])
+    br = sub.add_parser("brief", help="브리프 (나 프로필과 에이전트 칸)")
+    br.add_argument("action", nargs="?", default="show", choices=["show", "all", "set"])
     br.add_argument("scope", nargs="?", help="set: shared 또는 에이전트 이름")
-    br.add_argument("--agent", help=f"이 칸을 받는다 (기본: 내 에이전트). install: 플러그인 이름 (기본 {DEFAULT_PLUGIN_AGENT})")
+    br.add_argument("--agent", help="이 칸을 받는다 (기본: 내 에이전트)")
     br.add_argument("--base-version", type=int, help="set: 읽은 판 번호 (brief all의 v 뒤 숫자). 그사이 바뀌었으면 저장하지 않는다")
-    br.add_argument(
-        "--file", type=Path, help="install: 가져오기 줄을 넣을 지침 파일 (기본: $CLAUDE_CONFIG_DIR/CLAUDE.md 또는 ~/.claude/CLAUDE.md)"
-    )
     pf = sub.add_parser("profile", help="나 프로필을 AI가 읽는 파일에 쓰기")
     pf.add_argument("action", choices=["sync"])
     pf.add_argument("--agent", default=DEFAULT_PLUGIN_AGENT, choices=brief_file.FILE_AGENTS, help="프로필을 읽을 도구 이름")
@@ -274,7 +257,7 @@ def main(argv: list[str] | None = None) -> int:
 
 
 def _ask_key() -> str:
-    return sys.stdin.readline().strip() if not sys.stdin.isatty() else getpass.getpass("API 키 (화면에 안 보임): ").strip()
+    return sys.stdin.readline().strip() if not sys.stdin.isatty() else getpass.getpass("토큰 (화면에 안 보임): ").strip()
 
 
 def _login(a: argparse.Namespace) -> int:
@@ -359,7 +342,7 @@ def _status(cfg: Config, as_json: bool) -> int:
 
 
 def _set_server(server_url: str) -> int:
-    """옛 설정(url·api_key만 있음)에 server_url을 더한다. 우편함이 답하지 않으면 저장하지 않는다."""
+    """우편함 주소가 없는 설정(--url로 로그인했을 때)에 server_url을 더한다. 우편함이 답하지 않으면 저장하지 않는다."""
     try:
         cfg = load_config(server_url=server_url, tool=TOOL, saved=saved_fields())
     except ValueError as e:

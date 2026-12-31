@@ -1,4 +1,4 @@
-"""1계층(나 프로필 + 에이전트 칸)을 AI마다 전달하기. 모두 임시 HOME에서만 돈다."""
+"""브리프(나 프로필 + 에이전트 칸)을 AI마다 전달하기. 모두 임시 HOME에서만 돈다."""
 
 import io
 import json
@@ -14,8 +14,8 @@ from folio_memory.client import MemoryClient
 from folio_memory.config import Config
 from folio_memory.transport import FolioMemoryError
 
-SHARED = "## 나\n- 맥북을 쓴다\n\n## 선호\n- 표를 좋아한다"
-DATA = {"shared": SHARED, "agent": "macbook", "agent_body": "orca 워크트리", "agent_version": 1}
+SHARED = "## 나\n- 노트북을 쓴다\n\n## 선호\n- 표를 좋아한다"
+DATA = {"shared": SHARED, "agent": "laptop", "agent_body": "작업 폴더는 ~/work", "agent_version": 1}
 EMPTY = {"shared": "", "agent": None, "agent_body": "", "agent_version": 0}
 KIMI = Path(__file__).resolve().parents[3] / "integrations" / "kimi"
 
@@ -32,8 +32,8 @@ def home(tmp_path, monkeypatch):
 
 
 class Server(MemoryClient):
-    def __init__(self, data):
-        super().__init__(config=Config("http://x", "k"))
+    def __init__(self, data, name=None):
+        super().__init__(config=Config("http://x", "k", agent=name))
         self.data = data
 
     def brief(self, agent=None):
@@ -42,10 +42,10 @@ class Server(MemoryClient):
         return self.data
 
 
-def start(agent, data=DATA, source="startup", session="s1", **extra):
+def start(agent, data=DATA, source="startup", session="s1", name=None, **extra):
     """세션 시작 훅을 돌리고, 대화에 들어간 글을 돌려준다 (없으면 None)."""
     ids = {"conversationId": session} if agent == "antigravity" else {"session_id": session, "source": source}
-    out = hooks.run("session-start", agent, json.dumps({**ids, **extra}), Server(data))
+    out = hooks.run("session-start", agent, json.dumps({**ids, **extra}), Server(data, name))
     if agent == "antigravity":
         return out["injectSteps"][0]["systemMessage"]["systemMessage"] if out else None
     return out["hookSpecificOutput"]["additionalContext"] if out else None
@@ -68,7 +68,7 @@ FILE_AGENTS = ["claude-code", "antigravity"]
 def test_rules_file_is_written_and_nothing_goes_to_the_conversation(home, agent):
     assert start(agent) is None
     text = rules(home, agent).read_text()
-    assert SHARED in text and "# macbook 전용\norca 워크트리" in text
+    assert SHARED in text and "# laptop 전용\n작업 폴더는 ~/work" in text
     assert not (home / ".claude" / "CLAUDE.md").exists()
 
 
@@ -82,8 +82,8 @@ def test_every_agent_gets_the_same_text_with_the_notice_on_the_shared_part_only(
         hooks.format_brief(DATA, "hermes"),
     ]
     for text in texts:
-        assert text.count(f"# 공용\n{brief_file.NOTICE}\n\n{SHARED}\n\n# macbook 전용\norca 워크트리") == 1
-        assert text.count(brief_file.NOTICE) == 1 and "이 에이전트의 지침" in text.split("# macbook 전용")[1]
+        assert text.count(f"# 공용\n{brief_file.NOTICE}\n\n{SHARED}\n\n# laptop 전용\n작업 폴더는 ~/work") == 1
+        assert text.count(brief_file.NOTICE) == 1 and "이 에이전트의 지침" in text.split("# laptop 전용")[1]
         assert "드림이 대화를 보고 자동으로 고친다" in text and "웹 /brief에서만" not in text
     assert brief_file.NOTICE not in str(hooks.format_brief({**DATA, "shared": ""}, "hermes"))
 
@@ -102,11 +102,15 @@ def test_claude_config_dir_moves_the_rules_file(home, monkeypatch, tmp_path):
 
 
 # ── CLAUDE.md가 이미 가져오면 그 길만 쓴다 ──
+def import_line():
+    return f"@{brief_file.path('claude-code')}"
+
+
 @pytest.mark.parametrize("line", ["{}", "브리프는 {} 를 본다", "- {}", "참고: {}."])
 def test_existing_import_is_kept_and_the_rules_file_goes_away(home, line):
     start("claude-code")
     md = home / ".claude" / "CLAUDE.md"
-    md.write_text("내 지침\n\n" + line.format(brief_file.import_line("claude-code")) + "\n")
+    md.write_text("내 지침\n\n" + line.format(import_line()) + "\n")
     before = md.read_bytes()
     assert start("claude-code", {**DATA, "shared": "새 글"}) is None
     assert not rules(home, "claude-code").exists() and md.read_bytes() == before
@@ -116,7 +120,7 @@ def test_existing_import_is_kept_and_the_rules_file_goes_away(home, line):
 @pytest.mark.parametrize("text", ["```\n{}\n```", "`{}`", "<!-- {} -->", "<!--\n{}\n-->"])
 def test_a_path_that_claude_does_not_import_still_gets_the_rules_file(home, text):
     (home / ".claude").mkdir()
-    (home / ".claude" / "CLAUDE.md").write_text(text.format(brief_file.import_line("claude-code")))
+    (home / ".claude" / "CLAUDE.md").write_text(text.format(import_line()))
     assert start("claude-code") is None and rules(home, "claude-code").exists()
 
 
@@ -124,7 +128,7 @@ def test_a_path_that_claude_does_not_import_still_gets_the_rules_file(home, text
 def test_import_chain_is_followed_as_far_as_claude_does(home, depth, found):
     (home / ".claude").mkdir()
     chain = [home / ".claude" / "CLAUDE.md", *(home / f"c{i}.md" for i in range(1, depth))]
-    for here, after in zip(chain, [*(f"@{c}" for c in chain[1:]), brief_file.import_line("claude-code")], strict=True):
+    for here, after in zip(chain, [*(f"@{c}" for c in chain[1:]), import_line()], strict=True):
         here.write_text(after)
     assert brief_file.imported("claude-code") is found
 
@@ -133,20 +137,9 @@ def test_users_own_rules_file_survives_an_import(home):
     f = rules(home, "claude-code")
     f.parent.mkdir(parents=True)
     f.write_text("내가 쓴 규칙\n")
-    brief_file.install("claude-code")
-    start("claude-code")
+    (home / ".claude" / "CLAUDE.md").write_text(import_line())
+    assert start("claude-code") is None
     assert f.read_text() == "내가 쓴 규칙\n"
-
-
-def test_brief_install_keeps_line_endings_link_and_mode(home):
-    real = home / "dotfiles.md"
-    real.write_bytes("내 지침\r\n둘째 줄\r\n".encode())
-    real.chmod(0o640)
-    (home / ".claude").mkdir()
-    (home / ".claude" / "CLAUDE.md").symlink_to(real)
-    brief_file.install("claude-code")
-    assert (home / ".claude" / "CLAUDE.md").is_symlink() and real.stat().st_mode & 0o777 == 0o640
-    assert real.read_bytes().startswith("내 지침\r\n둘째 줄\r\n".encode())
 
 
 # ── 사용자의 파일을 지킨다 ──
@@ -176,7 +169,16 @@ def test_link_and_mode_are_kept_and_same_text_is_not_rewritten(home, agent):
 
 
 # ── 서버 오류와 정말 빈 칸 ──
-BROKEN = [DOWN, FolioMemoryError(500, "boom"), None, {}, [], {"detail": "x"}, {"shared": None, "agent": None}]
+BROKEN = [
+    DOWN,
+    FolioMemoryError(500, "boom"),
+    None,
+    {},
+    [],
+    {"detail": "x"},
+    {"USER": "나", "MEMORY": "글"},
+    {"shared": None, "agent": None},
+]
 
 
 @pytest.mark.parametrize("answer", BROKEN)
@@ -196,19 +198,49 @@ def test_codex_gets_the_last_text_when_the_server_fails(answer):
     assert start("codex", answer, session="s2") == first
 
 
+def _own(name):
+    return {"shared": SHARED, "agent": name, "agent_body": f"{name}의 지침", "agent_version": 1}
+
+
+@pytest.mark.parametrize("agent", [*FILE_AGENTS, "codex"])
+def test_two_names_of_one_tool_get_only_their_own_last_text(home, agent):
+    if agent != "codex":  # 사용자가 만든 파일이 있으면 이 AI도 대화로 받는다
+        rules(home, agent).parent.mkdir(parents=True)
+        rules(home, agent).write_text("내가 쓴 규칙\n")
+    first = {name: start(agent, _own(name), name=name) for name in ("laptop", "home-server")}
+    for name, text in first.items():
+        assert f"{name}의 지침" in text and start(agent, DOWN, session="s2", name=name) == text
+    assert start(agent, DOWN, session="s2", name="research-bot") is None  # 받아 둔 글이 없으면 남의 글을 넣지 않는다
+
+
+def test_a_name_does_not_take_the_text_kept_without_one():
+    unnamed = start("codex")
+    assert start("codex", DOWN, session="s2", name="laptop") is None
+    start("codex", _own("laptop"), name="laptop")
+    assert start("codex", DOWN, session="s3") == unnamed  # 이름을 정하지 않은 설치는 전에 받은 글 그대로
+
+
+def test_the_imported_file_is_written_with_a_name_too(home):
+    (home / ".claude").mkdir()
+    (home / ".claude" / "CLAUDE.md").write_text(f"@{brief_file.path('claude-code')}\n")
+    assert start("claude-code", _own("laptop"), name="laptop") is None
+    assert "laptop의 지침" in brief_file.path("claude-code").read_text()
+    assert not rules(home, "claude-code").exists()
+
+
 @pytest.mark.parametrize("agent", FILE_AGENTS)
 def test_a_really_empty_answer_clears_our_file_only(home, agent):
     assert start(agent, EMPTY) is None and not rules(home, agent).exists()
     start(agent)
     assert start(agent, EMPTY) is None  # 링크와 권한을 지키려고 파일은 두고 글만 비운다
-    assert "맥북" not in rules(home, agent).read_text()
+    assert "노트북" not in rules(home, agent).read_text()
 
 
 def test_a_text_kept_by_an_older_plugin_gets_the_notice():
     file = brief_file.path("codex")
     file.parent.mkdir(parents=True)
-    file.write_text(f"{brief_file.HEADER}\n\n## 공용\n옛 글\n\n## macbook 전용\n내 칸\n")
-    assert f"## 공용\n{brief_file.NOTICE}\n\n옛 글\n\n## macbook 전용\n내 칸" in start("codex", DOWN)
+    file.write_text(f"{brief_file.HEADER}\n\n## 공용\n옛 글\n\n## laptop 전용\n내 칸\n")
+    assert f"## 공용\n{brief_file.NOTICE}\n\n옛 글\n\n## laptop 전용\n내 칸" in start("codex", DOWN)
 
 
 # ── 상태 폴더에 못 써도 브리프는 간다 ──
