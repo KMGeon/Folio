@@ -9,6 +9,7 @@ import pytest
 from alembic import command
 from alembic.script import ScriptDirectory
 from psycopg import sql
+from sqlalchemy.exc import ProgrammingError
 
 from folio_memory_server.db import migrate
 from folio_memory_server.db.migrate import alembic_config, ensure_schema
@@ -161,3 +162,51 @@ def test_tool_column_leaves_old_rows_alone(fresh_db):
     assert migrate(url, "memory")
 
     assert rows() == {t: [{**r, "tool": None} for r in old] for t, old in before.items()}
+
+
+def _version(url: str) -> str:
+    with psycopg.connect(url) as c:
+        return c.execute("select version_num from memory.alembic_version").fetchone()[0]
+
+
+def _at(url: str, revision: str) -> None:
+    """기억 하나가 든, 그 판에 머문 DB."""
+    with psycopg.connect(url) as c:
+        ensure_schema(c, "memory")
+    command.upgrade(alembic_config(url, "memory"), revision)
+    with psycopg.connect(url) as c:
+        c.execute(
+            "insert into memory.memory_episodes (account, profile, kind, body, idempotency_key, content_hash) "
+            "values ('a','personal','note','먼저 있던 노트','k1','h')"
+        )
+
+
+def _notes(url: str, schema: str = "memory") -> list[str]:
+    with psycopg.connect(url) as c:
+        return [r[0] for r in c.execute(sql.SQL("select body from {}.memory_episodes").format(sql.Identifier(schema)))]
+
+
+@pytest.mark.parametrize("released", ["0011", "0013"])  # 0.14.0과 0.15.0이 머문 자리
+def test_upgrade_from_a_released_version(fresh_db, released):
+    url = fresh_db()
+    _at(url, released)
+    head = ScriptDirectory.from_config(alembic_config(url, "memory")).get_current_head()
+    assert migrate(url, "memory") == [head]
+    assert _version(url) == head and _notes(url) == ["먼저 있던 노트"]
+
+
+def test_each_migration_is_committed_on_its_own(fresh_db):
+    """뒤의 것이 실패해도 앞의 것은 적용된 채 남고, 까닭을 없애고 다시 돌리면 이어서 끝까지 간다."""
+    url = fresh_db()
+    _at(url, "0013")
+    rule = "alter table memory.memory_pages {} constraint memory_pages_owner_private"
+    with psycopg.connect(url) as c:
+        c.execute(rule.format("drop"))  # 0016이 바꿀 규칙이 없어 거기서 실패한다
+    with pytest.raises(ProgrammingError, match="memory_pages_owner_private"):
+        migrate(url, "memory")
+    assert _version(url) == "0015"
+    with psycopg.connect(url) as c:
+        assert c.execute("select tool from memory.memory_episodes").fetchone() == (None,)  # 0014의 칸이 남아 있다
+        c.execute(rule.format("add") + " check (true)")
+    assert migrate(url, "memory") == [ScriptDirectory.from_config(alembic_config(url, "memory")).get_current_head()]
+    assert _notes(url) == ["먼저 있던 노트"]

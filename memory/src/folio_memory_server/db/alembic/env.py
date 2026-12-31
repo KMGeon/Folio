@@ -35,6 +35,10 @@ def run_migrations_online() -> None:
             include_object=include_object,
             compare_type=compare_type,
             version_table_schema=schema,
+            # 마이그레이션마다 따로 커밋한다. 하나로 묶으면 밀린 것들이 잠근 표를 끝까지 쥐고 있어,
+            # 배포 중에 도는 드림(페이지 → 노트 순서로 잠근다)과 서로 기다리다 한쪽이 실패한다(교착).
+            # 도중에 실패하면 앞의 것은 적용된 채 남고, 다시 돌리면 이어서 올린다.
+            transaction_per_migration=True,
         )
         with context.begin_transaction():
             context.run_migrations()
