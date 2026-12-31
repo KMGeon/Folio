@@ -94,7 +94,7 @@ def for_agent(s: Session, account: str, agent: str | None) -> dict:
 
 
 def can_write(scope: str, *, agent: str | None, admin: bool) -> None:
-    """에이전트 토큰은 자기 칸만, 사람(에이전트 이름 없는 관리자 세션)은 모든 칸."""
+    """에이전트 이름을 밝힌 요청은 자기 칸만, 사람(이름을 밝히지 않은 관리자 세션)은 모든 칸."""
     if agent:
         if scope != agent:
             raise BriefDenied(f"agent {agent} can only edit its own brief scope")

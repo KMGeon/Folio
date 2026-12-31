@@ -80,7 +80,7 @@ def upstream_path(request: Request) -> str | None:
 
 
 def is_ai_settings(rest: str) -> bool:
-    """AI provider keys and models: a person's to change. An admin's agent token carries admin rights
+    """AI provider keys and models: a person's to change. An admin's token carries admin rights
     in memory, so without this any agent could swap the keys or the models."""
     path = re.sub(r"/+", "/", unquote(rest)).lower()
     return path == AI_SETTINGS or path.startswith(AI_SETTINGS + "/")

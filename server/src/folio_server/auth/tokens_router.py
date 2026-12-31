@@ -1,9 +1,9 @@
 import uuid
 from dataclasses import asdict
-from typing import Annotated, Literal
+from typing import Annotated, Literal, Self
 
 from fastapi import APIRouter, Depends, HTTPException, Request, Response
-from pydantic import BaseModel, StringConstraints, field_validator
+from pydantic import BaseModel, StringConstraints, field_validator, model_validator
 
 from folio_server.agents import service as agents
 from folio_server.agents.names import checked_name
@@ -56,6 +56,12 @@ class CreateToken(BaseModel):
             raise ValueError("권한을 하나 이상 골라야 합니다")
         return v
 
+    @model_validator(mode="after")
+    def _only_memory_tokens_are_pinned(self) -> Self:
+        if self.agent and self.scopes is not None and SCOPE_MEMORY not in self.scopes:
+            raise ValueError("작업 보고만 하는 토큰에는 에이전트를 고정할 수 없습니다. 에이전트 이름은 기억과 우편함에서만 씁니다")
+        return self
+
 
 def _public(info: dict) -> dict:
     return {**info, "scopes": list(info["scopes"])}
@@ -97,7 +103,7 @@ async def create_token(body: CreateToken, request: Request, response: Response, 
                 reads_shared=body.reads_shared,
                 inject_briefs=body.inject_briefs,
             )
-            if body.agent and SCOPE_MEMORY in scopes:
+            if body.agent:
                 await agents.pin(s, p.account_id, body.agent)
     except agents.AgentRetired:
         raise HTTPException(status_code=409, detail=f"'{body.agent}'은(는) 꺼 둔 에이전트입니다. 먼저 다시 켜 주세요") from None

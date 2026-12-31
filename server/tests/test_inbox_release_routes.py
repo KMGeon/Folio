@@ -35,7 +35,7 @@ async def test_release_post_then_get_and_no_letters(client, box, sql):  # noqa: 
 
 async def test_release_post_needs_session(client, box):  # noqa: F811
     assert (await client.post("/api/inbox/release", json={"handoff_version": 1})).status_code == 401
-    # 에이전트 토큰으로는 원하는 판을 바꿀 수 없다.
+    # 토큰으로는 원하는 판을 바꿀 수 없다.
     assert (await client.post("/api/inbox/release", json={"handoff_version": 1}, headers=box.h("tok-claude"))).status_code == 401
     assert (await client.post("/api/inbox/release", json={"handoff_version": 0}, headers=box.web)).status_code == 422
     assert (await client.get("/mcp/inbox/release", headers=box.h("tok-noname"))).status_code == 403

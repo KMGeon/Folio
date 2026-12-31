@@ -4,11 +4,10 @@ import type { InboxAgent, InboxMessage, InboxWebhook } from "@/lib/api/inbox";
 
 export function agent(over: Partial<InboxAgent> & { name: string }): InboxAgent {
   return {
-    is_me: over.name === "me",
     role: "",
     receives: "unknown",
     reply_speed: "알 수 없음",
-    token_count: over.name === "me" ? 0 : 1,
+    token_count: 1,
     last_used_at: null,
     unread: 0,
     sent: 0,
@@ -39,7 +38,6 @@ export const HOOK: InboxWebhook = {
 };
 
 export const AGENTS: InboxAgent[] = [
-  agent({ name: "me", unread: 1, sent: 2, received: 1 }),
   agent({ name: "research-bot", unread: 2, sent: 1, received: 3 }),
   agent({ name: "hermes", webhook: HOOK, sent: 1, received: 0 }),
 ];

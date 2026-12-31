@@ -133,9 +133,9 @@ export interface paths {
         };
         /**
          * Brief
-         * @description 에이전트가 세션 시작 때 받는 브리프: 공용 + 자기 칸. agent를 안 주면 키·토큰의 에이전트.
+         * @description 에이전트가 세션 시작 때 받는 브리프: 공용 + 자기 칸. agent를 안 주면 요청이 밝힌 에이전트.
          *
-         *     토큰의 에이전트가 받아 가면 그 이름으로 칸이 생긴다 (memory는 토큰 목록을 모른다). 이름 없는 토큰이 본문 있는 칸을 받아 가면
+         *     이름을 밝힌 요청이 받아 가면 그 이름으로 칸이 생긴다. 이름을 밝히지 않은 요청이 본문 있는 칸을 받아 가면
          *     그 칸도 받아 간 것으로 적어, 드림이 계속 고친다.
          */
         get: operations["brief_api_memory_brief_get"];
@@ -581,6 +581,7 @@ export interface components {
             idempotency_key: string;
             /**
              * Kind
+             * @description event: 직접 남긴 기억 (기본). note: 대화에서 뽑은 것과 같은 노트. 둘 다 드림이 페이지로 정리한다. legacy: 다른 곳에서 한꺼번에 옮겨 넣는 기억. 검색은 되지만 드림과 하루 정리에는 들어가지 않고, 나중에 종류를 바꿀 수 없다.
              * @default event
              */
             kind?: string;

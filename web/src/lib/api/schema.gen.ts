@@ -725,8 +725,6 @@ export interface components {
              * @description The instructions version the agent set itself up from
              */
             handoff_version?: number | null;
-            /** Is Me */
-            is_me: boolean;
             /**
              * Last Seen At
              * @description When a request last came as this agent

@@ -87,7 +87,6 @@ import { HomeView } from "./home-view";
 function agent(over: Partial<InboxAgent>): InboxAgent {
   return {
     name: "research-bot",
-    is_me: false,
     role: "",
     receives: "webhook",
     reply_speed: "",
@@ -177,8 +176,7 @@ beforeEach(() => {
   };
   mocks.agents = {
     agents: [
-      agent({ name: "me", is_me: true, token_count: 0, unread: 1 }),
-      agent({ name: "research-bot", unread: 2 }),
+      agent({ name: "research-bot", unread: 3 }),
       agent({ name: "claude", token_count: 0 }),
     ],
     links: [],

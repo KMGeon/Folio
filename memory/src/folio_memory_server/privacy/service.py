@@ -1,7 +1,7 @@
 """가리기와 지우기. DB 가드는 folio.redact / folio.purge 안에서만 연다.
 
-가리기는 메모 하나에서 시작해 그 글이 옮겨 적힌 곳을 끝까지 따라간다: 메모 → 페이지(합치기·나누기·공용 승격으로
-이어진 페이지까지)와 그 이력 → 드림 실행 요약·카드 → 그 뒤에 쓰인 프로필 줄·브리프·스탠드업, 그리고 메모가 나온 대화 원문.
+가리기는 노트 하나에서 시작해 그 글이 옮겨 적힌 곳을 끝까지 따라간다: 노트 → 페이지(합치기·나누기·공용 승격으로
+이어진 페이지까지)와 그 이력 → 드림 실행 요약·카드 → 그 뒤에 쓰인 프로필 줄·브리프·스탠드업, 그리고 노트가 나온 대화 원문.
 """
 
 from __future__ import annotations
@@ -38,7 +38,7 @@ MAX_SUMMARY = 200  # DB 한도. 짧은 문구를 가리면 글이 길어질 수 
 
 
 def _derived_pages(s: Session, account: str, episode_id: int) -> list[Page]:
-    """메모가 들어간 페이지와, 거기서 글이 옮겨 간 페이지 전부 (합쳐져 없어진 페이지도).
+    """노트가 들어간 페이지와, 거기서 글이 옮겨 간 페이지 전부 (합쳐져 없어진 페이지도).
 
     합치기·승격은 merged_into로, 나누기는 같은 카드로 만든 이력(card_id)으로 이어진다. 근거 표시(marks)는 옮겨 가지 않는다.
     """
@@ -74,14 +74,14 @@ def _mask_rows(s: Session, rows, columns: dict[str, int | None], mask: Callable[
 
 
 def _mask_copies(s: Session, e: Episode, page_ids: list[int], mask: Callable[[str], str]) -> None:
-    """페이지 이력과, 드림이 이 메모를 읽고 쓴 다른 글."""
+    """페이지 이력과, 드림이 이 노트를 읽고 쓴 다른 글."""
     history = list(s.scalars(select(PageHistory).where(PageHistory.page_id.in_(page_ids))))
     _mask_rows(s, history, {"change": None, "previous_current": MAX_CURRENT}, mask)
     marked = s.scalars(select(EpisodeMark.run_id).where(EpisodeMark.episode_id == e.id, EpisodeMark.run_id.is_not(None)))
     run_ids = {*marked, *(h.run_id for h in history if h.run_id)}
     card_ids = {h.card_id for h in history if h.card_id}
     _mask_rows(s, s.scalars(select(Run).where(Run.id.in_(run_ids))), {"summary": None, "error": None}, mask)
-    # 브리프와 스탠드업에는 어느 메모에서 왔는지가 다 남지 않는다. 메모가 들어온 뒤에 쓴 것을 모두 본다
+    # 브리프와 스탠드업에는 어느 노트에서 왔는지가 다 남지 않는다. 노트가 들어온 뒤에 쓴 것을 모두 본다
     written = select(Brief).where(Brief.account == e.account, Brief.approved_at >= e.received_at)
     bodies = list(s.scalars(written))
     _mask_rows(s, bodies, {"body": BRIEF_LIMIT}, mask)
@@ -96,14 +96,14 @@ def _mask_copies(s: Session, e: Episode, page_ids: list[int], mask: Callable[[st
 def _mask_profile(s: Session, e: Episode, mask: Callable[[str], str] | None) -> None:
     """프로필 줄을 가리고, 지금 공용 본문을 남은 줄로 다시 만든다. 브리프(_mask_copies)와 같은 만큼 가려야 다시 만든 본문에 되살아나지 않는다.
 
-    mask가 없으면(메모를 통째로 가림) 이 메모를 근거로 둔 줄을 통째로 가려 내리고, 그 줄이 실린 판과 카드에서도 가린다."""
+    mask가 없으면(노트를 통째로 가림) 이 노트를 근거로 둔 줄을 통째로 가려 내리고, 그 줄이 실린 판과 카드에서도 가린다."""
     linked = ProfileLine.id.in_(select(ProfileEvidence.line_id).where(ProfileEvidence.episode_id == e.id))
     mine = select(ProfileLine).where(ProfileLine.account == e.account)
     if mask:
-        # 이 메모가 근거인 줄, 메모 뒤에 만든 줄, 아직 올라올 수 있는 줄(대기 중인 카드처럼 때와 상관없이)
+        # 이 노트가 근거인 줄, 노트 뒤에 만든 줄, 아직 올라올 수 있는 줄(대기 중인 카드처럼 때와 상관없이)
         may_return = ProfileLine.status.in_(("candidate", "demoted", "removed"))
         rows = list(s.scalars(mine.where(or_(linked, ProfileLine.created_at >= e.received_at, may_return))))
-        # 그리고 메모 뒤에 쓴 공용 판에 실린 줄. 그 판은 _mask_copies가 이미 가렸다
+        # 그리고 노트 뒤에 쓴 공용 판에 실린 줄. 그 판은 _mask_copies가 이미 가렸다
         bodies = s.scalars(select(Brief.body).where(Brief.account == e.account, Brief.scope == SHARED, Brief.approved_at >= e.received_at))
         written = {ln for body in bodies for ln in body.split("\n")}
         rows += [r for r in s.scalars(mine) if f"- {mask(r.body)}" in written]
@@ -135,7 +135,7 @@ def _mask_profile(s: Session, e: Episode, mask: Callable[[str], str] | None) -> 
 
 
 def redact_episode(app, account: str, episode_id: int, phrases: list[str], reason: str) -> dict:
-    """문구를 주면 이 메모에서 옮겨 간 글에서 모두 가린다. 안 주면 메모와, 이 메모를 근거로 둔 프로필 줄만 통째로 가린다."""
+    """문구를 주면 이 노트에서 옮겨 간 글에서 모두 가린다. 안 주면 노트와, 이 노트를 근거로 둔 프로필 줄만 통째로 가린다."""
     phrases = sorted({p for p in phrases if p}, key=len, reverse=True)  # 긴 것부터: 짧은 문구가 긴 문구를 쪼개지 않게
 
     def mask(t: str) -> str:

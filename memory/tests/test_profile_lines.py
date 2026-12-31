@@ -840,7 +840,7 @@ def test_a_line_redacted_while_the_dream_is_thinking_is_not_reworded(app, phrase
 
 
 def test_redact_finds_the_phrase_in_lines_that_came_from_elsewhere(app):
-    """가리는 메모와 근거로 이어지지 않은 줄도, 메모 뒤에 쓴 판에 실렸으면 가린다. 지금 본문은 줄로 다시 만들기 때문이다."""
+    """가리는 노트와 근거로 이어지지 않은 줄도, 노트 뒤에 쓴 판에 실렸으면 가린다. 지금 본문은 줄로 다시 만들기 때문이다."""
     dream_with(app, add("사내 서버는 hunter2", note(app)), add("내려갈 hunter2", note(app)))
     write_shared(app, shared(app)[0] + "\n- 사람이 쓴 hunter2")
     later = note(app, body="hunter2에 배포했다")
@@ -862,7 +862,7 @@ def test_redact_covers_lines_that_may_come_back(app, status):
 
 
 def test_redact_leaves_older_words_alone(app):
-    """메모보다 먼저 쓴 판은 그대로 둔다 (브리프의 규칙). 그 판에만 실린 줄도 같다."""
+    """노트보다 먼저 쓴 판은 그대로 둔다 (브리프의 규칙). 그 판에만 실린 줄도 같다."""
     dream_with(app, add("서울에서 일한다", note(app)))
     eid = note(app, body="서울 출장")
     dream_with(app)

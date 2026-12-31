@@ -95,7 +95,7 @@ describe("paging", () => {
 describe("inboxSignature", () => {
   test("changes when a letter arrives or is read", () => {
     const data = {
-      agents: [{ name: "research-bot", is_me: false, role: "", receives: "unknown" as const, reply_speed: "알 수 없음", token_count: 1, last_used_at: null, unread: 1, sent: 0, received: 1, webhook: null }],
+      agents: [{ name: "research-bot", role: "", receives: "unknown" as const, reply_speed: "알 수 없음", token_count: 1, last_used_at: null, unread: 1, sent: 0, received: 1, webhook: null }],
       links: [],
     };
     const base = inboxSignature(data, 5);

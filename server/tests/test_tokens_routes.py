@@ -151,7 +151,7 @@ async def test_revoke_unknown_uuid_404(client, h):
 
 
 async def test_tokens_endpoints_reject_api_token_401(client, h, sql):
-    """A valid agent token is not a login proof."""
+    """A valid token is not a login proof."""
     created = (await create(client, h)).json()
     raw, token_id = created["token"], created["id"]
     for headers in ({"X-API-Key": raw}, {"Authorization": f"Bearer {raw}"}):

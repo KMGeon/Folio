@@ -37,13 +37,18 @@ describe("AgentPanel", () => {
     expect(screen.getByText("받은 편지").nextSibling).toHaveTextContent("5");
     expect(screen.getByText("웹훅 꺼짐")).toBeInTheDocument();
     expect(screen.getByText("가져감")).toBeInTheDocument();
-    expect(screen.queryByText(/어울리는 안내문/)).not.toBeInTheDocument();
+    expect(screen.queryByText(/추천 안내문/)).not.toBeInTheDocument();
     expect(screen.getByRole("textbox", { name: "웹훅 주소" })).toBeInTheDocument();
   });
 
-  test("an agent whose name points to a way of receiving gets a hint", () => {
+  test("the instructions are a suggestion, and one read off the name alone says so", () => {
     setup("hermes");
-    expect(screen.getByText(/어울리는 안내문/)).toHaveTextContent("웹훅");
+    expect(screen.getByText(/추천 안내문/)).toHaveTextContent("추천 안내문 (이름을 보고 짐작): 웹훅");
+  });
+
+  test("an agent that said its program is not guessed at", () => {
+    setup("laptop", { tool: "hermes" });
+    expect(screen.getByText(/추천 안내문/)).toHaveTextContent("추천 안내문: 웹훅");
   });
 
   test("an agent with a webhook says so", () => {
@@ -59,13 +64,6 @@ describe("AgentPanel", () => {
     expect(props.onHandoff).toHaveBeenCalled();
     await userEvent.click(screen.getByRole("button", { name: "자세히 닫기" }));
     expect(props.onClose).toHaveBeenCalled();
-  });
-
-  test("the user has numbers but no webhook and no letter to itself", () => {
-    setup("me");
-    expect(screen.getByRole("region", { name: "나 자세히" })).toBeInTheDocument();
-    expect(screen.queryByRole("textbox", { name: "웹훅 주소" })).not.toBeInTheDocument();
-    expect(screen.queryByRole("button", { name: "이 에이전트에게 쓰기" })).not.toBeInTheDocument();
   });
 
   test("the role can be edited, with or without a token pinned to the name", () => {
@@ -96,6 +94,11 @@ describe("AgentPanel", () => {
   test("nulls for an agent made ahead of its first request", () => {
     setup("laptop", { token_count: 0, last_seen_at: null, tool: null, last_token: null, retired: false });
     expect(connection()).toEqual({ "마지막 접속": "기록 없음", 도구: "모름", "마지막으로 쓴 토큰": "기록 없음" });
+  });
+
+  test.each(["cli", "mcp"])("%s is how a request was made, not the program: it stays unknown", (tool) => {
+    setup("laptop", { tool });
+    expect(connection()).toMatchObject({ 도구: "모름" });
   });
 
   test("switching off asks first, then posts to the agent's retire address", async () => {

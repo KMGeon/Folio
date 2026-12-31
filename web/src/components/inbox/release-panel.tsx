@@ -12,7 +12,7 @@ import { notify } from "@/components/app/notify";
 import { errorMessage } from "@/components/app/states";
 import { inboxQueryKey, saveRelease, useInboxRelease, type InboxAgent, type InboxRelease } from "@/lib/api/inbox";
 import { HANDOFF_VERSION } from "@/lib/inbox/handoff";
-import { displayName, lastSeen, recipients } from "@/lib/inbox/letters";
+import { lastSeen, recipients } from "@/lib/inbox/letters";
 import { RELEASE_LABELS, releaseState, releaseTarget, type ReleaseState } from "@/lib/inbox/release";
 import { formatRelative } from "@/lib/format";
 import { cn } from "@/lib/utils";
@@ -83,7 +83,7 @@ export function ReleasePanel({
             const plugin = releaseTarget(a) === "plugin";
             return (
               <TableRow key={a.name} className="hover:bg-transparent" data-testid={`release-row-${a.name}`}>
-                <TableCell className={cn(CELL, "font-medium")}>{displayName(a.name)}</TableCell>
+                <TableCell className={cn(CELL, "font-medium")}>{a.name}</TableCell>
                 <TableCell className={cn(CELL, "tabular-nums", !plugin && "text-fg-faint")}>{a.version ?? "—"}</TableCell>
                 <TableCell className={cn(CELL, "tabular-nums", plugin && "text-fg-faint")}>
                   {a.handoff_version ? `v${a.handoff_version}` : plugin ? "—" : "보고 없음"}

@@ -14,7 +14,7 @@ from collections.abc import Callable, Sequence
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from folio_server.agents import repo
-from folio_server.agents.names import BAD_NAME, ME, is_agent_name, is_shaped
+from folio_server.agents.names import BAD_NAME, ME, is_agent_name, is_shaped, retired_text
 from folio_server.agents.repo import AgentRow
 from folio_server.db.engine import Database
 
@@ -87,12 +87,17 @@ class Agents:
         if not pinned and not is_agent_name(name):
             raise AgentRefused(422, BAD_NAME)
         if await self._retired(account_id, name, limited=not pinned):
-            raise AgentRefused(403, f"'{name}'은(는) 꺼 둔 에이전트입니다. folio 웹의 우편함에서 다시 켤 수 있습니다")
+            raise AgentRefused(403, retired_text(name))
         self._maybe_touch(account_id, name, token_id, tool if is_shaped(tool) else None)
         return name
 
-    async def _retired(self, account_id: str, name: str, limited: bool) -> bool:
-        """Whether the agent is switched off. A name not in the table is added."""
+    async def refuse_retired(self, account_id: str, name: str) -> None:
+        """For a caller known by something other than a token: nothing is added or marked as seen."""
+        if await self._retired(account_id, name, add=False):
+            raise AgentRefused(403, retired_text(name))
+
+    async def _retired(self, account_id: str, name: str, *, limited: bool = True, add: bool = True) -> bool:
+        """Whether the agent is switched off. A name not in the table is added, unless `add` is off."""
         key, now = (account_id, name), self._clock()
         known = self._known.get(key)
         if known and now - known[1] < KNOWN_TTL:
@@ -101,6 +106,8 @@ class Agents:
         async with self._db.tx() as s:
             found = await repo.find(s, account_id, name)
             if found is None:
+                if not add:
+                    return False
                 await self._add(s, account_id, name, limited)
                 found = await repo.find(s, account_id, name)
         retired = found is not None and found.retired

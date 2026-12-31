@@ -17,7 +17,7 @@ from folio_server.shared.errors import StoreUnavailable
 
 
 class Box:
-    """One account (owner, admin) with agent tokens, another account with its own research-bot, and the owner's browser."""
+    """One account (owner, admin) with tokens pinned to agents, another account with its own research-bot, and the owner's browser."""
 
     def __init__(self, make, sql):
         self.make, self.sql = make, sql
@@ -185,7 +185,7 @@ async def test_accounts_do_not_see_each_others_letters(client, box):
 
 
 @pytest.mark.parametrize("token", ["tok-noname"])
-async def test_tokens_without_an_agent_name_are_refused(client, box, token):
+async def test_requests_without_an_agent_name_are_refused(client, box, token):
     r = await client.get("/mcp/inbox", headers=box.h(token))
     assert r.status_code == 403
     assert "에이전트 이름" in r.json()["detail"]
@@ -379,7 +379,6 @@ async def test_web_agents_lists_agents_with_counts_and_links_and_no_owner_card(c
     r = await client.get("/api/inbox/agents", headers=box.web)
     data = r.json()
     assert [a["name"] for a in data["agents"]] == ["claude-code", "home-server", "research-bot"]
-    assert not any(a["is_me"] for a in data["agents"])
     bot = next(a for a in data["agents"] if a["name"] == "research-bot")
     assert bot["unread"] == 2 and bot["received"] == 2 and bot["token_count"] == 1
     assert {(link["from"], link["to"], link["count"]) for link in data["links"]} == {
@@ -468,7 +467,7 @@ async def test_receiving_is_guessed_from_how_the_last_letter_was_read(client, bo
     assert by["claude-code"]["receives"] == "pull"
 
 
-async def test_directory_is_per_account_and_needs_an_agent_token(client, box):
+async def test_directory_is_per_account_and_needs_an_agent_name(client, box):
     names = [a["name"] for a in (await client.get("/mcp/inbox/agents", headers=box.h("tok-other"))).json()["agents"]]
     assert names == ["research-bot"]
     assert (await client.get("/mcp/inbox/agents", headers=box.h("tok-noname"))).status_code == 403
