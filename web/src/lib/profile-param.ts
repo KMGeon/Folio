@@ -1,7 +1,7 @@
 import { HOME_PATH } from "./auth-routes";
 
 /** The screens whose numbers and lists are about one profile at a time: `?profile=` in the address picks it. */
-const PROFILE_SCREENS = [HOME_PATH, "/memories", "/pages"];
+const PROFILE_SCREENS = [HOME_PATH, "/done", "/memories", "/pages"];
 
 export const PROFILE_PARAM = "profile";
 
@@ -16,10 +16,11 @@ export function carryProfile(href: string, pathname: string, search: string): st
   return profile ? `${href}?${PROFILE_PARAM}=${encodeURIComponent(profile)}` : href;
 }
 
-/** The query after another profile is picked. A memory opened beside the list belongs to the old one, so it closes. */
+/** The query after another profile is picked. A memory opened beside the list, or work opened in it, belongs to the old one, so it closes. */
 export function searchWithProfile(search: string, profile: string): string {
   const next = new URLSearchParams(search);
   next.delete("id");
+  next.delete("open");
   if (profile) next.set(PROFILE_PARAM, profile);
   else next.delete(PROFILE_PARAM);
   const s = next.toString();

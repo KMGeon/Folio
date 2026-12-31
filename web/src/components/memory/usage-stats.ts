@@ -30,7 +30,7 @@ type Work = "search" | "organize" | "index" | "standup" | "other";
 export const WORKS: { key: Work; label: string; about: string; color: string }[] = [
   { key: "search", label: "검색", about: "물음에 맞는 기억을 찾고 순위를 매깁니다", color: "var(--color-chart-1)" },
   { key: "index", label: "색인", about: "새 기억을 뜻으로 찾을 수 있게 바꿔 둡니다", color: "var(--color-chart-2)" },
-  { key: "organize", label: "정리", about: "대화에서 노트를 뽑고 드림이 페이지로 묶습니다", color: "var(--color-chart-3)" },
+  { key: "organize", label: "정리", about: "대화에서 노트를 뽑아 드림이 페이지로 묶고, 하루의 한 일을 적습니다", color: "var(--color-chart-3)" },
   { key: "standup", label: "스탠드업", about: "홈의 오늘 스탠드업을 씁니다", color: "var(--color-chart-4)" },
   { key: "other", label: "그 밖", about: "AI 연결 확인 등", color: "var(--color-chart-rest)" },
 ];
@@ -41,6 +41,7 @@ const PURPOSE: Record<string, { work: Work; label: string }> = {
   embed: { work: "index", label: "색인" },
   extract: { work: "organize", label: "노트 뽑기" },
   dream: { work: "organize", label: "드림" },
+  worklog: { work: "organize", label: "한 일 정리" },
   standup: { work: "standup", label: "스탠드업" },
   check: { work: "other", label: "연결 확인" },
 };
@@ -81,6 +82,7 @@ export function workSeries(rows: UsageRow[], days: string[], measure: Measure): 
 const JOB_KIND: Record<string, string> = {
   extract: "노트 뽑기",
   dream: "드림",
+  worklog: "한 일 정리",
   reindex: "색인 다시 만들기",
   redact: "가리기",
   purge: "지우기",

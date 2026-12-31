@@ -149,10 +149,10 @@ describe("AppShell", () => {
     expect(within(screen.getByRole("main")).getByText("화면 내용")).toBeInTheDocument();
   });
 
-  test("the rail holds the four areas, each going to its first screen", () => {
+  test("the rail holds the five areas, each going to its first screen", () => {
     state.me = { account_id: "a1", handle: "friend", role: "member", email: null, site: SITE };
     renderShell();
-    expect(railNames()).toEqual(["홈", "에이전트", "우편함", "관리"]);
+    expect(railNames()).toEqual(["홈", "한 일", "에이전트", "우편함", "관리"]);
     expect(rail().getByRole("link", { name: "에이전트" })).toHaveAttribute("href", "/memories");
     expect(rail().getByRole("link", { name: "관리" })).toHaveAttribute("href", "/start");
   });
@@ -218,10 +218,11 @@ describe("AppShell", () => {
     expect(panel("에이전트").queryByRole("link", { name: "드림" })).not.toBeInTheDocument();
   });
 
-  test("홈 and 우편함 have one screen each, so they have no section of their own", () => {
+  test("홈, 한 일 and 우편함 have one screen each, so they have no section of their own", () => {
     state.me = { account_id: "a1", handle: "friend", role: "member", email: null, site: SITE };
     for (const [path, area] of [
       ["/home", "홈"],
+      ["/done", "한 일"],
       ["/inbox", "우편함"],
     ]) {
       state.pathname = path;
@@ -361,6 +362,7 @@ describe("AppShell", () => {
     state.search = "profile=old";
     renderShell();
     expect(panel("에이전트").getByRole("link", { name: "페이지" })).toHaveAttribute("href", "/pages?profile=old");
+    expect(within(screen.getByRole("navigation", { name: "바로 가기" })).getByRole("link", { name: "한 일" })).toHaveAttribute("href", "/done?profile=old");
     expect(panel("에이전트").getByRole("link", { name: "브리프" })).toHaveAttribute("href", "/brief");
     // A profile the list does not hold is still shown, so it can be changed.
     expect(screen.getByRole("combobox", { name: "칸" })).toHaveTextContent("old");

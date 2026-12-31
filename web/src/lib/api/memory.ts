@@ -15,8 +15,8 @@ const BASE = "/memory/api/memory";
 // ---------- shapes ----------
 //
 // Paths, query parameters and request bodies come from memory's OpenAPI document
-// (`memory-schema.gen.ts`, made by `make api-types`). Memory's routes declare no response
-// models yet, so the answer shapes below are still written by hand from its routes; the
+// (`memory-schema.gen.ts`, made by `make api-types`). Most of memory's routes declare no
+// response models yet, so the answer shapes below are still written by hand from its routes; the
 // screen tests check them against what each route returns.
 
 type MemorySchemas = components["schemas"];
@@ -295,6 +295,13 @@ export interface Trend {
   searches_total: number;
 }
 
+/** What was done on one day, or in one week, as the AI wrote it down from the conversations (docs/CONTRACTS.md "한 일"). */
+export type WorklogDay = MemorySchemas["WorklogDay"];
+export type WorklogWeek = MemorySchemas["WorklogWeek"];
+export type WorkEntry = MemorySchemas["WorkEntry"];
+/** Something left to do or decided, with the work it came from. */
+export type WorkPoint = MemorySchemas["WorkPoint"];
+
 // ---------- keys ----------
 
 export const memoryKeys = {
@@ -310,6 +317,8 @@ export const memoryKeys = {
   cards: (status: string) => ["memory", "cards", status] as const,
   standup: (day: string) => ["memory", "standup", day] as const,
   trend: (span: TrendSpan, profile?: string) => ["memory", "trend", span, profile ?? null] as const,
+  worklogDay: (day: string | null, profile?: string) => ["memory", "worklog", "day", day, profile ?? null] as const,
+  worklogWeek: (day: string | null, profile?: string) => ["memory", "worklog", "week", day, profile ?? null] as const,
 };
 
 // ---------- reads ----------
@@ -417,6 +426,35 @@ export function useTrend(span: TrendSpan, profile?: string) {
   });
 }
 
+/** How often a day or a week that is being made is read again. It rests while the tab is hidden. */
+const MAKING_POLL_MS = 3000;
+
+/** One day's work; null is today, by the server's clock (a day turns at four in the morning). */
+export function useWorklogDay(day: string | null, profile?: string, enabled = true) {
+  return useQuery({
+    queryKey: memoryKeys.worklogDay(day, profile),
+    queryFn: ({ signal }) => apiFetch<WorklogDay>(`${BASE}/worklog${buildQuery({ day, profile })}`, { signal }),
+    enabled,
+    // The server may have made it while another screen was open.
+    staleTime: 0,
+    // Today grows, and turns into another day at four in the morning, while the browser tab is left open.
+    refetchOnWindowFocus: day === null,
+    refetchInterval: (query) => (query.state.data?.state.making ? MAKING_POLL_MS : false),
+  });
+}
+
+/** The week that holds `day`, from its Monday; null is this week. */
+export function useWorklogWeek(day: string | null, profile?: string, enabled = true) {
+  return useQuery({
+    queryKey: memoryKeys.worklogWeek(day, profile),
+    queryFn: ({ signal }) => apiFetch<WorklogWeek>(`${BASE}/worklog/week${buildQuery({ day, profile })}`, { signal }),
+    enabled,
+    staleTime: 0,
+    refetchOnWindowFocus: day === null,
+    refetchInterval: (query) => (query.state.data?.making ? MAKING_POLL_MS : false),
+  });
+}
+
 /** AI calls and background jobs of the last `days` days (`GET /api/usage`, memory's `/usage`). */
 export function useUsage(days = 30) {
   return useQuery({
@@ -456,4 +494,9 @@ export function generateStandup(day: string) {
 
 export function saveStandup(day: string, body: StandupBody) {
   return apiFetch<StandupAnswer>(`${BASE}/standup${buildQuery({ day })}`, json("PUT", body));
+}
+
+/** Asks the server to make a day. It answers at once with the day as it stands; reading it again tells when it is done. */
+export function makeWorklog(day: string, profile?: string) {
+  return apiFetch<WorklogDay>(`${BASE}/worklog/generate${buildQuery({ day, profile })}`, { method: "POST" });
 }
