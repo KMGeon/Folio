@@ -40,7 +40,7 @@ MAX_TOP_K = 20
 def profile_for(user_id: str) -> str:
     """Folio profile names are ``[a-z0-9][a-z0-9-]{0,39}``."""
     head = re.sub(r"[^a-z0-9]+", "-", user_id.lower())[:24].strip("-")
-    return f"{head}-{hashlib.sha1(user_id.encode()).hexdigest()[:12]}"
+    return f"{head}-{hashlib.sha256(user_id.encode()).hexdigest()[:12]}"
 
 
 def split_parts(lines: list[str], size: int = PART_CHARS) -> list[str]:
