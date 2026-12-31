@@ -9,10 +9,10 @@
 
 | 이름 | 처음 값 | 뜻 |
 |---|---|---|
-| `FOLIO_TIMEZONE` | 이 컴퓨터의 시간대 | 화면의 시각과 하루의 경계 (예: `Asia/Seoul`) |
+| `FOLIO_TIMEZONE` | 서버 컴퓨터의 시간대. 알아내지 못하면 `UTC` | 화면의 시각, 하루의 경계, 하루 정리가 도는 시각과 예약 작업의 일정 글 (예: `Asia/Seoul`) |
 | `FOLIO_LANGUAGE` | `한국어` | 기억을 쓰는 말 (예: `English`). 화면은 한국어뿐이다 |
 | `FOLIO_OWNER_NAME` | `사용자님` | 에이전트가 나를 부르는 이름. `님`으로 끝나게 적는다 |
-| `FOLIO_HUMAN_DESK` | 없음 | 사람의 허락이 필요한 편지를 대신 받을 에이전트 |
+| `FOLIO_HUMAN_DESK` | 없음 | 사람의 허락이 필요한 편지를 대신 받을 에이전트의 이름 (예: `home-server`) |
 | `MEMORY_WORK_REPO_PATTERNS` | `[]` | `work` [칸](profiles.md)에 넣을 저장소 이름 규칙 |
 | `MEMORY_MIN_SIMILARITY` | 없음 | 재정렬 모델이 없는 서버에서, 뜻이 이만큼 가까운 기억은 낱말이 안 맞아도 [저절로 넣는다](search.md#점수와-저절로-넣는-기준). 0에서 1 사이의 숫자이고, 알맞은 값은 검색용 모델마다 다르다 |
 | `MEMORY_EXTRACT_EVERY_TURNS` | `5` | 대화 중에 이만큼 주고받을 때마다 노트를 뽑는다. 키우면 AI를 덜 부르고, `0`이면 대화가 멈추거나 끝난 뒤에만 뽑는다 |
@@ -20,6 +20,8 @@
 | `MEMORY_DREAM_NOTES_DELAY_SECONDS` | `1800` | 대화에서 나온 노트를 이만큼(초) 모았다가 페이지로 정리한다 |
 
 `FOLIO_HUMAN_DESK`와 `MEMORY_`로 시작하는 위의 값은 `.env`에 줄이 없습니다. 쓰려면 새로 적습니다.
+
+에이전트의 이름은 여기에 적지 않습니다. 에이전트가 있는 컴퓨터에서 [프로그램마다 정합니다](integrations.md#프로그램마다-이름-정하기).
 
 ## 주소와 로그인
 

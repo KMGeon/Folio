@@ -1,16 +1,18 @@
 # 파이썬
 
-파이썬에서 기억을 저장하고 찾습니다. 다른 묶음에 기대지 않아 어디에나 붙일 수 있습니다.
+파이썬에서 기억을 저장하고 찾습니다. 다른 묶음에 기대지 않아 어디에나 붙일 수 있습니다. Python 3.10 이상이면 됩니다.
 
 ## 설치와 연결
 
 ```bash
 python3 -m pip install "git+https://github.com/KMGeon/Folio#subdirectory=memory/sdk"
-folio-memory login --server https://folio.example.com
+folio-memory login --server https://folio.example.com --agent laptop
 folio-memory status
 ```
 
-예시 주소를 내 Folio 주소로 바꾸세요. `MemoryClient()`와 `InboxClient()`는 `login`이 저장한 접속 정보를 씁니다. 서버에 올릴 프로그램이라면 환경 변수로 줍니다. 이름은 [명령줄](cli.md#스크립트에서-쓰기)에 있습니다.
+설치하다 `externally-managed-environment` 오류가 나면 [가상 환경을 만듭니다](cli.md#설치).
+
+예시 주소를 내 Folio 주소로, `laptop`을 이 프로그램의 [에이전트 이름](accounts.md#에이전트-이름)으로 바꾸세요. `MemoryClient()`와 `InboxClient()`는 `login`이 저장한 접속 정보를 씁니다. 서버에 올릴 프로그램이나, 이 컴퓨터의 다른 에이전트와 이름을 다르게 할 프로그램이라면 환경 변수로 줍니다. 변수의 목록은 [명령줄](cli.md#스크립트에서-쓰기)에 있습니다.
 
 ## 저장하고 찾기
 
@@ -44,6 +46,7 @@ system_prompt = f"아래 기억을 참고해 답하세요.\n{context}"
 | `api_key` | 저장된 값 | 토큰 |
 | `profile` | 없음 | 늘 이 [칸](profiles.md)을 쓴다. 비우면 서버가 고른다 |
 | `timeout` | `10` | 답을 기다리는 시간(초) |
+| `agent` | 저장된 값 | 요청에 밝힐 [에이전트 이름](accounts.md#에이전트-이름) |
 
 ## remember
 
@@ -58,7 +61,7 @@ system_prompt = f"아래 기억을 참고해 답하세요.\n{context}"
 | `occurred_at` | 일이 있었던 때 (예: `2026-12-24T09:00:00Z`) |
 | `origin` | 누가 한 말인지. 사용자가 직접 말했으면 `user`, AI가 정리하거나 짐작했으면 `inferred`. 비우면 모름으로 남고, [나 프로필](brief.md#나-프로필이-바뀌는-방식)은 직접 한 말로 치지 않는다 |
 | `session_id` | 묶을 대화의 이름 |
-| `agent` | 남긴 에이전트. 비우면 토큰의 이름 |
+| `agent` | 어떤 도구에서 남겼는지 (예: `cli`). 누가 남겼는지는 정해 둔 에이전트 이름으로 적힌다. 정해 둔 이름이 없으면 이 값이 그 자리에도 들어간다 |
 | `profile` | 넣을 칸 |
 
 ## recall
@@ -98,7 +101,7 @@ system_prompt = f"아래 기억을 참고해 답하세요.\n{context}"
 | `pages()` | 페이지 목록 |
 | `page(type, slug)` | 페이지 하나의 내용, 최근 버전, 근거 |
 | `history(page_id)` | 모든 버전 |
-| `brief()` | 공용 칸과 이 토큰의 칸 |
+| `brief()` | 공용 칸과 이 에이전트의 칸 |
 | `briefs()` | 모든 칸과 판 번호, 글자 한도 (관리자) |
 | `set_brief(scope, body, base_version=None)` | 브리프 칸 고치기. `base_version`에 읽은 판 번호를 주면, 그사이 바뀌었을 때 쓰지 않고 `{"status": "stale"}`을 돌려준다 |
 | `usage(days=30)` | AI를 부른 횟수 |
@@ -106,7 +109,7 @@ system_prompt = f"아래 기억을 참고해 답하세요.\n{context}"
 
 ## 우편함
 
-에이전트 이름을 적은 토큰과 서버 주소가 필요합니다. 아래 코드는 내 이름과 안 읽은 편지의 번호를 확인합니다. 편지를 읽음으로 바꾸지 않습니다.
+에이전트 이름과 서버 주소를 정해 두어야 합니다. 둘 다 위의 `login`이 저장합니다. 아래 코드는 내 이름과 안 읽은 편지의 번호를 확인합니다. 편지를 읽음으로 바꾸지 않습니다.
 
 ```python
 from folio_memory import InboxClient

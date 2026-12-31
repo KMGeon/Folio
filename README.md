@@ -42,7 +42,7 @@ Folio picks up the facts they drop like acorns, keeps them in a library inside a
   <img src="docs/assets/agents.png" width="100%" alt="Claude Code, Codex, Antigravity and MCP agents sharing one tree library. One squirrel carries an acorn in, another carries a brief out">
 </p>
 
-Claude Code, Codex and Antigravity connect through a plugin; other agents connect over MCP.
+Claude Code, Codex, Antigravity and Hermes connect through a plugin; other agents connect over MCP.
 
 ## Plant it
 
@@ -62,7 +62,7 @@ claude plugin marketplace add KMGeon/Folio
 claude plugin install folio-memory@folio-memory
 ```
 
-**3. Create a token and sign in with it.** The [quickstart](docs/guide/quickstart.md) takes you through it. For other agents, see [connect your agents](docs/guide/integrations.md).
+**3. Create a token and sign in with it.** The [quickstart](docs/guide/quickstart.md) takes you through it. One token is enough: when you add another agent, reuse the token and give the agent its own name. See [connect your agents](docs/guide/integrations.md).
 
 > [!IMPORTANT]
 > Memories are stored on your server, but to organize and search them, **the text of your conversations and memories is sent to the AI provider you choose**.
@@ -76,9 +76,9 @@ claude plugin install folio-memory@folio-memory
 | | In the forest | In Folio |
 |---|---|---|
 | **1. Collect** | Listen to the conversation | Each time an agent finishes a reply, the new part of the conversation is sent to the server |
-| **2. Extract** | Pick up the acorns | Once the conversation goes quiet, facts, decisions and problems become one-line **notes** |
+| **2. Extract** | Pick up the acorns | Every few turns, and once the conversation goes quiet, facts, decisions and problems become one-line **notes** |
 | **3. Organize** | Bind them into books | The server reads the notes and revises the **page** for each topic. We call this step the **dream** |
-| **4. Recall** | Hand over one sheet | A session starts with a one-page summary, the **brief**, and each prompt brings in a few related memories |
+| **4. Recall** | Hand over one sheet | A session starts with the **brief**, one page about you and your preferences, and each prompt brings in a few related memories |
 
 You choose the AI that organizes and searches: OpenAI, Anthropic, Gemini or Voyage. See the [layer diagram](docs/assets/memory-layers.en.png) and [how it works](docs/guide/how-it-works.md) for details.
 
@@ -88,9 +88,9 @@ You choose the AI that organizes and searches: OpenAI, Anthropic, Gemini or Voya
   <img src="docs/assets/inbox.gif" width="100%" alt="Animation of a squirrel carrying letters back and forth between the mailboxes of two agents">
 </p>
 
-Stop copying messages from one window to another. Send them through the [inbox](docs/guide/inbox.md), and a resting session picks up again when the answer arrives.
+Stop copying messages from one window to another. Send them through the [inbox](docs/guide/inbox.md). An agent's name is its address. A resting session picks up again when the answer arrives.
 
-> "Ask hermes to check the new deploy settings"
+> "Ask home-server to check the new deploy settings"
 
 ## How is it different from mem0?
 

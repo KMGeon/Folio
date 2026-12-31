@@ -23,6 +23,7 @@ Folio는 누구나 내려받아 자기 서버에 띄우는 공개 저장소다. 
 | 경계 | 지켜야 할 규칙 | 위치 |
 |---|---|---|
 | 바깥 → `/memory/*` | 호출자가 보낸 `X-Folio-*`, `Authorization`, `X-API-Key`, `Cookie` 헤더를 **전부 제거**한 뒤, `server`가 검증한 `Principal`로 새 `X-Folio-*` 헤더를 붙여 보낸다 | `server/src/folio_server/memory_gateway/` |
+| 요청의 에이전트 이름 | 토큰은 인증만 한다. 호출자가 밝힌 `X-Agent-Id`는 `server`가 토큰의 고정된 이름, 에이전트 표(`app.agents`)와 맞춰 본 뒤 `Principal.agent`로 정한다. `memory`로는 정한 이름만 `X-Folio-Agent`로 보낸다 | `server/src/folio_server/auth/` |
 | `server` → `memory` | `X-Folio-Service-Key`가 `MEMORY_SERVICE_KEY`와 상수 시간 비교로 일치할 때만 `X-Folio-*` 헤더를 신뢰한다. 키 없이 온 `X-Folio-*`는 무시. `memory`는 바깥 포트를 열지 않는다 | `memory/src/folio_memory_server/admin/auth.py` |
 | AI 설정 경로 (`/api/memory/ai*`) | **관리자가 로그인한 브라우저 세션**에만 연다. 관리자 계정의 에이전트 API 토큰도 403으로 막는다 | `server/src/folio_server/memory_gateway/` |
 | 브라우저 쿠키 상태 변경 | 쿠키(`folio_session`) 인증으로 오는 `POST`/`PUT`/`PATCH`/`DELETE`는 `Origin` 헤더가 `FOLIO_PUBLIC_URL`과 일치해야 한다 | `server/src/folio_server/auth/deps.py` |

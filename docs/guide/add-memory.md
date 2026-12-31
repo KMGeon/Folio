@@ -45,6 +45,8 @@ curl -X POST https://folio.example.com/memory/api/memory/episodes \
 
 `idempotency_key`는 중복을 막는 이름입니다. 같은 키로 다시 보내면 `created`가 `false`로 옵니다.
 
+누가 남긴 기억인지 적으려면 머리글 `X-Agent-Id: <에이전트 이름>`을 더합니다. 꼭 필요하지는 않습니다.
+
 ## 지난 대화 올리기
 
 플러그인을 붙이기 전의 대화 기록 파일도 올릴 수 있습니다. Claude Code, Codex, Antigravity의 기록을 읽습니다.

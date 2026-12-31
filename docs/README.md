@@ -41,7 +41,7 @@
 
 | 문서 | 내용 |
 |---|---|
-| [회사와 집 컴퓨터에서 같이 쓰기](guide/cookbook-two-computers.md) | 토큰, 칸, 브리프 나누기 |
+| [회사와 집 컴퓨터에서 같이 쓰기](guide/cookbook-two-computers.md) | 에이전트 이름, 칸, 브리프 나누기 |
 | [가지고 있던 메모 옮기기](guide/cookbook-import-notes.md) | 마크다운 폴더 넣기 |
 | [내 챗봇에 기억 붙이기](guide/cookbook-chatbot.md) | 파이썬 전체 코드 |
 | [매일 도는 스크립트의 결과 남기기](guide/cookbook-daily-script.md) | 셸과 파이썬 |
@@ -54,7 +54,7 @@
 | [셀프호스트 안내](../selfhost/README.md) | 설치, 업데이트, 백업, 도메인 |
 | [AI 모델 고르기](guide/ai-models.md) | 회사, 키, 모델 |
 | [서버 설정값](guide/configuration.md) | `.env` 전체 |
-| [계정과 토큰](guide/accounts.md) | 권한, 토큰, 비밀번호 |
+| [계정과 토큰](guide/accounts.md) | 권한, 토큰, 에이전트 이름, 비밀번호 |
 | [보안과 개인정보](guide/security.md) | 글이 가는 곳, 비밀값, 접근 권한 |
 | [문제 해결](guide/troubleshooting.md) | 증상별로 확인할 것 |
 

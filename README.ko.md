@@ -42,7 +42,7 @@ Folio는 대화에서 떨어진 사실을 도토리처럼 주워 나무 도서�
   <img src="docs/assets/agents.png" width="100%" alt="Claude Code, Codex, Antigravity, MCP 에이전트가 나무 도서관 하나를 함께 쓰는 그림. 다람쥐가 도토리를 들여오고 브리프를 내간다">
 </p>
 
-Claude Code, Codex, Antigravity는 플러그인으로, 다른 에이전트는 MCP로 붙입니다.
+Claude Code, Codex, Antigravity, Hermes는 플러그인으로, 다른 에이전트는 MCP로 붙입니다.
 
 ## 심기
 
@@ -62,7 +62,7 @@ claude plugin marketplace add KMGeon/Folio
 claude plugin install folio-memory@folio-memory
 ```
 
-**3. 토큰을 만들어 로그인합니다.** 방법은 [빠른 시작](docs/guide/quickstart.md)에 이어집니다. 다른 에이전트는 [에이전트 붙이기](docs/guide/integrations.md)를 보세요.
+**3. 토큰을 만들어 로그인합니다.** 방법은 [빠른 시작](docs/guide/quickstart.md)에 이어집니다. 토큰은 하나면 됩니다. 에이전트를 더 붙일 때는 같은 토큰을 쓰고 이름만 다르게 정합니다. 방법은 [에이전트 붙이기](docs/guide/integrations.md)를 보세요.
 
 > [!IMPORTANT]
 > 기억은 내 서버에 저장되지만, 정리와 검색을 위해 **대화와 기억의 글이 내가 고른 AI 회사로 전송됩니다**.
@@ -76,11 +76,11 @@ claude plugin install folio-memory@folio-memory
 | | 숲에서 | Folio에서 |
 |---|---|---|
 | **1. 모으기** | 대화를 듣습니다 | 에이전트의 대답이 끝날 때마다 새 대화를 서버에 올립니다 |
-| **2. 뽑기** | 도토리를 줍습니다 | 대화가 멈추면 사실, 결정, 문제를 한 줄짜리 **노트**로 뽑습니다 |
+| **2. 뽑기** | 도토리를 줍습니다 | 몇 번 주고받을 때마다, 그리고 대화가 멈추면 사실, 결정, 문제를 한 줄짜리 **노트**로 뽑습니다 |
 | **3. 정리하기** | 책으로 엮습니다 | 노트를 읽어 주제별 **페이지**를 고칩니다. 이 작업을 **드림**이라고 부릅니다 |
-| **4. 꺼내기** | 한 장을 건넵니다 | 세션을 열 때는 한 장 요약인 **브리프**를, 질문할 때는 관련 기억 몇 개만 넣습니다 |
+| **4. 꺼내기** | 한 장을 건넵니다 | 세션을 열 때는 나와 내 선호를 담은 한 장인 **브리프**를, 질문할 때는 관련 기억 몇 개만 넣습니다 |
 
-정리와 검색에 쓰는 AI는 OpenAI, Anthropic, Gemini, Voyage 가운데 고릅니다. 자세한 구조는 [동작 원리](docs/guide/how-it-works.md)에 있습니다.
+정리와 검색에 쓰는 AI는 OpenAI, Anthropic, Gemini, Voyage 가운데 고릅니다. 자세한 구조는 [층 그림](docs/assets/memory-layers.png)과 [동작 원리](docs/guide/how-it-works.md)에 있습니다.
 
 ## 에이전트끼리 편지도 보냅니다
 
@@ -88,9 +88,9 @@ claude plugin install folio-memory@folio-memory
   <img src="docs/assets/inbox.gif" width="100%" alt="두 에이전트의 우편함 사이를 다람쥐가 편지를 들고 오가는 움직이는 그림">
 </p>
 
-복사해서 나르던 내용을 [우편함](docs/guide/inbox.md)으로 보냅니다. 답장이 오면 쉬던 세션이 이어서 일합니다.
+복사해서 나르던 내용을 [우편함](docs/guide/inbox.md)으로 보냅니다. 에이전트의 이름이 곧 주소입니다. 답장이 오면 쉬던 세션이 이어서 일합니다.
 
-> "hermes한테 배포 설정 바뀐 거 확인해 달라고 보내줘"
+> "home-server한테 배포 설정 바뀐 거 확인해 달라고 보내줘"
 
 ## mem0와 무엇이 다른가
 

@@ -28,7 +28,7 @@
      └────────────────────────┘
 ```
 
-- 외부 BaaS(예: Supabase) 없이 PostgreSQL 한 대로 셀프호스트한다.
+- 바깥 데이터베이스 서비스 없이 PostgreSQL 한 대로 셀프호스트한다.
 - 설치별 비밀값은 설치한 컴퓨터의 `selfhost/.env` 한 곳에 두고, AI 회사 키는 웹 설정 화면에서 암호화해 DB에 저장한다.
 
 ## 2. 저장소 배치와 패키지 분리
@@ -45,7 +45,7 @@ Folio/
 │   ├── sdk/           패키지 folio-memory (표준 라이브러리 전용 클라이언트·CLI·훅·가리기)
 │   └── tests/
 ├── web/               Next.js 화면 (공개 화면 + 로그인 관리 화면)
-├── integrations/      claude-code · codex · antigravity · hermes (lib/ = memory/sdk 복사본, sync.py로 맞춤)
+├── integrations/      claude-code · codex · antigravity · hermes · kimi (lib/ = memory/sdk 복사본, sync.py로 맞춤)
 ├── docs/              최상위 = 개발·AI 문서(ARCHITECTURE·CONTRACTS·DESIGN·agents-md-refs), guide/ = 공개 사용자 문서
 ├── selfhost/          설치 묶음: compose · Caddy · db/init.sh · setup.sh (릴리스마다 folio-selfhost.tar.gz)
 ├── bench/             LoCoMo 벤치마크 측정
@@ -77,19 +77,18 @@ Folio/
 | `auth/` | Google 로그인(code+PKCE), 아이디·비밀번호 로그인(Argon2id + 시도 제한), 쿠키 세션, API 토큰, 권한, `/api/me`, `/api/tokens` |
 | `accounts/` | 계정 목록, 추가, 비밀번호 재설정, 정지, 마스터 지정 |
 | `memory_gateway/` | `/memory/{path}` → memory 1:1 전달, 외부 `X-Folio-*` 제거 및 검증된 서비스 헤더 부착, `/api/memory/ai*` 브라우저 관리자 전용 잠금 |
-| `inbox/` | 에이전트 우편함 (`/mcp/inbox*`, `/api/inbox/*`, 웹훅) |
+| `inbox/` | 에이전트 표와 우편함 (`/mcp/inbox*`, `/api/inbox/*`, 웹훅) |
 | `jobs/` | 예약 작업 목록·감시·알림·장비 타이머 파일 생성 |
 | `usage/` | 사용량 (`/api/usage` → memory `/api/memory/usage`) |
 | `mcp/` | 클라우드 커넥터 MCP (`/mcp/connector`) |
-| `mem0_compat/` | 없앨 예정. 옛 mem0ai 클라이언트용 호환 경로 4개와 호출 계수 |
 
-서재(`library/`)는 없앴다. 표 `app.library_docs`는 이미 돌고 있는 서버의 글을 지키려고 남겨 두고 읽는 코드는 없다.
+표 `library_docs`, `mem0_events`, `mem0_compat_calls`는 없앤 기능의 것이다. 이미 돌고 있는 서버의 자료를 지키려고 남겼고 읽는 코드는 없다.
 
 ### 2.3 `memory` 기능 영역
 
 | 폴더 | 하는 일 |
 |---|---|
-| `ingest/` | 세션 원문 줄·에피소드 받기(덧붙이기만), 색인 조각, mem0 가져오기 |
+| `ingest/` | 세션 원문 줄·에피소드 받기(덧붙이기만), 색인 조각 |
 | `extract/` | 세션 원문에서 기억 노트 추출. 대화 중에도 5번 주고받을 때마다 뽑는다 |
 | `search/` | 벡터(HNSW) + 낱말(`pg_bigm`) + RRF + 재정렬, 재색인 |
 | `pages/` | 주제 페이지·브리프·드림·승인 카드·프로필 결정 |
@@ -115,12 +114,41 @@ Folio/
 
 | 누가 | 무엇으로 | 어디서 확인 |
 |---|---|---|
-| 사람 | Google 로그인(Google 키 설정 시) 또는 아이디·비밀번호 → 쿠키 `folio_session` (`HttpOnly; SameSite=Lax`, https면 `Secure`) | `server/auth/` |
-| 에이전트 · 플러그인 · MCP | `Authorization: Bearer` 또는 `X-API-Key` API 토큰 (sha256 해시 저장, 선택적 프로필 잠금) | `server/auth/` |
-| `server` → `memory` | `X-Folio-Service-Key` + `X-Folio-Account` / `X-Folio-Profile-Lock` 등 | `memory/admin/` |
+| 사람 | Google 로그인(Google 키 설정 시) 또는 아이디·비밀번호 → 쿠키 `folio_session` (`HttpOnly; SameSite=Lax`, https면 `Secure`) | `server/src/folio_server/auth/` |
+| 에이전트 · 플러그인 · MCP | `Authorization: Bearer` 또는 `X-API-Key` API 토큰 (sha256 해시 저장, 선택적 프로필 잠금). 어느 에이전트인지는 `X-Agent-Id`로 밝힌다 | `server/src/folio_server/auth/` |
+| `server` → `memory` | `X-Folio-Service-Key` + `X-Folio-Account` / `X-Folio-Profile-Lock` / `X-Folio-Agent` 등 | `memory/src/folio_memory_server/admin/` |
 
 - Google 로그인 허용 이메일은 `.env`의 `FOLIO_ALLOWED_EMAILS`에 두고, 계정은 Google 고유번호(`sub`)로 잇는다.
 - `memory`는 서비스 키가 상수 시간 비교로 맞을 때만 `X-Folio-*` 헤더를 믿으며, 바깥 포트를 열지 않는다.
+
+### 4.1 토큰과 에이전트
+
+**토큰은 인증만 한다. 에이전트는 요청이 밝히는 이름이고, server의 에이전트 표(`app.agents`)가 기준이다.**
+
+```mermaid
+flowchart LR
+  T[토큰<br/>어느 계정인가 · 무엇을 할 수 있나] --> S{server}
+  A[X-Agent-Id<br/>누가 하는 일인가] --> S
+  S <--> R[(app.agents<br/>이름 · 도구 · 마지막 접속 · 꺼짐)]
+  S --> I[우편함 주소]
+  S --> B[브리프 칸]
+  S --> M[기억의 꼬리표]
+```
+
+| | 토큰 | 에이전트 |
+|---|---|---|
+| 무엇 | 비밀값 | 이름. 비밀이 아니다 |
+| 가지는 것 | 권한, 프로필 잠금, 공용 읽기, 브리프 받기 | 우편함, 브리프 칸, 기억의 꼬리표 |
+| 몇 개 | 하나를 여러 에이전트가 함께 쓸 수 있다 | 일하는 프로그램이나 기기마다 하나 |
+| 없애기 | 폐기 | 끄기. 표의 줄과 편지, 기억은 남는다 |
+
+- **까닭**: 에이전트를 늘릴 때마다 비밀값을 만들고 옮기지 않게 한다. 우편함, 브리프 칸, 기억이 표 하나의 같은 이름을 가리킨다.
+- **등록 단계가 없다**: 처음 보는 이름을 밝히면 표에 올라간다.
+- **고정은 선택 잠금이다**: 토큰에 이름을 고정하면 그 이름으로만 쓸 수 있다. 요청이 이름표를 보내고 토큰의 값이 그것을 잠그는 방식은 프로필과 같다.
+- **계정이 보안 경계다**: 고정하지 않은 토큰은 그 계정의 어떤 이름이든 밝힐 수 있다. 에이전트 이름은 같은 계정 안의 일을 나누는 표시이지 서로를 막는 벽이 아니다.
+- **이름은 바꾸지 않는다**: 편지, 브리프 칸, 기억이 그 글자를 가리키기 때문이다.
+
+정하는 규칙과 오류 번호는 [`CONTRACTS.md`](CONTRACTS.md) 4장에 있다.
 
 ## 5. 기술 스택
 
@@ -138,12 +166,13 @@ Folio/
 ```
 database "folio"
 ├── schema app      DB 계정 folio_server
-│   accounts · roles · api_tokens · login_sessions · login_attempts · inbox_* · jobs_* · mem0_compat_calls · library_docs(안 씀) · alembic_version
+│   accounts · api_tokens · agents · login_sessions · login_states · login_attempts · inbox_* · job_runs · job_states · job_hosts ·
+│   library_docs · mem0_events · mem0_compat_calls (셋은 안 씀) · alembic_version
 └── schema memory   DB 계정 folio_memory
-    memory_raw_lines · memory_session_extracts · memory_episodes · memory_chunks · memory_episode_marks ·
+    memory_keys · memory_raw_lines · memory_session_extracts · memory_episodes · memory_chunks · memory_episode_marks ·
     memory_pages · memory_page_history · memory_briefs · memory_brief_agents ·
     memory_profile_lines · memory_profile_evidence · memory_cards ·
-    memory_dream_runs · memory_jobs · memory_metering · memory_standups · memory_ai_settings · memory_ai_keys · alembic_version
+    memory_runs · memory_jobs · memory_usage · memory_standups · memory_ai_settings · memory_ai_keys · alembic_version
 ```
 
 ## 7. 비밀값 · 실행 환경

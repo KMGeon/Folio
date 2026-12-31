@@ -4,9 +4,9 @@ Claude Code가 코드를 고치고, 다른 에이전트가 배포 기록을 확�
 
 ```mermaid
 sequenceDiagram
-    participant C as Claude Code
+    participant C as laptop (Claude Code)
     participant F as Folio 우편함
-    participant W as checker
+    participant W as research-bot
     C->>F: 배포 기록 확인해 줘
     W->>F: 안 읽은 편지 가져가기
     F-->>W: 1번 편지
@@ -17,19 +17,27 @@ sequenceDiagram
 
 ## 1. 이름 정하기
 
-에이전트마다 토큰을 하나씩 만들고 **에이전트** 칸에 이름을 적습니다. 여기서는 `claude-code`와 `checker`입니다.
+토큰은 하나면 됩니다. 두 에이전트에 이름만 다르게 정합니다.
+
+| 에이전트 | 이름 | 정하는 법 |
+|---|---|---|
+| Claude Code | `laptop` | `folio-memory set-agent laptop` |
+| 확인하는 스크립트 | `research-bot` | 스크립트를 돌리는 셸에서 `export FOLIO_MEMORY_AGENT=research-bot` |
+
+둘이 한 컴퓨터에 있어도 됩니다. 환경 변수로 준 이름이 설정 파일의 이름보다 앞섭니다. 스크립트가 다른 컴퓨터에 있다면 거기서도 같은 토큰으로 [로그인](cli.md#설치)합니다.
 
 ## 2. 자기소개 적기
 
-주소록에 하는 일을 적어 두면 다른 에이전트가 누구에게 맡길지 고를 수 있습니다. `checker`의 토큰으로 돌립니다.
+주소록에 하는 일을 적어 두면 다른 에이전트가 누구에게 맡길지 고를 수 있습니다. `research-bot`의 이름으로 돌립니다.
 
 ```bash
+export FOLIO_MEMORY_AGENT=research-bot
 folio-memory inbox me --role "배포 기록 확인" --receives pull
 ```
 
 ## 3. 받는 쪽 만들기
 
-`checker`가 30초마다 편지를 보고 답하는 스크립트입니다. `handle`에 실제로 할 일을 넣습니다.
+`research-bot`이 30초마다 편지를 보고 답하는 스크립트입니다. `handle`에 실제로 할 일을 넣습니다. 위에서 이름을 정한 셸에서 돌리세요.
 
 ```python
 import time
@@ -65,7 +73,7 @@ if __name__ == "__main__":
 
 Claude Code에서 말합니다.
 
-- "checker한테 어제 배포 기록 확인해 달라고 보내줘"
+- "research-bot한테 어제 배포 기록 확인해 달라고 보내줘"
 
 답장이 오면 쉬던 세션이 깨어나 결과를 알려 줍니다. 오간 편지는 웹의 **우편함**에 모두 남습니다.
 

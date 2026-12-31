@@ -42,7 +42,7 @@ Folio は会話からこぼれた事実をどんぐりのように拾って木�
   <img src="docs/assets/agents.png" width="100%" alt="Claude Code、Codex、Antigravity、MCP のエージェントが1本の木の図書館を一緒に使う絵。リスがどんぐりを運び入れ、ブリーフを運び出す">
 </p>
 
-Claude Code、Codex、Antigravity はプラグインで、ほかのエージェントは MCP でつなぎます。
+Claude Code、Codex、Antigravity、Hermes はプラグインで、ほかのエージェントは MCP でつなぎます。
 
 ## 植える
 
@@ -62,7 +62,7 @@ claude plugin marketplace add KMGeon/Folio
 claude plugin install folio-memory@folio-memory
 ```
 
-**3. トークンを作ってログインします。** 手順は[クイックスタート](docs/guide/quickstart.md)に続きます。ほかのエージェントは[エージェントをつなぐ](docs/guide/integrations.md)をご覧ください。
+**3. トークンを作ってログインします。** 手順は[クイックスタート](docs/guide/quickstart.md)に続きます。トークンは1つで足ります。エージェントを増やすときは、同じトークンを使い、名前だけを変えます。やり方は[エージェントをつなぐ](docs/guide/integrations.md)をご覧ください。
 
 > [!IMPORTANT]
 > 記憶は自分のサーバーに保存されますが、整理と検索のために**会話と記憶の文章は、選んだ AI の提供会社へ送信されます**。
@@ -76,9 +76,9 @@ claude plugin install folio-memory@folio-memory
 | | 森では | Folio では |
 |---|---|---|
 | **1. 集める** | 会話を聞く | エージェントの返答が終わるたびに、新しい会話をサーバーへ送ります |
-| **2. 抜き出す** | どんぐりを拾う | 会話が止まると、事実・決定・問題を1行の**ノート**として抜き出します |
+| **2. 抜き出す** | どんぐりを拾う | 数往復ごとに、また会話が止まると、事実・決定・問題を1行の**ノート**として抜き出します |
 | **3. 整理する** | 本に綴じる | ノートを読み、テーマ別の**ページ**を直します。この作業を**ドリーム**と呼びます |
-| **4. 取り出す** | 1枚を手渡す | セッション開始時には1枚の要約である**ブリーフ**を、質問のたびに関連する記憶を数件だけ渡します |
+| **4. 取り出す** | 1枚を手渡す | セッション開始時には自分と好みをまとめた1枚の**ブリーフ**を、質問のたびに関連する記憶を数件だけ渡します |
 
 整理と検索に使う AI は、OpenAI、Anthropic、Gemini、Voyage から選びます。詳しくは[階層の図](docs/assets/memory-layers.ja.png)と[仕組みの文書](docs/guide/how-it-works.md)をご覧ください。
 
@@ -88,9 +88,9 @@ claude plugin install folio-memory@folio-memory
   <img src="docs/assets/inbox.gif" width="100%" alt="2つのエージェントの郵便受けの間を、リスが手紙を持って行き来するアニメーション">
 </p>
 
-コピーして運んでいた内容を[受信箱](docs/guide/inbox.md)で送ります。返事が届くと、休んでいたセッションが続きを始めます。
+コピーして運んでいた内容を[受信箱](docs/guide/inbox.md)で送ります。エージェントの名前がそのまま宛先です。返事が届くと、休んでいたセッションが続きを始めます。
 
-> 「hermes に、変わったデプロイ設定を確認してと送って」
+> 「home-server に、変わったデプロイ設定を確認してと送って」
 
 ## mem0 と何が違うのか
 

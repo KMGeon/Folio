@@ -13,7 +13,7 @@
 
 ## 2. memory 서비스 인증 (server → memory)
 
-- 기존 방식(`X-API-Key` / `Authorization: Bearer` = memory_keys, 관리자 키)은 개발·이전용으로 남긴다.
+- 직접 붙는 방식(`X-API-Key` / `Authorization: Bearer` = memory_keys, 관리자 키)은 memory만 따로 띄울 때와 시험에 쓴다.
 - 서비스 방식: 머리글 `X-Folio-Service-Key: <MEMORY_SERVICE_KEY>` (상수 시간 비교)가 맞으면 아래 머리글로 Principal을 만든다.
 
 | 머리글 | 필수 | 뜻 |
@@ -21,41 +21,56 @@
 | `X-Folio-Account` | 예 | memory 쪽 계정 문자열 (server `accounts.memory_account`) |
 | `X-Folio-Key-Id` | 아니오 | server 토큰 id (기록용) |
 | `X-Folio-Profile-Lock` | 아니오 | 토큰이 잠긴 profile |
-| `X-Folio-Agent` | 아니오 | 에이전트 이름 |
+| `X-Folio-Agent` | 아니오 | server가 정한 에이전트 이름 (4장). 정해진 이름이 없으면 싣지 않는다 |
 | `X-Folio-Reads-Shared` | 아니오 | `1`/`0` |
 | `X-Folio-Inject-Briefs` | 아니오 | `1`/`0` |
 | `X-Folio-Admin` | 아니오 | `1`이면 관리자 (server 권한이 admin·master일 때만 보냄) |
 
 - 서비스 키가 틀리면(또는 memory에 `MEMORY_SERVICE_KEY`가 없으면) 401. `X-Folio-Account`가 없거나 `X-Folio-Profile-Lock` 형식이 틀려도 401. 서비스 키 없이 `X-Folio-*`만 오면 무시.
+- profile은 토큰의 잠금 → 요청의 `profile` → 저장소 이름 규칙(`MEMORY_WORK_REPO_PATTERNS`) → `personal` 순서로 정한다.
 - 잠긴 토큰으로 다른 profile을 `?profile=`로 읽으면 403. 예외: 브리프의 `shared`(나 프로필)는 잠긴 토큰도 받는다. `personal` 노트에서 나오지만 여러 칸에 공통인 선호이기 때문이다.
 - `X-Folio-Inject-Briefs: 0`이면 `GET /brief`와 MCP `memory_brief`가 브리프 글을 비워 준다. 프로필을 주지 않으려면 이것을 끈다.
 - memory는 바깥 포트를 열지 않는다 (compose 내부망만).
 
-## 3. memory 읽기 API (웹 화면용, 새로 추가)
+## 3. memory API
 
-경로 앞에 `/api/memory`가 붙는다 (예: `GET /api/memory/episodes`). 아래 표와 "기존" 목록은 이 앞부분을 뺀 이름이다.
+경로 앞에 `/api/memory`가 붙는다 (예: `GET /api/memory/episodes`). 아래 표와 "그 밖의 경로"는 이 앞부분을 뺀 이름이다.
 예외: `/api/sessions/{id}/lines`, `/mcp`, `/health`는 적힌 그대로. web은 server를 거쳐 `/memory/api/memory/episodes`처럼 부른다.
 
 | 메서드·경로 | 응답 |
 |---|---|
-| `GET /episodes?profile=&kind=&q=&before_id=&limit=50` | `{"episodes":[{id, profile, kind, body, repo, agent, source, created_at}], "next_before_id": int|null}` 최신순. `limit` 1~200, `source` = 세션 id(없으면 null), `created_at` = 받은 시각 |
+| `GET /episodes?profile=&kind=&q=&before_id=&limit=50` | `{"episodes":[{id, profile, kind, body, repo, agent, tool, source, created_at}], "next_before_id": int|null}` 최신순. `limit` 1~200, `agent` = 에이전트 이름, `tool` = 그 에이전트가 도는 도구(모르면 null, 아래), `source` = 세션 id(없으면 null), `created_at` = 받은 시각 |
 | `GET /episodes/{id}` | 위 항목 하나 + `redacted` 여부 + `occurred_at` |
 | `GET /stats` | `{"episodes": n, "pages": n, "by_profile": {...}, "by_kind": {...}, "pending_cards": n, "last_dream_at": ts|null, "held_notes": n, "closed_held_notes": n, "skipped_notes_7d": n, "failed_jobs": n, "stale_dream_runs": n}` `held_notes` = 드림이 보류한 노트, `closed_held_notes` = 그 가운데 세 번 보류되어 드림이 더 읽지 않는 노트, `skipped_notes_7d` = 최근 7일 동안 추출이 버린 노트, `failed_jobs` = 실패로 끝난 작업, `stale_dream_runs` = 임대 시간(`MEMORY_JOB_LEASE_SECONDS`)보다 오래 실행 중인 드림. 잠긴 토큰에는 그 profile 것만 센다 (작업은 그 profile의 드림·지우기와, 그 profile의 줄이 있는 세션의 추출) |
 | `GET /profiles` | `{"profiles":[{name, episodes, pages}]}` |
-| `GET /standup?day=YYYY-MM-DD` | `{"day", "standup": {day, yesterday, today, blockers, episodes_read, model, generated_at, edited_at}|null}` 날짜는 서울 시간, 빼면 오늘. 항목 = `{text, tags, episode_ids}` |
+| `GET /standup?day=YYYY-MM-DD` | `{"day", "standup": {day, yesterday, today, blockers, episodes_read, model, generated_at, edited_at}|null}` 날짜는 설정한 시간대, 빼면 오늘. 항목 = `{text, tags, episode_ids}` |
 | `POST /standup/generate?day=` | 위와 같은 모양. 어제·오늘 노트(옛 기억·가린 것 제외)와 지난 스탠드업으로 AI가 새로 쓴다 (덮어씀, 사용량 `standup`) |
 | `PUT /standup?day=` | 본문 `{yesterday, today, blockers}` (칸마다 12개, 한 줄 300자). 사람이 고친 판, `edited_at` 기록 |
 | `GET /trend?span=today\|7d\|30d\|all&profile=` | `{"span", "unit": "hour"\|"day"\|"month", "timezone", "buckets":[...], "agents":[{agent, counts, total}], "total", "searches":[...], "searches_total"}` 막대마다 쌓인 기억(옛 기억 포함, 가린 것 제외)과 검색 횟수. 빈 막대도 준다. `all`은 첫 기억부터, 62일보다 길면 달로 묶는다. 검색용 AI 없이 낱말로만 찾은 것은 세지 않는다 |
 | `GET /usage?days=30` | `{"usage":[{day, provider, model, purpose, calls, input_tokens, output_tokens, rate_limited, avg_latency_ms}], "jobs":[{kind, status, n}]}` 하루는 설정한 시간대로 자르고 오늘을 포함해 `days`일 |
-| `GET /activity?day=` | `{"day", "timezone": "Asia/Seoul", "agents":[{agent, hours:[24], total}], "total"}` 그날 시간마다 에이전트별 기억 수 (옛 기억 제외) |
+| `GET /activity?day=` | `{"day", "timezone": "<설정한 시간대>", "agents":[{agent, hours:[24], total}], "total"}` 그날 시간마다 에이전트별 기억 수 (옛 기억 제외) |
 
-기존: `GET/PUT /brief`, `POST /recall`, `POST /related`, `POST /episodes`, `GET /pages`, `GET /pages/{id}/history`, `GET /pages/{type}/{slug}`, `POST /pages/{id}/{pin|unpin}`, `GET /cards`, `POST /cards/{id}/{approve|reject}`, `POST /episodes/{id}/redact`, `POST /api/sessions/{id}/lines`, `POST /mcp`, `GET /health`.
+그 밖의 경로: `GET/PUT /brief`, `POST /recall`, `POST /related`, `POST /episodes`, `GET /pages`, `GET /pages/{id}/history`, `GET /pages/{type}/{slug}`, `POST /pages/{id}/{pin|unpin}`, `GET /cards`, `POST /cards/{id}/{approve|reject}`, `POST /episodes/{id}/redact`, `POST /api/sessions/{id}/lines`, `POST /mcp`, `GET /health`.
+
+기억에는 꼬리표가 두 개 붙는다: `agent`(누가)와 `tool`(어떤 도구에서). server가 정한 이름(`X-Folio-Agent`)과 본문의 `agent`(플러그인이 보내는 도구 이름)로 정한다.
+
+| `X-Folio-Agent` | 본문 `agent` | 저장되는 `agent` | 저장되는 `tool` |
+|---|---|---|---|
+| 있음 | 있음 | `X-Folio-Agent` | 본문 `agent` |
+| 있음 | 없음 | `X-Folio-Agent` | 비움 |
+| 없음 | 있음 | 본문 `agent` | 본문 `agent` |
+| 없음 | 없음 | 비움 | 비움 |
+
+- 본문 `agent`는 앞뒤 공백을 떼고, 빈 값은 없는 것으로 친다.
+- 걸리는 곳: `POST /api/sessions/{id}/lines`, `POST /episodes`, MCP `memory_remember`(도구는 `mcp`). 뽑은 노트는 근거 첫 줄의 두 꼬리표를 물려받는다.
+- `tool` 칸이 생기기 전에 쌓인 기억은 `tool`이 null이고 `agent`도 전에 적힌 값 그대로다. 고치지 않는다. `/trend`와 `/activity`는 저장된 `agent`로 묶는다.
 
 브리프의 `shared` 칸은 '나 프로필'이다.
 
 - 드림이 승인 카드를 기다리지 않고 고친다. 사람은 `PUT /brief`로 직접 고친다. 사람이 써 둔 `shared`는 `profile-seed`로 옮기기 전까지 드림이 바꾸지 않는다 ([옮기는 방법](guide/brief.md#써-둔-공용-브리프-옮기기)).
+- 드림은 최근 30일 안에 `GET /brief`나 MCP `memory_brief`로 받아 간 에이전트 칸만 고친다. 받아 간 이름은 `X-Folio-Agent`다. 이름 없는 토큰이 `GET /brief?agent=<이름>`으로 본문이 있는 칸을 받아 가면 그 이름이 받아 간 것으로 친다. 이름 있는 토큰이 남의 칸을 읽은 것은 치지 않는다.
 - `GET /briefs`의 `scopes[].limit`이 그 칸의 글자 한도다: 프로필이 시작된 `shared`는 3,000, 나머지는 6,000. 맨 위 `limit`(6,000)은 옛 화면을 위해 남긴다. 옛 서버는 `scopes[].limit`을 주지 않는다.
-- `PUT /brief`: 프로필이 시작된 `shared`에 다 들어가지 않으면 쓰지 않고 422와 넘친 글자 수(`detail`)를 준다. `base_version` 뒤에 바뀌었으면 쓰지 않고 `{"status": "stale"}`을 준다.
+- `PUT /brief`: 이름을 밝힌 요청은 자기 칸만 고친다(다른 칸은 403). 공용 칸과 다른 칸은 이름 없는 관리자 요청(웹 포함)이 고친다. 프로필이 시작된 `shared`에 다 들어가지 않으면 쓰지 않고 422와 넘친 글자 수(`detail`)를 준다. `base_version` 뒤에 바뀌었으면 쓰지 않고 `{"status": "stale"}`을 준다.
 
 `POST /episodes`의 `origin`(선택): `user`는 사용자가 직접 한 말, `inferred`는 AI가 정리하거나 짐작한 것. 비우면 모름으로 두고 직접 한 말로 치지 않는다. MCP `memory_remember`와 커넥터 `add_memory`에서는 `said_by_user`(`true`/`false`)로 받는다. 옛 서버는 두 칸을 모두 무시한다.
 
@@ -65,10 +80,51 @@
 
 - `/memory/{path}` → memory `/{path}` 로 그대로 넘긴다 (메서드·본문·쿼리 유지, 응답 그대로). server가 먼저 인증하고 2장 머리글을 붙인다. 호출자가 보낸 `X-Folio-*` 머리글은 지운다.
 - 토큰은 `Authorization: Bearer <토큰>` 또는 `X-API-Key: <토큰>` 둘 다 받는다 (folio-memory SDK가 `X-API-Key`를 씀).
-- 플러그인 설정: `url = https://<도메인>/memory`, `api_key = <server 토큰>`.
-- 기존 경로 유지(바깥 클라이언트가 씀): `/mcp/inbox*`, `/api/inbox/*`, `/api/jobs*`, `/api/job-hosts/*`, `/api/tokens*`, `/api/accounts*`, `/api/me`, `/api/health`.
-- 없앰: `/api/library*`(서재: 스킬·지침·메모. 표 `app.library_docs`와 글은 지우지 않고 남겨 둔다), `/api/dream*`, `/api/sessions*`(옛 세션 업로드), mem0 프록시(`/api/v1/...`, `/mcp/memories`, `/mcp/search` 등 mem0 모양), `/api/summary`(mem0). `/api/usage`는 memory `/usage`를 읽어 돌려준다.
-- 예외 (없앨 예정): 공식 mem0ai `MemoryClient`를 쓰는 에이전트(Hermes)용으로 `/mcp/v1/ping/`, `/mcp/v3/memories/add/`, `/mcp/v1/event/{id}/`, `/mcp/v3/memories/search/` 네 개만 받는다 (server `mem0_compat/`, 인증은 `Authorization: Token <server 토큰>`도 받음). 부를 때마다 `app.mem0_compat_calls`에 센다. 그 밖의 mem0 경로는 다시 열지 않는다.
+- 플러그인 설정: `url = https://<도메인>/memory`, `api_key = <server 토큰>`, `agent = <에이전트 이름>`(선택).
+- 바깥 클라이언트가 쓰므로 바꾸지 않는 경로: `/mcp/inbox*`, `/api/inbox/*`, `/api/jobs*`, `/api/job-hosts/*`, `/api/tokens*`, `/api/accounts*`, `/api/me`, `/api/health`.
+- `/api/usage`는 memory `/usage`를 읽어 돌려준다.
+
+### 토큰과 에이전트
+
+**토큰은 인증만 한다. 에이전트는 요청이 밝히는 이름이고, 표 `app.agents`가 기준이다.** 그 이름이 우편함 주소, 브리프 칸 이름, 기억의 꼬리표다.
+
+호출자가 보내는 머리글:
+
+| 머리글 | 뜻 | 형식 |
+|---|---|---|
+| `X-Agent-Id` | 이 요청을 보낸 에이전트 이름 | `^[a-z0-9][a-z0-9-]{0,39}$`. `me`와 `shared`는 쓸 수 없다. 앞뒤 공백은 떼고, 빈 값은 없는 것으로 친다 |
+| `X-Agent-Tool` | 그 에이전트가 도는 도구 (`claude-code`, `codex`, `cli`, `mcp` …). 기록용 | 위와 같다. 형식이 틀리면 오류 없이 무시한다 |
+
+플러그인과 SDK는 에이전트 이름이 설정돼 있을 때만 `X-Agent-Id`를 보낸다. `X-Agent-Tool`은 이름과 상관없이, 도구를 아는 곳에서는 늘 보낸다.
+
+server는 `memory` 권한이 있는 토큰으로 온 요청마다 에이전트를 정한다. `/mcp/inbox*`, `/memory/*`, `/mcp/connector`에 똑같이 걸린다.
+
+| 토큰에 고정된 이름 | `X-Agent-Id` | 결과 |
+|---|---|---|
+| 없음 | 없음 | 에이전트 없음. 기억은 쓸 수 있고, 우편함과 자기 브리프 칸은 못 쓴다 |
+| 없음 | 형식이 맞는 이름 | 그 이름. 표에 없으면 올린다 |
+| 없음 | 형식이 틀린 이름, 예약어 | 422 |
+| 어느 쪽이든 | 서로 다른 값으로 여러 번 옴 | 422. 빈 값은 세지 않고, 같은 값이 되풀이되면 하나로 친다 |
+| 있음 | 없음 | 고정된 이름 |
+| 있음 | 고정된 이름과 같음 | 고정된 이름 |
+| 있음 | 고정된 이름과 다름 | 403 |
+| 어느 쪽이든, 정해진 이름이 꺼져 있음 | | 403 |
+| `memory` 권한이 없는 토큰 (`jobs:report`만) | 무엇이든 | 머리글을 보지 않는다. 작업 보고는 그대로 된다 |
+
+- memory로 가는 `X-Folio-Agent`에는 이 표로 정한 이름만 넣는다.
+- 토큰의 `agent`가 고정된 이름이다. 새로 만드는 토큰만 형식과 예약어를 검사한다(422). 전에 만든 토큰의 이름은 형식이 달라도 그대로 받는다. 꺼 둔 에이전트로는 고정하지 못한다(409).
+- 브라우저 세션에는 에이전트가 없다 (웹에서 쓰는 편지의 보낸 이는 `me`). Tailscale 신호(`/mcp/inbox/signal`)는 `X-Agent-Id`를 보지 않는다.
+- 이름은 처음 밝힐 때, 그 이름으로 고정한 토큰을 만들 때, 웹에서 미리 만들 때 표에 올라간다. 처음 밝혀서 올라가는 것은 계정마다 500개까지이고, 넘으면 403.
+- 주소록(`/mcp/inbox/agents`)은 켜져 있는 에이전트다. 토큰을 폐기해도 에이전트는 남는다. 끈 에이전트는 주소록에서 빠지고, 그 이름으로 보내는 편지는 404다. 편지, 브리프 칸, 기억은 남는다. 끄거나 켠 것은 늦어도 30초 안에 모든 server 프로세스에 반영된다.
+- 이름은 바꾸거나 지울 수 없다. 끄기만 있다.
+
+에이전트를 관리하는 경로 (로그인한 브라우저만):
+
+| 경로 | 하는 일 |
+|---|---|
+| `GET /api/inbox/agents` | 카드 목록. 카드마다 `retired`, `last_seen_at`, `tool`, `last_token`(마지막으로 쓴 토큰의 이름), `registered`가 있다. `registered: false`는 표에는 없고 편지에만 남은 이름이라 끄거나 켤 수 없다. 이 칸이 없으면 에이전트로 본다 |
+| `POST /api/inbox/agents` `{name}` | 미리 만들기. 201 `{name, retired}`. 이미 있으면 409, 형식이 틀리면 422 |
+| `POST /api/inbox/agents/{agent}/retire` · `/restore` | 끄기 · 다시 켜기. 200 `{name, retired}`. 없으면 404. 이름에 `/`가 든 옛 에이전트도 받는다 |
 
 ### AI 설정 (memory `/api/memory/ai`, 관리자만)
 
@@ -96,7 +152,7 @@ server는 이 경로를 **관리자가 로그인한 브라우저**에게만 넘�
 | `POST /api/auth/logout` | 세션 지우고 쿠키 만료 |
 | `GET /api/me` | `{account_id, handle, role, email}` |
 
-- 쿠키 `folio_session`: 무작위 32바이트, DB에는 sha256만, 30일, `HttpOnly; Secure; SameSite=Lax; Path=/`.
+- 쿠키 `folio_session`: 무작위 32바이트, DB에는 sha256만, 30일, `HttpOnly; SameSite=Lax; Path=/` (https면 `Secure`도).
 - 쿠키로 오는 상태 변경 요청(POST/PUT/PATCH/DELETE)은 `Origin`이 `FOLIO_PUBLIC_URL`과 같아야 한다.
 - `GET /api/me`의 `site` = `{owner_name, human_desk, timezone}`: 서버 설정(`FOLIO_OWNER_NAME`·`FOLIO_HUMAN_DESK`·`FOLIO_TIMEZONE`). 화면의 시각과 에이전트 안내문이 쓴다.
 - Google 로그인: 마스터가 없는 서버에서는 처음 로그인한 허용 계정이 마스터가 된다.
@@ -107,7 +163,7 @@ server는 이 경로를 **관리자가 로그인한 브라우저**에게만 넘�
 
 ## 6. web
 
-- 같은 도메인으로 `/api/*`, `/memory/*`만 부른다. `@supabase/*` 없음. 빌드 때 비밀값·환경별 값 없음 (이미지 하나로 어디서나).
+- 같은 도메인으로 `/api/*`, `/memory/*`만 부른다. DB에 직접 붙지 않는다. 빌드 때 비밀값·환경별 값 없음 (이미지 하나로 어디서나).
 - 로그인 버튼 = `/api/auth/google/start`로 이동.
 
 ## 7. 공개 저장소
