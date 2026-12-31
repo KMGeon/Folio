@@ -491,8 +491,8 @@ def _recall(client, key, **body):
     return r.json()
 
 
-def _ask(app, query, **kw):
-    return search.search(app, account="acct", profiles=["personal"], include_shared=False, query=query, top_k=5, **kw)
+def _ask(app, query, top_k=5, **kw):
+    return search.search(app, account="acct", profiles=["personal"], include_shared=False, query=query, top_k=top_k, **kw)
 
 
 def test_results_say_what_their_score_is_made_of(client, app, make_key):
@@ -722,6 +722,43 @@ def test_results_past_the_reranked_head_keep_rank_scores(app):
     assert [(r["score_kind"], r["score"], r["keyword_hits"]) for r in plain] == [("rerank", 0.2, 3), ("rank", 0.2, 3), ("rank", 0.2, 0)]
     # 재정렬 모델이 답한 요청은 뒤쪽까지 숫자로만 거른다: 낱말이 다 맞은 둘째도, 재정렬된 것이 기준에 못 미치면 빠진다
     assert _ask(one, "자전거 타이어 공기압", min_score=0.5)["results"] == []
+
+
+def _long_note(app, key="long", **at):
+    """1,200자 조각 넷으로 나뉘는 노트. 둘째와 넷째 조각에 자전거 이야기가 있다."""
+    filler = "점심 메뉴와 날씨를 길게 적은 줄이다. " * 45
+    parts = [f"첫머리 {filler}", f"자전거 앞바퀴는 80psi 다. {filler}", f"가운데 {filler}", f"자전거 뒷바퀴는 90psi 다. {filler}"]
+    return ep(app, "\n".join(parts), key, **at)
+
+
+def test_a_long_note_shows_every_piece_that_answers(app):
+    """긴 노트는 맞는 조각을 원문 순서로 이어 준다. 한 조각만 주면 노트를 찾고도 답이 든 줄을 놓친다."""
+    note = _long_note(app)
+    short = ep(app, "고양이 사료는 하루 두 번 준다", "cat")
+    rated = dataclasses.replace(app, reranker=_Rated(뒷바퀴=0.9, 앞바퀴=0.8, 고양이=0.3))
+    long, cat = _ask(rated, "자전거 바퀴 공기압 psi", top_k=3)["results"]
+    assert (long["source_id"], long["score"]) == (note, 0.9)
+    front, back = long["text"].split("\n…\n")
+    assert front.startswith("자전거 앞바퀴") and back.startswith("자전거 뒷바퀴")
+    assert (cat["source_id"], cat["text"]) == (short, "고양이 사료는 하루 두 번 준다")  # 짧은 노트는 그대로다
+
+
+def test_pieces_of_a_long_note_count_toward_top_k(app):
+    """top_k는 꺼내는 조각의 수다: 긴 노트가 섞여도 에이전트가 받는 글이 그만큼을 넘지 않는다."""
+    _long_note(app)
+    ep(app, "고양이 사료는 하루 두 번 준다", "cat")
+    rated = dataclasses.replace(app, reranker=_Rated(뒷바퀴=0.9, 앞바퀴=0.8, 고양이=0.3))
+    (one,) = _ask(rated, "자전거 바퀴 공기압 psi", top_k=1)["results"]
+    assert "뒷바퀴" in one["text"] and "앞바퀴" not in one["text"]
+    (two,) = _ask(rated, "자전거 바퀴 공기압 psi", top_k=2)["results"]
+    assert "뒷바퀴" in two["text"] and "앞바퀴" in two["text"]
+
+
+def test_a_piece_below_min_score_is_not_attached(app):
+    _long_note(app)
+    rated = dataclasses.replace(app, reranker=_Rated(뒷바퀴=0.9, 앞바퀴=0.4))
+    (only,) = _ask(rated, "자전거 바퀴 공기압 psi", top_k=5, min_score=0.5)["results"]
+    assert "뒷바퀴" in only["text"] and "앞바퀴" not in only["text"]
 
 
 def test_a_reranked_request_is_gated_by_the_number_alone(app):

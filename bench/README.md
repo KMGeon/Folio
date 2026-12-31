@@ -37,6 +37,37 @@ LoCoMo 10개 대화, 질문 1,540개. 답변·채점 모두 `claude-haiku-5-5`. 
 원 자료: `results/locomo-2026-12-28.json` (같은 이름 `.md` 는 위 표), 지난번은 `results/locomo-2026-12-21.json`.
 <!-- RESULTS:END -->
 
+### 긴 노트에서 조각을 여러 개 꺼낸 뒤 (2026-12-31)
+
+Folio 0.23.0과, 거기에 긴 노트에서 맞는 조각을 여러 개 꺼내는 수정만 더한 코드를 같은 조건으로 견줬다. LongMemEval과 BEAM은 처음 쟀다. 답변·채점은 위와 같은 `claude-haiku-5-5`다.
+
+| 시험 | 문항 | 고치기 전 | 고친 뒤 |
+|---|---:|---:|---:|
+| LongMemEval | 500 | 41.60 | **87.40** |
+| LoCoMo (드림+원문 근거) | 1,540 | 82.14 | **88.96** |
+| LoCoMo (원문 검색) | 1,540 | 80.00 | **88.31** |
+| BEAM 1M | 700 | 63.93 | **67.33** |
+| BEAM 10M | 200 | 48.72 | 49.13 |
+
+갈래별 점수와 검색 시간은 `results/*-2026-12-31.md`에, 무엇을 고쳤는지는 [기억 서버 성능](../memory/docs/PERFORMANCE.md)에 있다. LoCoMo를 드림 페이지만으로 찾는 변형은 고치기 전 48.77로 0.13.0의 55.00보다 낮고, 까닭은 아직 모른다. 고친 뒤에는 재지 않았다.
+
+### mem0 의 측정 도구로 잰 점수 (2026-12-31)
+
+mem0 가 공개한 도구를 지시문과 채점 기준까지 그대로 쓰고 모델만 `deepseek/deepseek-v4.1-flash-eco`로 바꿨다. 위의 점수와는 조건이 달라 섞어 비교하지 않는다.
+
+| 시험 | 문항 | Folio | 잘린 답 | 잘린 답을 다시 풀면 | mem0 발표 (GPT-5, 유료 클라우드) |
+|---|---:|---:|---:|---:|---:|
+| LoCoMo | 1,540 | **95.32** | 14 | 95.91 | 92.5 |
+| LongMemEval | 500 | 91.80 | 2 | 91.80 | **94.4** |
+| BEAM 1M | 700 | 63.99 | 89 | 67.98 | 64.1 |
+| BEAM 10M | 200 | 48.42 | 35 | 52.71 | 48.6 |
+
+- **모델이 달라서 누가 이겼다고 말할 수 없다.** 답변도 채점도 DeepSeek 가 했고, GPT-5 보다 후하거나 박하게 채점하는지는 재지 않았다. mem0 결과 파일에는 LoCoMo 와 BEAM 의 모델이 GPT-5 로 적혀 있고, LongMemEval 은 적혀 있지 않다.
+- 도구가 답에 주는 4,096토큰에는 생각도 들어간다. DeepSeek 가 생각하다 다 써서 끝내지 못한 답을 "잘린 답"으로 셌다 (LongMemEval 과 BEAM 10M 은 잘린 채점이 1번씩 들어 있다). 그 문항만 16,000토큰으로 다시 푼 점수를 옆에 적었다.
+- 다른 조건과 다시 돌리는 법은 [`mem0-bench/README.md`](mem0-bench/README.md)에 있다.
+
+### 표의 칸
+
 - **전체** = 채점관이 "맞음"이라고 본 비율 (%). 질문 1,540개 (LoCoMo 10개 대화, 함정 질문 5번 갈래는 원 도구 규칙대로 뺌).
 - **답변에 넣은 토큰** = 질문 하나에 답변 모델이 읽은 입력 토큰 평균 (Claude 토큰 셈). 기억 시스템이 꺼내 준 글의 양이다. 적을수록 싸고 빠르다.
 - **검색 p50/p95** = 기억 시스템에서 기억을 꺼내는 데 걸린 시간 (시험한 노트북, 다른 작업과 같이 돈 상태).
@@ -106,6 +137,7 @@ Folio 는 한 번 넣고 세 가지로 찾았다.
    FOLIO_PROFILE_VERSION=$V bench/scripts/run_locomo.sh folio $V-dream --from-step 2
    FOLIO_PROFILE_VERSION=$V VARIANT=evidence bench/scripts/run_locomo.sh folio $V-dreamev --from-step 2
    ```
+   LongMemEval 과 BEAM 은 `bench/scripts/run_bench.sh lme folio $V`, `bench/scripts/run_bench.sh beam folio $V-1m --scale 1m` 으로 돌린다. DB 가 수십 GB 가 되므로 `folio_up.sh` 에 `FOLIO_BENCH_PGDATA=<빈 폴더>` 를 준다.
    대화 1개로 먼저 보려면 앞에 `LOCOMO_DATA=data/locomo/locomo_pilot1.json` 을 붙인다 (첫 대화만 잘라 둔 파일).
 5. 표 만들기
    ```bash
