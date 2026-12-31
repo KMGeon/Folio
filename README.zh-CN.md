@@ -64,18 +64,17 @@ curl -fsSL https://raw.githubusercontent.com/KMGeon/Folio/main/docs/guide/agent-
 
 ## 记忆如何生长
 
+在 Claude Code 中把支付等待时间**从 30 秒改为 60 秒**后，使用同一记忆分区的 Codex 也能查到新值和相关依据。
+
 <p align="center">
-  <img src="docs/assets/steps.png" width="100%" alt="四个场景：代理在对话，松鼠收集橡果，把书摞起来，再把简报交给代理">
+  <a href="docs/assets/memory-architecture.zh-CN.png">
+    <img src="docs/assets/memory-architecture.zh-CN.png" width="100%" alt="记忆的四个层级。Folio 从对话原文中提取笔记，梦境根据笔记分别更新主题页面和简报。">
+  </a>
 </p>
 
-| | 在森林里 | 在 Folio 里 |
-|---|---|---|
-| **1. 收集** | 倾听对话 | 代理每次回复结束后，把新的对话发送到服务器 |
-| **2. 提取** | 捡起橡果 | 每隔几轮对话，以及对话停下来后，把事实、决定和问题提取成一行一条的**笔记** |
-| **3. 整理** | 装订成书 | 阅读笔记并修订各主题的**页面**。我们把这一步称为**梦境** |
-| **4. 取出** | 递上一页 | 会话开始时提供一页关于你和你的偏好的**简报**；每次提问时只提供几条相关记忆 |
+Folio 保留对话原文和笔记。**梦境**根据新笔记更新主题页面，同时保留旧版本。
 
-通过插件接入时，第 1 步和第 4 步会自动进行。通过 MCP 接入的代理需要自己调用记忆工具。
+插件自动记录新对话，在会话开始时加载**简报**，在提问时检索相关记忆。仅通过 MCP 连接的代理会自行调用记忆工具。
 
 用于整理和搜索的 AI 可从 OpenAI、Anthropic、Gemini 和 Voyage 中选择。详情见[层级图](docs/assets/memory-layers.zh-CN.png)和[工作原理文档](docs/guide/how-it-works.md)。
 
