@@ -177,7 +177,7 @@ def test_parse_claude_tells_automation_from_the_person(tmp_path):
 def test_parse_antigravity_ignores_partial_line():
     lines, end = transcripts.parse_antigravity(str(FX / "antigravity.jsonl"))
     assert [(ln["role"], ln["text"]) for ln in lines] == [
-        ("user", "운영 배포는 oracle 에서 docker compose로 확정"),
+        ("user", "운영 배포는 docker compose로 확정"),
         ("assistant", "확인했습니다. 배포 절차를 기록합니다."),
     ]
     assert end < (FX / "antigravity.jsonl").stat().st_size  # 덜 쓴 마지막 줄은 다음에

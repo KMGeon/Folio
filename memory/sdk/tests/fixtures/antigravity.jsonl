@@ -1,4 +1,4 @@
-{"type":"USER_INPUT","step_index":0,"content":"<USER_REQUEST>운영 배포는 oracle 에서 docker compose로 확정</USER_REQUEST><ADDITIONAL_METADATA>time</ADDITIONAL_METADATA>"}
+{"type":"USER_INPUT","step_index":0,"content":"<USER_REQUEST>운영 배포는 docker compose로 확정</USER_REQUEST><ADDITIONAL_METADATA>time</ADDITIONAL_METADATA>"}
 {"type":"PLANNER_RESPONSE","step_index":1,"content":"확인했습니다. 배포 절차를 기록합니다.","tool_calls":[{"name":"run_command","args":{}}]}
 {"type":"RUN_COMMAND","step_index":2,"content":"ok"}
 {"type":"CHECKPOINT","step_index":3}
