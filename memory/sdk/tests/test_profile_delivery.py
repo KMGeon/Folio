@@ -228,6 +228,21 @@ def test_the_imported_file_is_written_with_a_name_too(home):
     assert not rules(home, "claude-code").exists()
 
 
+@pytest.mark.parametrize("own", ["이 도구의 지침", ""])
+@pytest.mark.parametrize("agent", [*FILE_AGENTS, "codex", "kimi"])
+def test_without_a_name_nothing_says_the_agent_can_edit_its_part(home, monkeypatch, agent, own):
+    """이름을 밝히지 않으면 server가 칸을 고치게 해 주지 않는다. 할 수 없는 일을 시키지 않는다."""
+
+    def brief(self, agent=None):
+        return {"shared": SHARED, "agent": agent, "agent_body": own if agent else ""}
+
+    monkeypatch.setattr(Server, "brief", brief)
+    said = start(agent)
+    text = said if agent == "codex" else (kimi_md(home) if agent == "kimi" else rules(home, agent)).read_text()
+    assert SHARED in text and "memory_brief_update" not in text
+    assert (f"# {agent} 전용\n{own}" in text) if own else ("전용" not in text)
+
+
 @pytest.mark.parametrize("agent", FILE_AGENTS)
 def test_a_really_empty_answer_clears_our_file_only(home, agent):
     assert start(agent, EMPTY) is None and not rules(home, agent).exists()

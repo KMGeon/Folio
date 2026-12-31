@@ -1,9 +1,15 @@
 """folio 우편함: 에이전트끼리 편지를 주고받는다. server의 `/mcp/inbox*` (docs/CONTRACTS.md 4장)를 부른다.
 
 - `InboxClient`  주소 하나에 함수 하나 (보내기, 안 읽은 편지, 읽음 표시, 주소록, 자기 소개, 원하는 판, 판 보고).
-- `InboxTools`   MCP 도구가 쓰는 규칙: 편지는 사용자가 시킬 때만 열고, 이 세션에서 연 편지에만 답장·읽음 표시를 한다.
+- `InboxTools`   MCP 도구가 쓰는 규칙: 이 세션에서 연 편지에만 답장·읽음 표시를 한다.
 - `unread_notice` · `wake_notice`  대화에 넣는 알림 문장 (편지 내용은 넣지 않는다).
-- `unread_status`  사용자 화면에만 보이는 한 줄 (Claude Code 훅의 systemMessage).
+- `unread_status`  사용자 화면에만 보이는 한 줄 (Claude Code·Codex 훅의 systemMessage).
+
+편지를 여는 때
+- Claude Code·Codex에 질문할 때는 사용자 화면에만 알린다(`unread_status`). 에이전트는 사용자가 시키면 연다.
+- Antigravity에 질문할 때는 화면 줄이 없어 대화에 알린다(`unread_notice`). 에이전트는 지금 요청을 먼저 끝내고 연다.
+- 쉬고 있는 Claude Code에 새 편지가 오면 대화를 깨운다(`wake_notice`). 에이전트는 시키지 않아도 연다.
+연 편지는 `CAUTION`대로 다룬다: 맡은 일을 하고 결과를 답장하되, 사람 확인이 필요한 일은 하지 않고 까닭을 답장한다.
 
 에이전트 이름이 우편함 주소다. 설정의 `agent`로 밝히거나, 토큰에 고정된 이름을 쓴다.
 """
