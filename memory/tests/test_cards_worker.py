@@ -1046,7 +1046,7 @@ def test_unpinning_a_page_rereads_the_notes_left_out_for_it(client, app, admin_h
     assert _marks(app, eid) == ["used"] and "고정한 뒤에 나온 사실" in _bodies(app)["pinned-one"]
 
 
-# ── 가리기: 메모에서 옮겨 간 글을 끝까지 따라간다 ──
+# ── 가리기: 노트에서 옮겨 간 글을 끝까지 따라간다 ──
 
 SECRET = "hunter2"
 # 문구가 남을 수 있는 표 전부. 새 표에 기억의 글을 담으면 여기에도 더한다.
