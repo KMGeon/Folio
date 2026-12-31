@@ -37,7 +37,7 @@
 | Hermes | `~/.hermes/.env`의 `FOLIO_BASE_URL`과 `FOLIO_INBOX_TOKEN` | 같은 파일에 `FOLIO_AGENT=research-bot` |
 | 주소로 붙인 MCP · HTTP | 주소와 `Authorization` 머리글 | 머리글 `X-Agent-Id: laptop` |
 
-플러그인만 설치했다면 `folio-memory` 자리에 아래 설치 예시의 `python3 "$folio"`나 `python3 bin/folio-memory`를 씁니다.
+플러그인만 설치했다면 `folio-memory` 자리에 [이것](cli.md#플러그인만-설치했다면)을 씁니다.
 
 이름은 처음 접속할 때 저절로 등록됩니다. 다 붙였으면 웹의 **우편함**을 엽니다. 정한 이름과 마지막 접속이 보이면 됩니다.
 

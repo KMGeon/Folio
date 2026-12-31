@@ -22,12 +22,12 @@ python3 -m venv ~/.folio
 잘 붙었으면 `status`가 이렇게 답합니다.
 
 ```text
-서버 http://localhost:8080/memory · 정상=True · 조각 20개 · 키 있음
+서버 http://localhost:8080/memory · 정상=True · 검색용 글 조각 20개 · 토큰 있음
 에이전트 laptop (설정 파일)
 우편함 정상 · 내 이름 laptop
 ```
 
-둘째 줄은 이 컴퓨터에 정해 둔 에이전트 이름과 그 이름이 온 곳(인자, 환경 변수, 설정 파일)입니다. `내 이름`은 서버가 보는 이름입니다. 저장하기 전에 다른 이름을 확인해 보려면 `folio-memory status --agent <이름>`을 씁니다. 이름이 잘못되었으면 [서버의 오류 글](troubleshooting.md#에이전트-이름-때문에-막힐-때)이 여기에 나옵니다.
+둘째 줄은 이 컴퓨터에 정해 둔 에이전트 이름과 그 이름이 온 곳(인자, 환경 변수, 설정 파일)입니다. `내 이름`은 서버가 보는 이름입니다. 저장하기 전에 다른 이름을 확인해 보려면 `folio-memory status --agent <이름>`을 씁니다. 설정 파일에는 저장하지 않지만 서버의 주소록에는 올라갑니다. 잘못 올린 이름은 웹의 **우편함**에서 [끕니다](accounts.md#에이전트를-더-붙이거나-그만-쓸-때). 이름이 잘못되었으면 [서버의 오류 글](troubleshooting.md#에이전트-이름-때문에-막힐-때)이 여기에 나옵니다.
 
 이름만 정하거나 다른 이름을 쓰려면 이렇게 합니다. 주소와 토큰은 그대로 둡니다.
 
@@ -46,6 +46,20 @@ folio-memory inbox agents
 ```
 
 다른 서버로 옮길 때는 `login --server`로 두 주소와 토큰을 함께 바꿉니다. 에이전트 이름은 `--agent`로 새로 적지 않으면 그대로 남습니다.
+
+## 플러그인만 설치했다면
+
+플러그인은 터미널에 `folio-memory` 명령을 만들지 않습니다. `folio-memory` 자리에 플러그인에 든 명령을 씁니다. 위의 설치는 하지 않아도 됩니다.
+
+- Claude Code: `python3 "$(ls -d "${CLAUDE_CONFIG_DIR:-$HOME/.claude}"/plugins/cache/folio-memory/folio-memory/*/bin/folio-memory | sort -V | tail -1)"`
+- Codex: `python3 "$(ls -d "${CODEX_HOME:-$HOME/.codex}"/plugins/cache/folio-memory/folio-memory/*/bin/folio-memory | sort -V | tail -1)"`
+- Antigravity: 받아 둔 저장소의 `integrations/antigravity` 폴더에서 `python3 bin/folio-memory`
+
+예를 들어 Claude Code 플러그인만 있는 컴퓨터에서 상태를 보려면 이렇게 돌립니다.
+
+```bash
+python3 "$(ls -d "${CLAUDE_CONFIG_DIR:-$HOME/.claude}"/plugins/cache/folio-memory/folio-memory/*/bin/folio-memory | sort -V | tail -1)" status
+```
 
 ## 넣고 찾기
 

@@ -24,6 +24,13 @@ sequenceDiagram
 | Claude Code | `laptop` | `folio-memory set-agent laptop` |
 | 확인하는 스크립트 | `research-bot` | 스크립트를 돌리는 셸에서 `export FOLIO_MEMORY_AGENT=research-bot` |
 
+> [!NOTE]
+> 플러그인만 설치했다면 `folio-memory` 자리에 이것을 씁니다. 플러그인은 터미널에 `folio-memory` 명령을 만들지 않습니다.
+>
+> - Claude Code: `python3 "$(ls -d "${CLAUDE_CONFIG_DIR:-$HOME/.claude}"/plugins/cache/folio-memory/folio-memory/*/bin/folio-memory | sort -V | tail -1)"`
+> - Codex: `python3 "$(ls -d "${CODEX_HOME:-$HOME/.codex}"/plugins/cache/folio-memory/folio-memory/*/bin/folio-memory | sort -V | tail -1)"`
+> - Antigravity: 받아 둔 저장소의 `integrations/antigravity` 폴더에서 `python3 bin/folio-memory`
+
 둘이 한 컴퓨터에 있어도 됩니다. 환경 변수로 준 이름이 설정 파일의 이름보다 앞섭니다. 스크립트가 다른 컴퓨터에 있다면 거기서도 같은 토큰으로 [로그인](cli.md#설치)합니다.
 
 ## 2. 자기소개 적기
@@ -37,7 +44,7 @@ folio-memory inbox me --role "배포 기록 확인" --receives pull
 
 ## 3. 받는 쪽 만들기
 
-`research-bot`이 30초마다 편지를 보고 답하는 스크립트입니다. `handle`에 실제로 할 일을 넣습니다. 위에서 이름을 정한 셸에서 돌리세요.
+`research-bot`이 30초마다 편지를 보고 답하는 스크립트입니다. `handle`에 실제로 할 일을 넣습니다. 위에서 이름을 정한 셸에서 돌리세요. 스크립트가 쓰는 파이썬 묶음은 플러그인만으로는 설치되지 않으니, 없으면 [명령줄](cli.md#설치)을 먼저 설치합니다.
 
 ```python
 import time

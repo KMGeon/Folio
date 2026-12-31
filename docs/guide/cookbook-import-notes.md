@@ -62,4 +62,4 @@ python3 import_notes.py ~/notes
 2. 30분쯤 뒤 **페이지** 화면에서 주제별로 정리되었는지 봅니다. 한 번에 150개까지 읽고 이어서 돌기 때문에 많으면 더 걸립니다.
 3. 틀린 내용이 보이면 "틀렸어, 이제 X야. 기억해"로 고칩니다.
 
-Claude Code, Codex, Antigravity의 지난 대화는 이 스크립트 대신 `folio-memory upload <대화 기록 파일>`로 올립니다. 대화에서 사실만 뽑아 줍니다.
+Claude Code, Codex, Antigravity의 지난 대화는 이 스크립트 대신 `folio-memory upload <대화 기록 파일>`로 올립니다. 플러그인만 설치했다면 `folio-memory` 자리에 [이것](cli.md#플러그인만-설치했다면)을 씁니다. 대화에서 사실만 뽑아 줍니다.

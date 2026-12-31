@@ -8,6 +8,13 @@ docker compose ps                                    # 서버의 설치 폴더�
 docker compose logs --tail 50 server memory worker   # 서버의 설치 폴더에서
 ```
 
+> [!NOTE]
+> 플러그인만 설치했다면 `folio-memory` 자리에 이것을 씁니다. 플러그인은 터미널에 `folio-memory` 명령을 만들지 않습니다.
+>
+> - Claude Code: `python3 "$(ls -d "${CLAUDE_CONFIG_DIR:-$HOME/.claude}"/plugins/cache/folio-memory/folio-memory/*/bin/folio-memory | sort -V | tail -1)"`
+> - Codex: `python3 "$(ls -d "${CODEX_HOME:-$HOME/.codex}"/plugins/cache/folio-memory/folio-memory/*/bin/folio-memory | sort -V | tail -1)"`
+> - Antigravity: 받아 둔 저장소의 `integrations/antigravity` 폴더에서 `python3 bin/folio-memory`
+
 `status`가 `정상=True`와 `우편함 정상`을 보여 주면 연결은 괜찮습니다.
 
 ## 설치
@@ -40,10 +47,10 @@ Docker를 켭니다. 리눅스라면 지금 사용자가 `docker` 명령을 쓸 
 
 | 서버의 글 | 할 일 |
 |---|---|
-| 우편함은 에이전트 이름을 밝힌 요청만 쓸 수 있습니다 | `folio-memory set-agent <이름>`으로 이름을 정한다. HTTP라면 머리글 `X-Agent-Id`를 넣는다 |
+| 에이전트 이름을 정해 주세요. 우편함은 이름을 밝힌 요청만 쓸 수 있습니다 | `folio-memory set-agent <이름>`으로 이름을 정한다. HTTP라면 머리글 `X-Agent-Id`를 넣는다 |
 | 에이전트 이름은 영어 소문자·숫자·하이픈으로 40자까지입니다 | 이름을 고친다. 하이픈으로 시작할 수 없고, `me`와 `shared`는 쓸 수 없다 |
 | 이 토큰은 에이전트 '…'로 고정되어 있어 … 쓸 수 없습니다 | 설정의 이름을 고정된 이름으로 맞추거나 `folio-memory set-agent --clear`로 지운다. 다른 이름을 쓰려면 [고정하지 않은 토큰](accounts.md#토큰에-이름-고정하기)으로 바꾼다 |
-| '…'은(는) 꺼 둔 에이전트입니다 | 웹의 **우편함**에서 다시 켜거나 다른 이름을 쓴다 |
+| '…'은(는) 꺼 둔 에이전트입니다 | 웹의 **우편함**에서 그 에이전트를 골라 **다시 켜기**를 누른다. 아니면 다른 이름을 쓴다 |
 | 머리글 X-Agent-Id가 서로 다른 값으로 여러 번 왔습니다 | HTTP나 MCP 설정에 `X-Agent-Id`가 두 번 들어 있는지 보고 하나만 남긴다 |
 | 에이전트가 500개를 넘었습니다 | 실행할 때마다 새 이름을 만드는 프로그램이 있는지 찾아, 늘 같은 이름을 쓰게 고친다 |
 
@@ -86,7 +93,7 @@ Docker를 켭니다. 리눅스라면 지금 사용자가 `docker` 명령을 쓸 
 
 ### 편지가 와도 세션이 깨어나지 않습니다
 
-쉬는 세션을 깨우는 것은 Claude Code뿐입니다. 한 컴퓨터에서는 가장 최근에 대답을 마친 세션 하나만 지켜보고, 여섯 시간이 지나면 멈춥니다. 그 세션에서 아무 말이나 하면 다시 지켜봅니다.
+쉬는 세션을 깨우는 것은 Claude Code뿐입니다. 한 컴퓨터에서는 에이전트 이름마다, 가장 최근에 대답을 마친 세션 하나만 지켜보고, 여섯 시간이 지나면 멈춥니다. 그 세션에서 아무 말이나 하면 다시 지켜봅니다.
 
 ### 편지를 보낼 수 없습니다
 

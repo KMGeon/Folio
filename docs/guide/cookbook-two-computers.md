@@ -58,7 +58,7 @@ python3 "$folio" login --server https://folio.example.com --agent home-server   
 
 ## 확인하기
 
-회사 노트북에서 기억을 남기고 집에서 찾아봅니다. 칸이 다르면 나오지 않으니 `--profile`로 칸을 적습니다.
+회사 노트북에서 기억을 남기고 집에서 찾아봅니다. 칸이 다르면 나오지 않으니 `--profile`로 칸을 적습니다. 플러그인만 설치했다면 `folio-memory` 자리에 [이것](cli.md#플러그인만-설치했다면)을 씁니다.
 
 ```bash
 folio-memory remember "acme 배포는 수요일에 한다" --repo acme-shop    # 회사 노트북
