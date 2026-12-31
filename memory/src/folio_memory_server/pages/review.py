@@ -61,18 +61,16 @@ def enqueue_due(app) -> int:
     limit = app.settings.review_daily_runs
     if not limit or not app.settings.dream_auto_apply:
         return 0
+    # 칸부터 추린다: 읽지 않은 노트와 오늘 몫을 페이지마다 다시 세지 않게
+    due = select(Page.account, Page.profile).where(_due(Page.account, Page.profile), Page.profile.is_not(None)).distinct().subquery()
     unread = exists().where(
-        Episode.account == Page.account,
-        Episode.profile == Page.profile,
+        Episode.account == due.c.account,
+        Episode.profile == due.c.profile,
         Episode.kind != "legacy",
         ~exists().where(EpisodeMark.episode_id == Episode.id),
     )
     with app.db.tx() as s:
-        rows = s.execute(
-            select(Page.account, Page.profile)
-            .distinct()
-            .where(_due(Page.account, Page.profile), Page.profile.is_not(None), ~unread, _runs_today(Page.account, Page.profile) < limit)
-        ).all()
+        rows = s.execute(select(due.c.account, due.c.profile).where(~unread, _runs_today(due.c.account, due.c.profile) < limit)).all()
         for account, profile in rows:
             jobs.enqueue(s, account, "review", {"profile": profile}, f"review:{account}:{profile}")
     return len(rows)
