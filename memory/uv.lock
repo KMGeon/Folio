@@ -285,12 +285,12 @@ wheels = [
 
 [[package]]
 name = "folio-memory"
-version = "0.13.0"
+version = "0.13.1"
 source = { editable = "sdk" }
 
 [[package]]
 name = "folio-memory-server"
-version = "0.23.0"
+version = "0.24.0"
 source = { editable = "." }
 dependencies = [
     { name = "alembic" },
