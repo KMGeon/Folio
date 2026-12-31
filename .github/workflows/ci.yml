@@ -40,8 +40,8 @@ jobs:
       db: ${{ steps.f.outputs.db == 'true' || inputs.all == true }}
       selfhost: ${{ steps.f.outputs.selfhost == 'true' || inputs.all == true }}
       plugins: ${{ steps.f.outputs.plugins == 'true' || inputs.all == true }}
-      # 바깥 설치 주소(Docker, claude, codex)에 기대므로 릴리스는 막지 않는다. 손으로 돌리면 함께 돈다.
-      guide: ${{ steps.f.outputs.guide == 'true' || github.event_name == 'workflow_dispatch' }}
+      # 바깥 설치 주소(Docker, claude, codex)에 기대므로 릴리스(all)에서는 뺀다. 손으로 돌리면 함께 돈다.
+      guide: ${{ github.event_name == 'workflow_dispatch' || (steps.f.outputs.guide == 'true' && inputs.all != true) }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with: {persist-credentials: false, fetch-depth: 0}
@@ -188,11 +188,11 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        include:
-          - {name: 리눅스 인텔, runner: ubuntu-24.04}
-          - {name: 리눅스 ARM, runner: ubuntu-24.04-arm}
-          - {name: 맥 인텔, runner: macos-15-intel}
-    name: guide (${{ matrix.name }})
+        runner: [ubuntu-24.04, ubuntu-24.04-arm, macos-15-intel]
+        # 인텔 맥은 손으로 돌릴 때만. GitHub 의 맥 안에서 가상 컴퓨터를 또 띄워야 해서 20분 가까이 걸린다 (리눅스는 1분 남짓)
+        exclude:
+          - runner: ${{ github.event_name == 'workflow_dispatch' && '없음' || 'macos-15-intel' }}
+    name: guide (${{ matrix.runner }})
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 45
     env: {MEMORY_FAKE_MODELS: "1"}
