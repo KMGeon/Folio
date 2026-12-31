@@ -1,4 +1,4 @@
-"""설치 안내문과 그것을 돌리는 시험이 어긋나지 않았는지. 진짜 설치는 CI 의 guide job 이 한다."""
+"""설치 안내문과 그것을 돌리는 시험이 어긋나지 않았는지. 진짜 설치는 install_guide.py 를 손으로 돌려 본다."""
 
 import sys
 import unittest
