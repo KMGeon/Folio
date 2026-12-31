@@ -361,7 +361,7 @@ def test_open_token_is_whoever_the_request_says(folio):
 
 def test_refusals_reach_the_user_word_for_word(folio, capsys):
     for key, name, status, words in (
-        (OPEN_KEY, None, 403, "우편함은 에이전트 이름을 밝힌 요청만"),
+        (OPEN_KEY, None, 403, "에이전트 이름을 정해 주세요. 우편함은 이름을 밝힌 요청만"),
         (KEY, "laptop", 403, f"에이전트 '{ME}'로 고정되어 있어 'laptop'(으)로 쓸 수 없습니다"),
         (OPEN_KEY, "Laptop", 422, "영어 소문자·숫자·하이픈"),
     ):
@@ -370,8 +370,19 @@ def test_refusals_reach_the_user_word_for_word(folio, capsys):
         assert e.value.status == status and words in e.value.message
     _box(folio, OPEN_KEY)
     assert cli.main(["inbox", "list"]) == 2
-    assert "folio-memory set-agent <이름>" in capsys.readouterr().err
+    assert "설정의 agent(set-agent <이름>)에" in capsys.readouterr().err
     assert _box(folio, KEY, ME).agents()["you"] == ME
+
+
+def test_a_letter_that_cannot_be_sent_says_why(folio):
+    """꺼 둔 에이전트는 다시 켤 수 있으니, 없는 에이전트와 다르게 말한다."""
+    folio.retired.add("home-server")
+    box = _box(folio, KEY)
+    for to, why in (("home-server", "'home-server'은(는) 꺼 둔 에이전트입니다"), ("lapotp", "'lapotp' 에이전트가 없습니다")):
+        with pytest.raises(FolioMemoryError) as e:
+            box.send(to, "부탁")
+        assert e.value.status == 404 and why in e.value.message
+        assert e.value.message.endswith("보낼 수 있는 곳: claude-code, research-bot")
 
 
 def test_a_token_pinned_to_me_has_no_inbox(folio):
@@ -513,7 +524,7 @@ def test_status_json_keeps_its_fields(folio, capsys):
     _box(folio, OPEN_KEY)
     assert cli.main(["--json", "status"]) == 0
     out = json.loads(capsys.readouterr().out)
-    assert out["ok"] is True and out["agent"] is None and out["agent_source"] is None and "folio-memory set-agent" in out["inbox"]
+    assert out["ok"] is True and out["agent"] is None and out["agent_source"] is None and "set-agent <이름>" in out["inbox"]
 
 
 def test_watch_stops_on_a_wrong_name(folio):
