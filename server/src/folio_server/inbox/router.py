@@ -17,8 +17,9 @@ from pydantic import BaseModel, Field, StringConstraints, field_validator
 from sqlalchemy import func
 
 from folio_memory.redaction import redact
-from folio_server.agents.names import ME, checked_name
+from folio_server.agents.names import ME, checked_name, retired_text
 from folio_server.agents.service import Agents
+from folio_server.agents.tools import LOOKS_AT_QUESTIONS, LOOKS_WHEN_ASKED
 from folio_server.auth.deps import account_owner, memory_agent, signal_principal
 from folio_server.auth.principal import Principal
 from folio_server.auth.rbac import permits
@@ -155,8 +156,8 @@ def inbox_agent(p: Principal = Depends(memory_agent)) -> Principal:
     if p.via != "token" or not p.agent or p.agent == ME:
         raise HTTPException(
             status_code=403,
-            detail="우편함은 에이전트 이름을 밝힌 요청만 쓸 수 있습니다. "
-            "설정에 에이전트 이름을 넣어 주세요 (folio-memory set-agent <이름>, 또는 머리글 X-Agent-Id)",
+            detail="에이전트 이름을 정해 주세요. 우편함은 이름을 밝힌 요청만 쓸 수 있습니다. "
+            "플러그인과 명령줄은 설정의 agent(set-agent <이름>)에, 직접 부를 때는 머리글 X-Agent-Id에 적습니다",
         )
     return p
 
@@ -186,11 +187,12 @@ async def _recipient(request: Request, account_id: str, to: str) -> str:
         owner, desk = settings.folio_owner_name, settings.folio_human_desk
         ask = f"'{desk}'에게 보내세요" if desk else f"{owner}께 직접 물어보세요"
         raise HTTPException(status_code=404, detail=f"'{ME}'({owner}) 칸은 없습니다. 사람의 허락·결정이 필요하면 {ask}")
-    names = [a.name for a in await store.agent_names(account_id)]
-    if to in names:
+    retired = {a.name: a.retired for a in await store.agents(account_id)}
+    if retired.get(to) is False:
         return to
-    known = ", ".join(names)
-    raise HTTPException(status_code=404, detail=f"'{to}' 에이전트가 없습니다. 보낼 수 있는 곳: {known}")
+    why = retired_text(to) if to in retired else f"'{to}' 에이전트가 없습니다"
+    known = ", ".join(name for name, off in retired.items() if not off)
+    raise HTTPException(status_code=404, detail=f"{why}. 보낼 수 있는 곳: {known}")
 
 
 def _tailnet_ok(p: Principal) -> bool:
@@ -278,6 +280,15 @@ def receive_style(name: str, hooks: dict[str, Webhook], profiles: dict[str, Prof
     return "unknown"
 
 
+def reply_speed(style: str, tool: str | None) -> str:
+    """How soon a letter is seen. An agent that fetches its letters is as quick as the program it runs in."""
+    if style == "pull" and tool in LOOKS_AT_QUESTIONS:
+        return "다음 질문 때 (쉬는 동안에는 보지 못함)"
+    if style == "pull" and tool in LOOKS_WHEN_ASKED:
+        return "우편함을 열어 볼 때 (새 편지를 알려 주지 않음)"
+    return REPLY_SPEED[style]
+
+
 def role_of(name: str, profiles: dict[str, Profile]) -> str:
     said = profiles.get(name)
     if said is not None and said.role:
@@ -301,7 +312,7 @@ async def _directory(store: InboxStore, account_id: str) -> list[dict]:
             "name": a.name,
             "role": role_of(a.name, profiles),
             "receives": style,
-            "reply_speed": REPLY_SPEED[style],
+            "reply_speed": reply_speed(style, a.tool),
             "last_seen": a.last_seen_at,
         }
 
@@ -429,7 +440,7 @@ async def web_agents(request: Request, response: Response, p: Principal = Depend
             "name": name,
             "role": role_of(name, profiles),
             "receives": style,
-            "reply_speed": REPLY_SPEED[style],
+            "reply_speed": reply_speed(style, agent.tool if agent else None),
             "token_count": agent.token_count if agent else 0,
             "last_used_at": agent.last_used_at if agent else None,
             "unread": unread.get(name, 0),

@@ -8,6 +8,10 @@ RESERVED = frozenset({ME, "shared"})
 BAD_NAME = "에이전트 이름은 영어 소문자·숫자·하이픈으로 40자까지입니다 (예: laptop). 'me'와 'shared'는 쓸 수 없습니다"
 
 
+def retired_text(name: str) -> str:
+    return f"'{name}'은(는) 꺼 둔 에이전트입니다. folio 웹의 우편함에서 다시 켤 수 있습니다"
+
+
 def is_shaped(value: str) -> bool:
     return _SHAPE.fullmatch(value) is not None
 

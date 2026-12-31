@@ -10,6 +10,17 @@ def test_legacy_not_dreamed(app):
         assert conn.execute("select count(*) as n from memory_jobs where kind='dream'").fetchone()["n"] == 0
 
 
+def test_imported_memory_is_found_but_not_dreamed(client, app, admin_h):
+    """바깥에서 kind=legacy로 옮겨 넣은 기억: 검색에는 나오고 드림은 읽지 않는다. 모르는 종류는 쓰는 법을 알려 주며 거절한다."""
+    body = {"body": "창고 비상 열쇠는 관리실에 있다", "idempotency_key": "import:1", "kind": "legacy"}
+    assert client.post("/api/memory/episodes", headers=admin_h, json=body).json()["created"]
+    found = client.post("/api/memory/recall", headers=admin_h, json={"query": "창고 비상 열쇠"}).json()["results"]
+    assert [r["text"] for r in found] == [body["body"]]
+    assert dream.enqueue_due(app) == 0 and dream.run(app, "acct", "personal")["notes_read"] == 0
+    bad = client.post("/api/memory/episodes", headers=admin_h, json={**body, "idempotency_key": "import:2", "kind": "old"})
+    assert bad.status_code == 422 and "legacy" in bad.json()["detail"] and "드림" in bad.json()["detail"]
+
+
 def test_rereading_held_notes_leaves_legacy_alone(app):
     """dream --held는 닫힌 보류까지 모두 다시 읽지만, 옮겨 온 기억은 보류 표시가 있어도 읽지 않는다."""
     for kind in ("event", "legacy"):
