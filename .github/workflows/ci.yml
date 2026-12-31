@@ -71,7 +71,7 @@ jobs:
             db: ['memory/docker/postgres/**']
             selfhost: ['selfhost/**', 'scripts/smoke.sh', '**/Dockerfile']
             plugins: ['integrations/**', 'memory/sdk/**', '.claude-plugin/**', '.agents/plugins/**']
-            guide: ['docs/guide/agent-install.md', 'scripts/install_guide.py', 'selfhost/**', '.github/workflows/ci.yml']
+            guide: ['docs/guide/agent-install.md', 'scripts/install_guide.py', 'scripts/install_agents.sh', 'selfhost/**', '.github/workflows/ci.yml']
 
   public-check:
     runs-on: ubuntu-latest
