@@ -27,7 +27,6 @@ export interface InboxSummary {
   unread: number;
   /** Agents that are on and have connected: the ones that read and write letters. */
   connected: number;
-  webhooks: number;
 }
 
 export function summarize(data: InboxAgents | undefined): InboxSummary | null {
@@ -36,7 +35,6 @@ export function summarize(data: InboxAgents | undefined): InboxSummary | null {
   return {
     unread: unreadTotal(data),
     connected: agents.filter(isConnected).length,
-    webhooks: agents.filter((a) => a.webhook !== null).length,
   };
 }
 
@@ -50,15 +48,15 @@ export function isConnected(agent: InboxAgent): boolean {
   return agent.token_count > 0 || lastSeen(agent) !== null;
 }
 
-/** The user first, then the agents by name, then the ones switched off, then the names left only in letters. */
+/** The agents by name, then the ones switched off, then the names left only in letters. */
 export function orderAgents(agents: InboxAgent[]): InboxAgent[] {
-  const place = (a: InboxAgent) => (a.is_me ? 0 : !isRegistered(a) ? 3 : a.retired ? 2 : 1);
+  const place = (a: InboxAgent) => (!isRegistered(a) ? 2 : a.retired ? 1 : 0);
   return [...agents].sort((a, b) => place(a) - place(b) || a.name.localeCompare(b.name));
 }
 
-/** The agents a letter can go to: not the user, nor one switched off, nor a name left only in letters. */
+/** The agents a letter can go to: not one switched off, nor a name left only in letters. */
 export function recipients(agents: InboxAgent[]): InboxAgent[] {
-  return agents.filter((a) => !a.is_me && !a.retired && isRegistered(a));
+  return agents.filter((a) => !a.retired && isRegistered(a));
 }
 
 /** Tools any program may use: they do not tell which one the agent is. */

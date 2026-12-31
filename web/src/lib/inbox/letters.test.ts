@@ -16,7 +16,6 @@ import {
 
 function agent(over: Partial<InboxAgent> & { name: string }): InboxAgent {
   return {
-    is_me: over.name === "me",
     role: "",
     receives: "unknown",
     reply_speed: "알 수 없음",
@@ -66,17 +65,16 @@ describe("statusLabel", () => {
 });
 
 describe("summarize", () => {
-  test("adds up unread letters, live agents and webhooks", () => {
+  test("adds up unread letters and live agents", () => {
     const s = summarize({
       agents: [
-        agent({ name: "me", unread: 2, token_count: 0 }),
         agent({ name: "research-bot", unread: 3 }),
         agent({ name: "hermes", webhook: { url: "https://h", created_at: "", last_status: 200, last_delivered_at: null } }),
         agent({ name: "old", token_count: 0 }),
       ],
       links: [],
     });
-    expect(s).toEqual({ unread: 5, connected: 2, webhooks: 1 });
+    expect(s).toEqual({ unread: 3, connected: 2 });
     expect(summarize(undefined)).toBeNull();
   });
 
@@ -91,25 +89,21 @@ describe("summarize", () => {
       ],
       links: [],
     });
-    expect(s).toEqual({ unread: 1, connected: 1, webhooks: 0 });
+    expect(s).toEqual({ unread: 1, connected: 1 });
   });
 });
 
 describe("orderAgents", () => {
-  test("the user first, then by name", () => {
-    expect(orderAgents([agent({ name: "research-bot" }), agent({ name: "me" }), agent({ name: "hermes" })]).map((a) => a.name)).toEqual([
-      "me",
-      "hermes",
-      "research-bot",
-    ]);
+  test("by name", () => {
+    expect(orderAgents([agent({ name: "research-bot" }), agent({ name: "hermes" })]).map((a) => a.name)).toEqual(["hermes", "research-bot"]);
   });
 });
 
 describe("agents switched off, and names left only in letters", () => {
-  const agents = [agent({ name: "codex", registered: false }), agent({ name: "hermes", retired: true }), agent({ name: "laptop" }), agent({ name: "me" })];
+  const agents = [agent({ name: "codex", registered: false }), agent({ name: "hermes", retired: true }), agent({ name: "laptop" })];
 
   test("come last in the address book", () => {
-    expect(orderAgents(agents).map((a) => a.name)).toEqual(["me", "laptop", "hermes", "codex"]);
+    expect(orderAgents(agents).map((a) => a.name)).toEqual(["laptop", "hermes", "codex"]);
   });
 
   test("cannot be written to", () => {

@@ -43,7 +43,7 @@ describe("AgentPanel", () => {
 
   test("an agent whose name points to a way of receiving gets a hint", () => {
     setup("hermes");
-    expect(screen.getByText(/어울리는 안내문/)).toHaveTextContent("웹훅");
+    expect(screen.getByText(/어울리는 안내문/)).toHaveTextContent("어울리는 안내문: 웹훅");
   });
 
   test("an agent with a webhook says so", () => {
@@ -59,13 +59,6 @@ describe("AgentPanel", () => {
     expect(props.onHandoff).toHaveBeenCalled();
     await userEvent.click(screen.getByRole("button", { name: "자세히 닫기" }));
     expect(props.onClose).toHaveBeenCalled();
-  });
-
-  test("the user has numbers but no webhook and no letter to itself", () => {
-    setup("me");
-    expect(screen.getByRole("region", { name: "나 자세히" })).toBeInTheDocument();
-    expect(screen.queryByRole("textbox", { name: "웹훅 주소" })).not.toBeInTheDocument();
-    expect(screen.queryByRole("button", { name: "이 에이전트에게 쓰기" })).not.toBeInTheDocument();
   });
 
   test("the role can be edited, with or without a token pinned to the name", () => {

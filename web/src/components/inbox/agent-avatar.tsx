@@ -1,7 +1,5 @@
 "use client";
 
-import { Crown } from "lucide-react";
-
 import { dots } from "@/components/app/pixel-icon";
 import { ME } from "@/lib/api/inbox";
 import { toneCss } from "@/lib/inbox/colors";
@@ -9,9 +7,8 @@ import { cn } from "@/lib/utils";
 
 const NO_TONE = "var(--color-text-disabled)";
 
-/** The colour mark of an agent: the user's crown, or a dot in the agent's colour. Decorative. */
-export function AgentMark({ name, tone, className }: { name: string; tone: number | undefined; className?: string }) {
-  if (name === ME) return <Crown aria-hidden className={cn("size-3.5 shrink-0 text-caution", className)} />;
+/** The colour mark of an agent: a dot in its colour. Decorative. */
+export function AgentMark({ tone, className }: { tone: number | undefined; className?: string }) {
   return (
     <span
       aria-hidden

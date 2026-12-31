@@ -111,7 +111,7 @@ const STANDUP: Standup = {
 
 function agent(name: string, over: Partial<InboxAgent> = {}): InboxAgent {
   return {
-    name, is_me: name === "me", role: "", receives: "unknown", reply_speed: "알 수 없음", token_count: 0,
+    name, role: "", receives: "unknown", reply_speed: "알 수 없음", token_count: 0,
     last_used_at: ago(HOUR), last_seen_at: ago(HOUR), tool: null, last_token: "노트북", retired: false, registered: true, unread: 0, sent: 3, received: 4, webhook: null, ...over,
   };
 }
@@ -244,7 +244,6 @@ export class FakeServer {
 
   /** The address book. Its unread counts come from the letters. */
   agents: InboxAgent[] = [
-    agent("me"),
     agent("laptop", { role: "코드를 고치고 시험한다", tool: "claude-code" }),
     agent("hermes", { role: LONG, tool: "hermes", last_token: "집 서버" }),
     agent("research-bot", { tool: "codex", last_seen_at: ago(3 * MINUTE) }),

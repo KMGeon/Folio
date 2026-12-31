@@ -110,9 +110,6 @@ export const NAV_AREAS: NavArea[] = [
   },
 ];
 
-/** Screens below a menu item that have a name of their own. */
-const SUB_TITLES: Record<string, string> = {};
-
 /**
  * The areas an account sees. Admin items stay hidden until the role is known; empty groups
  * drop out, and a group left alone loses its heading (it would only repeat the area's name).
@@ -161,7 +158,5 @@ export function locate(pathname: string): { section: string | null; title: strin
   const area = areaFor(pathname);
   const item = area ? areaItems(area).find((i) => isActivePath(pathname, i.href)) : undefined;
   if (!area || !item) return { section: null, title: "folio" };
-  const sub = Object.keys(SUB_TITLES).find((path) => isActivePath(pathname, path));
-  const title = sub ? SUB_TITLES[sub] : item.label;
-  return { section: area.label === title ? null : area.label, title };
+  return { section: area.label === item.label ? null : area.label, title: item.label };
 }

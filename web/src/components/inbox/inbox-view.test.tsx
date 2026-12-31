@@ -90,14 +90,14 @@ describe("InboxView", () => {
   test("the address book on the left, the conversation of every letter on the right", () => {
     setup();
     expect(screen.getByRole("heading", { level: 1, name: "우편함" })).toBeInTheDocument();
-    expect(within(book()).getByText(/안 읽은 편지 3 · 연결된 에이전트 2/)).toBeInTheDocument();
+    expect(within(book()).getByText(/안 읽은 편지 2 · 연결된 에이전트 2/)).toBeInTheDocument();
     const rows = within(book()).getAllByRole("button", { pressed: false }).map((b) => b.getAttribute("aria-label"));
-    expect(rows).toEqual(["나, 안 읽은 편지 1통", "hermes", "research-bot, 안 읽은 편지 2통"]);
-    expect(within(book()).getByRole("button", { name: "모든 편지, 안 읽은 편지 3통" })).toHaveAttribute("aria-pressed", "true");
+    expect(rows).toEqual(["hermes", "research-bot, 안 읽은 편지 2통"]);
+    expect(within(book()).getByRole("button", { name: "모든 편지, 안 읽은 편지 2통" })).toHaveAttribute("aria-pressed", "true");
 
     const all = talk("모든 편지");
     expect(within(all).getByRole("heading", { name: "모든 편지" })).toBeInTheDocument();
-    expect(within(all).getByText("에이전트 2명 · 안 읽은 편지 3통")).toBeInTheDocument();
+    expect(within(all).getByText("에이전트 2명 · 안 읽은 편지 2통")).toBeInTheDocument();
     // Oldest first, under a line for the day.
     const today = within(all).getByRole("group", { name: "오늘" });
     const bodies = within(today).getAllByRole("listitem").map((li) => li.querySelector("p")?.textContent);
@@ -194,10 +194,10 @@ describe("InboxView", () => {
     const left = agent({ name: "codex", registered: false, token_count: 0, unread: 5 });
     state.agents = query({ agents: [left, off, ...AGENTS], links: [] });
     setup();
-    expect(within(book()).getByText(/안 읽은 편지 3 · 연결된 에이전트 2/)).toBeInTheDocument();
+    expect(within(book()).getByText(/안 읽은 편지 2 · 연결된 에이전트 2/)).toBeInTheDocument();
     const rows = within(book()).getAllByRole("button", { pressed: false }).map((b) => b.getAttribute("aria-label"));
-    expect(rows).toEqual(["나, 안 읽은 편지 1통", "hermes", "research-bot, 안 읽은 편지 2통", "claude-code, 꺼짐", "codex, 편지에만 남은 이름"]);
-    expect(screen.getByText("에이전트 2명 · 안 읽은 편지 3통")).toBeInTheDocument();
+    expect(rows).toEqual(["hermes", "research-bot, 안 읽은 편지 2통", "claude-code, 꺼짐", "codex, 편지에만 남은 이름"]);
+    expect(screen.getByText("에이전트 2명 · 안 읽은 편지 2통")).toBeInTheDocument();
 
     await userEvent.click(within(book()).getByRole("button", { name: "claude-code, 꺼짐" }));
     expect(within(talk("claude-code")).getByText(/꺼 둔 에이전트입니다/)).toBeInTheDocument();
