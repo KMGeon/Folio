@@ -40,7 +40,9 @@ def _count(body: dict[str, Any] | None) -> int:
 
 
 def _read(app, account: str, profile: str, day: date, zone: ZoneInfo, sessions: list[str], job_id: int | None) -> int:
-    """대화를 끝까지 읽을 때마다 그 조각을 저장한다. 도중에 멈춰도 읽은 대화는 다시 보내지 않는다. 저장한 대화 수를 준다."""
+    """대화를 끝까지 읽을 때마다 그 조각을 저장한다. 도중에 멈춰도 읽은 대화는 다시 보내지 않는다. 저장한 대화 수를 준다.
+
+    AI는 함께 받은 다른 대화의 글을 어느 조각에든 적을 수 있다. 그래서 그 답이 본 줄이 하나라도 그사이 가려졌으면 모두 버린다."""
     with app.db.tx() as s:
         found = lines.read(s, account, profile, day, zone, sessions)
     talks = {c: [ln["id"] for ln in talk] for c, talk in groupby(found, key=lambda ln: ln["conversation"])}
@@ -52,12 +54,13 @@ def _read(app, account: str, profile: str, day: date, zone: ZoneInfo, sessions: 
             made[p["session"]].append(p)
         for ln in batch:
             left[ln["conversation"]] -= 1
-        finished = [c for c in dict.fromkeys(ln["conversation"] for ln in batch) if not left[c]]
+        done = {c: (max(talks[c]), made[c]) for c in dict.fromkeys(ln["conversation"] for ln in batch) if not left[c]}
+        seen = {ln["id"] for ln in batch}.union(*(talks[c] for c in done))  # 긴 대화는 앞 묶음에서 보낸 줄까지
         with app.db.tx() as s:
             store.lock(s, account)
-            done = {c: (max(talks[c]), made[c]) for c in finished if lines.still_there(s, account, profile, talks[c])}
-            store.save_pieces(s, account, profile, day, done, ())
-        saved += len(done)
+            if lines.still_there(s, account, profile, list(seen)):
+                store.save_pieces(s, account, profile, day, done, ())
+                saved += len(done)
     return saved
 
 

@@ -516,7 +516,8 @@ def test_lines_hidden_while_the_ai_reads_are_not_saved(app, monkeypatch, asked):
 
     monkeypatch.setattr(app.llm, "work_pieces", hide_then_answer)
     day.run(app, "acct", "personal", DAY)
-    assert sent_to(asked) == [{"s1", "s2"}, {"s1"}]  # 그대로인 대화는 다시 보내지 않는다
+    # 함께 보낸 대화도 다시 읽는다: AI가 가린 글을 어느 조각에 적었는지 알 수 없다
+    assert sent_to(asked) == [{"s1", "s2"}, {"s1", "s2"}]
     row = saved(app)
     assert row is not None and "hunter2" not in repr((row.pieces, row.body)) and titles(app) == ["넣었습니다", "다른 일"]
 

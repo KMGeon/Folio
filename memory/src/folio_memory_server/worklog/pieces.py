@@ -100,12 +100,14 @@ def _runs(ids: list[int], mine: set[int]) -> list[list[int]]:
 def _pieces(x: WorkPiece, sent: list[dict]) -> list[dict[str, Any]]:
     """AI의 답 하나 → 저장할 조각. 보낸 줄 가운데 근거가 하나도 없으면 버린다.
 
-    조각은 한 대화의 일이다. 답이 여러 대화에 걸치면 대화마다 하나씩 만든다: 하루로 합칠 때 다시 한 줄이 된다."""
+    조각은 한 대화의 일이다. 답이 여러 대화에 걸치면 대화마다 하나씩 만든다: 하루로 합칠 때 다시 한 줄이 된다.
+    그런 조각의 글에는 다른 대화의 말도 담겨 있어 also에 그 대화들을 적는다: 한쪽을 통째로 가리면 함께 다시 읽는다."""
     spans = [sorted((span.first, span.last)) for span in x.spans]
     found = [ln for ln in sent if any(first <= ln["n"] <= last for first, last in spans)]
     if not short(x.title, TITLE):
         return []
-    return [_piece(x, sent, list(lines)) for _, lines in groupby(found, key=lambda ln: ln["conversation"])]
+    talks = {c: list(lines) for c, lines in groupby(found, key=lambda ln: ln["conversation"])}
+    return [_piece(x, sent, lines) | ({"also": [o for o in talks if o != c]} if len(talks) > 1 else {}) for c, lines in talks.items()]
 
 
 def _piece(x: WorkPiece, sent: list[dict], lines: list[dict]) -> dict[str, Any]:

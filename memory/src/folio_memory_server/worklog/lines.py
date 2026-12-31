@@ -13,7 +13,8 @@ from sqlalchemy import BigInteger, ColumnElement, Subquery, and_, any_, cast, fu
 from sqlalchemy.dialects.postgresql import ARRAY
 from sqlalchemy.orm import Session, aliased
 
-from folio_memory_server.db.models import RawLine, Worklog
+from folio_memory_server.db.models import Episode, RawLine, Worklog
+from folio_memory_server.shared.mask import MASK
 from folio_memory_server.worklog import clock
 
 # Orca가 예약 실행을 시작할 때 지시 앞에 붙이는 문장 (SDK의 folio_memory.transcripts와 같은 값).
@@ -22,14 +23,18 @@ ORCA_AUTOMATION = "[Orca sent this automation run."
 
 
 def _readable() -> ColumnElement[bool]:
-    """AI에게 보여도 되는 줄."""
-    return RawLine.redacted_at.is_(None)
+    """AI에게 보여도 되는 줄: 가리지 않았고, 통째로 가린 노트의 근거도 아니다.
+
+    뺄 줄은 조회마다 한 번만 모은다. 통째로 가린 노트는 적은데, 줄마다 노트를 찾으면 매분 도는 예약이 몇 배 느려진다."""
+    E, L = Episode, aliased(RawLine)
+    source = and_(L.account == E.account, L.session_id == E.session_id, L.line_uuid == any_(E.source_line_uuids))
+    return and_(RawLine.redacted_at.is_(None), RawLine.id.not_in(select(L.id).join(E, source).where(E.body == MASK)))
 
 
 def _talks(start: datetime, end: datetime, tz: str) -> Subquery:
     """사람이 말한 대화와 그날 읽을 마지막 줄: (account, profile, day, session_id, last). 예약 실행은 _of_person으로 마저 뺀다.
 
-    가린 줄은 읽지 않지만 사람이 말했다는 표시로는 센다: 지시 한 줄로 오래 돈 대화에서 그 줄만 가려도 일은 남는다."""
+    가린 줄과 통째로 가린 노트의 근거 줄은 읽지 않지만 사람이 말했다는 표시로는 센다: 지시 한 줄로 오래 돈 대화에서 그 줄만 빠져도 나머지 일은 남는다."""
     when = clock.line_when()
     day = clock.day_of(when, tz)
     last = func.max(RawLine.id).filter(_readable())

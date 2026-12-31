@@ -1,7 +1,8 @@
 """가리기와 지우기. DB 가드는 folio.redact / folio.purge 안에서만 연다.
 
 가리기는 노트 하나에서 시작해 그 글이 옮겨 적힌 곳을 끝까지 따라간다: 노트 → 페이지(합치기·나누기·공용 승격으로
-이어진 페이지까지)와 그 이력 → 드림 실행 요약·카드 → 그 뒤에 쓰인 프로필 줄·브리프·스탠드업, 그리고 노트가 나온 대화 원문.
+이어진 페이지까지)와 그 이력 → 드림 실행 요약·카드 → 그 뒤에 쓰인 프로필 줄·브리프·스탠드업, 그리고 노트가 나온 대화 원문과
+그 대화로 만든 한 일(worklog/).
 """
 
 from __future__ import annotations
@@ -26,14 +27,16 @@ from folio_memory_server.db.models import (
     Run,
     SessionExtract,
     Standup,
+    Worklog,
 )
 from folio_memory_server.ingest import chunks
 from folio_memory_server.pages import briefs, profile_lines, profile_store
 from folio_memory_server.pages.schemas import BRIEF_LIMIT, SHARED
 from folio_memory_server.providers.llm.schemas import MAX_CURRENT
 from folio_memory_server.shared import metering
+from folio_memory_server.shared.mask import MASK
+from folio_memory_server.worklog import store as worklogs
 
-MASK = "[가림]"
 MAX_SUMMARY = 200  # DB 한도. 짧은 문구를 가리면 글이 길어질 수 있어 본문·요약·브리프는 한도에서 자른다
 
 
@@ -135,7 +138,8 @@ def _mask_profile(s: Session, e: Episode, mask: Callable[[str], str] | None) -> 
 
 
 def redact_episode(app, account: str, episode_id: int, phrases: list[str], reason: str) -> dict:
-    """문구를 주면 이 노트에서 옮겨 간 글에서 모두 가린다. 안 주면 노트와, 이 노트를 근거로 둔 프로필 줄만 통째로 가린다."""
+    """문구를 주면 이 노트에서 옮겨 간 글에서 모두 가린다. 안 주면 노트와 이 노트를 근거로 둔 프로필 줄만 통째로 가리고,
+    노트가 나온 대화의 한 일은 비운 뒤 그 노트의 근거 줄을 빼고 다시 만든다."""
     phrases = sorted({p for p in phrases if p}, key=len, reverse=True)  # 긴 것부터: 짧은 문구가 긴 문구를 쪼개지 않게
 
     def mask(t: str) -> str:
@@ -205,6 +209,13 @@ def redact_episode(app, account: str, episode_id: int, phrases: list[str], reaso
                 masked = mask(line_text)
                 if masked != line_text:
                     s.execute(update(RawLine).where(RawLine.id == lid).values(text=masked, redacted_at=func.now(), redaction_reason=reason))
+        # 한 일은 맨 끝에 (worklogs.lock은 마지막에 잡는다). 만드는 작업은 같은 잠금 안에서 원문과 조각이 그대로인지 보고 저장한다:
+        # 가리기보다 먼저 저장한 것은 여기서 고치고, 나중에 저장하려는 것은 바뀐 것을 보고 처음부터 다시 만든다
+        if phrases:
+            worklogs.mask_text(s, account, e.session_id, e.received_at, phrases)
+        elif e.session_id:
+            for profile, day in sorted(worklogs.forget(s, account, e.session_id)):
+                worklogs.enqueue(s, account, profile, "day", day, after_success=True, pull_earlier=True)  # 비운 화면을 사람이 기다린다
     return {"episode": episode_id, "pages": [p.id for p in pages]}
 
 
@@ -221,6 +232,8 @@ def purge_profile(app, account: str, profile: str) -> dict:
         if profile == profile_store.PROFILE:
             briefs.lock(s, account, SHARED)
             _purge_lines(s, account)
+        worklogs.lock(s, account)  # 원문을 지운 뒤에: 만들던 쪽이 먼저 저장했으면 그 행까지 지우고, 나중이면 원문이 없어 저장하지 않는다
+        gone(s, Worklog)
     return result
 
 
