@@ -11,6 +11,7 @@ vi.mock("./client", async (orig) => ({
 }));
 
 import {
+  createAgent,
   deleteWebhook,
   flattenPages,
   inboxAgentsKey,
@@ -22,10 +23,14 @@ import {
   markLetterRead,
   messagesPath,
   nextBefore,
+  restoreAgent,
+  retireAgent,
+  saveAgentRole,
   saveWebhook,
   testWebhook,
   useInboxAgents,
   useInboxMessages,
+  useInboxUnread,
   type InboxMessage,
 } from "./inbox";
 
@@ -39,7 +44,7 @@ function wrapper({ children }: { children: ReactNode }) {
 const m = (id: number): InboxMessage => ({
   id,
   from_agent: "me",
-  to_agent: "muse",
+  to_agent: "research-bot",
   body: "b",
   payload: {},
   created_at: "2026-12-06T00:00:00Z",
@@ -55,11 +60,11 @@ beforeEach(() => {
 
 describe("keys", () => {
   test("every inbox key starts with the inbox key", () => {
-    for (const key of [inboxAgentsKey, inboxRecentKey, inboxMessagesKey(null), inboxMessagesKey("muse")]) {
+    for (const key of [inboxAgentsKey, inboxRecentKey, inboxMessagesKey(null), inboxMessagesKey("research-bot")]) {
       expect(key.slice(0, 1)).toEqual([...inboxQueryKey]);
     }
-    expect(inboxMessagesKey("muse").slice(0, 2)).toEqual([...inboxMessagesQueryKey]);
-    expect(inboxMessagesKey(null)).not.toEqual(inboxMessagesKey("muse"));
+    expect(inboxMessagesKey("research-bot").slice(0, 2)).toEqual([...inboxMessagesQueryKey]);
+    expect(inboxMessagesKey(null)).not.toEqual(inboxMessagesKey("research-bot"));
   });
 });
 
@@ -90,7 +95,7 @@ describe("paging", () => {
 describe("inboxSignature", () => {
   test("changes when a letter arrives or is read", () => {
     const data = {
-      agents: [{ name: "muse", is_me: false, role: "", receives: "unknown" as const, reply_speed: "알 수 없음", token_count: 1, last_used_at: null, unread: 1, sent: 0, received: 1, webhook: null }],
+      agents: [{ name: "research-bot", is_me: false, role: "", receives: "unknown" as const, reply_speed: "알 수 없음", token_count: 1, last_used_at: null, unread: 1, sent: 0, received: 1, webhook: null }],
       links: [],
     };
     const base = inboxSignature(data, 5);
@@ -109,16 +114,22 @@ describe("hooks", () => {
     expect(apiFetch.mock.calls[0][0]).toBe("/api/inbox/agents");
   });
 
+  test("the menu's number leaves out letters to an agent that is switched off", async () => {
+    apiFetch.mockResolvedValue({ agents: [{ name: "laptop", unread: 2 }, { name: "research-bot", unread: 5, retired: true }, { name: "codex", unread: 9, registered: false }], links: [] });
+    const { result } = renderHook(() => useInboxUnread(), { wrapper });
+    await waitFor(() => expect(result.current.data).toBe(2));
+  });
+
   test("useInboxMessages pages with `before`", async () => {
     apiFetch.mockResolvedValueOnce({ messages: [m(9), m(7)], has_more: true });
     apiFetch.mockResolvedValueOnce({ messages: [m(3)], has_more: false });
-    const { result } = renderHook(() => useInboxMessages("muse"), { wrapper });
+    const { result } = renderHook(() => useInboxMessages("research-bot"), { wrapper });
     await waitFor(() => expect(result.current.isSuccess).toBe(true));
-    expect(apiFetch.mock.calls[0][0]).toBe("/api/inbox/messages?agent=muse&limit=50");
+    expect(apiFetch.mock.calls[0][0]).toBe("/api/inbox/messages?agent=research-bot&limit=50");
     expect(result.current.hasNextPage).toBe(true);
     await result.current.fetchNextPage();
     await waitFor(() => expect(result.current.data?.pages).toHaveLength(2));
-    expect(apiFetch.mock.calls[1][0]).toBe("/api/inbox/messages?agent=muse&before=7&limit=50");
+    expect(apiFetch.mock.calls[1][0]).toBe("/api/inbox/messages?agent=research-bot&before=7&limit=50");
     expect(result.current.hasNextPage).toBe(false);
   });
 });
@@ -141,7 +152,27 @@ describe("changes", () => {
     expect(apiFetch).toHaveBeenLastCalledWith("/api/inbox/webhooks/hermes/test", { method: "POST" });
   });
 
-  test("an agent name that would change the address is refused", () => {
-    expect(() => saveWebhook("a/b", "https://x")).toThrow();
+  test("an agent is made, switched off and on at its own address", async () => {
+    await createAgent("research-bot");
+    expect(apiFetch).toHaveBeenLastCalledWith("/api/inbox/agents", { method: "POST", body: JSON.stringify({ name: "research-bot" }) });
+    await retireAgent("research-bot");
+    expect(apiFetch).toHaveBeenLastCalledWith("/api/inbox/agents/research-bot/retire", { method: "POST" });
+    await retireAgent("team/research-bot");
+    expect(apiFetch).toHaveBeenLastCalledWith("/api/inbox/agents/team%2Fresearch-bot/retire", { method: "POST" });
+    // A name pinned before names were checked may hold a slash; the server reads it whole.
+    await restoreAgent("team/research-bot");
+    expect(apiFetch).toHaveBeenLastCalledWith("/api/inbox/agents/team%2Fresearch-bot/restore", { method: "POST" });
+  });
+
+  test("a name with a slash cannot be edited, and the reason is said without asking the server", () => {
+    for (const call of [() => saveWebhook("team/research-bot", "https://x"), () => deleteWebhook("team/research-bot"), () => testWebhook("team/research-bot"), () => saveAgentRole("team/research-bot", "x")]) {
+      expect(call).toThrow(expect.objectContaining({ name: "ApiError", detail: expect.stringContaining("옛 형식의 이름") }));
+    }
+    expect(apiFetch).not.toHaveBeenCalled();
+  });
+
+  test("the other odd characters of an old name go encoded", async () => {
+    await saveAgentRole("a?b#c", "x");
+    expect(apiFetch.mock.calls[0][0]).toBe("/api/inbox/agents/a%3Fb%23c/profile");
   });
 });

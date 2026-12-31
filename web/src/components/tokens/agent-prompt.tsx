@@ -9,7 +9,7 @@ import { Button } from "@/components/ui/button";
 import { buildLlmsTxt } from "@/lib/api-docs";
 import { useSiteOrigin } from "@/lib/site-origin";
 
-/** What to tell an agent once it has its token: the text of /llms.txt, which it cannot open without a session. */
+/** What to tell an agent once it has a token: the text of /llms.txt, which it cannot open without a session. */
 export function AgentPrompt() {
   const origin = useSiteOrigin();
   if (!origin) return null;

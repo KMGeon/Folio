@@ -2,12 +2,11 @@
 
 import { useInfiniteQuery, useQuery } from "@tanstack/react-query";
 
-import { apiFetch, buildQuery, pathSegment } from "./client";
+import { ApiError, apiFetch, buildQuery, json } from "./client";
 import type { ServerSchemas } from "./schemas";
 
 /** The user in the inbox: letters written from the web go out as this agent. */
 export const ME = "me";
-/** The longest letter the server takes, in characters. */
 /** How often the inbox is read again while the tab is in front. */
 export const INBOX_POLL_MS = 5_000;
 /** Letters per page of the list. */
@@ -24,6 +23,8 @@ export type InboxAgent = ServerSchemas["AgentCard"];
 /** The longest role line the server takes, in characters. */
 export const ROLE_MAX = 300;
 
+/** What making an agent, or switching it off or on, answers. */
+export type AgentState = ServerSchemas["AgentState"];
 export type InboxAgents = ServerSchemas["AgentsOverview"];
 export type InboxPage = ServerSchemas["MessagesPage"];
 /** What registering a webhook answers. `secret` is shown once and never again. */
@@ -69,6 +70,16 @@ export function flattenPages(pages: InboxPage[] | undefined): InboxMessage[] {
   return out.sort((a, b) => b.id - a.id);
 }
 
+/** False for a name that only old letters still say. A server that does not tell lists agents. */
+export function isRegistered(agent: Pick<InboxAgent, "registered">): boolean {
+  return agent.registered !== false;
+}
+
+/** Letters nobody has read. An agent switched off, or a name with no agent, reads none: those are not waiting. */
+export function unreadTotal(data: InboxAgents): number {
+  return data.agents.reduce((n, a) => (a.retired || !isRegistered(a) ? n : n + a.unread), 0);
+}
+
 // ---------- hooks ----------
 
 /** The agents and who wrote to whom. Read again every few seconds while the tab is in front. */
@@ -94,7 +105,7 @@ export function useInboxRelease(enabled: boolean) {
 export const UNREAD_POLL_MS = 60_000;
 
 /**
- * Letters nobody has read yet, across every agent, for the badge on the menu's 우편함.
+ * Letters nobody has read yet, across every agent that is on, for the badge on the menu's 우편함.
  * Shares the agents query, so the inbox screen's own polling keeps it fresh while it is open.
  */
 export function useInboxUnread() {
@@ -103,7 +114,7 @@ export function useInboxUnread() {
     queryFn: ({ signal }) => apiFetch<InboxAgents>(`${BASE}/agents`, { signal }),
     refetchInterval: UNREAD_POLL_MS,
     refetchIntervalInBackground: false,
-    select: (data) => data.agents.reduce((n, a) => n + a.unread, 0),
+    select: unreadTotal,
   });
 }
 
@@ -149,25 +160,53 @@ export function markLetterRead(id: number) {
   return apiFetch<InboxMessage>(`${BASE}/messages/${id}/read`, { method: "POST" });
 }
 
+/**
+ * An agent's name in the addresses that take one path part. The server cannot find a name with a
+ * slash there (made before names were checked), so that is said before asking.
+ */
+function agentPart(agent: string): string {
+  if (agent.includes("/")) {
+    throw new ApiError(422, "이름에 '/'가 든 옛 형식의 이름이라 여기서는 고칠 수 없습니다. 고치려면 새 이름으로 에이전트를 만들어 쓰세요");
+  }
+  return encodeURIComponent(agent);
+}
+
 /** Registers (or replaces) an agent's webhook. The answer holds the signing secret, once. */
 export function saveWebhook(agent: string, url: string) {
-  return apiFetch<WebhookCreated>(`${BASE}/webhooks/${pathSegment(agent)}`, {
+  return apiFetch<WebhookCreated>(`${BASE}/webhooks/${agentPart(agent)}`, {
     method: "PUT",
     body: JSON.stringify({ url }),
   });
 }
 
 export function deleteWebhook(agent: string) {
-  return apiFetch<void>(`${BASE}/webhooks/${pathSegment(agent)}`, { method: "DELETE" });
+  return apiFetch<void>(`${BASE}/webhooks/${agentPart(agent)}`, { method: "DELETE" });
 }
 
 export function testWebhook(agent: string) {
-  return apiFetch<WebhookTest>(`${BASE}/webhooks/${pathSegment(agent)}/test`, { method: "POST" });
+  return apiFetch<WebhookTest>(`${BASE}/webhooks/${agentPart(agent)}/test`, { method: "POST" });
+}
+
+/** Puts a name in the address book before anything connects under it. */
+export function createAgent(name: string) {
+  return apiFetch<AgentState>(`${BASE}/agents`, json("POST", { name }));
+}
+
+/**
+ * Switches an agent off or on again. The name goes as one encoded part, slash included:
+ * the server reads it whole (names pinned before names were checked may hold one).
+ */
+export function retireAgent(agent: string) {
+  return apiFetch<AgentState>(`${BASE}/agents/${encodeURIComponent(agent)}/retire`, { method: "POST" });
+}
+
+export function restoreAgent(agent: string) {
+  return apiFetch<AgentState>(`${BASE}/agents/${encodeURIComponent(agent)}/restore`, { method: "POST" });
 }
 
 /** Writes an agent's (or the user's own, `me`) line in the address book. */
 export function saveAgentRole(agent: string, role: string) {
-  return apiFetch<{ agent: string; role: string }>(`${BASE}/agents/${pathSegment(agent)}/profile`, {
+  return apiFetch<{ agent: string; role: string }>(`${BASE}/agents/${agentPart(agent)}/profile`, {
     method: "PUT",
     body: JSON.stringify({ role }),
   });

@@ -1,6 +1,7 @@
 "use client";
 
 import { useQueryClient } from "@tanstack/react-query";
+import Link from "next/link";
 import { useId, useRef, useState, type FormEvent } from "react";
 
 import { Button } from "@/components/ui/button";
@@ -20,6 +21,48 @@ import { useSiteOrigin } from "@/lib/site-origin";
 import { JOB_REPORT_SCOPES, MEMORY_SCOPES } from "./token-scopes";
 
 export const TOKEN_NAME_MAX = 60;
+
+/**
+ * What to do with a new token. Programs with a plugin are sent to 시작하기: their command is not on
+ * a terminal's PATH, so it differs from one to the next. The link opens a new tab, or the token
+ * would be lost with this window.
+ */
+function NextSteps({ origin, pinned }: { origin: string; pinned: string | null }) {
+  const code = "block font-mono break-words text-fg";
+  const name = pinned ?? "<이름>";
+  return (
+    <div className="flex flex-col gap-3">
+      <p>
+        {pinned ? (
+          <>
+            이 토큰은 <span className="font-mono wrap-anywhere text-fg">{pinned}</span> 이름으로만 쓸 수 있습니다. 프로그램의 에이전트 이름도 똑같이
+            정하세요. 다르면 서버가 거절합니다.
+          </>
+        ) : (
+          "이 토큰 하나를 여러 프로그램이 함께 씁니다. 에이전트는 프로그램마다 정하는 이름으로 구별됩니다."
+        )}
+      </p>
+      <div className="flex flex-col items-start gap-1.5">
+        <p>Claude Code, Codex 같은 플러그인: 프로그램마다 명령이 다릅니다</p>
+        <Button variant="outline" size="sm" asChild>
+          <Link href="/start" target="_blank">
+            시작하기 열기
+          </Link>
+        </Button>
+      </div>
+      <div>
+        <p className="mb-1">명령줄 (pip으로 설치했을 때)</p>
+        <code className={code}>{`folio-memory login --server ${origin} --agent ${name}`}</code>
+      </div>
+      <div>
+        <p className="mb-1">직접 부를 때</p>
+        <code className={code}>주소: {origin ? memoryBaseUrl(origin) : ""}</code>
+        <code className={code}>{"Authorization: Bearer <토큰>"}</code>
+        <code className={code}>{`X-Agent-Id: ${name}`}</code>
+      </div>
+    </div>
+  );
+}
 
 /**
  * Makes a token and shows its raw text once. The raw text lives only in this
@@ -47,6 +90,7 @@ export function CreateTokenDialog({
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [raw, setRaw] = useState<string | null>(null);
+  const [pinned, setPinned] = useState<string | null>(null);
 
   const trimmed = name.trim();
   const nameValid = trimmed.length >= 1 && trimmed.length <= TOKEN_NAME_MAX;
@@ -80,6 +124,7 @@ export function CreateTokenDialog({
         jobReport ? JOB_REPORT_SCOPES : MEMORY_SCOPES,
       );
       setRaw(created.token);
+      setPinned(created.agent);
       // Only the list is refreshed. The raw token is not in the cache.
       await queryClient.invalidateQueries({ queryKey: tokensQueryKey });
     } catch (e) {
@@ -129,11 +174,7 @@ export function CreateTokenDialog({
               <code className="block font-mono break-all text-fg">~/.config/folio/jobs-token</code>
             </>
           ) : (
-            <>
-              <p className="mb-1">붙여 넣을 곳 예시</p>
-              <code className="block font-mono break-all text-fg">Authorization: Bearer &lt;토큰&gt;</code>
-              <code className="block font-mono break-all text-fg">주소: {origin ? memoryBaseUrl(origin) : ""}</code>
-            </>
+            <NextSteps origin={origin ?? ""} pinned={pinned} />
           )}
         </div>
       </Modal>
@@ -146,7 +187,7 @@ export function CreateTokenDialog({
       onOpenChange={handleOpenChange}
       locked={busy}
       title="새 토큰"
-      description="어디에 쓸 토큰인지 알아볼 수 있는 이름을 붙이세요."
+      description="토큰은 folio에 들어오는 열쇠입니다. 하나를 여러 프로그램이 함께 쓸 수 있습니다."
       onSubmit={(e) => void submit(e)}
       footer={
         <>
@@ -169,12 +210,13 @@ export function CreateTokenDialog({
         error={trimmed.length > TOKEN_NAME_MAX ? `이름은 ${TOKEN_NAME_MAX}자까지입니다` : undefined}
       />
       <TextField
-        label="에이전트 (선택)"
+        label="에이전트 고정 (선택)"
+        description="비워 두면 이 토큰을 쓰는 프로그램이 자기 이름을 밝힙니다. 적으면 이 토큰은 그 이름으로만 쓸 수 있습니다."
         value={agent}
         onChange={setAgent}
         disabled={busy}
         autoComplete="off"
-        placeholder="예: claude-code"
+        placeholder="예: laptop"
       />
       {isAdmin ? (
         <div className="flex items-start gap-2">

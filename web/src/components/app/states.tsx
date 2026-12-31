@@ -50,7 +50,7 @@ export function MessageCard({
     <Empty className={cn("rounded-lg border border-line bg-surface px-6 py-10", className)}>
       <EmptyHeader>
         <EmptyMedia className="mb-0 [&_svg]:size-6">{icon}</EmptyMedia>
-        <EmptyTitle className="font-semibold">{title}</EmptyTitle>
+        <EmptyTitle className="max-w-full font-semibold wrap-anywhere">{title}</EmptyTitle>
         {description ? <EmptyDescription>{description}</EmptyDescription> : null}
       </EmptyHeader>
       {action ? <EmptyContent>{action}</EmptyContent> : null}

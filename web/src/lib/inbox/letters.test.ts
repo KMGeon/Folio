@@ -8,6 +8,8 @@ import {
   lastReadVia,
   orderAgents,
   statusLabel,
+  programOf,
+  recipients,
   suggestStyle,
   summarize,
 } from "./letters";
@@ -31,7 +33,7 @@ function agent(over: Partial<InboxAgent> & { name: string }): InboxAgent {
 function letter(over: Partial<InboxMessage> & { id: number }): InboxMessage {
   return {
     from_agent: "me",
-    to_agent: "muse",
+    to_agent: "research-bot",
     body: "안녕",
     payload: {},
     created_at: "2026-12-06T01:00:00Z",
@@ -44,7 +46,7 @@ function letter(over: Partial<InboxMessage> & { id: number }): InboxMessage {
 describe("names and lines", () => {
   test("the user is 나", () => {
     expect(displayName("me")).toBe("나");
-    expect(displayName("muse")).toBe("muse");
+    expect(displayName("research-bot")).toBe("research-bot");
   });
 
   test("the first line skips blank lines and trims", () => {
@@ -68,7 +70,7 @@ describe("summarize", () => {
     const s = summarize({
       agents: [
         agent({ name: "me", unread: 2, token_count: 0 }),
-        agent({ name: "muse", unread: 3 }),
+        agent({ name: "research-bot", unread: 3 }),
         agent({ name: "hermes", webhook: { url: "https://h", created_at: "", last_status: 200, last_delivered_at: null } }),
         agent({ name: "old", token_count: 0 }),
       ],
@@ -77,23 +79,59 @@ describe("summarize", () => {
     expect(s).toEqual({ unread: 5, connected: 2, webhooks: 1 });
     expect(summarize(undefined)).toBeNull();
   });
+
+  test("an agent that connected counts without a token of its own; one switched off counts nowhere", () => {
+    const hook = { url: "https://h", created_at: "", last_status: 200, last_delivered_at: null };
+    const s = summarize({
+      agents: [
+        agent({ name: "laptop", token_count: 0, last_seen_at: "2026-12-06T01:00:00Z", unread: 1 }),
+        agent({ name: "home-server", token_count: 0 }),
+        agent({ name: "research-bot", retired: true, unread: 4, webhook: hook }),
+        agent({ name: "codex", registered: false, token_count: 0, unread: 6, webhook: hook }),
+      ],
+      links: [],
+    });
+    expect(s).toEqual({ unread: 1, connected: 1, webhooks: 0 });
+  });
 });
 
 describe("orderAgents", () => {
   test("the user first, then by name", () => {
-    expect(orderAgents([agent({ name: "muse" }), agent({ name: "me" }), agent({ name: "hermes" })]).map((a) => a.name)).toEqual([
+    expect(orderAgents([agent({ name: "research-bot" }), agent({ name: "me" }), agent({ name: "hermes" })]).map((a) => a.name)).toEqual([
       "me",
       "hermes",
-      "muse",
+      "research-bot",
     ]);
   });
 });
 
+describe("agents switched off, and names left only in letters", () => {
+  const agents = [agent({ name: "codex", registered: false }), agent({ name: "hermes", retired: true }), agent({ name: "laptop" }), agent({ name: "me" })];
+
+  test("come last in the address book", () => {
+    expect(orderAgents(agents).map((a) => a.name)).toEqual(["me", "laptop", "hermes", "codex"]);
+  });
+
+  test("cannot be written to", () => {
+    expect(recipients(agents).map((a) => a.name)).toEqual(["laptop"]);
+  });
+});
+
+describe("programOf", () => {
+  test("what the agent said, else its name", () => {
+    expect(programOf({ name: "laptop", tool: "claude-code" })).toBe("claude-code");
+    expect(programOf({ name: "my-codex", tool: "mcp" })).toBe("codex");
+    expect(programOf({ name: "laptop" })).toBeNull();
+  });
+});
+
 describe("suggestStyle", () => {
-  test("a webhook wins, then the name, then the search badge", () => {
+  test("a webhook wins, then the program", () => {
     const hook = { url: "https://h", created_at: "", last_status: null, last_delivered_at: null };
     expect(suggestStyle({ name: "claude-code", webhook: hook })).toBe("webhook");
     expect(suggestStyle({ name: "hermes-mini", webhook: null })).toBe("webhook");
+    expect(suggestStyle({ name: "research-bot", tool: "hermes", webhook: null })).toBe("webhook");
+    expect(suggestStyle({ name: "hermes-mini", tool: "codex", webhook: null })).toBeNull();
     expect(suggestStyle({ name: "claude-code", webhook: null })).toBeNull();
   });
 });
@@ -101,11 +139,11 @@ describe("suggestStyle", () => {
 describe("lastReadVia", () => {
   test("how the newest read letter to the agent arrived", () => {
     const letters = [
-      letter({ id: 3, to_agent: "muse" }),
-      letter({ id: 2, to_agent: "muse", read_at: "x", read_via: "pull" }),
-      letter({ id: 1, to_agent: "muse", read_at: "x", read_via: "web" }),
+      letter({ id: 3, to_agent: "research-bot" }),
+      letter({ id: 2, to_agent: "research-bot", read_at: "x", read_via: "pull" }),
+      letter({ id: 1, to_agent: "research-bot", read_at: "x", read_via: "web" }),
     ];
-    expect(lastReadVia("muse", letters)).toBe("pull");
+    expect(lastReadVia("research-bot", letters)).toBe("pull");
     expect(lastReadVia("hermes", letters)).toBeNull();
   });
 });

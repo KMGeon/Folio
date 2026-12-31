@@ -168,6 +168,9 @@ test("우편함: a letter is marked read and every count follows", async ({ page
   await open(page, "/inbox");
   await expect(page.getByRole("button", { name: "모든 편지, 안 읽은 편지 1통" })).toBeVisible();
   await page.getByRole("button", { name: "안 읽은 것만" }).click();
+  // The newest: the other one went to a name no agent has, and counts nowhere.
+  await page.getByRole("button", { name: "읽음으로 표시" }).last().click();
+  await expect(page.getByRole("button", { name: "모든 편지", exact: true })).toBeVisible();
   await page.getByRole("button", { name: "읽음으로 표시" }).click();
   await expect(page.getByText("안 읽은 편지가 없습니다")).toBeVisible();
   await expect(page.getByRole("button", { name: "모든 편지", exact: true })).toBeVisible();
@@ -183,6 +186,86 @@ test("우편함: the instructions window fits a phone and its button stays in si
   expect(box.y).toBeGreaterThanOrEqual(0);
   expect(box.y + box.height).toBeLessThanOrEqual(700);
   expect(await dialog.evaluate((e) => e.scrollWidth <= e.clientWidth)).toBe(true);
+});
+
+test("우편함: an agent is made, switched off after asking, and on again", async ({ page, server }) => {
+  await open(page, "/inbox");
+  const book = page.getByRole("complementary", { name: "주소록" });
+  await book.getByRole("button", { name: "새 에이전트" }).click();
+  const make = page.getByRole("dialog");
+  await make.getByLabel("에이전트 이름").fill("My Bot");
+  await make.getByRole("button", { name: "만들기" }).click();
+  await expect(make.getByRole("alert")).toHaveText(/^에이전트 이름은 영어 소문자/);
+  await make.getByLabel("에이전트 이름").fill("laptop");
+  await make.getByRole("button", { name: "만들기" }).click();
+  await expect(make.getByRole("alert")).toHaveText("'laptop' 에이전트가 이미 있습니다");
+  await make.getByLabel("에이전트 이름").fill("claude-code");
+  await make.getByRole("button", { name: "만들기" }).click();
+  await expect(book.getByRole("button", { name: "claude-code", exact: true })).toHaveAttribute("aria-pressed", "true");
+
+  await page.getByRole("button", { name: "자세히" }).click();
+  await page.getByRole("button", { name: "에이전트 끄기" }).click();
+  await page.getByRole("alertdialog").getByRole("button", { name: "끄기" }).click();
+  await expect(book.getByRole("button", { name: "claude-code, 꺼짐" })).toBeVisible();
+  expect(server.sent.at(-1)?.path).toBe("/api/inbox/agents/claude-code/retire");
+
+  // Off: not among the agents a letter can go to.
+  await book.getByRole("button", { name: "에이전트에 붙일 안내문" }).click();
+  await expect(page.getByRole("group", { name: "연결된 에이전트" }).getByRole("button")).toHaveText(["hermes", "laptop", "research-bot"]);
+  await page.keyboard.press("Escape");
+
+  await page.getByRole("button", { name: "다시 켜기" }).click();
+  await expect(book.getByRole("button", { name: "claude-code", exact: true })).toBeVisible();
+  expect(server.sent.at(-1)?.path).toBe("/api/inbox/agents/claude-code/restore");
+});
+
+test("우편함: a name left only in letters can be made an agent, and nothing else", async ({ page, server }) => {
+  await open(page, "/inbox");
+  const book = page.getByRole("complementary", { name: "주소록" });
+  await book.getByRole("button", { name: "codex, 편지에만 남은 이름" }).click();
+  await page.getByRole("button", { name: "자세히" }).click();
+  await expect(page.getByRole("button", { name: "에이전트 끄기" })).toHaveCount(0);
+  await page.getByRole("button", { name: "이 이름으로 에이전트 만들기" }).click();
+  await expect(book.getByRole("button", { name: /^codex(, 안 읽은 편지 1통)?$/ })).toBeVisible();
+  expect(server.sent.at(-1)).toMatchObject({ method: "POST", path: "/api/inbox/agents", body: { name: "codex" } });
+  await expect(page.getByRole("button", { name: "에이전트 끄기" })).toBeVisible();
+});
+
+test("우편함: the longest name fits a 320px screen", async ({ page, server }) => {
+  // The widest letter: a narrow one fits without the rule this checks.
+  const name = "m".repeat(40);
+  server.agents.push({ ...server.agents.find((a) => a.name === "laptop")!, name });
+  await page.setViewportSize({ width: 320, height: 800 });
+  await open(page, "/inbox");
+  await page.getByRole("button", { name }).click();
+  await page.getByRole("button", { name: "자세히" }).click();
+  const inside = async (what: Locator, box: Locator) => {
+    const [a, b] = [(await what.boundingBox())!, (await box.boundingBox())!];
+    expect(a.x).toBeGreaterThanOrEqual(b.x);
+    expect(a.x + a.width).toBeLessThanOrEqual(b.x + b.width);
+    expect(await what.evaluate((e) => e.scrollWidth <= e.clientWidth || getComputedStyle(e).display === "inline")).toBe(true);
+  };
+  const details = page.getByRole("region", { name: `${name} 자세히` });
+  await inside(details.getByText(name, { exact: true }), details);
+  await inside(page.getByText(`${name}와 오간 편지가 없습니다`), page.locator("[data-slot=empty]"));
+  await page.getByRole("button", { name: "에이전트 끄기" }).click();
+  const ask = page.getByRole("alertdialog");
+  await inside(ask.getByRole("heading"), ask);
+  // Closing it gives the keyboard back to the button that opened it.
+  await ask.getByRole("button", { name: "취소" }).click();
+  await expect(page.getByRole("button", { name: "에이전트 끄기" })).toBeFocused();
+});
+
+test("토큰: a pinned name of the wrong shape is refused in the server's words, and an empty one pins nothing", async ({ page, server }) => {
+  await open(page, "/tokens?new=1");
+  await page.getByLabel(/^이름/).fill("시험 토큰");
+  await page.getByLabel("에이전트 고정 (선택)").fill("My Laptop");
+  await page.getByRole("button", { name: "만들기" }).click();
+  await expect(page.getByRole("dialog").getByRole("alert")).toHaveText(/^에이전트 이름은 영어 소문자/);
+  await page.getByLabel("에이전트 고정 (선택)").fill("");
+  await page.getByRole("button", { name: "만들기" }).click();
+  await expect(page.getByRole("alertdialog")).toContainText("--agent <이름>");
+  expect(server.sent.at(-1)?.body).toMatchObject({ name: "시험 토큰", agent: null });
 });
 
 test("토큰: made, shown once, then revoked", async ({ page }) => {

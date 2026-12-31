@@ -21,7 +21,7 @@ export function agent(over: Partial<InboxAgent> & { name: string }): InboxAgent 
 export function letter(over: Partial<InboxMessage> & { id: number }): InboxMessage {
   return {
     from_agent: "me",
-    to_agent: "muse",
+    to_agent: "research-bot",
     body: "안녕하세요",
     payload: {},
     created_at: "2026-12-06T01:00:00Z",
@@ -40,6 +40,6 @@ export const HOOK: InboxWebhook = {
 
 export const AGENTS: InboxAgent[] = [
   agent({ name: "me", unread: 1, sent: 2, received: 1 }),
-  agent({ name: "muse", unread: 2, sent: 1, received: 3 }),
+  agent({ name: "research-bot", unread: 2, sent: 1, received: 3 }),
   agent({ name: "hermes", webhook: HOOK, sent: 1, received: 0 }),
 ];
