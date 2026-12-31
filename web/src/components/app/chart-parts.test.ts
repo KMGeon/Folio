@@ -1,6 +1,6 @@
 import { expect, test } from "vitest";
 
-import { axisNames, axisTicks } from "./bar-chart";
+import { axisNames, axisTicks } from "./chart-parts";
 
 test("the axis has at most four round steps and always reaches the tallest bar", () => {
   expect(axisTicks(46)).toEqual([0, 20, 40, 60]);
@@ -12,6 +12,14 @@ test("the axis has at most four round steps and always reaches the tallest bar",
     expect(ticks[ticks.length - 1]).toBeGreaterThanOrEqual(max);
     expect(ticks.every(Number.isInteger)).toBe(true);
   }
+});
+
+test("money has steps under one, without the dust of adding decimals", () => {
+  expect(axisTicks(0.28, 0.01)).toEqual([0, 0.1, 0.2, 0.3]);
+  expect(axisTicks(0.3, 0.01)).toEqual([0, 0.1, 0.2, 0.3]);
+  expect(axisTicks(0.004, 0.01)).toEqual([0, 0.01]);
+  expect(axisTicks(0, 0.01)).toEqual([0, 0.01]);
+  expect(axisTicks(13.4, 0.01)).toEqual([0, 5, 10, 15]);
 });
 
 test("the names under the axis are as many as fit, evenly apart, and always end at the newest bar", () => {

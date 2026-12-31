@@ -172,9 +172,13 @@ async def test_usage_reads_memory_usage_for_admins(client, make, owner, mock):
                 "output_tokens": None,
                 "rate_limited": 0,
                 "avg_latency_ms": 81.0,
+                "input_usd": 0.0000024,
+                "output_usd": None,
             }
         ],
         "jobs": [{"kind": "dream", "status": "done", "n": 2}],
+        "first_day": "2026-12-01",
+        "dream_by_profile": [{"profile": "personal", "calls": 4, "usd": 1.5}],
     }
     route = mock.get(f"{MEM}/api/memory/usage").mock(return_value=httpx.Response(200, json=data))
     h = await make.login(owner)

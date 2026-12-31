@@ -72,6 +72,9 @@
   --color-chart-3: #e0559a;
   --color-chart-4: light-dark(#b87400, #c98a10);
   --color-chart-rest: light-dark(#8a8f8d, #7d8381);
+  /* Words on a filled part of a chart: only the light mode's blue needs white. */
+  --color-on-chart: #131518;
+  --color-on-chart-2: light-dark(#ffffff, #131518);
 }
 
 /*

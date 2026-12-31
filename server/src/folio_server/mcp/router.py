@@ -24,7 +24,7 @@ router = APIRouter()
 PATH = "/mcp/connector"
 SERVER_INFO = {"name": "folio-memory", "version": "2.0.0"}
 SUPPORTED_VERSIONS = ("2025-06-18", "2025-03-26", "2024-11-05")
-DEFAULT_AGENT = "claude-connector"  # the tool a memory was saved with; who saved it is X-Folio-Agent
+DEFAULT_AGENT = "claude-connector"  # the tool a memory was saved or searched with; who did it is X-Folio-Agent
 MAX_TOP_K = 20  # memory's recall takes 1..20
 MAX_BODY = 1024 * 1024
 BRIEF_LIMIT = 6000  # memory's limit for one brief scope
@@ -179,7 +179,7 @@ async def _call_tool(request: Request, p: Principal, name: str, args: dict) -> d
         limit = args.get("limit", 8)
         if not isinstance(limit, int) or isinstance(limit, bool):
             limit = 8
-        body: dict[str, Any] = {"query": query[:4000], "top_k": max(1, min(limit, MAX_TOP_K))}
+        body: dict[str, Any] = {"query": query[:4000], "top_k": max(1, min(limit, MAX_TOP_K)), "agent": DEFAULT_AGENT}
         repo = _repo_arg(args)
         if repo:
             body["repo"] = repo

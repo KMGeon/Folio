@@ -3,6 +3,7 @@
 import asyncio
 import uuid
 from dataclasses import dataclass, field
+from datetime import datetime
 
 from sqlalchemy import and_, delete, func, or_, select, update
 from sqlalchemy.dialects.postgresql import distinct_on
@@ -258,6 +259,18 @@ class InboxStore:
                 .order_by(InboxMessage.from_agent, InboxMessage.to_agent)
             )
             return [{"from_agent": r.from_agent, "to_agent": r.to_agent, "count": int(r.n), "last_at": r.last_at.isoformat()} for r in rows]
+
+    async def letters_by_day(self, account_id: str, since: datetime, zone: str) -> list[tuple[str, str, str, int]]:
+        """(from, to, day, letters) for each day in `zone` since `since`. Bodies are never read."""
+        day = func.to_char(func.timezone(zone, InboxMessage.created_at), "YYYY-MM-DD").label("day")
+        async with self._db.tx() as s:
+            rows = await s.execute(
+                select(InboxMessage.from_agent, InboxMessage.to_agent, day, func.count())
+                .where(InboxMessage.account_id == uuid.UUID(account_id), InboxMessage.created_at >= since)
+                .group_by(InboxMessage.from_agent, InboxMessage.to_agent, day)
+                .order_by(InboxMessage.from_agent, InboxMessage.to_agent, day)
+            )
+            return [(sender, to, d, int(n)) for sender, to, d, n in rows]
 
     async def unread_counts(self, account_id: str) -> dict[str, int]:
         async with self._db.tx() as s:

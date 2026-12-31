@@ -23,6 +23,7 @@ from folio_memory_server.db.models import (
     ProfileEvidence,
     ProfileLine,
     RawLine,
+    Recall,
     Run,
     SessionExtract,
     Standup,
@@ -218,6 +219,7 @@ def purge_profile(app, account: str, profile: str) -> dict:
         s.execute(text("set local folio.purge = 'on'"))
         result = {"chunks": gone(s, Chunk), "pages": gone(s, Page), "episodes": gone(s, Episode), "lines": gone(s, RawLine)}
         gone(s, SessionExtract)
+        gone(s, Recall)
         if profile == profile_store.PROFILE:
             briefs.lock(s, account, SHARED)
             _purge_lines(s, account)

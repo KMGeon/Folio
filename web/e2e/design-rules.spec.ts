@@ -7,7 +7,7 @@ import { expect, open, test } from "./fake-server";
 const SCREENS = [
   "/home", "/inbox", "/memories", "/memories?id=900", "/memories?tab=recall", "/pages", "/pages/work/page-1", "/brief", "/brief?scope=claude-code",
   "/dream", "/dream?tab=cards", "/dream?tab=briefs", "/dream?tab=held",
-  "/start", "/tokens", "/usage", "/jobs", "/settings",
+  "/start", "/tokens", "/usage", "/usage?tab=agents", "/usage?tab=cost", "/jobs", "/settings",
 ];
 /** Text sizes of the app. 18 and 24px: the pixel font, sharp only at multiples of its grid. */
 const SIZES = [11, 12, 13, 14, 15, 18, 24];

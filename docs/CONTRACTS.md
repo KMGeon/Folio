@@ -49,7 +49,8 @@
 | `POST /standup/generate?day=` | 위와 같은 모양. 어제·오늘 노트(옛 기억·가린 것 제외)와 지난 스탠드업으로 AI가 새로 쓴다 (덮어씀, 사용량 `standup`) |
 | `PUT /standup?day=` | 본문 `{yesterday, today, blockers}` (칸마다 12개, 한 줄 300자). 사람이 고친 판, `edited_at` 기록 |
 | `GET /trend?span=today\|7d\|30d\|all&profile=` | `{"span", "unit": "hour"\|"day"\|"month", "timezone", "buckets":[...], "agents":[{agent, counts, total}], "total", "searches":[...], "searches_total"}` 막대마다 쌓인 기억(옛 기억 포함, 가린 것 제외)과 검색 횟수. 빈 막대도 준다. `all`은 첫 기억부터, 62일보다 길면 달로 묶는다. 검색용 AI 없이 낱말로만 찾은 것은 세지 않는다 |
-| `GET /usage?days=30` | `{"usage":[{day, provider, model, purpose, calls, input_tokens, output_tokens, rate_limited, avg_latency_ms}], "jobs":[{kind, status, n}]}` 하루는 설정한 시간대로 자르고 오늘을 포함해 `days`일 |
+| `GET /usage?days=30` | `{"usage":[{day, provider, model, purpose, calls, input_tokens, output_tokens, rate_limited, avg_latency_ms, input_usd, output_usd}], "jobs":[{kind, status, n}], "first_day": day|null, "dream_by_profile":[{profile, calls, usd}]}` 하루는 설정한 시간대로 자르고 오늘을 포함해 `days`일. `*_usd`는 어림한 비용 (아래 "사용량") |
+| `GET /usage/agents?days=30` | 에이전트마다 기억을 어떻게 쓰는지 (아래 "사용량"). `days` 1~366. 잠긴 토큰에는 그 profile 것만 센다 |
 | `GET /activity?day=` | `{"day", "timezone": "<설정한 시간대>", "agents":[{agent, hours:[24], total}], "total"}` 그날 시간마다 에이전트별 기억 수 (옛 기억 제외) |
 
 그 밖의 경로: `GET/PUT /brief`, `POST /recall`, `POST /related`, `POST /episodes`, `GET /pages`, `GET /pages/{id}/history`, `GET /pages/{type}/{slug}`, `POST /pages/{id}/{pin|unpin}`, `GET /cards`, `POST /cards/{id}/{approve|reject}`, `POST /episodes/{id}/redact`, `POST /api/sessions/{id}/lines`, `POST /mcp`, `GET /health`.
@@ -64,7 +65,7 @@
 | 없음 | 없음 | 비움 | 비움 |
 
 - 본문 `agent`는 앞뒤 공백을 떼고, 빈 값은 없는 것으로 친다.
-- 걸리는 곳: `POST /api/sessions/{id}/lines`, `POST /episodes`, MCP `memory_remember`(도구는 `mcp`). 뽑은 노트는 근거 첫 줄의 두 꼬리표를 물려받는다.
+- 걸리는 곳: `POST /api/sessions/{id}/lines`, `POST /episodes`, MCP `memory_remember`(도구는 `mcp`), 찾기 기록. 뽑은 노트는 근거 첫 줄의 두 꼬리표를 물려받는다.
 - `tool` 칸이 생기기 전에 쌓인 기억은 `tool`이 null이고 `agent`도 전에 적힌 값 그대로다. 고치지 않는다. `/trend`와 `/activity`는 저장된 `agent`로 묶는다.
 
 ### 점검 (`GET /checks`)
@@ -110,6 +111,36 @@
 - `reread`: `next_dream`(다음 드림이 읽는다) | `after`(`reread_at` 뒤의 드림이 읽는다) | `never`(응답의 `limit`번 보류되어 더 읽지 않는다). `reason`은 까닭의 코드이고 옛 표시에는 null이다.
 - 노트 `body`는 600자까지다. 전체는 `GET /episodes/{id}`로 읽는다.
 
+### 사용량 (`GET /usage`, `GET /usage/agents`)
+
+**비용**은 모델의 공개 단가(`providers/prices.py`)에 쓴 토큰을 곱한 어림이다. 회사가 주는 무료 토큰과 할인은 빼지 않는다. 단가를 모르는 모델은 `input_usd`와 `output_usd`가 null이다.
+
+- `first_day`: 이 계정의 첫 AI 호출이 있던 날. 화면은 그 전의 날을 0으로 그리지 않는다.
+- `dream_by_profile`: 기간 안의 드림 비용을 칸별로 묶은 것. 비용이 큰 순서이고, 단가를 모르면 `usd`가 null이다. 잠긴 토큰에는 그 칸만 준다.
+
+**찾기 기록.** `POST /recall`과 MCP `memory_search`는 한 번에 한 줄을 `memory_recalls`에 남긴다. 적는 것은 `agent`, `tool`, `auto`, 준 결과 수(`hits`), 걸린 시간(`took_ms`), 칸, 때다. **찾은 말과 찾은 기억은 적지 않는다.** 기록하지 못해도 찾기는 그대로 답한다.
+
+- `agent`와 `tool`은 위의 꼬리표 표대로 정한다. MCP `memory_search`의 도구는 `mcp`다.
+- `auto`: `min_score`가 0보다 크면 참이다. 플러그인이 말을 걸 때마다 저절로 하는 찾기만 이 기준을 보낸다.
+
+`GET /usage/agents`의 응답:
+
+```
+{"timezone", "days": ["YYYY-MM-DD", …], "recalls_since": day|null,
+ "agents": [{"agent": 이름|null, "tools": [...], "recalls": [날마다], "recalls_auto": n, "recalls_found": n,
+             "saved": [날마다], "sessions": [날마다], "sessions_total": n, "hours": [24],
+             "notes": {"used", "kept", "held", "unread"}, "repos": [{"repo", "n"}]}]}
+```
+
+- `days`: 오늘을 포함해 `days`일. 이 계정의 첫 자취(찾기, 남긴 기억, 대화)보다 앞선 날은 뺀다. 날마다의 배열은 이 차례를 따른다.
+- `recalls_since`: 찾기 기록이 시작된 날. 그 전에 찾은 것은 누가 찾았는지 알 수 없다.
+- `recalls_found`: 결과가 하나라도 나온 찾기.
+- `saved`: 남긴 기억. 옮겨 온 기억(`legacy`)과 가린 것은 뺀다. `notes`는 그 기억이 간 곳이다: `used` 페이지에 들어감, `kept` 한 번 쓰고 둠, `held` 보류, `unread` 드림이 아직 읽지 않음.
+- `sessions`: 그날 원문이 올라온 대화 수. 며칠 이어진 대화는 날마다 세므로 전체는 `sessions_total`을 쓴다.
+- `hours`: 하루 24시간마다 찾기와 남기기를 더한 수.
+- `repos`: 남긴 기억이 많은 저장소 8개까지.
+- `agent`가 null인 줄은 이름을 밝히지 않은 요청이다 (웹 화면의 찾기 포함).
+
 ### 기억과 브리프
 
 브리프의 `shared` 칸은 '나 프로필'이다.
@@ -131,7 +162,7 @@
 - 토큰은 `Authorization: Bearer <토큰>` 또는 `X-API-Key: <토큰>` 둘 다 받는다 (folio-memory SDK가 `X-API-Key`를 씀).
 - 플러그인 설정: `url = https://<도메인>/memory`, `api_key = <server 토큰>`, `agent = <에이전트 이름>`(선택).
 - 바깥 클라이언트가 쓰므로 바꾸지 않는 경로: `/mcp/inbox*`, `/api/inbox/*`, `/api/jobs*`, `/api/job-hosts/*`, `/api/tokens*`, `/api/accounts*`, `/api/me`, `/api/health`.
-- `/api/usage`는 memory `/usage`를 읽어 돌려준다.
+- `/api/usage`는 memory `/usage`를 읽어 돌려준다. `/api/usage/agents`는 memory `/usage/agents`에 server가 가진 것(에이전트 표의 도구·마지막 접속·꺼짐, 우편함의 편지 수)을 더해 준다. 둘 다 관리자의 웹 화면만 읽는다.
 
 ### 토큰과 에이전트
 
