@@ -17,16 +17,10 @@ from folio_memory_server.shared.state import A
 router = APIRouter()
 
 
-def _tags(p: Principal, tool: str | None) -> tuple[str | None, str | None]:
-    """기억의 꼬리표 (agent, tool). agent는 server가 정한 에이전트 이름, tool은 본문의 agent(도구 이름). 에이전트 이름이 없으면 도구 이름이 agent도 된다."""
-    tool = (tool or "").strip() or None
-    return p.agent or tool, tool
-
-
 @router.post("/api/sessions/{session_id}/lines")
 def add_lines(session_id: str, body: LinesIn, p: Principal = Depends(principal)):
     prof = resolve(p, body.profile, body.repo)
-    agent, tool = _tags(p, body.agent)
+    agent, tool = p.tags(body.agent)
     rows = [
         dict(
             account=p.account,
@@ -55,7 +49,7 @@ def add_episode(e: EpisodeIn, p: Principal = Depends(principal)):
             "kind는 event, note, legacy 가운데 하나입니다. legacy로 옮겨 넣은 기억은 검색은 되지만 드림과 하루 정리에 들어가지 않습니다",
         )
     prof = resolve(p, e.profile, e.repo)
-    agent, tool = _tags(p, e.agent)
+    agent, tool = p.tags(e.agent)
     eid, created = episodes.add_episode(
         A(),
         account=p.account,

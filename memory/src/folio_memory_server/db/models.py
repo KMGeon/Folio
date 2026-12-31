@@ -378,6 +378,22 @@ class UsageRow(Base):
     created_at: Mapped[datetime] = _now()
 
 
+class Recall(Base):
+    """찾기 한 번에 한 줄 (search/log.py). 찾은 말과 찾은 기억은 적지 않는다."""
+
+    __tablename__ = "memory_recalls"
+    __table_args__ = (Index("memory_recalls_account", "account", "created_at"),)
+    id: Mapped[int] = mapped_column(BigInteger, primary_key=True)
+    account: Mapped[str]
+    profile: Mapped[str] = mapped_column(PROFILE)
+    agent: Mapped[str | None]
+    tool: Mapped[str | None]
+    auto: Mapped[bool]  # 플러그인이 말마다 저절로 찾음 (요청의 min_score > 0)
+    hits: Mapped[int] = mapped_column(SmallInteger)  # 준 결과 수
+    took_ms: Mapped[int]
+    created_at: Mapped[datetime] = _now()
+
+
 class AiSettings(Base):
     """설치에 한 줄(id=1). 빈 칸은 환경 변수 값을 쓴다 (ai/config.py)."""
 

@@ -17,7 +17,7 @@ class RecallIn(BaseModel):
     session_id: str | None = None
     profile: str | None = None
     repo: str | None = None
-    agent: str | None = None
+    agent: str | None = None  # 도구 이름 (claude-code · cli · mcp …). 찾기 기록에만 쓴다
     type: str | None = None
     include_evidence: bool = False
     rerank: bool = True

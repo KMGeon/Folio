@@ -134,6 +134,7 @@ def _mcp_call(p: Principal, name: str, args: dict) -> Any:
             top_k=min(int(args.get("top_k", 10)), 20),
             profile=args.get("profile"),
             repo=args.get("repo"),
+            agent="mcp",
             type=args.get("type"),
             include_evidence=bool(args.get("include_evidence")),
         )
