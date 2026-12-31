@@ -59,6 +59,7 @@ def sections(data: dict, agent: str) -> list[tuple[str, str]]:
     """서버 응답 → (제목, 본문). 에이전트 칸 이름은 서버가 정한 에이전트 이름(예: laptop).
 
     에이전트 칸은 비어 있어도 관리 안내를 넣는다 (에이전트가 채울 수 있게).
+    이름 없이 받아 온 칸(`borrowed`, hooks.brief_for)은 server가 고치게 해 주지 않으니 안내를 넣지 않고, 비어 있으면 뺀다.
     모르는 모양은 오류다: 빈 답으로 보면 마지막 글을 지우게 된다."""
     if not isinstance(data, dict) or not isinstance(data.get("shared"), str):
         raise ValueError("브리프 응답의 모양이 다릅니다")
@@ -67,9 +68,12 @@ def sections(data: dict, agent: str) -> list[tuple[str, str]]:
     if shared:
         out.append(("공용", f"{NOTICE}\n\n{shared}"))
     owner = data.get("agent") or agent
-    if data.get("agent"):  # 칸이 있는 에이전트만 (이름 없는 키는 공용만)
-        own = (data.get("agent_body") or "").strip() or "(비어 있음)"
-        out.append((f"{owner} 전용", f"{own}\n\n{OWN_NOTE}"))
+    own = (data.get("agent_body") or "").strip()
+    if data.get("borrowed"):
+        if own:
+            out.append((f"{owner} 전용", own))
+    elif data.get("agent"):  # server가 에이전트를 정하지 않았으면 공용만
+        out.append((f"{owner} 전용", f"{own or '(비어 있음)'}\n\n{OWN_NOTE}"))
     return out
 
 

@@ -58,14 +58,14 @@ def get_page(type: str, slug: str, profile: str | None = None, repo: str | None 
 
 @router.get("/brief")
 def brief(agent: str | None = None, p: Principal = Depends(principal)):
-    """에이전트가 세션 시작 때 받는 브리프: 공용 + 자기 칸. agent를 안 주면 키·토큰의 에이전트.
+    """에이전트가 세션 시작 때 받는 브리프: 공용 + 자기 칸. agent를 안 주면 요청이 밝힌 에이전트.
 
-    토큰의 에이전트가 받아 가면 그 이름으로 칸이 생긴다 (memory는 토큰 목록을 모른다). 이름 없는 토큰이 본문 있는 칸을 받아 가면
+    이름을 밝힌 요청이 받아 가면 그 이름으로 칸이 생긴다. 이름을 밝히지 않은 요청이 본문 있는 칸을 받아 가면
     그 칸도 받아 간 것으로 적어, 드림이 계속 고친다."""
     who = (agent or p.agent or "").strip() or None
     if not p.inject_briefs:
         return {"shared": "", "agent": who, "agent_body": "", "agent_version": 0}
-    return briefs.read(A(), p.account, who, token_agent=p.agent)
+    return briefs.read(A(), p.account, who, caller=p.agent)
 
 
 @router.get("/briefs")
@@ -78,7 +78,7 @@ def list_briefs(p: Principal = Depends(principal)):
 
 
 def write_brief(p: Principal, scope: str, body: str, base_version: int | None = None) -> dict:
-    """칸 하나를 고친다. 에이전트 토큰은 자기 칸만, 사람(관리자 세션)은 모든 칸 (briefs.can_write)."""
+    """칸 하나를 고친다. 에이전트 이름을 밝힌 요청은 자기 칸만, 사람(관리자 세션)은 모든 칸 (briefs.can_write)."""
     try:
         briefs.can_write(scope, agent=p.agent, admin=p.admin)
     except briefs.BriefDenied as e:

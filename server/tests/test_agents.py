@@ -10,6 +10,7 @@ from tests.conftest import bearer
 
 from folio_server.agents import repo as agents_repo
 from folio_server.agents.service import Agents
+from folio_server.agents.tools import LOOKS_AT_QUESTIONS, LOOKS_WHEN_ASKED, WAKES_ITSELF
 from folio_server.auth.tokens import hash_token
 from folio_server.shared.errors import StoreUnavailable
 
@@ -81,8 +82,8 @@ async def test_no_name_has_no_inbox_but_keeps_memory(client, sql, free, memory, 
     r = await client.get("/mcp/inbox", headers=as_agent(free, said))
     assert r.status_code == 403
     assert r.json()["detail"] == (
-        "우편함은 에이전트 이름을 밝힌 요청만 쓸 수 있습니다. "
-        "설정에 에이전트 이름을 넣어 주세요 (folio-memory set-agent <이름>, 또는 머리글 X-Agent-Id)"
+        "에이전트 이름을 정해 주세요. 우편함은 이름을 밝힌 요청만 쓸 수 있습니다. "
+        "플러그인과 명령줄은 설정의 agent(set-agent <이름>)에, 직접 부를 때는 머리글 X-Agent-Id에 적습니다"
     )
     assert (await client.get(BRIEF, headers=as_agent(free, said))).status_code == 200
     assert "x-folio-agent" not in memory.calls.last.request.headers
@@ -248,7 +249,10 @@ async def test_retire_and_restore(client, web, free, pinned, memory):
     unknown = await client.post("/mcp/inbox", json={**letter, "to": "nobody"}, headers=asker)
     refused = await client.post("/mcp/inbox", json=letter, headers=asker)
     assert refused.status_code == unknown.status_code == 404
-    assert refused.json()["detail"] == unknown.json()["detail"].replace("nobody", "laptop")
+    assert unknown.json()["detail"] == "'nobody' 에이전트가 없습니다. 보낼 수 있는 곳: home-server"
+    assert refused.json()["detail"] == (
+        "'laptop'은(는) 꺼 둔 에이전트입니다. folio 웹의 우편함에서 다시 켤 수 있습니다. 보낼 수 있는 곳: home-server"
+    )
     memory.calls.reset()
     for path in ("/mcp/inbox", BRIEF, "/mcp/connector"):
         r = await client.get(path, headers=laptop)
@@ -338,6 +342,30 @@ async def test_a_card_says_whether_its_name_is_an_agent(client, make, web, owner
     )
 
 
+async def test_the_tailnet_signal_follows_the_switch(client, web, sql, owner):
+    client.app.state.tailnet_signal = {"100.64.0.1": (owner, "home-server"), "100.64.0.2": (owner, "laptop")}
+    home, other = {"X-Folio-Tailnet-Src": "100.64.0.1"}, {"X-Folio-Tailnet-Src": "100.64.0.2"}
+    assert (await client.get("/mcp/inbox/signal", headers=home)).status_code == 200
+    assert table(sql) == []  # looking is not joining
+    await client.post(CARDS, json={"name": "home-server"}, headers=web)
+    await client.post(f"{CARDS}/home-server/retire", headers=web)
+    r = await client.get("/mcp/inbox/signal", headers=home)
+    assert r.status_code == 403
+    assert r.json()["detail"] == "'home-server'은(는) 꺼 둔 에이전트입니다. folio 웹의 우편함에서 다시 켤 수 있습니다"
+    assert (await client.get("/mcp/inbox/signal", headers=other)).status_code == 200
+    await client.post(f"{CARDS}/home-server/restore", headers=web)
+    assert (await client.get("/mcp/inbox/signal", headers=home)).status_code == 200
+    await client.app.state.agents.drain()
+    assert sql.execute("select last_seen_at from app.agents").fetchall() == [(None,)]
+
+
+async def test_a_name_the_signal_looked_up_is_still_added_when_it_connects(client, sql, owner, free):
+    client.app.state.tailnet_signal = {"100.64.0.1": (owner, "laptop")}
+    assert (await client.get("/mcp/inbox/signal", headers={"X-Folio-Tailnet-Src": "100.64.0.1"})).status_code == 200
+    assert (await client.get(BOOK, headers=as_agent(free, "laptop"))).status_code == 200
+    assert table(sql) == ["laptop"]
+
+
 async def test_switching_an_unknown_name_is_404(client, web, sql):
     for action in ("retire", "restore"):
         for name in ("laptop", "team/laptop", "lap%00top"):
@@ -395,6 +423,18 @@ async def test_last_seen_is_written_once_a_minute(client, make, sql, owner, web,
     assert card["last_seen_at"] is not None and card["last_used_at"] == card["last_seen_at"]
 
 
+async def test_the_command_line_does_not_hide_the_program(client, sql, free):
+    clock = Clock()
+    agents = client.app.state.agents = Agents(client.app.state.db, clock=clock)
+    seen = []
+    for tool in ("cli", "mcp", "claude-code", "cli", "mcp", "codex"):
+        assert (await client.get(BOOK, headers=as_agent(free, "laptop", tool))).status_code == 200
+        await agents.drain()
+        seen.append(sql.execute("select tool from app.agents where name = 'laptop'").fetchone()[0])
+        clock.now += 61
+    assert seen == ["cli", "mcp", "claude-code", "claude-code", "claude-code", "codex"]
+
+
 async def test_last_seen_is_kept_per_account(client, make, sql, owner, free):
     """Two accounts with an agent of the same name, within the same minute: each row tells its own story."""
     friend = make.account("friend", "member")
@@ -416,6 +456,53 @@ async def test_a_failed_last_seen_write_does_not_fail_the_request(client, free, 
     monkeypatch.setattr(agents_repo, "touch", down)
     assert (await client.get(BOOK, headers=as_agent(free, "laptop"))).status_code == 200
     await client.app.state.agents.drain()
+
+
+# ---------- how soon a letter is seen ----------
+
+
+@pytest.mark.parametrize("how", ["it has read one", "it said so"])
+async def test_the_address_book_tells_how_soon_each_program_sees_a_letter(client, web, free, how):
+    speeds = {
+        "claude-code": "몇 초 안에 (에이전트가 확인하는 주기마다)",
+        "codex": "다음 질문 때 (쉬는 동안에는 보지 못함)",
+        "antigravity": "다음 질문 때 (쉬는 동안에는 보지 못함)",
+        "kimi": "우편함을 열어 볼 때 (새 편지를 알려 주지 않음)",
+        "some-program": "몇 초 안에 (에이전트가 확인하는 주기마다)",
+    }
+    for tool in speeds:
+        h = as_agent(free, f"on-{tool}", tool)
+        await client.get(BOOK, headers=h)
+        if how == "it said so":
+            assert (await client.put("/mcp/inbox/me", json={"receives": "pull"}, headers=h)).status_code == 200
+            continue
+        sent = await client.post("/mcp/inbox", json={"to": f"on-{tool}", "body": "안녕"}, headers=as_agent(free, "laptop"))
+        assert (await client.post("/mcp/inbox/read", json={"up_to": sent.json()["id"]}, headers=h)).json() == {"marked": 1}
+    await client.app.state.agents.drain()
+    listed = {a["name"]: a for a in (await client.get(BOOK, headers=as_agent(free, "laptop"))).json()["agents"]}
+    shown = await cards(client, web)
+    for tool, speed in speeds.items():
+        for entry in (listed[f"on-{tool}"], shown[f"on-{tool}"]):
+            assert (entry["receives"], entry["reply_speed"]) == ("pull", speed), tool
+
+
+def test_every_program_with_hooks_has_its_place():
+    """A program added to the SDK must be placed here too, or the address book would promise seconds for it."""
+    from folio_memory.hooks import INBOX_EVENTS
+
+    assert set(INBOX_EVENTS) == WAKES_ITSELF | LOOKS_AT_QUESTIONS | LOOKS_WHEN_ASKED
+    assert {tool for tool, events in INBOX_EVENTS.items() if not events} == LOOKS_WHEN_ASKED
+
+
+@pytest.mark.parametrize("tool", ["claude-code", "codex", "kimi"])
+async def test_a_program_alone_does_not_promise_that_letters_are_seen(client, web, free, tool):
+    await client.get(BOOK, headers=as_agent(free, "laptop", tool))
+    await client.app.state.agents.drain()
+    assert (await cards(client, web))["laptop"]["reply_speed"] == "알 수 없음"
+    with respx.mock:
+        hook = await client.put("/api/inbox/webhooks/laptop", json={"url": "http://100.64.0.20/in"}, headers=web)
+    assert hook.status_code == 200
+    assert (await cards(client, web))["laptop"]["reply_speed"].startswith("즉시")
 
 
 # ---------- made ahead, and pinned tokens ----------
@@ -455,9 +542,15 @@ async def test_a_new_pinned_token_is_in_the_address_book_at_once(client, web, fr
     assert (card["token_count"], card["last_seen_at"], card["last_token"]) == (1, None, None)
 
 
-async def test_a_jobs_token_adds_no_agent(client, web, sql):
-    r = await client.post("/api/tokens", json={"name": "t", "agent": "home-server", "scopes": ["jobs:report"]}, headers=web)
-    assert r.status_code == 201 and table(sql) == []
+async def test_a_token_that_only_reports_jobs_is_not_pinned(client, web, sql):
+    jobs = {"name": "t", "scopes": ["jobs:report"]}
+    r = await client.post("/api/tokens", json={**jobs, "agent": "home-server"}, headers=web)
+    assert r.status_code == 422
+    assert "작업 보고만 하는 토큰에는 에이전트를 고정할 수 없습니다" in r.json()["detail"][0]["msg"]
+    assert sql.execute("select count(*) from app.api_tokens").fetchone()[0] == 0 and table(sql) == []
+    for body in (jobs, {**jobs, "agent": "  "}, {**jobs, "agent": "home-server", "scopes": ["memory", "jobs:report"]}):
+        assert (await client.post("/api/tokens", json=body, headers=web)).status_code == 201, body
+    assert table(sql) == ["home-server"]
 
 
 async def test_a_token_is_not_pinned_to_a_retired_agent(client, web, sql):

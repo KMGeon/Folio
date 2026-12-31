@@ -93,19 +93,19 @@ def for_agent(s: Session, account: str, agent: str | None) -> dict:
     }
 
 
-def read(app, account: str, agent: str | None, *, token_agent: str | None) -> dict:
-    """에이전트가 받아 가는 브리프. token_agent: 토큰에 적힌 에이전트 이름 (없으면 이름 없는 토큰).
+def read(app, account: str, agent: str | None, *, caller: str | None) -> dict:
+    """에이전트가 받아 가는 브리프. caller: 요청이 밝힌 에이전트 이름 (밝히지 않았으면 None).
 
-    받아 간 이름을 칸 목록에 올린다. 이름 없는 토큰이 agent로 밝힌 이름은 본문이 있는 칸만 적는다 (읽기만 해도 빈 칸이 늘지 않게).
-    이름 있는 토큰이 남의 칸을 읽은 것은 그 칸 주인이 받아 간 것이 아니다."""
+    받아 간 이름을 칸 목록에 올린다. 이름을 밝히지 않은 요청이 ?agent=로 읽은 칸은 본문이 있는 칸만 적는다 (읽기만 해도 빈 칸이 늘지 않게).
+    이름을 밝힌 요청이 남의 칸을 읽은 것은 그 칸 주인이 받아 간 것이 아니다."""
     with app.db.tx() as s:
         out = for_agent(s, account, agent)
-        seen(s, account, token_agent or (agent if out["agent_body"] else None))
+        seen(s, account, caller or (agent if out["agent_body"] else None))
         return out
 
 
 def can_write(scope: str, *, agent: str | None, admin: bool) -> None:
-    """에이전트 토큰은 자기 칸만, 사람(에이전트 이름 없는 관리자 세션)은 모든 칸."""
+    """에이전트 이름을 밝힌 요청은 자기 칸만, 사람(이름을 밝히지 않은 관리자 세션)은 모든 칸."""
     if agent:
         if scope != agent:
             raise BriefDenied(f"agent {agent} can only edit its own brief scope")

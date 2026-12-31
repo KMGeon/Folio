@@ -111,7 +111,7 @@ class MemoryClient:
         return self.request("GET", "/api/memory/briefs")
 
     def set_brief(self, scope: str, body: str, base_version: int | None = None) -> dict:
-        """칸 하나('shared' 또는 에이전트 이름)를 고친다. 에이전트 토큰은 자기 칸만.
+        """칸 하나('shared' 또는 에이전트 이름)를 고친다. 이름을 밝힌 요청은 자기 칸만.
 
         base_version: 읽은 판. 그사이 바뀌었으면 쓰지 않고 {"status": "stale"}을 돌려준다."""
         sent = {"scope": scope, "body": body, "base_version": base_version}

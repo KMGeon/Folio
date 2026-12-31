@@ -50,7 +50,10 @@ def add_lines(session_id: str, body: LinesIn, p: Principal = Depends(principal))
 @router.post("/api/memory/episodes")
 def add_episode(e: EpisodeIn, p: Principal = Depends(principal)):
     if e.kind not in ("event", "note", "legacy"):
-        raise HTTPException(422, "kind must be event|note|legacy")
+        raise HTTPException(
+            422,
+            "kind는 event, note, legacy 가운데 하나입니다. legacy로 옮겨 넣은 기억은 검색은 되지만 드림과 하루 정리에 들어가지 않습니다",
+        )
     prof = resolve(p, e.profile, e.repo)
     agent, tool = _tags(p, e.agent)
     eid, created = episodes.add_episode(
