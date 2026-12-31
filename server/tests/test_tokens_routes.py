@@ -6,7 +6,7 @@ from tests.conftest import PUBLIC
 
 from folio_server.auth.tokens import hash_token
 
-UNAVAILABLE = {"detail": "인증 서버에 연결할 수 없습니다"}
+UNAVAILABLE = {"detail": "저장소에 연결할 수 없습니다"}
 BRIEF = "http://memory.test/api/memory/brief"
 
 
@@ -199,7 +199,7 @@ async def test_store_unavailable_503(client, h, monkeypatch):
         await client.delete("/api/tokens/00000000-0000-4000-8000-000000000001", headers=h),
     ]:
         assert r.status_code == 503
-        assert r.json() == UNAVAILABLE
+        assert r.json() == UNAVAILABLE and r.headers["retry-after"] == "30"
 
 
 async def test_create_clears_negative_cache_entry(client, h, monkeypatch):

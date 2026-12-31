@@ -321,9 +321,12 @@ async def test_overview_is_for_admins(api, make):
 
 async def test_everything_says_so_when_the_store_is_down(api, store):
     store.down = True
-    assert (await api.get("/api/jobs", headers=LOGIN)).status_code == 503
-    assert (await api.post(RUNS, headers=TOKEN)).status_code == 503
-    assert (await api.post("/api/job-hosts/server1/heartbeat", headers=TOKEN)).status_code == 503
+    for r in [
+        await api.get("/api/jobs", headers=LOGIN),
+        await api.post(RUNS, headers=TOKEN),
+        await api.post("/api/job-hosts/server1/heartbeat", headers=TOKEN),
+    ]:
+        assert r.status_code == 503 and r.headers["retry-after"] == "30"
 
 
 async def test_overview_says_when_nobody_is_looking_at_the_jobs(api):

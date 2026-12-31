@@ -172,10 +172,6 @@ def _store(request: Request) -> InboxStore:
     return request.app.state.inbox_store
 
 
-def _unavailable() -> HTTPException:
-    return HTTPException(status_code=503, detail="저장소에 연결할 수 없습니다", headers={"Retry-After": "30"})
-
-
 def _out(m: Message) -> dict:
     return asdict(m)
 
@@ -211,11 +207,8 @@ def _push(request: Request, p: Principal, message: Message) -> None:
 async def _send(request: Request, p: Principal, sender: str, to: str, body: str, payload: dict) -> Message:
     account_id = p.account_id
     store = _store(request)
-    try:
-        receiver = await _recipient(request, account_id, to)
-        message = await store.send(account_id, sender, receiver, body, payload)
-    except StoreUnavailable:
-        raise _unavailable() from None
+    receiver = await _recipient(request, account_id, to)
+    message = await store.send(account_id, sender, receiver, body, payload)
     _push(request, p, message)
     return message
 
@@ -238,19 +231,13 @@ async def agent_unread(
 ) -> dict:
     """The agent's unread letters, oldest first. They stay unread until it calls /mcp/inbox/read."""
     response.headers.update(_NO_STORE)
-    try:
-        rows = await _store(request).unread(p.account_id, _me(p), limit + 1)
-    except StoreUnavailable:
-        raise _unavailable() from None
+    rows = await _store(request).unread(p.account_id, _me(p), limit + 1)
     return {"messages": [_out(m) for m in rows[:limit]], "has_more": len(rows) > limit}
 
 
 @router.post("/mcp/inbox/read")
 async def agent_mark_read(body: ReadUpTo, request: Request, p: Principal = Depends(inbox_agent)) -> dict:
-    try:
-        marked = await _store(request).mark_read(p.account_id, _me(p), body.up_to, "pull")
-    except StoreUnavailable:
-        raise _unavailable() from None
+    marked = await _store(request).mark_read(p.account_id, _me(p), body.up_to, "pull")
     return {"marked": marked}
 
 
@@ -262,10 +249,7 @@ async def agent_signal(request: Request, response: Response, p: Principal = Depe
     """Read-only inbox signal for a Tailscale-trusted agent: unread count and the newest letter's
     id, sender and time. No bodies, no sending, no marking read — a token is needed for those."""
     response.headers.update(_NO_STORE)
-    try:
-        return await _store(request).signal_summary(p.account_id, _me(p))
-    except StoreUnavailable:
-        raise _unavailable() from None
+    return await _store(request).signal_summary(p.account_id, _me(p))
 
 
 def receive_style(name: str, hooks: dict[str, Webhook], profiles: dict[str, Profile], last_via: dict[str, str]) -> str:
@@ -323,10 +307,7 @@ async def _directory(store: InboxStore, account_id: str) -> list[dict]:
 async def agent_directory(request: Request, response: Response, p: Principal = Depends(inbox_agent)) -> dict:
     """The address book an agent reads when it starts: who it is, who else is there, and the rules."""
     response.headers.update(_NO_STORE)
-    try:
-        agents = await _directory(_store(request), p.account_id)
-    except StoreUnavailable:
-        raise _unavailable() from None
+    agents = await _directory(_store(request), p.account_id)
     site = request.app.state.settings
     return {
         "you": p.agent,
@@ -346,10 +327,7 @@ async def agent_introduce(body: SelfIntro, request: Request, p: Principal = Depe
         fields["check_detail"] = redact(fields["check_detail"])[:MAX_CHECK_CHARS]  # 가리면 길어질 수 있다
     if any(k in fields for k in REPORT_FIELDS):
         fields["checked_at"] = func.now()
-    try:
-        profile = await _store(request).put_profile(p.account_id, _me(p), fields, _me(p))
-    except StoreUnavailable:
-        raise _unavailable() from None
+    profile = await _store(request).put_profile(p.account_id, _me(p), fields, _me(p))
     return asdict(profile)
 
 
@@ -363,10 +341,7 @@ def _release_out(release: Release | None) -> dict:
 async def agent_release(request: Request, response: Response, p: Principal = Depends(inbox_agent)) -> dict:
     """The versions the owner wants every agent on (all null before the first press). No letters: agents read this."""
     response.headers.update(_NO_STORE)
-    try:
-        release = await _store(request).release(p.account_id)
-    except StoreUnavailable:
-        raise _unavailable() from None
+    release = await _store(request).release(p.account_id)
     out = _release_out(release)
     return {k: out[k] for k in ("plugin_version", "handoff_version", "released_at")}
 
@@ -377,10 +352,7 @@ async def agent_release(request: Request, response: Response, p: Principal = Dep
 @router.get("/api/inbox/release", response_model=ReleaseOut)
 async def web_release(request: Request, response: Response, p: Principal = Depends(account_owner)) -> dict:
     response.headers.update(_NO_STORE)
-    try:
-        release = await _store(request).release(p.account_id)
-    except StoreUnavailable:
-        raise _unavailable() from None
+    release = await _store(request).release(p.account_id)
     return {**_release_out(release), "latest_plugin_version": PLUGIN_VERSION}
 
 
@@ -388,10 +360,7 @@ async def web_release(request: Request, response: Response, p: Principal = Depen
 async def web_put_release(body: ReleaseIn, request: Request, p: Principal = Depends(account_owner)) -> dict:
     """[모두 업데이트]: the server's plugin version and the page's instructions version become the target.
     Only the table changes; no letter is written (the web stays read-only for letters)."""
-    try:
-        release = await _store(request).put_release(p.account_id, PLUGIN_VERSION, body.handoff_version, p.handle or "web")
-    except StoreUnavailable:
-        raise _unavailable() from None
+    release = await _store(request).put_release(p.account_id, PLUGIN_VERSION, body.handoff_version, p.handle or "web")
     return {**_release_out(release), "latest_plugin_version": PLUGIN_VERSION}
 
 
@@ -410,17 +379,14 @@ def _report(profile: Profile | None) -> dict:
 async def web_agents(request: Request, response: Response, p: Principal = Depends(account_owner)) -> dict:
     response.headers.update(_NO_STORE)
     store = _store(request)
-    try:
-        agents, links, unread, hooks, profiles, last_via = await asyncio.gather(
-            store.agents(p.account_id),
-            store.links(p.account_id),
-            store.unread_counts(p.account_id),
-            store.webhooks(p.account_id),
-            store.profiles(p.account_id),
-            store.last_read_via(p.account_id),
-        )
-    except StoreUnavailable:
-        raise _unavailable() from None
+    agents, links, unread, hooks, profiles, last_via = await asyncio.gather(
+        store.agents(p.account_id),
+        store.links(p.account_id),
+        store.unread_counts(p.account_id),
+        store.webhooks(p.account_id),
+        store.profiles(p.account_id),
+        store.last_read_via(p.account_id),
+    )
     sent: dict[str, int] = {}
     received: dict[str, int] = {}
     for link in links:
@@ -477,10 +443,7 @@ def _agents(request: Request) -> Agents:
 @router.post("/api/inbox/agents", status_code=201, response_model=AgentState)
 async def web_create_agent(body: NewAgent, request: Request, p: Principal = Depends(account_owner)) -> dict:
     """A name made ahead of its first request: it can be written to at once."""
-    try:
-        made = await _agents(request).create(p.account_id, body.name)
-    except StoreUnavailable:
-        raise _unavailable() from None
+    made = await _agents(request).create(p.account_id, body.name)
     if not made:
         raise HTTPException(status_code=409, detail=f"'{body.name}' 에이전트가 이미 있습니다")
     return {"name": body.name, "retired": False}
@@ -488,11 +451,8 @@ async def web_create_agent(body: NewAgent, request: Request, p: Principal = Depe
 
 async def _switch(request: Request, p: Principal, agent: str, retired: bool) -> dict:
     """`agent` is a whole path part: a name pinned before names were checked may have a slash in it."""
-    try:
-        # PostgreSQL text cannot hold NUL, so no agent has it in its name.
-        found = "\x00" not in agent and await _agents(request).set_retired(p.account_id, agent, retired)
-    except StoreUnavailable:
-        raise _unavailable() from None
+    # PostgreSQL text cannot hold NUL, so no agent has it in its name.
+    found = "\x00" not in agent and await _agents(request).set_retired(p.account_id, agent, retired)
     if not found:
         raise HTTPException(
             status_code=404,
@@ -522,10 +482,7 @@ async def web_messages(
     p: Principal = Depends(account_owner),
 ) -> dict:
     response.headers.update(_NO_STORE)
-    try:
-        rows = await _store(request).recent(p.account_id, agent or None, before, limit + 1)
-    except StoreUnavailable:
-        raise _unavailable() from None
+    rows = await _store(request).recent(p.account_id, agent or None, before, limit + 1)
     return {"messages": [_out(m) for m in rows[:limit]], "has_more": len(rows) > limit}
 
 
@@ -533,20 +490,14 @@ async def web_messages(
 async def web_put_profile(agent: str, body: WebIntro, request: Request, p: Principal = Depends(account_owner)) -> dict:
     """The owner writes an agent's line in the address book."""
     store = _store(request)
-    try:
-        name = await _recipient(request, p.account_id, agent)
-        profile = await store.put_profile(p.account_id, name, {"role": body.role}, ME)
-    except StoreUnavailable:
-        raise _unavailable() from None
+    name = await _recipient(request, p.account_id, agent)
+    profile = await store.put_profile(p.account_id, name, {"role": body.role}, ME)
     return asdict(profile)
 
 
 @router.post("/api/inbox/messages/{message_id}/read", response_model=MessageOut)
 async def web_mark_read(message_id: int, request: Request, p: Principal = Depends(account_owner)) -> dict:
-    try:
-        message = await _store(request).mark_one_read(p.account_id, message_id, "web")
-    except StoreUnavailable:
-        raise _unavailable() from None
+    message = await _store(request).mark_one_read(p.account_id, message_id, "web")
     if message is None:
         raise HTTPException(status_code=404, detail="편지를 찾을 수 없습니다")
     return _out(message)
@@ -573,20 +524,14 @@ async def web_put_webhook(
     except inbox.BadWebhookUrl as e:
         raise HTTPException(status_code=400, detail=str(e)) from None
     secret = inbox.new_secret()
-    try:
-        name = await _hook_agent(store, p.account_id, agent)
-        hook = await store.put_webhook(p.account_id, name, url, secret)
-    except StoreUnavailable:
-        raise _unavailable() from None
+    name = await _hook_agent(store, p.account_id, agent)
+    hook = await store.put_webhook(p.account_id, name, url, secret)
     return {"agent": hook.agent, "url": hook.url, "created_at": hook.created_at, "secret": secret}
 
 
 @router.delete("/api/inbox/webhooks/{agent}", status_code=204)
 async def web_delete_webhook(agent: str, request: Request, p: Principal = Depends(account_owner)) -> Response:
-    try:
-        gone = await _store(request).delete_webhook(p.account_id, agent)
-    except StoreUnavailable:
-        raise _unavailable() from None
+    gone = await _store(request).delete_webhook(p.account_id, agent)
     if not gone:
         raise HTTPException(status_code=404, detail="웹훅이 없습니다")
     return Response(status_code=204)
@@ -595,10 +540,7 @@ async def web_delete_webhook(agent: str, request: Request, p: Principal = Depend
 @router.post("/api/inbox/webhooks/{agent}/test", response_model=WebhookTestResult)
 async def web_test_webhook(agent: str, request: Request, p: Principal = Depends(account_owner)) -> dict:
     store = _store(request)
-    try:
-        hook = await store.webhook(p.account_id, agent)
-    except StoreUnavailable:
-        raise _unavailable() from None
+    hook = await store.webhook(p.account_id, agent)
     if hook is None:
         raise HTTPException(status_code=404, detail="웹훅이 없습니다")
     result = await inbox.send_test(request.app.state.http, hook, _tailnet_ok(p))

@@ -11,9 +11,8 @@ from folio_server.agents.service import AgentRefused, Agents
 from folio_server.auth.principal import Principal
 from folio_server.auth.rbac import permits
 from folio_server.auth.session import COOKIE
-from folio_server.auth.token_auth import RETRY_AFTER_SECONDS, AuthError, extract_token
+from folio_server.auth.token_auth import AuthError, extract_token
 from folio_server.auth.tokens import SCOPE_JOBS_REPORT, SCOPE_MEMORY
-from folio_server.shared.errors import StoreUnavailable
 
 # What a caller says about itself. Never X-Folio-*: those are only the server's own word to memory.
 AGENT_HEADER = "x-agent-id"
@@ -31,10 +30,6 @@ def _agent_errors() -> Iterator[None]:
         yield
     except AgentRefused as e:
         raise HTTPException(status_code=e.status, detail=e.detail) from None
-    except StoreUnavailable:
-        raise HTTPException(
-            status_code=503, detail="인증 서버에 연결할 수 없습니다", headers={"Retry-After": RETRY_AFTER_SECONDS}
-        ) from None
 
 
 # Set by caddy's Tailscale-only site to the real peer IP, and stripped by the public site, so a

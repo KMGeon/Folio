@@ -21,7 +21,6 @@ from folio_server.auth.tokens import (
     normalize_scopes,
     token_prefix,
 )
-from folio_server.shared.errors import StoreUnavailable
 
 router = APIRouter()
 _NO_STORE = {"Cache-Control": "no-store"}
@@ -67,18 +66,11 @@ def _public(info: dict) -> dict:
     return {**info, "scopes": list(info["scopes"])}
 
 
-def _unavailable() -> HTTPException:
-    return HTTPException(status_code=503, detail="인증 서버에 연결할 수 없습니다")
-
-
 @router.get("/api/tokens", response_model=list[TokenInfo])
 async def list_tokens(request: Request, response: Response, p: Principal = Depends(account_owner)) -> list[dict]:
     response.headers.update(_NO_STORE)
-    try:
-        async with request.app.state.db.tx() as s:
-            rows = await repo.list_tokens(s, p.account_id)
-    except StoreUnavailable:
-        raise _unavailable() from None
+    async with request.app.state.db.tx() as s:
+        rows = await repo.list_tokens(s, p.account_id)
     return [_public(asdict(r)) for r in rows]
 
 
@@ -107,8 +99,6 @@ async def create_token(body: CreateToken, request: Request, response: Response, 
                 await agents.pin(s, p.account_id, body.agent)
     except agents.AgentRetired:
         raise HTTPException(status_code=409, detail=f"'{body.agent}'은(는) 꺼 둔 에이전트입니다. 먼저 다시 켜 주세요") from None
-    except StoreUnavailable:
-        raise _unavailable() from None
     request.app.state.token_auth.forget_negative(hash_token(raw))
     return {**_public(asdict(info)), "token": raw}
 
@@ -120,11 +110,8 @@ async def revoke_token(token_id: str, request: Request, p: Principal = Depends(a
         canonical = uuid.UUID(token_id)
     except ValueError:
         raise not_found from None
-    try:
-        async with request.app.state.db.tx() as s:
-            token_hash = await repo.revoke_token(s, p.account_id, canonical)
-    except StoreUnavailable:
-        raise _unavailable() from None
+    async with request.app.state.db.tx() as s:
+        token_hash = await repo.revoke_token(s, p.account_id, canonical)
     if token_hash is None:
         raise not_found
     request.app.state.token_auth.evict(token_hash)
