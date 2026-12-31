@@ -204,6 +204,9 @@ async def chat(req: web.Request) -> web.Response:
         finally:
             slots.give(status)
         log(kind="chat_error", product=product, status=status, detail=raw[:200].decode(errors="replace"))
+        if status == 402:  # 잔액이 떨어졌다. 오류로 돌려주면 도구가 0점으로 적으므로 채워질 때까지 붙잡고 있는다
+            await asyncio.sleep(60)
+            continue
         if status not in RETRY:
             break
         if status == 429:  # 한도는 자리가 나면 풀린다. 횟수로 세지 않고 다시 줄을 선다

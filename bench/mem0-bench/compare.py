@@ -40,6 +40,10 @@ def main() -> None:
                 raise SystemExit(f"{name}: {TOTAL[bench]}문항이어야 하는데 {len(rows)}문항입니다")
             if len(long) != len(rows):
                 raise SystemExit(f"{name}: 잘린 문항을 먼저 다시 풀어 주세요 ({len(long)}문항)")
+            for p in [*folder.glob("*.json"), *folder.with_name(f"{folder.name}-long").glob("*.json")]:
+                for c in () if p.name[0] == "_" else json.loads(p.read_text())["cutoff_results"].values():
+                    if c["generated_answer"] and not all(n["reason"] for n in c.get("nugget_scores") or [c]):
+                        raise SystemExit(f"{p}: 채점이 오류로 끝나 0점이 됐습니다. 이 파일을 치우고 다시 풀어 주세요")
             calls = [json.loads(line) for line in open(root / "logs" / f"{name}-usage.jsonl")]
             answers = [c["in"] for c in calls if c["kind"] == "text" and c["in"]]
             types: dict[str, list[dict]] = defaultdict(list)
