@@ -173,6 +173,28 @@ def test_mcp_tells_the_installed_version(client, make_key):
     assert info == {"name": "folio-memory", "version": version("folio-memory-server")}
 
 
+def test_mcp_brief_without_an_agent_name(client, app):
+    """이름을 밝히지 않은 요청: 읽기는 REST와 같이 공용 칸을 주고, 고치기는 막으며 이름을 정하는 법을 알려 준다."""
+    put = client.put("/api/memory/brief", headers=_service(), json={"scope": "shared", "body": "- 표로 답한다"})
+    assert put.json()["status"] == "applied"
+    nameless = _service(admin=False)
+
+    def call(name, args):
+        msg = {"jsonrpc": "2.0", "id": 1, "method": "tools/call", "params": {"name": name, "arguments": args}}
+        r = client.post("/mcp", headers=nameless, json=msg).json()["result"]
+        return r["isError"], r["content"][0]["text"]
+
+    failed, text = call("memory_brief", {})
+    assert not failed
+    assert json.loads(text) == {"shared": "- 표로 답한다", "agent": None, "agent_body": "", "agent_version": 0}
+    assert json.loads(text) == client.get("/api/memory/brief", headers=nameless).json()
+    failed, text = call("memory_brief_update", {"body": "몰래 고침", "base_version": 1})
+    assert failed and "folio-memory set-agent" in text and "X-Agent-Id" in text
+    with app.db.raw_tx() as conn:
+        assert [r["body"] for r in conn.execute("select body from memory_briefs").fetchall()] == ["- 표로 답한다"]
+        assert conn.execute("select count(*) as n from memory_brief_agents").fetchone()["n"] == 0
+
+
 def test_mcp_brief_update_own_scope(client, app):
     h = _service("laptop")
 

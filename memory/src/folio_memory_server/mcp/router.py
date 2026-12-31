@@ -24,6 +24,11 @@ from folio_memory_server.shared.deps import principal
 
 router = APIRouter()
 
+NO_NAME = (
+    "에이전트 이름을 밝히지 않은 요청이라 고칠 칸이 없습니다. 플러그인과 명령줄은 `folio-memory set-agent <이름>`으로 "
+    "설정의 agent를 정하고, 직접 부를 때는 머리글 X-Agent-Id에 이름을 넣어 주세요."
+)
+
 
 MCP_TOOLS = [
     {
@@ -101,7 +106,7 @@ MCP_TOOLS = [
     {
         "name": "memory_brief",
         "description": "이 에이전트가 세션마다 읽는 브리프: 공용 칸(나 프로필: 사용자와 그 선호) + 이 에이전트 칸(지침)과 그 판 번호. "
-        "memory_brief_update로 고치기 전에 읽는다.",
+        "에이전트 이름을 밝히지 않은 요청에는 공용 칸만 준다 (agent가 null). memory_brief_update로 고치기 전에 읽는다.",
         "inputSchema": {"type": "object", "properties": {}},
     },
     {
@@ -109,7 +114,7 @@ MCP_TOOLS = [
         "description": "이 에이전트 칸(이 기기·에이전트에만 맞는 지침: 경로, 도구, 설정)을 고친다. 이 칸은 에이전트가 "
         "자기 CLAUDE.md처럼 관리한다. 공용 칸(사용자에 대한 것)과 다른 에이전트 칸은 고칠 수 없다. "
         "body는 고친 뒤 칸 전체 본문이다: memory_brief로 읽은 기존 줄을 남기고 바뀐 줄만 고치거나 더한다. "
-        "다음 세션부터 적용된다.",
+        "다음 세션부터 적용된다. 에이전트 이름을 밝힌 요청만 쓸 수 있다: `folio-memory set-agent <이름>`, 직접 부를 때는 머리글 X-Agent-Id.",
         "inputSchema": {
             "type": "object",
             "properties": {
@@ -169,12 +174,10 @@ def _mcp_call(p: Principal, name: str, args: dict) -> Any:
             p,
         )
     if name == "memory_brief":
-        if not p.agent:
-            raise HTTPException(422, "이 키에는 에이전트 이름이 없어 에이전트 칸이 없습니다.")
         return brief(None, p)
     if name == "memory_brief_update":
         if not p.agent:
-            raise HTTPException(422, "이 키에는 에이전트 이름이 없어 고칠 칸이 없습니다.")
+            raise HTTPException(422, NO_NAME)
         body, base = args.get("body"), args.get("base_version")
         if not isinstance(body, str) or len(body) > BRIEF_LIMIT:
             raise HTTPException(422, f"body는 {BRIEF_LIMIT:,}자 이하 글이어야 합니다.")
