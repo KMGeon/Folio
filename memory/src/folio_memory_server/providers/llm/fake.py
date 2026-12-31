@@ -7,6 +7,7 @@ from typing import cast
 
 from ..base import Usage
 from .schemas import (
+    AnswerOutput,
     DreamOutput,
     ExtractedNote,
     Extraction,
@@ -14,6 +15,7 @@ from .schemas import (
     PageType,
     PageWrite,
     ProfileSeed,
+    QuestionsOutput,
     ReviewOutput,
     SeedItem,
     StandupItem,
@@ -126,3 +128,18 @@ class FakeLLM:
         todo = [item(e) for e in today if "막힘" not in e["body"]] + carried
         out = StandupOutput(yesterday=[item(e) for e in plain[:6]], today=todo[:5], blockers=blocked[:5])
         return out, Usage("fake", self.extract_model, "standup", sum(len(e["body"]) for e in yesterday + today) // 3, 50)
+
+    def answer(self, question, today, memories):
+        """물음의 낱말(두 글자 이상)이 든 첫 기억의 첫 줄이 답이다. 그런 기억이 없으면 모른다."""
+        words = [w for w in re.findall(r"\w+", question.lower()) if len(w) >= 2]
+        out = AnswerOutput(found=False, answer="", detail="", sources=[], near=[n for n, m in enumerate(memories, 1) if m["title"]][:2])
+        for n, m in enumerate(memories, 1):
+            if any(w in m["text"].lower() for w in words):
+                first, *rest = m["text"].splitlines()
+                out = AnswerOutput(found=True, answer=first, detail=" ".join(rest)[:300], sources=[n], near=[])
+                break
+        return out, Usage("fake", self.extract_model, "answer", sum(len(m["text"]) for m in memories) // 3, 50)
+
+    def suggest(self, topics):
+        out = QuestionsOutput(questions=[f"{t['title']}은 지금 어떤가?" for t in topics[:4]])
+        return out, Usage("fake", self.extract_model, "answer", sum(len(t["summary"]) for t in topics) // 3, 50)

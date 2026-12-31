@@ -6,7 +6,7 @@ from collections.abc import Sequence
 from typing import Protocol
 
 from ..base import Usage
-from .schemas import DreamOutput, Extraction, ProfileSeed, ReviewOutput, StandupOutput
+from .schemas import AnswerOutput, DreamOutput, Extraction, ProfileSeed, QuestionsOutput, ReviewOutput, StandupOutput
 
 
 class LLM(Protocol):
@@ -32,3 +32,7 @@ class LLM(Protocol):
     def seed_profile(self, source: str) -> tuple[ProfileSeed, Usage | None]: ...
 
     def standup(self, day: str, yesterday: list[dict], today: list[dict], previous: dict | None) -> tuple[StandupOutput, Usage | None]: ...
+
+    def answer(self, question: str, today: str, memories: list[dict]) -> tuple[AnswerOutput, Usage | None]: ...
+
+    def suggest(self, topics: list[dict]) -> tuple[QuestionsOutput, Usage | None]: ...
