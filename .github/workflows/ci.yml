@@ -40,7 +40,7 @@ jobs:
       db: ${{ steps.f.outputs.db == 'true' || inputs.all == true }}
       selfhost: ${{ steps.f.outputs.selfhost == 'true' || inputs.all == true }}
       plugins: ${{ steps.f.outputs.plugins == 'true' || inputs.all == true }}
-      # 바깥 설치 주소(brew, WSL, claude, codex)에 기대므로 릴리스는 막지 않는다. 손으로 돌리면 함께 돈다.
+      # 바깥 설치 주소(Docker, claude, codex)에 기대므로 릴리스는 막지 않는다. 손으로 돌리면 함께 돈다.
       guide: ${{ steps.f.outputs.guide == 'true' || github.event_name == 'workflow_dispatch' }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -181,7 +181,7 @@ jobs:
         run: cd selfhost && docker compose logs --tail 80
 
   # 설치 안내문(docs/guide/agent-install.md)의 명령을 컴퓨터 종류마다 적힌 그대로 돌린다.
-  # 묶음은 이 저장소의 것, 이미지는 나온 릴리스의 것이다. 애플 칩 맥은 GitHub 기계에서 Docker 가 돌지 않아 빠져 있다.
+  # 묶음은 이 저장소의 것, 이미지는 나온 릴리스의 것이다. 애플 칩 맥은 GitHub 기계에서 Docker 가 돌지 않아, 윈도우 WSL 은 아직 시험하지 않아 빠져 있다.
   guide:
     needs: changes
     if: needs.changes.outputs.guide == 'true'
@@ -192,15 +192,11 @@ jobs:
           - {name: 리눅스 인텔, runner: ubuntu-24.04}
           - {name: 리눅스 ARM, runner: ubuntu-24.04-arm}
           - {name: 맥 인텔, runner: macos-15-intel}
-          - {name: 윈도우 WSL, runner: windows-2025}
     name: guide (${{ matrix.name }})
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 45
     env: {MEMORY_FAKE_MODELS: "1"}
     steps:
-      - if: runner.os == 'Windows'
-        shell: pwsh
-        run: git config --global core.autocrlf false
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with: {persist-credentials: false}
       - name: 나온 릴리스 번호
@@ -224,34 +220,12 @@ jobs:
           sudo chmod +x /usr/local/bin/colima ~/.docker/cli-plugins/docker-compose
           colima start --vm-type vz --cpu 3 --memory 6
       - name: claude 와 codex 설치
-        if: runner.os != 'Windows'
         run: scripts/install_agents.sh && echo "$HOME/.local/bin" >> "$GITHUB_PATH"
       - name: 안내문대로 설치
-        if: runner.os != 'Windows'
         run: python3 scripts/install_guide.py --bundle dist/folio-selfhost.tar.gz --clipboard ${{ runner.os == 'macOS' && 'mac' || 'file' }}
 
-      - name: WSL 준비 (윈도우)
-        if: runner.os == 'Windows'
-        shell: pwsh
-        run: |
-          wsl --update --web-download
-          wsl --set-default-version 2
-          wsl --install -d Ubuntu-24.04 --web-download --no-launch
-          wsl -d Ubuntu-24.04 -u root -- bash -c "uname -a; ps -p 1 -o comm="
-      - name: WSL 안에 Docker, claude, codex 설치
-        if: runner.os == 'Windows'
-        shell: pwsh
-        run: wsl -d Ubuntu-24.04 -u root -- bash -ec "curl -fsSL https://get.docker.com | sh; docker info > /dev/null || service docker start; scripts/install_agents.sh"
-      - name: 안내문대로 설치 (WSL)
-        if: runner.os == 'Windows'
-        shell: pwsh
-        run: wsl -d Ubuntu-24.04 -u root --exec bash -ec 'export MEMORY_FAKE_MODELS=1 PATH=/root/.local/bin:$PATH; python3 scripts/install_guide.py --bundle dist/folio-selfhost.tar.gz --clipboard wsl' # -- 로 넘기면 셸이 $PATH 를 먼저 풀어 "Program Files (x86)" 에서 깨진다
-
-      - if: failure() && runner.os != 'Windows'
+      - if: failure()
         run: cd ~/folio && docker compose ps -a && docker compose logs --tail 60
-      - if: failure() && runner.os == 'Windows'
-        shell: pwsh
-        run: wsl -d Ubuntu-24.04 -u root -- bash -c "cd ~/folio && docker compose ps -a && docker compose logs --tail 60"
 
   # 병합을 막는 검사는 이것 하나로 본다. 바뀌지 않아 건너뛴 검사는 통과로 치고, 실패·취소는 막는다.
   # 검사를 새로 만들면 needs 에 넣는다.

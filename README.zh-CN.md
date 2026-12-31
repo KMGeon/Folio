@@ -48,7 +48,7 @@ Claude Code、Codex、Antigravity 和 Hermes 通过插件接入，其他代理�
 
 | 需要准备 | 说明 |
 |---|---|
-| 电脑 | macOS（Apple 芯片或 Intel）、Linux，或 Windows 的 WSL 2。约 2GB 内存、5GB 磁盘 |
+| 电脑 | macOS（Apple 芯片或 Intel）或 Linux。Windows 的 WSL 2 尚未测试。约 2GB 内存、5GB 磁盘 |
 | Docker | [Docker Desktop](https://docs.docker.com/get-docker/)，或带 Compose v2 的 Docker Engine |
 | Python 3.10 及以上 | 装在运行代理的电脑上。macOS 自带的是 3.9，请先用 `python3 --version` 查看 |
 | AI 的 API 密钥 | [OpenAI](https://platform.openai.com/api-keys) 或 [Gemini](https://aistudio.google.com/apikey) 只需一个；Claude 需要 [Anthropic](https://platform.claude.com/settings/keys) 和 [Voyage](https://dashboard.voyageai.com) 两个。ChatGPT 或 Claude 的订阅不是 API 密钥，密钥要另外创建，费用也另外计算 |

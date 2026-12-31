@@ -4,7 +4,7 @@
     MEMORY_FAKE_MODELS=1 python3 scripts/install_guide.py                       # 나온 릴리스로
     MEMORY_FAKE_MODELS=1 python3 scripts/install_guide.py --bundle folio.tar.gz # 이 저장소의 묶음으로
 
-Folio 가 없는 새 컴퓨터에서만 돈다 (CI 의 맥·리눅스·윈도우 WSL). Docker 와 claude·codex 명령이 있어야 한다.
+Folio 가 없는 새 컴퓨터에서만 돈다 (CI 의 맥·리눅스). Docker 와 claude·codex 명령이 있어야 한다.
 사용자가 브라우저에서 할 일(계정, 토큰 복사)은 같은 주소를 불러 대신하고, AI 는 가짜 모델이라 키가 없다.
 """
 
@@ -34,10 +34,9 @@ EXPECT: dict[int, list[list[str]]] = {
     4: [["folio-memory"], ["folio-memory"], ["저장함"]],
     5: [["정상=True", "우편함 정상", "에이전트 이름은 laptop"]],
 }
-# 클립보드 명령 (담기, 꺼내기). 안내문의 '클립보드 명령' 표와 같아야 한다. mac 은 상자에 적힌 그대로 쓴다
+# 클립보드 명령 (담기, 꺼내기). 화면이 없는 컴퓨터는 파일로 대신하고, mac 은 상자에 적힌 그대로 쓴다
 CLIPBOARD = {
     "file": ('cat > "$GUIDE_CLIP"', 'cat "$GUIDE_CLIP"'),
-    "wsl": ("clip.exe", "powershell.exe -NoProfile -Command Get-Clipboard"),
     "mac": None,
 }
 

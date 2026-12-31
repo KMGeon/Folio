@@ -4,7 +4,7 @@
 
 | 준비물 | 자세히 |
 |---|---|
-| 컴퓨터 | macOS(애플 칩, 인텔), 리눅스, 윈도우의 WSL 2. 메모리 2GB, 디스크 5GB 이상 |
+| 컴퓨터 | macOS(애플 칩, 인텔)나 리눅스. 윈도우의 WSL 2는 아직 시험하지 않았습니다. 메모리 2GB, 디스크 5GB 이상 |
 | Docker | [Docker Desktop](https://docs.docker.com/get-docker/)이나 Docker Engine과 compose v2 (`docker compose version`) |
 | `bash`, `curl`, `openssl` | macOS와 대부분의 리눅스에 있다. 알파인처럼 작은 리눅스는 따로 깐다 |
 | AI 회사의 API 키 | OpenAI나 Gemini는 하나, Claude는 Anthropic과 Voyage 두 개. [받는 곳](../docs/guide/quickstart.md#준비물) |

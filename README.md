@@ -48,7 +48,7 @@ Claude Code, Codex, Antigravity and Hermes connect through a plugin; other agent
 
 | You need | Details |
 |---|---|
-| A computer | macOS (Apple silicon or Intel), Linux, or Windows with WSL 2. About 2 GB of memory and 5 GB of disk |
+| A computer | macOS (Apple silicon or Intel) or Linux. Windows with WSL 2 has not been tested yet. About 2 GB of memory and 5 GB of disk |
 | Docker | [Docker Desktop](https://docs.docker.com/get-docker/), or Docker Engine with Compose v2 |
 | Python 3.10 or later | On the computer your agent runs on. macOS comes with 3.9, so check `python3 --version` first |
 | An AI API key | One key from [OpenAI](https://platform.openai.com/api-keys) or [Gemini](https://aistudio.google.com/apikey), or two for Claude: [Anthropic](https://platform.claude.com/settings/keys) and [Voyage](https://dashboard.voyageai.com). A ChatGPT or Claude subscription is not an API key. The key is created and billed separately |

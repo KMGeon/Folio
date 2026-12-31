@@ -48,7 +48,7 @@ Claude Code、Codex、Antigravity、Hermes はプラグインで、ほかのエ�
 
 | 必要なもの | 詳細 |
 |---|---|
-| パソコン | macOS(Apple シリコン、Intel)、Linux、Windows の WSL 2。メモリ約2GB、ディスク約5GB |
+| パソコン | macOS(Apple シリコン、Intel)または Linux。Windows の WSL 2 はまだ試していません。メモリ約2GB、ディスク約5GB |
 | Docker | [Docker Desktop](https://docs.docker.com/get-docker/)、または Docker Engine と Compose v2 |
 | Python 3.10 以上 | エージェントを使うパソコンに必要です。macOS に最初から入っているのは 3.9 なので、先に `python3 --version` で確認します |
 | AI の API キー | [OpenAI](https://platform.openai.com/api-keys) または [Gemini](https://aistudio.google.com/apikey) ならキー1つ、Claude なら [Anthropic](https://platform.claude.com/settings/keys) と [Voyage](https://dashboard.voyageai.com) の2つです。ChatGPT や Claude のサブスクリプションは API キーではありません。キーは別に作り、料金も別にかかります |

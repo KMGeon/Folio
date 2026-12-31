@@ -48,7 +48,7 @@ Claude Code, Codex, Antigravity, Hermes는 플러그인으로, 다른 에이전�
 
 | 준비물 | 자세히 |
 |---|---|
-| 컴퓨터 | macOS(애플 칩, 인텔), 리눅스, 윈도우의 WSL 2. 메모리 2GB, 디스크 5GB쯤 |
+| 컴퓨터 | macOS(애플 칩, 인텔)나 리눅스. 윈도우의 WSL 2는 아직 시험하지 않았습니다. 메모리 2GB, 디스크 5GB쯤 |
 | Docker | [Docker Desktop](https://docs.docker.com/get-docker/)이나 Docker Engine과 compose v2 |
 | Python 3.10 이상 | 에이전트를 쓰는 컴퓨터에 필요합니다. macOS에 원래 있는 것은 3.9라서 `python3 --version`을 먼저 봅니다 |
 | AI 회사의 API 키 | [OpenAI](https://platform.openai.com/api-keys)나 [Gemini](https://aistudio.google.com/apikey)는 키 하나, Claude는 [Anthropic](https://platform.claude.com/settings/keys)과 [Voyage](https://dashboard.voyageai.com) 키 두 개입니다. ChatGPT나 Claude 구독은 API 키가 아닙니다. 키는 따로 만들고 요금도 따로 냅니다 |

@@ -6,7 +6,7 @@
 
 | 준비물 | 자세히 |
 |---|---|
-| 컴퓨터 | macOS(애플 칩, 인텔), 리눅스, 윈도우의 WSL 2. 메모리 2GB, 디스크 5GB쯤 |
+| 컴퓨터 | macOS(애플 칩, 인텔)나 리눅스. 윈도우의 WSL 2는 아직 시험하지 않았습니다. 메모리 2GB, 디스크 5GB쯤 |
 | Docker | [Docker Desktop](https://docs.docker.com/get-docker/)이나 Docker Engine과 compose v2. `docker compose version`으로 확인한다 |
 | Python 3.10 이상 | 에이전트를 쓰는 컴퓨터에 필요하다. `python3 --version`으로 확인한다. macOS에 원래 있는 것은 3.9라서 새로 깐다. 애플 칩 맥은 `brew install python`, 인텔 맥은 https://www.python.org/downloads/ 의 설치 파일이 빠르다 |
 | AI 회사의 API 키 | 아래 표 |
@@ -19,7 +19,7 @@
 
 ChatGPT나 Claude 구독은 API 키가 아닙니다. 구독이 있어도 키는 따로 만들고 요금도 따로 냅니다. 키를 저장할 때 모델을 실제로 불러 보므로, 결제 수단을 넣고 쓸 수 있는 잔액이 있어야 합니다. 회사마다 쓰는 모델은 [AI 모델 고르기](ai-models.md)에 있습니다.
 
-윈도우라면 Docker Desktop 설정의 **WSL integration**을 켜고, 아래 명령과 에이전트를 모두 WSL 안에서 돌립니다.
+윈도우의 WSL에서 해 보려면 Docker Desktop 설정의 **WSL integration**을 켜고, 아래 명령과 에이전트를 모두 WSL 안에서 돌립니다.
 
 ## 1. 서버 띄우기
 

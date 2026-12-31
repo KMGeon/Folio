@@ -73,7 +73,7 @@ const ownName = (program: string): InstallStep => ({
 const ANTIGRAVITY_CLI = "python3 bin/folio-memory";
 
 /** Where every program here runs. macOS comes with Python 3.9, which is too old. */
-const PYTHON = "macOS, 리눅스, 윈도우의 WSL에서 됩니다. python3 --version이 3.10 이상이어야 합니다.";
+const PYTHON = "macOS와 리눅스에서 됩니다. python3 --version이 3.10 이상이어야 합니다.";
 
 /** The SDK and the `folio-memory` command come in one package. */
 const PIP_INSTALL: InstallStep = {

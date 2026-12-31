@@ -70,7 +70,7 @@ df -h ~
 | folio 폴더나 이전 설치의 DB가 있음 | 새로 깔지 않는다. 사용자에게 알리고, 업데이트를 원하면 [셀프호스트 안내](../../selfhost/README.md#업데이트)를 따른다 |
 | 이미 연결된 설정 있음 | 이 컴퓨터는 다른 Folio에 연결되어 있다. 4단계의 `login`이 그 설정을 덮어쓰므로 바꿔도 되는지 묻는다 |
 | 남은 디스크가 5GB보다 적음 | 알리고, 자리를 만든 뒤 이어서 한다 |
-| 윈도우 (`MINGW`, `MSYS`, PowerShell) | 여기서는 플러그인이 돌지 않는다. 멈추고 사용자에게 알린다: PowerShell에서 `wsl --install`로 WSL을 깔고, Docker Desktop 설정의 **WSL integration**에서 그 배포판을 켜고, WSL 안에 에이전트를 설치해 맨 위의 글을 다시 붙여 넣는다. `uname`이 `Linux`면 이미 WSL 안이니 그대로 이어서 한다 |
+| 윈도우 (`MINGW`, `MSYS`, PowerShell) | 여기서는 플러그인이 돌지 않는다. 멈추고 사용자에게 알린다: 윈도우는 WSL 안에서 해 볼 수 있지만 아직 시험하지 않았다. PowerShell에서 `wsl --install`로 WSL을 깔고, Docker Desktop 설정의 **WSL integration**에서 그 배포판을 켜고, WSL 안에 에이전트를 설치해 맨 위의 글을 다시 붙여 넣는다. `uname`이 `Linux`면 이미 WSL 안이니 그대로 이어서 한다 |
 
 ## 2단계. 서버 띄우기
 

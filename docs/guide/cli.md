@@ -1,6 +1,6 @@
 # 명령줄
 
-터미널과 스크립트에서 기억을 넣고 찾는 `folio-memory` 명령입니다. [컴퓨터를 준비합니다](integrations.md#컴퓨터-준비하기): macOS, 리눅스, 윈도우의 WSL에서 되고 Python 3.10 이상이 필요합니다.
+터미널과 스크립트에서 기억을 넣고 찾는 `folio-memory` 명령입니다. [컴퓨터를 준비합니다](integrations.md#컴퓨터-준비하기): macOS와 리눅스에서 되고 Python 3.10 이상이 필요합니다.
 
 ## 설치
 

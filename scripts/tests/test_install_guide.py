@@ -18,10 +18,6 @@ class Guide(unittest.TestCase):
     def test_downloads_the_bundle_the_test_swaps(self):
         self.assertIn(g.BUNDLE, self.text)
 
-    def test_windows_clipboard_commands_are_the_ones_in_the_table(self):
-        for command in g.CLIPBOARD["wsl"]:
-            self.assertIn(f"`{command}`", self.text)
-
 
 if __name__ == "__main__":
     unittest.main()
