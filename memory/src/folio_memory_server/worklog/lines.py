@@ -56,12 +56,22 @@ def _of_person(talks: Subquery) -> ColumnElement[bool]:
     return ~first_said.startswith(ORCA_AUTOMATION, autoescape=True)
 
 
+def between(
+    s: Session, account: str, profile: str | None, first: date, last: date, zone: ZoneInfo
+) -> dict[tuple[str, date], dict[str, int]]:
+    """(칸, 날) → 그날 셀 대화와 읽을 마지막 줄의 id. first부터 last까지 한 번에 찾고, 칸을 비우면 모든 칸을 본다."""
+    talks = _talks(clock.day_range(first, zone)[0], clock.day_range(last, zone)[1], zone.key)
+    c = talks.c
+    mine = [c.account == account] + ([c.profile == profile] if profile else [])
+    out: dict[tuple[str, date], dict[str, int]] = {}
+    for name, day, session, line in s.execute(select(c.profile, c.day, c.session_id, c.last).where(*mine, _of_person(talks))):
+        out.setdefault((name, day), {})[session] = line
+    return out
+
+
 def conversations(s: Session, account: str, profile: str, day: date, zone: ZoneInfo) -> dict[str, int]:
     """그날 셀 대화 → 읽을 마지막 줄의 id."""
-    talks = _talks(*clock.day_range(day, zone), zone.key)
-    c = talks.c
-    rows = s.execute(select(c.session_id, c.last).where(c.account == account, c.profile == profile, _of_person(talks)))
-    return {session: last for session, last in rows}
+    return between(s, account, profile, day, day, zone).get((profile, day), {})
 
 
 def unread_days(s: Session, since: datetime, until: datetime, tz: str) -> list[tuple[str, str, date]]:

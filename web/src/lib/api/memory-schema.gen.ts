@@ -491,6 +491,60 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/memory/worklog": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Worklog */
+        get: operations["get_worklog_api_memory_worklog_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/memory/worklog/generate": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Generate Worklog
+         * @description 작업을 넣고 기다리지 않는다. 화면이 하루를 다시 읽으며 끝나기를 기다린다.
+         */
+        post: operations["generate_worklog_api_memory_worklog_generate_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/memory/worklog/week": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Worklog Week */
+        get: operations["get_worklog_week_api_memory_worklog_week_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/sessions/{session_id}/lines": {
         parameters: {
             query?: never;
@@ -893,6 +947,263 @@ export interface components {
             msg: string;
             /** Error Type */
             type: string;
+        };
+        /** WorkBar */
+        WorkBar: {
+            /**
+             * End
+             * Format: date-time
+             */
+            end: string;
+            /** Repo */
+            repo: string | null;
+            /**
+             * Start
+             * Format: date-time
+             */
+            start: string;
+        };
+        /**
+         * WorkBlock
+         * @description 이어서 일한 묶음.
+         */
+        WorkBlock: {
+            /**
+             * End
+             * Format: date-time
+             */
+            end: string;
+            /**
+             * Start
+             * Format: date-time
+             */
+            start: string;
+        };
+        /** WorkEntry */
+        WorkEntry: {
+            /** Blocks */
+            blocks: components["schemas"]["WorkBlock"][];
+            /** Detail */
+            detail: string;
+            /**
+             * End
+             * Format: date-time
+             */
+            end: string;
+            /** Is Done */
+            is_done: boolean;
+            /** Key */
+            key: string;
+            /** Minutes */
+            minutes: number;
+            /** Notes */
+            notes: components["schemas"]["WorkNote"][];
+            /** Outputs */
+            outputs: string[];
+            /** Profile */
+            profile: string;
+            /** Repo */
+            repo: string | null;
+            /** Sources */
+            sources: components["schemas"]["WorkSource"][];
+            /**
+             * Start
+             * Format: date-time
+             */
+            start: string;
+            /** Steps */
+            steps: components["schemas"]["WorkStep"][];
+            /** Title */
+            title: string;
+        };
+        /**
+         * WorkLink
+         * @description 그날의 한 일을 가리킨다.
+         */
+        WorkLink: {
+            /**
+             * Day
+             * Format: date
+             */
+            day: string;
+            /** Key */
+            key: string;
+            /** Title */
+            title: string;
+        };
+        /**
+         * WorkNote
+         * @description 그 일의 근거 줄에서 나온 노트.
+         */
+        WorkNote: {
+            /** Body */
+            body: string;
+            /** Id */
+            id: number;
+        };
+        /**
+         * WorkPoint
+         * @description 남은 일이나 정한 것 하나. key는 그 말이 나온 한 일이다.
+         */
+        WorkPoint: {
+            /**
+             * Day
+             * Format: date
+             */
+            day: string;
+            /** Key */
+            key: string;
+            /** Text */
+            text: string;
+        };
+        /** WorkProject */
+        WorkProject: {
+            /** Entries */
+            entries: components["schemas"]["WorkLink"][];
+            /** Minutes */
+            minutes: number;
+            /** Repo */
+            repo: string | null;
+            /** Text */
+            text: string;
+        };
+        /** WorkSource */
+        WorkSource: {
+            /** Agent */
+            agent: string | null;
+            /** Tool */
+            tool: string | null;
+        };
+        /**
+         * WorkState
+         * @description 이 날을 만드는 일이 어디까지 왔나. 화면은 이것만 보고 단추와 안내를 고른다.
+         */
+        WorkState: {
+            /** Conversations */
+            conversations: number;
+            /** Failed */
+            failed: boolean;
+            /** Generated At */
+            generated_at: string | null;
+            /** Is Due */
+            is_due: boolean;
+            /** Making */
+            making: boolean;
+            /** Unread */
+            unread: number;
+        };
+        /** WorkStep */
+        WorkStep: {
+            /**
+             * At
+             * Format: date-time
+             */
+            at: string;
+            /** Text */
+            text: string;
+        };
+        /** WorkWeekDay */
+        WorkWeekDay: {
+            /** Bars */
+            bars: components["schemas"]["WorkBar"][];
+            /** Conversations */
+            conversations: number;
+            /** Count */
+            count: number;
+            /**
+             * Day
+             * Format: date
+             */
+            day: string;
+            /**
+             * Ends At
+             * Format: date-time
+             */
+            ends_at: string;
+            /** Is Made */
+            is_made: boolean;
+            /** Minutes */
+            minutes: number;
+            /** Repos */
+            repos: string[];
+            /**
+             * Starts At
+             * Format: date-time
+             */
+            starts_at: string;
+            /** Summary */
+            summary: string[];
+        };
+        /** WorklogDay */
+        WorklogDay: {
+            /** Colors */
+            colors: string[];
+            /**
+             * Day
+             * Format: date
+             */
+            day: string;
+            /** Decisions */
+            decisions: components["schemas"]["WorkPoint"][];
+            /**
+             * Ends At
+             * Format: date-time
+             */
+            ends_at: string;
+            /** Entries */
+            entries: components["schemas"]["WorkEntry"][];
+            /** Minutes */
+            minutes: number;
+            /**
+             * Starts At
+             * Format: date-time
+             */
+            starts_at: string;
+            state: components["schemas"]["WorkState"];
+            /** Summary */
+            summary: string[];
+            /** Timezone */
+            timezone: string;
+            /**
+             * Today
+             * Format: date
+             */
+            today: string;
+            /** Todos */
+            todos: components["schemas"]["WorkPoint"][];
+        };
+        /** WorklogWeek */
+        WorklogWeek: {
+            /** Colors */
+            colors: string[];
+            /** Count */
+            count: number;
+            /** Days */
+            days: components["schemas"]["WorkWeekDay"][];
+            /** Decisions */
+            decisions: components["schemas"]["WorkPoint"][];
+            /** Making */
+            making: boolean;
+            /** Minutes */
+            minutes: number;
+            /** Projects */
+            projects: components["schemas"]["WorkProject"][];
+            /** Summary */
+            summary: string[];
+            /** Timezone */
+            timezone: string;
+            /**
+             * Today
+             * Format: date
+             */
+            today: string;
+            /** Todos */
+            todos: components["schemas"]["WorkPoint"][];
+            /**
+             * Week
+             * Format: date
+             */
+            week: string;
         };
     };
     responses: never;
@@ -2007,6 +2318,114 @@ export interface operations {
                 };
                 content: {
                     "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_worklog_api_memory_worklog_get: {
+        parameters: {
+            query?: {
+                day?: string | null;
+                profile?: string | null;
+            };
+            header?: {
+                "x-api-key"?: string | null;
+                authorization?: string | null;
+                "x-folio-service-key"?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WorklogDay"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    generate_worklog_api_memory_worklog_generate_post: {
+        parameters: {
+            query?: {
+                day?: string | null;
+                profile?: string | null;
+            };
+            header?: {
+                "x-api-key"?: string | null;
+                authorization?: string | null;
+                "x-folio-service-key"?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WorklogDay"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_worklog_week_api_memory_worklog_week_get: {
+        parameters: {
+            query?: {
+                day?: string | null;
+                profile?: string | null;
+            };
+            header?: {
+                "x-api-key"?: string | null;
+                authorization?: string | null;
+                "x-folio-service-key"?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WorklogWeek"];
                 };
             };
             /** @description Validation Error */
