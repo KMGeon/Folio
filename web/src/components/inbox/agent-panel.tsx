@@ -4,12 +4,13 @@ import { FileText, X } from "lucide-react";
 
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import type { InboxAgent, InboxMessage } from "@/lib/api/inbox";
+import { isRegistered, type InboxAgent, type InboxMessage } from "@/lib/api/inbox";
 import { READ_VIA_LABELS, RECEIVE_HINTS, RECEIVE_LABELS, displayName, lastReadVia, lastSeen, suggestStyle } from "@/lib/inbox/letters";
 import { formatDateTime, formatNumber, formatRelative } from "@/lib/format";
 
 import { AgentMark } from "./agent-avatar";
 import { AgentSwitch } from "./agent-switch";
+import { LeftName } from "./left-name";
 import { RoleForm } from "./role-form";
 import { WebhookForm } from "./webhook-form";
 
@@ -46,8 +47,9 @@ function Connection({ agent }: { agent: InboxAgent }) {
 
 /**
  * The picked agent: when and from where it connects, its numbers, how letters reach it, its webhook, and a way to
- * the instructions to paste into it. For the user ("나") only the numbers. A switched-off
- * agent keeps what is known of it; what the server would refuse for it is not offered.
+ * the instructions to paste into it. For the user ("나") only the numbers. An agent
+ * switched off and a name left only in letters keep what is known of them; what the server would
+ * refuse for them is not offered.
  */
 export function AgentPanel({
   agent,
@@ -68,13 +70,15 @@ export function AgentPanel({
   const via = lastReadVia(agent.name, messages);
   const style = suggestStyle(agent);
   const name = displayName(agent.name);
+  const registered = isRegistered(agent);
+  const isOn = registered && !agent.retired;
 
   return (
     <section aria-label={`${name} 자세히`} className="rounded-lg border border-line bg-surface">
       <div className="flex flex-wrap items-center gap-2 border-b border-line px-4 py-3">
         <AgentMark name={agent.name} tone={tone} className="size-3" />
-        <span className="text-base font-semibold text-fg">{name}</span>
-        {agent.retired ? <Badge>꺼짐</Badge> : null}
+        <span className="min-w-0 text-base font-semibold wrap-anywhere text-fg">{name}</span>
+        {isOn ? null : <Badge>{registered ? "꺼짐" : "이름만"}</Badge>}
         <span className="ml-auto flex items-center gap-1">
           <Button
             variant="ghost"
@@ -91,13 +95,13 @@ export function AgentPanel({
         <div className="flex flex-col gap-3">
           <div className="flex flex-col gap-1.5">
             <span className="text-sm font-medium text-fg">하는 일</span>
-            {agent.retired ? (
-              <p className="text-sm text-fg-faint">{agent.role || "적어 둔 것이 없습니다"}</p>
-            ) : (
+            {isOn ? (
               <RoleForm key={agent.name} agent={agent} onChanged={onChanged} />
+            ) : (
+              <p className="text-sm text-fg-faint">{agent.role || "적어 둔 것이 없습니다"}</p>
             )}
           </div>
-          {agent.is_me ? null : <Connection agent={agent} />}
+          {agent.is_me || !registered ? null : <Connection agent={agent} />}
           <div className="grid grid-cols-3 gap-2">
             <Stat label="안 읽은 편지" value={formatNumber(agent.unread)} />
             <Stat label="보낸 편지" value={formatNumber(agent.sent)} />
@@ -105,7 +109,7 @@ export function AgentPanel({
           </div>
           {agent.is_me ? (
             <p className="text-sm text-fg-muted">나에게 온 편지는 아래 대화에서 읽고, &lsquo;읽음으로 표시&rsquo;로 정리합니다.</p>
-          ) : agent.retired ? null : (
+          ) : !isOn ? null : (
             <div className="flex flex-col gap-1.5 text-sm">
               <span className="font-medium text-fg">편지를 받는 방식</span>
               <ul className="flex flex-col gap-1 text-fg-muted">
@@ -137,13 +141,17 @@ export function AgentPanel({
         </div>
         {agent.is_me ? null : (
           <div className="flex flex-col gap-4">
-            {agent.retired ? null : (
+            {!isOn ? null : (
               <div className="flex flex-col gap-2">
                 <span className="text-sm font-medium text-fg">웹훅</span>
                 <WebhookForm key={agent.name} agent={agent} onChanged={onChanged} />
               </div>
             )}
-            <AgentSwitch key={agent.name} agent={agent} onChanged={onChanged} />
+            {registered ? (
+              <AgentSwitch key={agent.name} agent={agent} onChanged={onChanged} />
+            ) : (
+              <LeftName key={agent.name} agent={agent} onChanged={onChanged} />
+            )}
           </div>
         )}
       </div>

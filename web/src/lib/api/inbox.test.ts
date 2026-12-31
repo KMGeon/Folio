@@ -25,6 +25,7 @@ import {
   nextBefore,
   restoreAgent,
   retireAgent,
+  saveAgentRole,
   saveWebhook,
   testWebhook,
   useInboxAgents,
@@ -114,7 +115,7 @@ describe("hooks", () => {
   });
 
   test("the menu's number leaves out letters to an agent that is switched off", async () => {
-    apiFetch.mockResolvedValue({ agents: [{ name: "laptop", unread: 2 }, { name: "research-bot", unread: 5, retired: true }], links: [] });
+    apiFetch.mockResolvedValue({ agents: [{ name: "laptop", unread: 2 }, { name: "research-bot", unread: 5, retired: true }, { name: "codex", unread: 9, registered: false }], links: [] });
     const { result } = renderHook(() => useInboxUnread(), { wrapper });
     await waitFor(() => expect(result.current.data).toBe(2));
   });
@@ -156,12 +157,22 @@ describe("changes", () => {
     expect(apiFetch).toHaveBeenLastCalledWith("/api/inbox/agents", { method: "POST", body: JSON.stringify({ name: "research-bot" }) });
     await retireAgent("research-bot");
     expect(apiFetch).toHaveBeenLastCalledWith("/api/inbox/agents/research-bot/retire", { method: "POST" });
+    await retireAgent("team/research-bot");
+    expect(apiFetch).toHaveBeenLastCalledWith("/api/inbox/agents/team%2Fresearch-bot/retire", { method: "POST" });
     // A name pinned before names were checked may hold a slash; the server reads it whole.
     await restoreAgent("team/research-bot");
     expect(apiFetch).toHaveBeenLastCalledWith("/api/inbox/agents/team%2Fresearch-bot/restore", { method: "POST" });
   });
 
-  test("an agent name that would change the address is refused", () => {
-    expect(() => saveWebhook("a/b", "https://x")).toThrow();
+  test("a name with a slash cannot be edited, and the reason is said without asking the server", () => {
+    for (const call of [() => saveWebhook("team/research-bot", "https://x"), () => deleteWebhook("team/research-bot"), () => testWebhook("team/research-bot"), () => saveAgentRole("team/research-bot", "x")]) {
+      expect(call).toThrow(expect.objectContaining({ name: "ApiError", detail: expect.stringContaining("옛 형식의 이름") }));
+    }
+    expect(apiFetch).not.toHaveBeenCalled();
+  });
+
+  test("the other odd characters of an old name go encoded", async () => {
+    await saveAgentRole("a?b#c", "x");
+    expect(apiFetch.mock.calls[0][0]).toBe("/api/inbox/agents/a%3Fb%23c/profile");
   });
 });

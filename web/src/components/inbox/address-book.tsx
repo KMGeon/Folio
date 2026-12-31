@@ -5,7 +5,7 @@ import type { ReactNode } from "react";
 
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import type { InboxAgent } from "@/lib/api/inbox";
+import { isRegistered, type InboxAgent } from "@/lib/api/inbox";
 import { displayName, lastSeen, type InboxSummary } from "@/lib/inbox/letters";
 import { formatNumber, formatRelative } from "@/lib/format";
 import { cn } from "@/lib/utils";
@@ -24,12 +24,21 @@ function UnreadCount({ count }: { count: number }) {
   );
 }
 
+type Mark = { badge: string; title: string };
+const OFF: Mark = { badge: "꺼짐", title: "꺼짐" };
+const LEFT: Mark = { badge: "이름만", title: "편지에만 남은 이름" };
+
+/** Null for an agent that is on. */
+function markOf(a: InboxAgent): Mark | undefined {
+  return !isRegistered(a) ? LEFT : a.retired ? OFF : undefined;
+}
+
 function Row({
   label,
   sub,
   face,
   unread = 0,
-  isOff = false,
+  mark,
   active,
   onClick,
 }: {
@@ -37,8 +46,8 @@ function Row({
   sub: string;
   face: ReactNode;
   unread?: number;
-  /** Switched off: a badge and quieter words instead of a number. */
-  isOff?: boolean;
+  /** Why it reads no letters: a badge and quieter words instead of a number. */
+  mark?: Mark;
   active: boolean;
   onClick: () => void;
 }) {
@@ -47,7 +56,7 @@ function Row({
       <button
         type="button"
         aria-pressed={active}
-        aria-label={isOff ? `${label}, 꺼짐` : unread ? `${label}, 안 읽은 편지 ${formatNumber(unread)}통` : label}
+        aria-label={mark ? `${label}, ${mark.title}` : unread ? `${label}, 안 읽은 편지 ${formatNumber(unread)}통` : label}
         onClick={onClick}
         className={cn(
           "flex w-full cursor-pointer items-center gap-2.5 rounded-md border px-3 py-1.5 text-left outline-none transition-colors focus-visible:ring-2 focus-visible:ring-brand md:border-transparent md:px-2.5 md:py-2",
@@ -58,10 +67,10 @@ function Row({
       >
         {face}
         <span className="flex min-w-0 flex-col">
-          <span className={cn("truncate text-sm whitespace-nowrap", active && "font-semibold", isOff && !active ? "text-fg-faint" : "text-fg")}>{label}</span>
+          <span className={cn("truncate text-sm whitespace-nowrap", active && "font-semibold", mark && !active ? "text-fg-faint" : "text-fg")}>{label}</span>
           <span className="hidden truncate text-xs text-fg-faint md:block">{sub}</span>
         </span>
-        {isOff ? <Badge className="ml-auto">꺼짐</Badge> : <UnreadCount count={unread} />}
+        {mark ? <Badge className="ml-auto">{mark.badge}</Badge> : <UnreadCount count={unread} />}
       </button>
     </li>
   );
@@ -70,6 +79,7 @@ function Row({
 /** When it was last here, then what it does (or the program it runs in, until someone writes that). */
 function agentLine(a: InboxAgent): string {
   if (a.is_me) return a.role || "folio를 쓰는 사람";
+  if (!isRegistered(a)) return LEFT.title;
   const seen = lastSeen(a);
   const about = a.role || a.tool;
   return `${seen ? formatRelative(seen) : "접속 기록 없음"}${about ? ` · ${about}` : ""}`;
@@ -130,12 +140,12 @@ export function AddressBook({
             label={displayName(a.name)}
             sub={agentLine(a)}
             face={
-              <span className={cn("hidden md:inline-flex", a.retired && "opacity-50 grayscale")}>
+              <span className={cn("hidden md:inline-flex", markOf(a) && "opacity-50 grayscale")}>
                 <AgentAvatar name={a.name} tone={tones.get(a.name)} />
               </span>
             }
             unread={a.unread}
-            isOff={a.retired}
+            mark={markOf(a)}
             active={selected === a.name}
             onClick={() => onSelect(a.name)}
           />

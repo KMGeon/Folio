@@ -1,4 +1,4 @@
-import { render, screen, waitFor } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, test, vi } from "vitest";
 
@@ -37,6 +37,17 @@ describe("NewAgentDialog", () => {
     expect(fetch.mock.calls[0][0]).toBe("/api/inbox/agents");
     expect(fetch.mock.calls[0][1]).toMatchObject({ method: "POST", body: JSON.stringify({ name: "research-bot" }) });
     expect(props.onOpenChange).toHaveBeenCalledWith(false);
+  });
+
+  test("sending the form twice makes one agent", async () => {
+    const fetch = server(201, { name: "research-bot", retired: false });
+    const props = setup();
+    await userEvent.type(screen.getByRole("textbox", { name: "에이전트 이름" }), "research-bot");
+    const form = screen.getByRole("button", { name: "만들기" }).closest("form")!;
+    fireEvent.submit(form);
+    fireEvent.submit(form);
+    await waitFor(() => expect(props.onCreated).toHaveBeenCalled());
+    expect(fetch).toHaveBeenCalledTimes(1);
   });
 
   test("a name that is taken (409) keeps the window open with the server's words", async () => {

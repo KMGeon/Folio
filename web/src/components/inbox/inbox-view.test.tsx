@@ -189,13 +189,14 @@ describe("InboxView", () => {
     expect(await screen.findByTestId("handoff-doc")).toBeInTheDocument();
   });
 
-  test("an agent that is off stands last, marked, and its letters are not counted as waiting", async () => {
+  test("an agent that is off and a name left only in letters stand last, marked, and their letters are not counted as waiting", async () => {
     const off = agent({ name: "claude-code", retired: true, unread: 7, last_seen_at: "2026-12-01T00:00:00Z" });
-    state.agents = query({ agents: [off, ...AGENTS], links: [] });
+    const left = agent({ name: "codex", registered: false, token_count: 0, unread: 5 });
+    state.agents = query({ agents: [left, off, ...AGENTS], links: [] });
     setup();
     expect(within(book()).getByText(/안 읽은 편지 3 · 연결된 에이전트 2/)).toBeInTheDocument();
     const rows = within(book()).getAllByRole("button", { pressed: false }).map((b) => b.getAttribute("aria-label"));
-    expect(rows).toEqual(["나, 안 읽은 편지 1통", "hermes", "research-bot, 안 읽은 편지 2통", "claude-code, 꺼짐"]);
+    expect(rows).toEqual(["나, 안 읽은 편지 1통", "hermes", "research-bot, 안 읽은 편지 2통", "claude-code, 꺼짐", "codex, 편지에만 남은 이름"]);
     expect(screen.getByText("에이전트 2명 · 안 읽은 편지 3통")).toBeInTheDocument();
 
     await userEvent.click(within(book()).getByRole("button", { name: "claude-code, 꺼짐" }));

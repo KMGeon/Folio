@@ -87,6 +87,7 @@ describe("summarize", () => {
         agent({ name: "laptop", token_count: 0, last_seen_at: "2026-12-06T01:00:00Z", unread: 1 }),
         agent({ name: "home-server", token_count: 0 }),
         agent({ name: "research-bot", retired: true, unread: 4, webhook: hook }),
+        agent({ name: "codex", registered: false, token_count: 0, unread: 6, webhook: hook }),
       ],
       links: [],
     });
@@ -104,11 +105,11 @@ describe("orderAgents", () => {
   });
 });
 
-describe("agents switched off", () => {
-  const agents = [agent({ name: "hermes", retired: true }), agent({ name: "laptop" }), agent({ name: "me" })];
+describe("agents switched off, and names left only in letters", () => {
+  const agents = [agent({ name: "codex", registered: false }), agent({ name: "hermes", retired: true }), agent({ name: "laptop" }), agent({ name: "me" })];
 
   test("come last in the address book", () => {
-    expect(orderAgents(agents).map((a) => a.name)).toEqual(["me", "laptop", "hermes"]);
+    expect(orderAgents(agents).map((a) => a.name)).toEqual(["me", "laptop", "hermes", "codex"]);
   });
 
   test("cannot be written to", () => {

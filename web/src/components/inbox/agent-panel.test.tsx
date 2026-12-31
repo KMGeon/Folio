@@ -1,4 +1,4 @@
-import { render, screen, waitFor, within } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, test, vi } from "vitest";
 
@@ -135,6 +135,54 @@ describe("AgentPanel", () => {
     await userEvent.click(screen.getByRole("button", { name: "다시 켜기" }));
     await waitFor(() => expect(props.onChanged).toHaveBeenCalledTimes(1));
     expect(http.mock.calls).toEqual([["/api/inbox/agents/research-bot/restore", { method: "POST" }]]);
+  });
+
+  test("pressing 다시 켜기 twice asks the server once", async () => {
+    let done!: (v: unknown) => void;
+    http.mockReturnValue(new Promise((r) => (done = r)));
+    const props = setup("research-bot", { retired: true });
+    const button = screen.getByRole("button", { name: "다시 켜기" });
+    fireEvent.click(button);
+    fireEvent.click(button);
+    expect(http).toHaveBeenCalledTimes(1);
+    done({ name: "research-bot", retired: false });
+    await waitFor(() => expect(props.onChanged).toHaveBeenCalledTimes(1));
+  });
+
+  test("a name left only in letters offers nothing but to make the agent", async () => {
+    http.mockResolvedValue({ name: "codex", retired: false });
+    const props = setup("codex", { registered: false, token_count: 0, role: "기억 정리" });
+    expect(screen.getByText("편지에만 남은 이름입니다")).toBeInTheDocument();
+    expect(screen.getByText("보낸 편지").nextSibling).toHaveTextContent("4");
+    expect(screen.queryByLabelText("접속")).not.toBeInTheDocument();
+    expect(screen.queryByRole("textbox", { name: "웹훅 주소" })).not.toBeInTheDocument();
+    expect(screen.getAllByRole("button").map((b) => b.textContent || b.getAttribute("aria-label"))).toEqual(["자세히 닫기", "이 이름으로 에이전트 만들기"]);
+
+    await userEvent.click(screen.getByRole("button", { name: "이 이름으로 에이전트 만들기" }));
+    await waitFor(() => expect(props.onChanged).toHaveBeenCalledTimes(1));
+    expect(http.mock.calls).toEqual([["/api/inbox/agents", { method: "POST", body: JSON.stringify({ name: "codex" }) }]]);
+  });
+
+  test("an old name of a shape the server no longer takes shows its words", async () => {
+    http.mockRejectedValue(new ApiError(422, "에이전트 이름은 영어 소문자·숫자·하이픈으로 40자까지입니다"));
+    const props = setup("Old Bot", { registered: false, token_count: 0 });
+    await userEvent.click(screen.getByRole("button", { name: "이 이름으로 에이전트 만들기" }));
+    expect(await screen.findByRole("alert")).toHaveTextContent("에이전트 이름은 영어 소문자");
+    expect(props.onChanged).not.toHaveBeenCalled();
+  });
+
+  test("a server that does not tell whether a name is registered is taken to list agents", () => {
+    setup("laptop", { registered: undefined });
+    expect(screen.getByRole("button", { name: "에이전트 끄기" })).toBeInTheDocument();
+    expect(screen.queryByText("편지에만 남은 이름입니다")).not.toBeInTheDocument();
+  });
+
+  test("editing an old name with a slash says why it cannot be done", async () => {
+    setup("team/research-bot");
+    await userEvent.type(screen.getByRole("textbox", { name: "웹훅 주소" }), "https://hermes.example/x");
+    await userEvent.click(screen.getByRole("button", { name: "웹훅 켜기" }));
+    expect(await screen.findByText(/옛 형식의 이름/)).toBeInTheDocument();
+    expect(http).not.toHaveBeenCalled();
   });
 
   test("a failure to switch on is told in the corner", async () => {
