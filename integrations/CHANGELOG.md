@@ -23,7 +23,7 @@
 ### 업데이트할 때 할 일
 
 - 저장소를 받아 `plugins/antigravity/install.sh`로 설치했다면 새 경로 `integrations/antigravity/install.sh`로 다시 설치합니다.
-- 사람이 보지 않는 자동 실행(봇 등)이 도는 폴더가 있으면 `FOLIO_MEMORY_INBOX_WATCH_SKIP=/폴더1:/폴더2`를 에이전트를 여는 셸에 넣습니다. 전에는 `~/.orca/bots`가 저절로 빠졌습니다. 넣지 않으면 그 실행이 편지 알림을 대신 받을 수 있습니다.
+- 사람이 보지 않는 자동 실행(봇 등)이 도는 폴더가 있으면 플러그인을 올리기 **전에** `FOLIO_MEMORY_INBOX_WATCH_SKIP=/폴더1:/폴더2`를 에이전트를 여는 셸에 넣습니다. 전에는 `~/.orca/bots`가 저절로 빠졌습니다. 넣지 않으면 그 실행이 편지 알림을 대신 받을 수 있습니다.
 - `brief install`을 부르는 스크립트가 있으면 그 줄을 지웁니다.
 
 ## [0.12.0] - 2026-12-30

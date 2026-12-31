@@ -27,6 +27,7 @@
 | `X-Folio-Admin` | 아니오 | `1`이면 관리자 (server 권한이 admin·master일 때만 보냄) |
 
 - 서비스 키가 틀리면(또는 memory에 `MEMORY_SERVICE_KEY`가 없으면) 401. `X-Folio-Account`가 없거나 `X-Folio-Profile-Lock` 형식이 틀려도 401. 서비스 키 없이 `X-Folio-*`만 오면 무시.
+- profile은 토큰의 잠금 → 요청의 `profile` → 저장소 이름 규칙(`MEMORY_WORK_REPO_PATTERNS`) → `personal` 순서로 정한다.
 - 잠긴 토큰으로 다른 profile을 `?profile=`로 읽으면 403. 예외: 브리프의 `shared`(나 프로필)는 잠긴 토큰도 받는다. `personal` 노트에서 나오지만 여러 칸에 공통인 선호이기 때문이다.
 - `X-Folio-Inject-Briefs: 0`이면 `GET /brief`와 MCP `memory_brief`가 브리프 글을 비워 준다. 프로필을 주지 않으려면 이것을 끈다.
 - memory는 바깥 포트를 열지 않는다 (compose 내부망만).
@@ -121,7 +122,7 @@ server는 `memory` 권한이 있는 토큰으로 온 요청마다 에이전트�
 
 | 경로 | 하는 일 |
 |---|---|
-| `GET /api/inbox/agents` | 카드 목록. 카드마다 `retired`, `last_seen_at`, `tool`, `last_token`(마지막으로 쓴 토큰의 이름)이 있다 |
+| `GET /api/inbox/agents` | 카드 목록. 카드마다 `retired`, `last_seen_at`, `tool`, `last_token`(마지막으로 쓴 토큰의 이름), `registered`가 있다. `registered: false`는 표에는 없고 편지에만 남은 이름이라 끄거나 켤 수 없다. 이 칸이 없으면 에이전트로 본다 |
 | `POST /api/inbox/agents` `{name}` | 미리 만들기. 201 `{name, retired}`. 이미 있으면 409, 형식이 틀리면 422 |
 | `POST /api/inbox/agents/{agent}/retire` · `/restore` | 끄기 · 다시 켜기. 200 `{name, retired}`. 없으면 404. 이름에 `/`가 든 옛 에이전트도 받는다 |
 
