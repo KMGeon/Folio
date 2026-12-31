@@ -499,7 +499,7 @@ def test_dream_gets_only_briefs_someone_reads(app, client, admin_h, make_key, mo
 
 
 def test_dream_gets_the_brief_a_nameless_token_reads(app, client, make_key, monkeypatch):
-    """이름 없는 토큰이 agent로 밝혀 받아 간 칸은 본문이 있으면 드림이 고친다. 이름 있는 토큰이 읽은 남의 칸은 받아 간 것이 아니다."""
+    """이름을 밝히지 않은 요청이 ?agent=로 받아 간 칸은 본문이 있으면 드림이 고친다. 이름을 밝힌 요청이 읽은 남의 칸은 받아 간 것이 아니다."""
     for scope in ("claude-code", "home-server"):
         assert cards.decide(app, "acct", card(app, "brief_edit", {"scope": scope, "body": f"{scope} 지침"}), True)["status"] == "applied"
     nameless, laptop = make_key(inject_briefs=True), make_key(inject_briefs=True, agent="laptop")

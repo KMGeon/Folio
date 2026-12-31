@@ -143,7 +143,7 @@ def _service(agent=None, admin=True):
 
 
 def test_agent_manages_only_its_own_brief(client, app):
-    """에이전트 토큰(관리자 계정이어도)은 자기 칸만 고친다. 공용·남의 칸은 사람(에이전트 이름 없는 세션)만."""
+    """에이전트 이름을 밝힌 요청(관리자 계정이어도)은 자기 칸만 고친다. 공용·남의 칸은 사람(이름을 밝히지 않은 관리자 세션)만."""
     person, laptop, home = _service(), _service("laptop"), _service("home-server", admin=False)
 
     def put(h, scope, body, base=None):
