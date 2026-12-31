@@ -64,18 +64,17 @@ To install it by hand, see the [quickstart](docs/guide/quickstart.md). To add mo
 
 ## How a memory grows
 
+Change the payment timeout **from 30 to 60 seconds** in Claude Code. Codex can find the new value and the note behind it when both agents use the same memory profile.
+
 <p align="center">
-  <img src="docs/assets/steps.png" width="100%" alt="Four scenes: an agent talks, a squirrel gathers acorns, another stacks books, and a brief is handed to an agent">
+  <a href="docs/assets/memory-architecture.en.png">
+    <img src="docs/assets/memory-architecture.en.png" width="100%" alt="Four layers of memory. Folio extracts notes from conversations. Dream uses those notes to update topic pages and the session brief separately.">
+  </a>
 </p>
 
-| | In the forest | In Folio |
-|---|---|---|
-| **1. Collect** | Listen to the conversation | Each time an agent finishes a reply, the new part of the conversation is sent to the server |
-| **2. Extract** | Pick up the acorns | Every few turns, and once the conversation goes quiet, facts, decisions and problems become one-line **notes** |
-| **3. Organize** | Bind them into books | The server reads the notes and revises the **page** for each topic. We call this step the **dream** |
-| **4. Recall** | Hand over one sheet | A session starts with the **brief**, one page about you and your preferences, and each prompt brings in a few related memories |
+Folio keeps the original conversation and the notes it extracts. **Dream** uses new notes to revise topic pages and keeps earlier versions.
 
-Steps 1 and 4 happen on their own when you connect through a plugin. An agent connected over MCP calls the memory tools itself.
+Plugins automatically record new conversations, load a **brief** at the start of a session and retrieve relevant memories for each question. Agents connected only through MCP call the memory tools themselves.
 
 You choose the AI that organizes and searches: OpenAI, Anthropic, Gemini or Voyage. See the [layer diagram](docs/assets/memory-layers.en.png) and [how it works](docs/guide/how-it-works.md) for details.
 
