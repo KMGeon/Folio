@@ -120,7 +120,7 @@ export function CreateTokenDialog({
     try {
       const created = await createToken(
         trimmed,
-        agent.trim() || null,
+        jobReport ? null : agent.trim() || null,
         jobReport ? JOB_REPORT_SCOPES : MEMORY_SCOPES,
       );
       setRaw(created.token);
@@ -209,15 +209,18 @@ export function CreateTokenDialog({
         autoComplete="off"
         error={trimmed.length > TOKEN_NAME_MAX ? `이름은 ${TOKEN_NAME_MAX}자까지입니다` : undefined}
       />
-      <TextField
-        label="에이전트 고정 (선택)"
-        description="비워 두면 이 토큰을 쓰는 프로그램이 자기 이름을 밝힙니다. 적으면 이 토큰은 그 이름으로만 쓸 수 있습니다."
-        value={agent}
-        onChange={setAgent}
-        disabled={busy}
-        autoComplete="off"
-        placeholder="예: laptop"
-      />
+      {/* It speaks for no agent, so there is none to pin. */}
+      {jobReport ? null : (
+        <TextField
+          label="에이전트 고정 (선택)"
+          description="비워 두면 이 토큰을 쓰는 프로그램이 자기 이름을 밝힙니다. 적으면 이 토큰은 그 이름으로만 쓸 수 있습니다."
+          value={agent}
+          onChange={setAgent}
+          disabled={busy}
+          autoComplete="off"
+          placeholder="예: laptop"
+        />
+      )}
       {isAdmin ? (
         <div className="flex items-start gap-2">
           <Checkbox

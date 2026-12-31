@@ -199,6 +199,18 @@ describe("CreateTokenDialog", () => {
     expect(screen.getByText("~/.config/folio/jobs-token")).toBeInTheDocument();
   });
 
+  test("a token that only reports jobs has no agent to pin, not even one typed before", async () => {
+    me.role = "master";
+    setup();
+    await userEvent.type(screen.getByLabelText(/이름/), "집 서버");
+    await userEvent.type(screen.getByLabelText("에이전트 고정 (선택)"), "home-server");
+    await userEvent.click(screen.getByRole("checkbox", { name: "예약 작업 보고 전용" }));
+    expect(screen.queryByLabelText("에이전트 고정 (선택)")).not.toBeInTheDocument();
+    await userEvent.click(screen.getByRole("button", { name: "만들기" }));
+    await screen.findByText(RAW);
+    expect(api.createToken).toHaveBeenCalledWith("집 서버", null, ["jobs:report"]);
+  });
+
   test("copies the token and says so", async () => {
     const writeText = vi.fn().mockResolvedValue(undefined);
     Object.defineProperty(navigator, "clipboard", { value: { writeText }, configurable: true });
