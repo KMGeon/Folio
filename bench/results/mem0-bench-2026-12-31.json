@@ -1,0 +1,182 @@
+{
+  "locomo": {
+    "run": "ds-locomo",
+    "questions": 1540,
+    "score": 95.32,
+    "cut_answers": 14,
+    "empty_answers": 14,
+    "score_rerun_cut": 95.91,
+    "mem0_published": 92.5,
+    "by_type": {
+      "multi-hop": {
+        "questions": 282,
+        "score": 92.55
+      },
+      "open-domain": {
+        "questions": 96,
+        "score": 80.21
+      },
+      "single-hop": {
+        "questions": 841,
+        "score": 97.62
+      },
+      "temporal": {
+        "questions": 321,
+        "score": 96.26
+      }
+    },
+    "tokens": {
+      "in": 11092490,
+      "out": 1051299
+    }
+  },
+  "longmemeval": {
+    "run": "ds-longmemeval",
+    "questions": 500,
+    "score": 91.8,
+    "cut_answers": 2,
+    "empty_answers": 1,
+    "score_rerun_cut": 91.8,
+    "mem0_published": 94.4,
+    "by_type": {
+      "knowledge-update": {
+        "questions": 78,
+        "score": 97.44
+      },
+      "multi-session": {
+        "questions": 133,
+        "score": 84.21
+      },
+      "single-session-assistant": {
+        "questions": 56,
+        "score": 98.21
+      },
+      "single-session-preference": {
+        "questions": 30,
+        "score": 90.0
+      },
+      "single-session-user": {
+        "questions": 70,
+        "score": 95.71
+      },
+      "temporal-reasoning": {
+        "questions": 133,
+        "score": 91.73
+      }
+    },
+    "tokens": {
+      "in": 4391748,
+      "out": 282189
+    }
+  },
+  "beam-1m": {
+    "run": "ds-beam-1m",
+    "questions": 700,
+    "score": 63.99,
+    "cut_answers": 89,
+    "empty_answers": 50,
+    "score_rerun_cut": 67.98,
+    "mem0_published": 64.1,
+    "by_type": {
+      "abstention": {
+        "questions": 70,
+        "score": 60.36
+      },
+      "contradiction_resolution": {
+        "questions": 70,
+        "score": 70.18
+      },
+      "event_ordering": {
+        "questions": 70,
+        "score": 44.9
+      },
+      "information_extraction": {
+        "questions": 70,
+        "score": 82.49
+      },
+      "instruction_following": {
+        "questions": 70,
+        "score": 78.69
+      },
+      "knowledge_update": {
+        "questions": 70,
+        "score": 70.0
+      },
+      "multi_session_reasoning": {
+        "questions": 70,
+        "score": 60.46
+      },
+      "preference_following": {
+        "questions": 70,
+        "score": 82.32
+      },
+      "summarization": {
+        "questions": 70,
+        "score": 36.88
+      },
+      "temporal_reasoning": {
+        "questions": 70,
+        "score": 53.57
+      }
+    },
+    "tokens": {
+      "in": 6741517,
+      "out": 1983746
+    }
+  },
+  "beam-10m": {
+    "run": "ds-beam-10m",
+    "questions": 200,
+    "score": 48.42,
+    "cut_answers": 35,
+    "empty_answers": 27,
+    "score_rerun_cut": 52.71,
+    "mem0_published": 48.6,
+    "by_type": {
+      "abstention": {
+        "questions": 20,
+        "score": 50.0
+      },
+      "contradiction_resolution": {
+        "questions": 20,
+        "score": 67.5
+      },
+      "event_ordering": {
+        "questions": 20,
+        "score": 20.51
+      },
+      "information_extraction": {
+        "questions": 20,
+        "score": 65.0
+      },
+      "instruction_following": {
+        "questions": 20,
+        "score": 76.25
+      },
+      "knowledge_update": {
+        "questions": 20,
+        "score": 65.0
+      },
+      "multi_session_reasoning": {
+        "questions": 20,
+        "score": 8.5
+      },
+      "preference_following": {
+        "questions": 20,
+        "score": 71.67
+      },
+      "summarization": {
+        "questions": 20,
+        "score": 37.29
+      },
+      "temporal_reasoning": {
+        "questions": 20,
+        "score": 22.5
+      }
+    },
+    "tokens": {
+      "in": 1794456,
+      "out": 569600
+    }
+  }
+}

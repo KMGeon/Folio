@@ -1,0 +1,42 @@
+{
+  "Folio 고친 뒤": {
+    "questions": 700,
+    "scored": 700,
+    "overall": 67.33,
+    "information_extraction": 77.63,
+    "multi_session_reasoning": 63.34,
+    "knowledge_update": 62.14,
+    "temporal_reasoning": 54.4,
+    "event_ordering": 48.19,
+    "contradiction_resolution": 72.14,
+    "summarization": 50.6,
+    "preference_following": 86.13,
+    "instruction_following": 82.98,
+    "abstention": 75.71,
+    "context_tokens": 8355,
+    "answer_model": "claude-haiku-5-5",
+    "search_p50_ms": 1287,
+    "search_p95_ms": 2009,
+    "run": "folio-v0230-fix-1m"
+  },
+  "Folio 0.23.0": {
+    "questions": 700,
+    "scored": 700,
+    "overall": 63.93,
+    "information_extraction": 66.18,
+    "multi_session_reasoning": 59.96,
+    "knowledge_update": 47.5,
+    "temporal_reasoning": 50.48,
+    "event_ordering": 50.72,
+    "contradiction_resolution": 69.82,
+    "summarization": 50.07,
+    "preference_following": 90.36,
+    "instruction_following": 83.1,
+    "abstention": 71.07,
+    "context_tokens": 8141,
+    "answer_model": "claude-haiku-5-5",
+    "search_p50_ms": 1214,
+    "search_p95_ms": 1861,
+    "run": "folio-v0230-1m"
+  }
+}
