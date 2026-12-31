@@ -1,4 +1,4 @@
-"""답이 토큰 제한에서 잘린 문항만 더 큰 제한으로 다시 풀고 채점한다. 검색 결과는 저장된 것을 그대로 쓴다.
+"""답이나 채점이 토큰 제한에서 잘린 문항만 더 큰 제한으로 다시 풀고 채점한다. 검색 결과는 저장된 것을 그대로 쓴다.
 
 run.sh 가 부른다: bench/mem0-bench/run.sh <시험> <이름> --rerun-cut
 처음 결과는 그대로 두고 results/<시험>/predicted_<이름>-long/ 에 전체 문항을 따로 남긴다.
@@ -29,8 +29,9 @@ class Saved:
 
 
 def was_cut(result: dict, prompts: list[str]) -> bool:
-    """잘린 호출의 지시문에 이 문항의 질문과 찾은 기억이 모두 들어 있으면 이 문항이다. 빈 답도 다시 푼다."""
-    if not result["cutoff_results"]["top_200"]["generated_answer"].strip():
+    """잘린 호출의 지시문에 이 문항의 질문과 찾은 기억이 모두 들어 있으면 이 문항이다. 답이나 채점이 비어도 다시 푼다."""
+    done = result["cutoff_results"]["top_200"]
+    if not done["generated_answer"].strip() or not done.get("judge_raw", "-").strip():
         return True
     rows = result["retrieval"]["search_results"]
     first = rows[0]["memory"][:300] if rows else ""
@@ -51,9 +52,18 @@ async def main(bench: str, name: str, model: str) -> None:
         async with gate:
             if bench == "beam":
                 fresh = await run.process_question(
-                    question_data=result, qi=0, chat_size=result["chat_size"], conv_idx=result["conversation_idx"],
-                    user_id=result["user_id"], mem0=Saved(result["retrieval"]["search_results"]), answerer=llm, judge_llm=llm,
-                    cutoffs=[200], top_k=200, predict_only=False, logger=logging.getLogger("rerun"),
+                    question_data=result,
+                    qi=0,
+                    chat_size=result["chat_size"],
+                    conv_idx=result["conversation_idx"],
+                    user_id=result["user_id"],
+                    mem0=Saved(result["retrieval"]["search_results"]),
+                    answerer=llm,
+                    judge_llm=llm,
+                    cutoffs=[200],
+                    top_k=200,
+                    predict_only=False,
+                    logger=logging.getLogger("rerun"),
                 )
                 result["cutoff_results"] = fresh["cutoff_results"]
             elif bench == "longmemeval":

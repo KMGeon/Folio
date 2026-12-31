@@ -42,8 +42,8 @@ def main() -> None:
 
     out, types = {}, []
     lines = [
-        "| 시험 | 문항 | Folio | 잘린 답 | 잘린 답을 다시 풀면 | mem0 발표 (GPT-5) | 검색 p50(ms) |",
-        "|---|---:|---:|---:|---:|---:|---:|",
+        "| 시험 | 문항 | Folio | 잘린 답 | 잘린 답을 다시 풀면 | mem0 발표 (GPT-5) |",
+        "|---|---:|---:|---:|---:|---:|",
     ]
     for bench, name in (r.split("=", 1) for r in args.runs):
         base = root / "results" / bench.split("-")[0] / f"predicted_{name}"
@@ -54,7 +54,6 @@ def main() -> None:
             raise SystemExit(f"{bench}: 다시 푼 폴더가 {len(long)}문항입니다")
         calls = [json.loads(line) for line in open(root / "logs" / f"{name}-usage.jsonl")]
         cut = sum(c["finish"] == "length" for c in calls)
-        waits = sorted(r["retrieval"]["search_latency_ms"] for r in rows)
         by_type: dict[str, list[dict]] = defaultdict(list)
         for r in rows:
             by_type[r.get("category_name") or r["question_type"]].append(r)
@@ -66,15 +65,12 @@ def main() -> None:
             "empty_answers": sum(not r["cutoff_results"]["top_200"]["generated_answer"].strip() for r in rows),
             "score_rerun_cut": mean(long) if long else None,
             "mem0_published": MEM0[bench],
-            "search_p50_ms": round(waits[len(waits) // 2]),
             "by_type": {t: {"questions": len(x), "score": mean(x)} for t, x in sorted(by_type.items())},
             "tokens": {k: sum(c[k] or 0 for c in calls) for k in ("in", "out")},
         }
         out[bench] = item
         again = f"{item['score_rerun_cut']:.2f}" if long else "-"
-        lines.append(
-            f"| {NAMES[bench]} | {len(rows):,} | {item['score']:.2f} | {cut} | {again} | {MEM0[bench]} | {item['search_p50_ms']:,} |"
-        )
+        lines.append(f"| {NAMES[bench]} | {len(rows):,} | {item['score']:.2f} | {cut} | {again} | {MEM0[bench]} |")
         types += ["", f"### {NAMES[bench]}", "", "| 갈래 | 문항 | 점수 |", "|---|---:|---:|"]
         types += [f"| {t} | {v['questions']} | {v['score']:.2f} |" for t, v in item["by_type"].items()]
     text = "\n".join(lines + types) + "\n"
