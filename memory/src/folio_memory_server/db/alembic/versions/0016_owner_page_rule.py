@@ -4,13 +4,13 @@
 둘이 다르면 드림이 쓴 페이지가 DB에서 거절되어 드림 한 번이 통째로 되돌아가고, 같은 유료 호출을 되풀이한다.
 memory_pages 하나만 잠근다. 페이지의 글·버전·근거는 건드리지 않는다.
 
-Revision ID: 0015
+Revision ID: 0016
 """
 
 from alembic import op
 
-revision = "0015"
-down_revision = "0014"
+revision = "0016"
+down_revision = "0015"
 branch_labels = None
 depends_on = None
 

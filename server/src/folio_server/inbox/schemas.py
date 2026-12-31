@@ -53,6 +53,11 @@ class AgentCard(BaseModel):
     last_seen_at: str | None = Field(default=None, description="When a request last came as this agent")
     tool: str | None = Field(default=None, description="The program it last said it runs in")
     last_token: str | None = Field(default=None, description="The name of the token it last used, revoked or not")
+    registered: bool = Field(
+        default=True,
+        description="In the agent table, switched off or not: it can be retired and restored. "
+        "False for a name that is left only in letters. Defaults to true: a card is an agent unless it says otherwise",
+    )
 
 
 class AgentState(BaseModel):

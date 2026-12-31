@@ -14,7 +14,7 @@
 | `ingest/` | 세션 원문 줄·에피소드 쓰기(덧붙이기만), 에피소드 목록·하나 읽기, 색인 조각 | `router.py` `episodes.py` `chunks.py` |
 | `extract/` | 세션 원문 → 노트. 언제 뽑을지(`reserve`)와 앞선 대화를 함께 주는 일도 여기 | `service.py` |
 | `search/` | 벡터 + pg_bigm 후보와 등수, RRF + 재정렬, 주입 기준 판정, 색인 다시 만들기 | `router.py` `service.py` `candidates.py` `gate.py` `reindex.py` |
-| `pages/` | 주제 페이지·브리프·승인 카드, 드림, 나 프로필, profile 결정 | `router.py` `dream.py` `cards.py` `profile_lines.py`(규칙) `profile_store.py`(저장) `profile.py` |
+| `pages/` | 주제 페이지·브리프·승인 카드, 드림, 노트 표시, 나 프로필, profile 결정 | `router.py` `dream.py` `marks.py`(노트 표시·보류 규칙) `cards.py` `profile_lines.py`(규칙) `profile_store.py`(저장) `profile.py` |
 | `standup/` | 하루 스탠드업 읽기·만들기·고치기, 시간대별 활동과 추이 | `router.py` `service.py` |
 | `privacy/` | 가리기·지우기 (**purge는 `privacy/service.py`가 유일한 경로**) | `router.py` `service.py` |
 | `worker/` | 작업 큐 넣기(`queue.py`)와 작업자(`runner.py`: SKIP LOCKED, 임대·심장박동, SIGTERM) | |

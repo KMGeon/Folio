@@ -110,10 +110,10 @@ def _snapshot(c) -> dict[str, list]:
 
 
 def test_the_rule_keeps_only_entity_me_private(narrow_db):
-    """0015: 규칙은 me만 막고, 있던 페이지와 버전·근거는 그대로다. 내렸다 올려도 같다."""
+    """0016: 규칙은 me만 막고, 있던 페이지와 버전·근거는 그대로다. 내렸다 올려도 같다."""
     url = narrow_db
     cfg = alembic_config(url, "memory")
-    command.upgrade(cfg, "0014")
+    command.upgrade(cfg, "0015")
     former = _former_name(cfg)
     with _open(url) as c:
         with pytest.raises(psycopg.errors.CheckViolation):  # 올리기 전에는 옛 이름도 막는다
@@ -130,7 +130,7 @@ def test_the_rule_keeps_only_entity_me_private(narrow_db):
     assert migrate(url, "memory")
     with _open(url) as c:
         assert _snapshot(c) == before and len(before["memory_pages"]) == 2
-    command.downgrade(cfg, "0014")
+    command.downgrade(cfg, "0015")
     assert migrate(url, "memory")
     with _open(url) as c:
         assert _snapshot(c) == before

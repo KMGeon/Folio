@@ -6,6 +6,7 @@ def test_legacy_not_dreamed(app):
     episodes.add_episode(app, account="acct", profile="personal", kind="legacy", body="[work/x] 옮겨 온 기억", idempotency_key="old:1")
     assert dream.enqueue_due(app) == 0
     assert dream.run(app, "acct", "personal")["notes_read"] == 0
+    assert dream.run(app, "acct", "personal", reread_held=True)["notes_read"] == 0  # 사람이 모두 다시 읽히라고 해도
     with app.db.raw_tx() as conn:  # 안 읽은 노트로 세어 드림을 다시 걸지도 않는다
         assert conn.execute("select count(*) as n from memory_jobs where kind='dream'").fetchone()["n"] == 0
 
