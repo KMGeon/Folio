@@ -1,14 +1,15 @@
 diff --git a/scripts/client_factory/folio_client.py b/scripts/client_factory/folio_client.py
 new file mode 100644
-index 0000000..f3c07e9
+index 0000000..44044c4
 --- /dev/null
 +++ b/scripts/client_factory/folio_client.py
-@@ -0,0 +1,112 @@
+@@ -0,0 +1,149 @@
 +"""Folio Memory client (self-hosted, https://github.com/KMGeon/Folio).
 +
-+One Folio profile per LoCoMo conversation. Each session is stored once as a
-+``note`` episode (both speakers' turns, the session time and shared-photo
-+captions); Folio chunks and embeds it on write (voyage-4-lite). Dream (the
++One Folio profile per conversation. Each session is stored as ``note``
++episodes (all turns and the session time; LoCoMo also shared-photo captions).
++Folio takes at most 20,000 characters per note, so a longer session (common in
++LongMemEval and BEAM) becomes several notes, cut between messages. Folio chunks and embeds it on write (voyage-4-lite). Dream (the
 +step that rewrites notes into topic pages with claude-sonnet-5-5) is run
 +between ingestion and search by ``bench/scripts/folio_dream_all.py`` in the
 +Folio repository, not by this client.
@@ -29,9 +30,11 @@ index 0000000..f3c07e9
 +import hashlib
 +import os
 +import re
++from concurrent.futures import ThreadPoolExecutor
 +
 +from .base_client import BaseApiClient, env_bool, env_int, require_env
 +
++PART_CHARS = 18000  # Folio's limit is 20,000 per note; leave room for the header
 +_PROFILE_RE = re.compile(r"[^a-z0-9-]+")
 +
 +
@@ -44,10 +47,26 @@ index 0000000..f3c07e9
 +    v = os.environ.get("FOLIO_PROFILE_VERSION", "").strip()
 +    if v:
 +        user_id = re.sub(r"_speaker_([ab])_.*$", rf"_speaker_\1_{v}", user_id)
++        user_id = re.sub(r"^((?:lme_exper|beam_exp)_user)_.*_(\d+)$", rf"\1_{v}_\2", user_id)
 +    m = re.search(r"user_(\d+)", user_id)
 +    conv = m.group(1) if m else "x"
 +    digest = hashlib.sha1(user_id.encode()).hexdigest()[:10]
 +    return _PROFILE_RE.sub("-", f"lm{conv}-{digest}")[:40]
++
++
++def split_parts(lines: list[str], size: int = PART_CHARS) -> list[str]:
++    """Join lines into bodies of at most ``size`` characters. Only a line longer than that is cut."""
++    parts, buf = [], ""
++    for line in lines:
++        for piece in (line[i : i + size] for i in range(0, len(line), size)):
++            if buf and len(buf) + 1 + len(piece) > size:
++                parts.append(buf)
++                buf = piece
++            else:
++                buf = f"{buf}\n{piece}" if buf else piece
++    if buf:
++        parts.append(buf)
++    return parts
 +
 +
 +class FolioClient(BaseApiClient):
@@ -62,28 +81,46 @@ index 0000000..f3c07e9
 +        self._evidence = env_bool("FOLIO_INCLUDE_EVIDENCE", False)
 +
 +    def add(self, messages, user_id, session_key=None, chat_time=None, **_kw):
-+        lines = [m["content"] for m in messages if m.get("content")]
-+        if not lines:
++        """LoCoMo passes ``chat_time`` and its lines already name the speaker.
++
++        LongMemEval and BEAM put ``chat_time`` on each message and need the role written out.
++        """
++        messages = [m for m in messages if m.get("content")]
++        if not messages:
 +            return
-+        header = f"[{chat_time}] " if chat_time else ""
-+        body = f"{header}Conversation session ({session_key}):\n" + "\n".join(lines)
-+        payload = {
-+            "body": body,
-+            "idempotency_key": f"{user_id}:{session_key}",
-+            "kind": "note",
-+            "profile": profile_for(user_id),
-+            "session_id": session_key,
-+            "agent": "locomo",
-+        }
 +        if chat_time:
-+            payload["occurred_at"] = chat_time
++            lines, name, agent = [m["content"] for m in messages], f" ({session_key})", "locomo"
++        else:
++            chat_time = messages[0].get("chat_time")
++            lines, name, agent = [f"{m['role']}: {m['content']}" for m in messages], "", "bench"
++        header = f"[{chat_time}] " if chat_time else ""
++        parts = split_parts(lines)
 +
-+        def _do():
-+            r = self._post("/api/memory/episodes", json=payload)
-+            r.raise_for_status()
-+            return r.json()
++        def store(i):
++            part = f", part {i + 1}/{len(parts)}" if len(parts) > 1 else ""
++            payload = {
++                "body": f"{header}Conversation session{name}{part}:\n{parts[i]}",
++                "idempotency_key": f"{user_id}:{session_key}" + (f":{i}" if i else ""),
++                "kind": "note",
++                "profile": profile_for(user_id),
++                "session_id": session_key,
++                "agent": agent,
++            }
++            if chat_time:
++                payload["occurred_at"] = chat_time
 +
-+        self._retry(_do)
++            def _do():
++                r = self._post("/api/memory/episodes", json=payload)
++                r.raise_for_status()
++                return r.json()
++
++            self._retry(_do)
++
++        if len(parts) == 1:
++            store(0)
++            return
++        with ThreadPoolExecutor(env_int("FOLIO_ADD_JOBS", 4, min_value=1)) as ex:
++            list(ex.map(store, range(len(parts))))
 +
 +    def search(self, query, user_id, top_k):
 +        payload = {
@@ -300,6 +337,36 @@ index ed66947..c8b595a 100644
      num_users = len(locomo_df)
      os.makedirs(f"results/locomo/{frame}-{version}/", exist_ok=True)
      all_search_results = defaultdict(list)
+diff --git a/scripts/longmemeval/lme_data.py b/scripts/longmemeval/lme_data.py
+index 55c1307..b397390 100644
+--- a/scripts/longmemeval/lme_data.py
++++ b/scripts/longmemeval/lme_data.py
+@@ -1,10 +1,11 @@
+ import copy
++import os
+ from pathlib import Path
+ 
+ import pandas as pd
+ 
+ 
+-LME_DATA_PATH = Path("data/longmemeval/longmemeval_s_cleaned.json")
++LME_DATA_PATH = Path(os.environ.get("LME_DATA", "data/longmemeval/longmemeval_s_cleaned.json"))
+ DISALLOWED_SPECIAL_TOKENS = ("<|endoftext|>",)
+ 
+ 
+diff --git a/scripts/utils/ingest_helpers.py b/scripts/utils/ingest_helpers.py
+index 2e6f255..ad1f5e9 100644
+--- a/scripts/utils/ingest_helpers.py
++++ b/scripts/utils/ingest_helpers.py
+@@ -64,7 +64,7 @@ _CHAT_TIME_LIBS = frozenset({
+ _CONV_ID_LIBS = frozenset({"memos", "everos"})
+ _SESSION_KEY_LIBS = frozenset({
+     "cognee", "backboard", "memorylake", "letta", "hindsight", "graphiti",
+-    "cpersona", "excellent", "counterparts", "aimemorybook",
++    "cpersona", "excellent", "counterparts", "aimemorybook", "folio",
+ })
+ 
+ 
 diff --git a/scripts/utils/llm_client.py b/scripts/utils/llm_client.py
 index a574391..f61482d 100644
 --- a/scripts/utils/llm_client.py

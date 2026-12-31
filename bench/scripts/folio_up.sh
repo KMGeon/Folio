@@ -2,6 +2,8 @@
 # 벤치마크용 Folio 기억 서버를 내 컴퓨터에 띄운다: 임시 Postgres 컨테이너 + uvicorn (작업자 없음, 드림은 손으로).
 #   bench/scripts/folio_up.sh          # 띄우기 (이미 떠 있으면 그대로)
 #   bench/scripts/folio_up.sh down     # 끄고 DB 버리기
+#   FOLIO_BENCH_PGDATA=<빈 폴더> bench/scripts/folio_up.sh   # DB 자료를 이 폴더에 둔다: 컨테이너가 꺼져도 남고 down 도 지우지 않는다.
+#       LongMemEval·BEAM 은 수십 GB 가 되어 도커 디스크를 채우므로 꼭 준다
 # AI 키는 bench/.env 에서 읽는다. 운영과 같은 모델: voyage-4-lite 임베딩, rerank-3-lite, 드림 claude-sonnet-5-5.
 # 접속 정보는 bench/.state/folio.env 에 남는다 (관리자 키는 이 컴퓨터에서만 쓰는 무작위 값).
 set -euo pipefail
@@ -21,8 +23,11 @@ if [[ "${1:-}" == "down" ]]; then
 fi
 
 if ! docker ps --format '{{.Names}}' | grep -qx "$PG"; then
-  docker run -d --rm --name "$PG" --shm-size=1g -e POSTGRES_PASSWORD=bench -e POSTGRES_DB=fm \
-    -p "127.0.0.1:$PG_PORT:5432" folio-memory-postgres:0.8.7-bigm >/dev/null
+  VOL=()
+  if [[ -n "${FOLIO_BENCH_PGDATA:-}" ]]; then mkdir -p "$FOLIO_BENCH_PGDATA"; VOL=(-v "$FOLIO_BENCH_PGDATA:/var/lib/postgresql/data"); fi
+  docker run -d --rm --name "$PG" --shm-size=1g ${VOL[@]+"${VOL[@]}"} -e POSTGRES_PASSWORD=bench -e POSTGRES_DB=fm \
+    -p "127.0.0.1:$PG_PORT:5432" folio-memory-postgres:0.8.7-bigm \
+    -c shared_buffers=2GB -c max_wal_size=8GB -c synchronous_commit=off >/dev/null
   for _ in $(seq 60); do docker exec "$PG" pg_isready -U postgres -d fm >/dev/null 2>&1 && break; sleep 1; done
   sleep 2
 fi
