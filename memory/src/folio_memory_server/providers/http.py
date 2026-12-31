@@ -11,6 +11,8 @@ import httpx
 from folio_memory.redaction import redact
 
 ATTEMPTS = 3
+# 찾기는 몇십 초에 한 번씩 온다. 기본값(5초)이면 그때마다 연결을 새로 맺느라 한 번에 50ms쯤을 더 쓴다
+KEEP = httpx.Limits(max_connections=100, max_keepalive_connections=20, keepalive_expiry=60.0)
 RETRY_STATUS = frozenset({408, 409, 429, 500, 502, 503, 504, 529})
 Reason = Literal["no_credit", "key_refused", "rate_limited", "unreachable"]
 
@@ -58,6 +60,11 @@ class ProviderError(RuntimeError):
         return None
 
 
+def connect(read_seconds: float) -> httpx.Client:
+    """오래 쓰는 연결 묶음. 회사가 달라도 함께 쓸 수 있다 (연결은 주소마다 따로 둔다)."""
+    return httpx.Client(timeout=httpx.Timeout(read_seconds, connect=5.0), limits=KEEP)
+
+
 def _refusal(r: httpx.Response) -> tuple[str, str | None]:
     """거절 응답에서 (보여 줄 글, 오류 코드)."""
     msg = code = None
@@ -85,17 +92,20 @@ def call(
     params: dict | None = None,
     refused: Callable[[ProviderError], ProviderError] | None = None,
     attempts: int = ATTEMPTS,
+    timeout: float | None = None,
 ) -> dict:
     """JSON 하나를 주고받는다. 붐비거나(429) 잠깐 아픈 서버(5xx)는 쉬었다 다시, 나머지는 ProviderError.
     잔액이 없다는 429는 다시 보내도 같으므로 바로 알린다.
 
     attempts: 모두 몇 번 보내나. 기다릴 틈이 없는 일(검색 중의 재정렬)은 1을 준다.
+    timeout: 이 요청만 기다리는 시간(초). 없으면 연결의 것을 쓴다.
     refused: 거절 응답으로 만든 오류를 회사마다 더 좁은 오류로 바꾼다 (예: 입력이 너무 길다는 거절).
     """
+    wait = httpx.USE_CLIENT_DEFAULT if timeout is None else timeout
     for attempt in range(attempts):
         last = attempt == attempts - 1
         try:
-            r = client.request(method, url, headers=headers, json=json, params=params)
+            r = client.request(method, url, headers=headers, json=json, params=params, timeout=wait)
         except httpx.TimeoutException:
             raise ProviderError(label, None, "응답이 너무 늦습니다") from None  # 이미 돈이 나갔을 수 있어 다시 보내지 않는다
         except httpx.TransportError:

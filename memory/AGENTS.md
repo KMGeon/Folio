@@ -37,6 +37,7 @@
 
 - 스키마 `MEMORY_DB_SCHEMA`(기본 `memory`). 연결은 `search_path=memory,public`, Alembic 기록표도 `memory`. `public`으로 두면 스키마를 따로 만들지 않고 public을 쓴다. public에 표가 있는데 `MEMORY_DB_SCHEMA`의 스키마가 비어 있으면 `migrate`가 멈추고 할 일을 알려 준다 (빈 DB로 뜨지 않게).
 - 밀린 마이그레이션은 하나씩 커밋한다 (`alembic/env.py`). 한 파일 안에서는 드림과 같은 순서로 표를 잠근다: 페이지 → 조각·노트·표시.
+- 계획기 설정(`jit`, `random_page_cost`)은 `db/pool.py`의 `PLANNER`가 연결마다 건다. 문장마다 따로 끄지 않는다. 느린 문장을 고치기 전·후의 숫자는 `docs/PERFORMANCE.md`에 있다.
 - 확장(vector·pg_bigm)은 public에 미리(운영은 `selfhost/db/init.sh`). 이미 있으면 마이그레이션이 건드리지 않아 일반 계정으로도 `migrate`가 된다.
 - 표를 바꾸면: `db/models.py` 고침 → `db/alembic/versions/`에 새 마이그레이션 → `tests/test_models.py`(모델 = DB) 통과 확인.
 - 트리거·도메인·검사 규칙(덧붙이기만, `entity/me`는 `personal`에만 등)은 마이그레이션 SQL에 둔다. 모델로 옮기지 않는다. 트리거 함수는 search_path를 고정해 둔다(0002).

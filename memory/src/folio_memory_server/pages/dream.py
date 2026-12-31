@@ -82,16 +82,12 @@ def enqueue_due(app: App) -> int:
         and_(Episode.kind == "event", Episode.received_at < func.now() - timedelta(seconds=app.settings.dream_delay_seconds)),
         Episode.received_at < func.now() - timedelta(seconds=app.settings.notes_to_dream_seconds),
     )
-    waited = exists().where(M.episode_id == Episode.id, M.outcome == "held", M.tries < HELD_LIMIT, M.marked_at < func.now() - HELD_WAIT)
+    # 옮겨 온 기억은 정리하지 않는다 (_scope)
+    mine = select(Episode.account, Episode.profile).where(Episode.kind != "legacy")
+    # 매분 도는 문장이다. 두 까닭을 OR 로 묶으면 노트마다 두 조건을 따로 견주므로, 표시가 없는 노트와 보류 표시를 따로 찾아 합친다
+    waited = mine.join(M, M.episode_id == Episode.id).where(M.outcome == "held", M.tries < HELD_LIMIT, M.marked_at < func.now() - HELD_WAIT)
     with app.db.tx() as s:
-        rows = s.execute(
-            select(Episode.account, Episode.profile)
-            .distinct()
-            .where(
-                Episode.kind != "legacy",  # 옮겨 온 기억은 정리하지 않는다 (_scope)
-                or_(and_(unread, arrived), waited),
-            )
-        ).all()
+        rows = s.execute(mine.where(unread, arrived).union(waited)).all()
         for account, profile in rows:
             jobs.enqueue(s, account, "dream", {"profile": profile}, f"dream:{account}:{profile}")
     return len(rows)

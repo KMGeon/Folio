@@ -7,6 +7,7 @@ import math
 import re
 import time
 from collections.abc import Iterable, Mapping, Sequence
+from concurrent.futures import ThreadPoolExecutor
 from datetime import UTC, datetime
 from typing import Any
 
@@ -34,6 +35,8 @@ KEPT_PENALTY = 0.8
 EVIDENCE_NOTES = 2  # 페이지 결과 하나에 근거로 붙이는 노트 수
 EVIDENCE_CHARS = 300  # 근거 노트 하나의 글자 수
 WORD = r"[\w.\-/]+"  # 질문에서 낱말 하나로 치는 것
+# 낱말 후보는 질문의 벡터가 필요 없다: 바깥 모델이 벡터를 만드는 동안(수백 ms) 함께 찾는다. 한 검색이 DB 연결을 둘 쥐는 때는 없다
+_WORDS = ThreadPoolExecutor(max_workers=8, thread_name_prefix="words")
 
 
 def _terms(query: str) -> list[str]:
@@ -149,6 +152,12 @@ def _fused(lists: Iterable[tuple[float, list[Placed]]]) -> tuple[dict[int, float
             rrf[chunk] = rrf.get(chunk, 0) + weight / (RRF_K + p.rank)
             spot[chunk] = spot.get(chunk, 0) + weight / (RRF_K + p.spot)
     return rrf, spot
+
+
+def _worded(app: App, vis: Sequence[ColumnElement[bool]], terms: list[str], query: str) -> list[RowMapping]:
+    with app.db.tx() as s:
+        s.execute(text("set local plan_cache_mode = force_custom_plan"))  # 낱말마다 LIKE 선택도가 달라 일반 계획이 맞지 않는다
+        return candidates.worded(s, vis, terms, query)
 
 
 def _details(s: Session, ids: Iterable[int]):
@@ -279,6 +288,11 @@ def search(
     재정렬 모델이 답한 요청은 점수를 숫자로 견주고, 답하지 못한 요청은 순위 값이라 근거(뜻의 가까움·맞은 낱말)로 판정한다.
     """
     t0 = time.perf_counter()
+    # 페이지에 들어간 노트도 찾되 결과에는 그 페이지를 올린다: 페이지는 요약이라 노트의 세부 낱말을 잃을 수 있다.
+    lift_used = not include_evidence
+    vis = _visible(account, profiles, include_shared, include_evidence, types, used_as_page=lift_used)
+    terms = _terms(query)
+    words = _WORDS.submit(_worded, app, vis, terms, query) if terms else None
     qvec = None
     try:
         qvec = metering.embed(app, [query], "query", account, profiles[0] if profiles else None)[0]
@@ -286,19 +300,14 @@ def search(
         log.warning("vector search skipped: %s", e)
         ai_status.note(app, e)
     t_embed = time.perf_counter()
-    # 페이지에 들어간 노트도 찾되 결과에는 그 페이지를 올린다: 페이지는 요약이라 노트의 세부 낱말을 잃을 수 있다.
-    lift_used = not include_evidence
-    vis = _visible(account, profiles, include_shared, include_evidence, types, used_as_page=lift_used)
-    terms = _terms(query)
+    kw_rows = words.result() if words else []  # 아래에서 연결을 잡기 전에 기다린다: 쥔 채 기다리면 연결이 모자랄 때 서로 막힌다
     with app.db.tx() as s:
         # 조건에 걸러져 줄이 모자라면 색인을 더 훑게 한다: 이것이 꺼져 있으면 ef_search개까지만 온다 (후보는 FETCH개를 가져온다)
         s.execute(text("set local hnsw.iterative_scan = relaxed_order"))
-        s.execute(text("set local hnsw.ef_search = 100"))
-        s.execute(text("set local plan_cache_mode = force_custom_plan"))  # 낱말마다 LIKE 선택도가 달라 일반 계획이 맞지 않는다
-        # 종류 조건이 붙으면 계획 비용이 크게 어림돼, 몇 ms면 끝날 문장을 기계어로 바꾸는 데(JIT) 수십 ms를 쓴다. 결과는 같다
-        s.execute(text("set local jit = off"))
+        # 넓게 훑어 다 읽은 것과 거의 같은 200개를 얻는다 (100이면 99.2%, 800이면 99.9%. 7ms쯤 더 든다)
+        s.execute(text("set local hnsw.ef_search = 800"))
+        s.execute(text("set local plan_cache_mode = force_custom_plan"))  # 칸의 크기마다 알맞은 계획이 다르다
         vec_rows = candidates.nearest(s, vis, qvec, app.embedder.model) if qvec is not None else []
-        kw_rows = candidates.worded(s, vis, terms, query) if terms else []
         fetched = [*vec_rows, *kw_rows]
         # 등수를 매기기 전에 결과가 될 원본부터 정한다: 페이지에 들어간 노트는 그 노트를 담은 페이지의 자리로 센다.
         # 페이지 쪽 보이는 범위(profile·종류)를 그대로 건다
