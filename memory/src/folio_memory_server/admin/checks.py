@@ -8,7 +8,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 from datetime import datetime, timedelta
-from typing import Any
+from typing import Any, get_args
 
 from sqlalchemy import func, or_, select
 from sqlalchemy.dialects.postgresql import distinct_on
@@ -16,12 +16,13 @@ from sqlalchemy.orm import Session, aliased
 
 from folio_memory_server.config import Settings
 from folio_memory_server.db.models import Job, WorkerSignal
+from folio_memory_server.providers.http import Reason
 
 SILENT_AFTER = timedelta(minutes=3)  # 신호는 30초마다 온다 (worker/presence.py). 몇 번 빠지는 것은 봐준다
 LATE_AFTER = timedelta(minutes=15)
 FLOW = ("extract", "dream", "review")  # 대화가 기억이 되는 차례. 모두 AI가 있어야 돈다
 RESCHEDULED = frozenset({"switch_index"})  # 할 일이 남아 있는 한 작업자가 다시 건다. 다시 걸리지 않으면 할 일도 없어진 것이다
-AI_REASONS = ("key_refused", "rate_limited", "unreachable")
+AI_REASONS = get_args(Reason)
 
 
 @dataclass(frozen=True)

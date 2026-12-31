@@ -28,6 +28,7 @@ from sqlalchemy import and_, func, or_, select, update
 from sqlalchemy.exc import IntegrityError
 
 from folio_memory_server.ai import reindex as ai_reindex
+from folio_memory_server.ai import status as ai_status
 from folio_memory_server.db.models import Job
 from folio_memory_server.extract import service as extract
 from folio_memory_server.pages import dream, review
@@ -239,6 +240,7 @@ def _execute(app, job) -> dict:
     except Exception as e:
         log.warning("job %s failed: %s", job["id"], e)
         finish(app, job, f"{type(e).__name__}: {e}\n{traceback.format_exc()[-1500:]}", failure=_failure(e))
+        ai_status.note(app, e)
         return {"job": job["id"], "kind": job["kind"], "error": str(e)}
     finish(app, job, None, result=result)
     return {"job": job["id"], "kind": job["kind"], "result": result}

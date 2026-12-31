@@ -347,7 +347,9 @@ class Job(Base):
     locked_at: Mapped[datetime | None]
     locked_by: Mapped[str | None]
     last_error: Mapped[str | None]  # 기억 내용이 섞일 수 있다. 화면에는 failure만 보낸다
-    failure: Mapped[str | None]  # 실패한 까닭의 종류 (key_refused · rate_limited · unreachable · other). 0021 전 작업은 비어 있다
+    failure: Mapped[
+        str | None
+    ]  # 실패한 까닭의 종류 (no_credit · key_refused · rate_limited · unreachable · other). 0021 전 작업은 비어 있다
     result: Mapped[dict[str, Any] | None]  # 성공한 작업이 한 일 (worker/runner.py). 실패한 작업과 0010 전 작업은 비어 있다
     created_at: Mapped[datetime] = _now()
     finished_at: Mapped[datetime | None]
@@ -418,6 +420,15 @@ class AiKey(Base):
     sealed: Mapped[str]
     hint: Mapped[str]
     updated_at: Mapped[datetime] = _now()
+
+
+class AiRefusal(Base):
+    """회사마다 마지막으로 거절당한 때와 까닭 (ai/status.py). 답을 받은 때는 memory_usage에 있다."""
+
+    __tablename__ = "memory_ai_refusals"
+    provider: Mapped[str] = mapped_column(primary_key=True)
+    reason: Mapped[str]
+    refused_at: Mapped[datetime] = _now()
 
 
 def to_dict(obj: Base) -> dict[str, Any]:
