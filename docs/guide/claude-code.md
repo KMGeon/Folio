@@ -16,6 +16,8 @@ python3 "$folio" login --server https://folio.example.com --agent laptop
 python3 "$folio" status
 ```
 
+`folio`는 이 터미널에서만 쓰는 변수입니다. 새 터미널이면 `folio=`로 시작하는 줄을 다시 돌립니다.
+
 `login`이 토큰을 묻습니다. 입력하는 글자는 보이지 않고, 이 컴퓨터의 `~/.config/folio-memory/config.json`에 저장됩니다. `status`에서 기억 서버와 에이전트 이름을 확인한 뒤 새 세션을 여세요.
 
 이름만 정하거나 바꿔 쓰려면 토큰을 다시 넣지 않고 `python3 "$folio" set-agent <이름>`을 돌립니다. 열려 있는 세션도 [다음 요청부터 새 이름](integrations.md#이름을-바꿔-쓸-때)을 씁니다. 한 컴퓨터의 Codex, Antigravity, Kimi는 같은 설정을 읽어 이름도 같습니다. [프로그램마다 다르게](integrations.md#한-컴퓨터에서-이름-나누기) 정할 수도 있습니다.
