@@ -9,8 +9,8 @@ const area = (role: Role, key: string) => visibleAreas(role).find((a) => a.key =
 const panel = (role: Role, key: string) => area(role, key)?.groups.map((g) => [g.title ?? null, g.items.map((i) => i.label)]);
 
 describe("visibleAreas", () => {
-  test("the rail is 홈, 에이전트, 우편함, then 관리 at the foot", () => {
-    expect(visibleAreas("admin").map((a) => a.label)).toEqual(["홈", "에이전트", "우편함", "관리"]);
+  test("the rail is 홈, 한 일, 에이전트, 우편함, then 관리 at the foot", () => {
+    expect(visibleAreas("admin").map((a) => a.label)).toEqual(["홈", "한 일", "에이전트", "우편함", "관리"]);
     expect(NAV_AREAS.filter((a) => a.foot).map((a) => a.key)).toEqual(["manage"]);
   });
 
@@ -22,6 +22,7 @@ describe("visibleAreas", () => {
 
   test("a member sees the memory screens in 에이전트, and only the connecting screens of 관리", () => {
     expect(panel("member", "home")).toEqual([[null, ["홈"]]]);
+    expect(panel("member", "done")).toEqual([[null, ["한 일"]]]);
     expect(panel("member", "agent")).toEqual([[null, ["기억", "페이지", "브리프"]]]);
     expect(panel("member", "inbox")).toEqual([[null, ["우편함"]]]);
     // The 운영 group is empty for a member, so 연결 is the only group and loses its heading.
@@ -56,6 +57,7 @@ describe("areas", () => {
   test("a rail button goes to the first screen of its area", () => {
     expect(visibleAreas("member").map((a) => [a.key, areaHref(a)])).toEqual([
       ["home", "/home"],
+      ["done", "/done"],
       ["agent", "/memories"],
       ["inbox", "/inbox"],
       ["manage", "/start"],
@@ -68,6 +70,7 @@ describe("areas", () => {
 
   test("an address belongs to the area of its screen, at any depth", () => {
     expect(areaFor("/home")?.key).toBe("home");
+    expect(areaFor("/done")?.key).toBe("done");
     expect(areaFor("/skills")).toBeNull();
     expect(areaFor("/dream")?.key).toBe("agent");
     expect(areaFor("/inbox")?.key).toBe("inbox");
@@ -98,6 +101,7 @@ describe("locate", () => {
   test("an area is not repeated when the screen has the same name", () => {
     expect(locate("/home")).toEqual({ section: null, title: "홈" });
     expect(locate("/inbox")).toEqual({ section: null, title: "우편함" });
+    expect(locate("/done")).toEqual({ section: null, title: "한 일" });
   });
 
   test("an address outside the menu is just folio", () => {

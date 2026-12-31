@@ -4,7 +4,7 @@ import { carryProfile, hasProfileParam, searchWithProfile } from "./profile-para
 
 describe("the profile in the address", () => {
   test("only the screens about one profile have it", () => {
-    expect(["/home", "/memories", "/pages"].every(hasProfileParam)).toBe(true);
+    expect(["/home", "/done", "/memories", "/pages"].every(hasProfileParam)).toBe(true);
     expect(["/pages/topic/deploy", "/brief", "/usage"].some(hasProfileParam)).toBe(false);
   });
 
@@ -17,8 +17,9 @@ describe("the profile in the address", () => {
     expect(carryProfile("/pages", "/pages/topic/deploy", "?profile=work")).toBe("/pages");
   });
 
-  test("picking another one keeps the filters and closes the opened memory", () => {
+  test("picking another one keeps the filters and closes what was opened", () => {
     expect(searchWithProfile("?q=배포&id=7", "work")).toBe(`?q=${encodeURIComponent("배포")}&profile=work`);
+    expect(searchWithProfile("?day=2026-12-30&open=personal-7", "work")).toBe("?day=2026-12-30&profile=work");
     expect(searchWithProfile("?profile=work", "")).toBe("");
   });
 });

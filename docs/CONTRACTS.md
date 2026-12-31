@@ -48,6 +48,9 @@
 | `GET /standup?day=YYYY-MM-DD` | `{"day", "standup": {day, yesterday, today, blockers, episodes_read, model, generated_at, edited_at}|null}` 날짜는 설정한 시간대, 빼면 오늘. 항목 = `{text, tags, episode_ids}` |
 | `POST /standup/generate?day=` | 위와 같은 모양. 어제·오늘 노트(옛 기억·가린 것 제외)와 지난 스탠드업으로 AI가 새로 쓴다 (덮어씀, 사용량 `standup`) |
 | `PUT /standup?day=` | 본문 `{yesterday, today, blockers}` (칸마다 12개, 한 줄 300자). 사람이 고친 판, `edited_at` 기록 |
+| `GET /worklog?day=YYYY-MM-DD&profile=` | `WorklogDay`: 그날의 한 일 (아래 "한 일"). `day`를 빼면 오늘, `profile`을 빼면 모든 칸 |
+| `GET /worklog/week?day=&profile=` | `WorklogWeek`: 그날이 든 주(월요일부터)의 한 일 |
+| `POST /worklog/generate?day=&profile=` | `WorklogDay`: 정리하는 작업을 넣고 기다리지 않고 답한다(작업을 넣은 뒤의 상태). 할 일(읽지 않은 대화 또는 `stale`)이 없으면 아무것도 넣지 않는다 |
 | `POST /ask` | 본문 `{question, profile?}` (물음 1~500자). 기억을 한 번 찾고 AI에 한 번 물어 한 문장으로 답한다 (아래 "물어보기") |
 | `GET /ask/suggestions?profile=` | `{"profile", "questions":[...]}` 지금 기억이 답할 수 있는 질문 네 개까지. AI가 없거나 실패하면 빈 배열 |
 | `GET /trend?span=today\|7d\|30d\|all&profile=` | `{"span", "unit": "hour"\|"day"\|"month", "timezone", "buckets":[...], "agents":[{agent, counts, total}], "total", "searches":[...], "searches_total"}` 막대마다 쌓인 기억(옛 기억 포함, 가린 것 제외)과 검색 횟수. 빈 막대도 준다. `all`은 첫 기억부터, 62일보다 길면 달로 묶는다. 검색용 AI 없이 낱말로만 찾은 것은 세지 않는다 |
@@ -76,7 +79,7 @@
 
 - `worker.state`: `ok` | `stopped`. 작업자는 30초마다 신호를 남긴다. 3분 넘게 없으면 `stopped`다.
 - `ai.state`: `ok` | `missing`(글을 쓰는 AI나 뜻을 찾는 AI가 설정되지 않음. 어느 쪽인지는 `llm`, `embed`) | `refused`(마지막으로 끝난 일이 AI의 거절로 실패함. `since` = 처음 거절당한 때).
-- `work`: 늘 `extract`(노트 뽑기), `dream`(드림), `review`(돌아보기) 차례로 온다. 시킬 때만 도는 일(`reindex`, `switch_index`, `redact`, `purge`)은 마지막 것이 실패했을 때만 뒤에 붙는다.
+- `work`: 늘 `extract`(노트 뽑기), `dream`(드림), `review`(돌아보기) 차례로 온다. 시킬 때만 도는 일(`reindex`, `switch_index`, `redact`, `purge`)은 마지막 것이 실패했을 때만 뒤에 붙는다. 한 일 정리(`worklog`)는 예약으로도 돌지만 마찬가지로 실패했을 때만 붙는다.
 - `work[].state`는 위에서부터 처음 맞는 것 하나다.
 
 | `state` | 언제 | `cause` |
@@ -93,7 +96,7 @@
 - `cause`가 있으면 원인은 그쪽이다. 화면은 원인만 문제로 센다.
 - `reason`: `no_credit`(잔액이 없거나 정해 둔 지출 한도에 닿음) | `key_refused`(키를 거절) | `rate_limited`(짧은 동안 너무 많이 부름) | `unreachable`(닿지 않음) | `other`. `ai.reason`에는 앞의 넷만 온다.
 - `waiting`: 때가 됐거나 실패해서 쉬고 있는 작업의 수.
-- `when`: 언제 도는지의 설정값. `extract`는 `{turns, quiet_seconds}`(`turns`가 0이면 대화 중에는 뽑지 않는다), `dream`은 `{after_seconds}`, `review`는 `{daily_runs}`, 시킬 때만 도는 일은 null.
+- `when`: 언제 도는지의 설정값. `extract`는 `{turns, quiet_seconds}`(`turns`가 0이면 대화 중에는 뽑지 않는다), `dream`은 `{after_seconds}`, `review`는 `{daily_runs}`, 뒤에 붙는 일은 null.
 
 ### 물어보기 (`POST /ask`, `GET /ask/suggestions`)
 
@@ -127,6 +130,40 @@
 - `before`는 그날을 빼고 더 앞의 날을 준다. 바꾼 것이 있는 날을 `pages`는 3일씩, `cards`와 `briefs`는 14일씩 준다. 더 없으면 `next_before`가 null이다.
 - `reread`: `next_dream`(다음 드림이 읽는다) | `after`(`reread_at` 뒤의 드림이 읽는다) | `never`(응답의 `limit`번 보류되어 더 읽지 않는다). `reason`은 까닭의 코드이고 옛 표시에는 null이다.
 - 노트 `body`는 600자까지다. 전체는 `GET /episodes/{id}`로 읽는다.
+
+### 한 일 (`/worklog`)
+
+대화 원문을 AI가 읽어 정리한 하루와 주다. 시각과 걸린 시간은 AI가 아니라 근거 줄의 시각으로 정한다. 하루는 설정한 시간대(`MEMORY_TIMEZONE`)의 새벽 4시부터 다음 날 새벽 4시까지다.
+
+```
+WorklogDay  { day, today, timezone, starts_at, ends_at, state, summary: [글], minutes, entries: [WorkEntry], todos: [WorkPoint], decisions: [WorkPoint], colors: [저장소 이름] }
+WorkState   { making, failed, is_due, unread, conversations, generated_at|null }
+WorkEntry   { key, profile, title, detail, repo|null, sources: [{tool|null, agent|null}], start, end, minutes, blocks: [{start, end}],
+              outputs: [글], is_done, steps: [{at, text}], notes: [{id, body}] }
+WorkPoint   { text, day, key }                     # key = 그 말이 나온 한 일
+WorklogWeek { week, today, timezone, making, summary: [글], minutes, count, days: [WorkWeekDay], projects: [WorkProject], todos, decisions, colors }
+WorkWeekDay { day, starts_at, ends_at, summary: [글], minutes, count, conversations, is_made, repos: [이름], bars: [{repo|null, start, end}] }
+WorkProject { repo|null, text, minutes, entries: [{day, key, title}] }
+```
+
+| `state`의 칸 | 뜻 |
+|---|---|
+| `making` | 이 날의 작업이 도는 중이거나, 10분 안에 돌 차례로 기다리는 중. 정리용 AI가 없으면 거짓 |
+| `failed` | 만드는 중이 아니고, 이 날의 끝난 작업 가운데 마지막 것이 실패했다. 예약이 미뤄 넣은 대기 작업은 보지 않는다 |
+| `unread` | 읽지 않은 줄이 있는 대화 수 (예약 실행은 빼고) |
+| `is_due` | 화면이 저절로 `POST /worklog/generate`를 부를 때. 오늘이고, 할 일이 있고, 만드는 중도 실패도 아니고, 정리한 적이 없거나 마지막 정리가 30분 넘게 지났고, 정리용 AI가 있다 |
+| `conversations` | 그날 셀 대화 수. 0이면 대화가 없는 날이다 |
+
+- 할 일이 있다 = 읽지 않은 대화가 있거나, 저장된 정리가 `stale`(지금까지 읽은 것으로 다시 만들어야 함)이다.
+- `profile`을 빼면 칸마다의 하루를 합친다: 한 일은 시작 시각 순, `summary`는 활동이 긴 칸부터 한 줄씩, `minutes`는 겹친 시간을 한 번만 센다.
+- 칸을 합친 `state`: 한 칸이라도 만드는 중이면 `making`이고, 할 일이 남은 칸이 실패했으면 `failed`다. 둘 가운데 하나라도 참이면 `is_due`는 거짓이다. 할 일이 없는 칸의 옛 실패는 세지 않는다 (칸 하나를 골라도 같다).
+- 주의 `making`: 그 주를 만드는 작업이나 그 주의 하루를 만드는 작업이 하나라도 만드는 중이면 참이다.
+- `colors`: 그 주에 시간을 많이 쓴 저장소 넷을 그 주에 처음 나온 순서로. 하루와 주가 같은 색을 쓴다. 나머지는 회색이다.
+- 주의 `todos`에는 그 주 안에서 나중에 끝난 남은 일이 빠진다.
+- `notes`: 그 한 일의 근거 줄에서 나온 노트 (가린 것은 빼고, 넘치면 나중에 나온 5개, 글은 200자까지). 저장하지 않고 읽을 때 찾는다.
+- `projects`: 시간을 많이 쓴 차례.
+- `days`: 그 주의 월요일부터 오늘(지난 주면 일요일)까지 날마다 하나.
+- 오류: 401 · 403 잠긴 토큰이 다른 칸을 부름 · 422 오지 않은 날, 2000년 전, 틀린 칸 이름. `POST /worklog/generate`는 503 정리용 AI가 설정되지 않음도 준다.
 
 ### 사용량 (`GET /usage`, `GET /usage/agents`)
 

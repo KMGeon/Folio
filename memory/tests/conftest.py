@@ -14,7 +14,7 @@ from folio_memory_server.db import migrate
 SCHEMA = "memory"
 IMAGE = os.environ.get("MEMORY_TEST_IMAGE", "folio-memory-postgres:0.8.7-bigm")
 TABLES = (
-    "memory_standups, memory_usage, memory_recalls, memory_jobs, memory_chunks, memory_briefs, memory_brief_agents, memory_profile_evidence, memory_profile_lines, memory_session_extracts, memory_episode_marks, "
+    "memory_worklogs, memory_standups, memory_usage, memory_recalls, memory_jobs, memory_chunks, memory_briefs, memory_brief_agents, memory_profile_evidence, memory_profile_lines, memory_session_extracts, memory_episode_marks, "
     "memory_page_history, memory_pages, memory_cards, memory_runs, memory_episodes, memory_raw_lines, memory_keys, memory_workers"
 )
 
@@ -101,6 +101,7 @@ def clean(app):
         conn.execute(f"truncate {TABLES}, memory_ai_keys, memory_ai_refusals restart identity cascade")
         conn.execute("delete from memory_ai_settings")
         conn.execute("insert into memory_ai_settings (id) values (1)")
+        conn.execute("update memory_worklog_since set since = now()")
     yield
 
 

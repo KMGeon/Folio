@@ -5,7 +5,7 @@ import type { LoginMethods } from "@/lib/api/auth";
 import type { DreamBriefsDay, DreamCardsDay, DreamOverview, DreamPageEdit, DreamPagesDay, HeldNotes } from "@/lib/api/dream";
 import type { InboxAgent, InboxAgents, InboxMessage, InboxRelease } from "@/lib/api/inbox";
 import type { Me } from "@/lib/api/me";
-import type { AgentsUsage, AgentUsage, Answer, AskSource, Briefs, Card, Episode, MemoryStats, PageDetail, PageSummary, Standup, Trend, TrendSpan, Usage } from "@/lib/api/memory";
+import type { AgentsUsage, AgentUsage, Answer, AskSource, Briefs, Card, Episode, MemoryStats, PageDetail, PageSummary, Standup, Trend, TrendSpan, Usage, WorkEntry, WorklogDay, WorklogWeek } from "@/lib/api/memory";
 import type { ApiTokenInfo, JobRun, JobsOverview } from "@/lib/api/types";
 
 /**
@@ -115,6 +115,98 @@ const HELD: HeldNotes = {
     { id: 895, body: "신호 주소는 나중에 정한다", profile: "work", agent: null, at: ago(90 * HOUR), reason: "unsure", tries: 3, held_at: ago(HOUR), reread: "never", reread_at: null, page: null },
   ],
 };
+
+/** `HH:mm` of a day that runs until four in the morning. */
+const kst = (day: string, time: string) => `${time < "04:00" ? addDays(day, 1) : day}T${time}:00+09:00`;
+const addDays = (day: string, n: number) => new Date(Date.parse(`${day}T00:00:00Z`) + n * 24 * HOUR).toISOString().slice(0, 10);
+
+type Work = Omit<Partial<WorkEntry>, "blocks" | "steps"> & { title: string; blocks: [string, string][]; steps?: [string, string][]; todos?: string[]; decisions?: string[] };
+/** Today and yesterday in full. The 23rd is not made yet, nobody talked on the 22nd, and the 21st held no work; the days before are all alike. */
+const WORK: Record<string, Work[]> = {
+  "2026-12-25": [
+    { title: "주문 화면의 느린 조회를 고쳤다", repo: "shop", detail: "색인을 하나 더해 3초 걸리던 목록이 바로 열린다.", blocks: [["10:02", "11:20"]], outputs: ["PR #41 병합"], decisions: ["목록은 한 번에 50개만 읽는다"] },
+    {
+      title: LONG, repo: "folio", detail: LONG, blocks: [["10:40", "11:05"], ["11:50", "12:30"]], outputs: ["PR #12, #13, #14 병합", "서버 0.2.0 냄", "안내 문서 세 장"],
+      sources: [{ tool: "claude-code", agent: "laptop" }, { tool: "codex", agent: "home-server" }],
+      steps: [["11:05", "PR #12 병합. 바뀐 줄만 고친다"], ["12:10", LONG], ["12:30", "서버 0.2.0을 냈다"]],
+      notes: [{ id: 899, body: "페이지는 바뀐 줄만 고친다" }, { id: 898, body: LONG }],
+    },
+    { title: "백업이 멈춘 까닭을 찾았다", repo: "infra", detail: "디스크가 차서 멈췄다. 오래된 백업을 지우는 일은 남았다.", blocks: [["12:20", "13:05"]], outputs: ["PR #7 병합 전"], is_done: false, todos: ["PR #7을 병합하고 백업이 도는지 보기", "디스크 알림 걸기"] },
+    { title: "다음 달 계획을 이야기했다", detail: "아직 정한 것은 없다.", repo: null, blocks: [["13:10", "13:35"]], is_done: false, todos: ["다음 달 계획 정하기"] },
+    { title: "첫 화면의 오타를 고쳤다", repo: "blog", detail: "", blocks: [["13:36", "13:36"]] },
+  ],
+  "2026-12-24": [
+    { title: "배포 안내서를 다시 썼다", repo: "docs", detail: "처음 설치하는 사람이 따라 할 수 있게 차례를 바꿨다.", blocks: [["19:05", "20:34"]], outputs: ["안내서 한 장"], decisions: ["안내서는 설치부터 시작한다"] },
+    { title: "결제 시험을 더하고 새 버전을 냈다", repo: "shop", detail: "환불 시험 여섯 개를 더했다.", blocks: [["21:40", "23:15"]], outputs: ["1.4.0 냄"], steps: [["23:15", "1.4.0을 냈다"]] },
+    { title: "토큰 화면을 정리했다", repo: "folio", detail: "이름을 바꾸는 단추를 한곳에 모았다.", blocks: [["00:05", "02:07"]], outputs: ["PR #11 병합"], todos: ["토큰 화면 그림 바꾸기"] },
+  ],
+  "2026-12-23": [{ title: "검색 순서를 바꿨다", repo: "folio", detail: "새 기억이 먼저 나온다.", blocks: [["15:10", "16:57"]], outputs: ["PR #10 병합"] }],
+  "2026-12-21": [],
+  // Last week: fourteen hours in one day, the most that has a name every two hours, and repositories whose names begin alike.
+  "2026-12-17": [
+    { title: "주문 화면을 새로 그렸다", repo: "example_admin_front", detail: "표와 거르기를 한 화면에 모았다.", blocks: [["08:10", "11:40"]], outputs: ["PR #21 병합"] },
+    { title: "주문 목록 API를 더했다", repo: "example_admin_back", detail: "한 번에 50개씩 읽는다.", blocks: [["12:30", "16:05"]], outputs: ["PR #22 병합"] },
+    { title: "밤마다 도는 집계를 고쳤다", repo: "example_admin_batch", detail: "같은 주문을 두 번 세지 않는다.", blocks: [["17:20", "19:00"]], outputs: ["PR #23 병합"] },
+    { title: "서버에 새 주소를 붙였다", repo: "folio", detail: "", blocks: [["20:10", "20:40"]] },
+    { title: "그림을 줄이는 도구를 살폈다", repo: "example-image-tools", detail: "", blocks: [["20:50", "21:50"]] },
+  ],
+};
+const SAID: Record<string, string> = {
+  "2026-12-25": "주문 화면을 빠르게 고치고 서버 0.2.0을 냈다", "2026-12-24": "안내서를 다시 쓰고 shop 1.4.0을 냈다", "2026-12-23": "검색 순서를 바꿨다",
+};
+const NO_TALK = "2026-12-22";
+/** The four repositories that have a colour that week. */
+const colorsOf = (day: string) => (day < "2026-12-21" ? ["folio", "example_admin_front", "example_admin_back", "example_admin_batch"] : ["folio", "shop", "infra", "docs"]);
+
+/** Minutes covered by the stretches: an overlap counts once, and any work at all is a minute. */
+function covered(blocks: { start: string; end: string }[]): number {
+  let [sum, until] = [0, 0];
+  for (const [start, end] of blocks.map((b) => [Date.parse(b.start), Date.parse(b.end)]).sort((a, b) => a[0] - b[0])) {
+    sum += Math.max(0, end - Math.max(start, until));
+    until = Math.max(until, end);
+  }
+  return blocks.length ? Math.max(1, Math.round(sum / MINUTE)) : 0;
+}
+
+function workDay(day: string, isMade: boolean, isMaking: boolean): WorklogDay {
+  const talks = day === NO_TALK ? 0 : 4;
+  const works = !isMade || !talks ? [] : (WORK[day] ?? [{ title: `${Number(day.slice(8))}일에 서버를 손봤다`, repo: "folio", detail: "지난주의 일이다.", blocks: [["14:20", "15:35"]], outputs: ["PR #1 병합"] }]);
+  const entries = works.map(({ blocks, steps = [], ...w }, i): WorkEntry => {
+    const all = blocks.map(([start, end]) => ({ start: kst(day, start), end: kst(day, end) }));
+    return {
+      key: `personal-${Number(day.slice(8)) * 10 + i}`, profile: "personal", title: w.title, detail: w.detail ?? "", repo: w.repo ?? null, sources: w.sources ?? [{ tool: "claude-code", agent: "laptop" }],
+      start: all[0].start, end: all.at(-1)!.end, minutes: covered(all), blocks: all, outputs: w.outputs ?? [], is_done: w.is_done ?? true,
+      steps: steps.map(([at, text]) => ({ at: kst(day, at), text })), notes: w.notes ?? [],
+    };
+  });
+  const points = (key: "todos" | "decisions") => works.flatMap((w, i) => (w[key] ?? []).map((text) => ({ text, day, key: entries[i].key })));
+  return {
+    day, today: TODAY, timezone: "Asia/Seoul", starts_at: kst(day, "04:00"), ends_at: kst(addDays(day, 1), "04:00"),
+    state: { making: isMaking, failed: false, is_due: false, unread: isMade && day === TODAY ? 2 : 0, conversations: talks, generated_at: isMade && talks ? (day === TODAY ? kst(day, "13:40") : kst(addDays(day, 1), "04:10")) : null },
+    summary: entries.length ? [SAID[day] ?? "서버를 손봤다"] : [], minutes: covered(entries.flatMap((e) => e.blocks)), entries, todos: points("todos"), decisions: points("decisions"), colors: colorsOf(day),
+  };
+}
+
+/** The week that holds `on`, from its Monday to its Sunday, or to today. */
+function workWeek(on: string, readDay: (day: string) => WorklogDay): WorklogWeek {
+  const week = addDays(on, -((new Date(`${on}T00:00:00Z`).getUTCDay() + 6) % 7));
+  const days = Array.from({ length: 7 }, (_, i) => addDays(week, i)).filter((d) => d <= TODAY).map(readDay);
+  const entries = days.flatMap((d) => d.entries.map((e) => ({ ...e, day: d.day })));
+  const minutes = (all: WorkEntry[]) => covered(all.flatMap((e) => e.blocks));
+  const repos = [...new Set(entries.map((e) => e.repo))];
+  return {
+    week, today: TODAY, timezone: "Asia/Seoul", making: false, summary: ["서버와 가게의 새 버전을 내고 백업을 살폈다"], minutes: minutes(entries), count: entries.length,
+    days: days.map((d) => ({
+      day: d.day, starts_at: d.starts_at, ends_at: d.ends_at, summary: d.summary, minutes: d.minutes, count: d.entries.length, conversations: d.state.conversations, is_made: d.state.generated_at !== null,
+      repos: [...new Set(d.entries.flatMap((e) => e.repo ?? []))], bars: d.entries.flatMap((e) => e.blocks.map((b) => ({ repo: e.repo, ...b }))),
+    })),
+    projects: repos
+      .map((repo) => entries.filter((e) => e.repo === repo))
+      .map((some) => ({ repo: some[0].repo, text: some[0].repo ? `${some[0].repo}에서 이번 주에 한 일을 한 문장으로 적었다` : "", minutes: minutes(some), entries: some.map(({ day, key, title }) => ({ day, key, title })) }))
+      .sort((a, b) => b.minutes - a.minutes),
+    todos: days.flatMap((d) => d.todos), decisions: days.flatMap((d) => d.decisions), colors: colorsOf(week),
+  };
+}
 
 const QUESTIONS = ["배포는 어떻게 되돌리지?", "맥미니는 어떤 모델을 쓰지?", "드림은 언제 돌지?", `주소가 긴 질문 https://example.com/${"long-".repeat(12)}?`];
 const topic = (n: number, title: string): AskSource => ({
@@ -345,6 +437,15 @@ export class FakeServer {
     switching: null,
     index: { chunks: 1200, chars: 340000 },
   };
+  /** Days whose work is not written down yet, and those being written: the next look at one finds it done. */
+  notMade = new Set(["2026-12-23"]);
+  making = new Set<string>();
+
+  private workDay(day: string): WorklogDay {
+    if (this.making.delete(day)) this.notMade.delete(day);
+    return workDay(day, !this.notMade.has(day), false);
+  }
+
   /** Every change a screen sent, for the test to look at. */
   sent: { method: string; path: string; body: unknown }[] = [];
   /** Paths that answer 500. */
@@ -439,6 +540,13 @@ export class FakeServer {
       case "GET mem:dream/cards": return { days: DREAM_CARDS, next_before: null };
       case "GET mem:dream/briefs": return { days: DREAM_BRIEFS, next_before: null };
       case "GET mem:dream/held": return HELD;
+      case "GET mem:worklog": return this.workDay(of("day") ?? TODAY);
+      case "GET mem:worklog/week": return workWeek(of("day") ?? TODAY, (day) => this.workDay(day));
+      case "POST mem:worklog/generate": {
+        const day = of("day") ?? TODAY;
+        this.making.add(day);
+        return workDay(day, !this.notMade.has(day), true);
+      }
       case "GET mem:pages": return { profile: of("profile") ?? "personal", pages: PAGES };
       case "GET mem:episodes":
         return {
