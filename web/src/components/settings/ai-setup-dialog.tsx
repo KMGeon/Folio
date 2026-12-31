@@ -24,6 +24,7 @@ export function SetupDialog({ ai, onClose }: { ai: Ai; onClose: () => void }) {
   const company = companies.find((p) => p.id === picked);
   const needsKey = company !== undefined && !hasKey(ai, company.id);
   const searches = ai.switching ?? ai.embed;
+  const isRunning = ai.llm !== null && searches !== null;
   const searcher = ai.providers.find((p) => p.id === company?.preset?.embed_provider);
   const needsSearchKey = !searches && searcher !== undefined && searcher !== company && !hasKey(ai, searcher.id);
   const ready =
@@ -34,8 +35,8 @@ export function SetupDialog({ ai, onClose }: { ai: Ai; onClose: () => void }) {
 
   return (
     <FormDialog
-      title={ai.llm ? "회사 한 번에 바꾸기" : "AI 회사 고르기"}
-      subtitle={ai.llm ? "노트 뽑기와 페이지 정리를 한 회사에 맡깁니다." : "회사를 고르면 모델은 알아서 정해집니다."}
+      title={isRunning ? "회사 한 번에 바꾸기" : "AI 회사 고르기"}
+      subtitle={isRunning ? "노트 뽑기와 페이지 정리를 한 회사에 맡깁니다." : "회사를 고르면 모델은 알아서 정해집니다."}
       submitLabel="확인하고 저장"
       ready={ready}
       onSubmit={async () => {

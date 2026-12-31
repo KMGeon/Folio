@@ -130,6 +130,19 @@ test("changing the company of a running server says that search stays, and asks 
   expect(saveButton(dialog)).toBeEnabled();
 });
 
+test("a server that tidies but cannot search is asked only for what search lacks", async () => {
+  const user = show({ ...READY, embed: null, rerank: null, providers: READY.providers.map((p) => (p.id === "voyage" ? { ...p, key: null } : p)) });
+  expect(await screen.findByText("검색용 모델이 없습니다")).toBeInTheDocument();
+  expect(screen.queryByRole("button", { name: "회사 한 번에 바꾸기" })).not.toBeInTheDocument(); // the notice has the button
+  const dialog = await openWith(user, "회사 고르기");
+  expect(dialog.queryByLabelText("Claude API 키")).not.toBeInTheDocument();
+  await user.type(dialog.getByLabelText("Voyage AI API 키"), "voyage-key-1");
+  const body = vi.fn(() => READY);
+  answers["PUT /setup"] = body;
+  await user.click(saveButton(dialog));
+  expect(body).toHaveBeenCalledWith({ provider: "anthropic", key: null, voyage_key: "voyage-key-1" });
+});
+
 test("an admin of a server without AI is sent to the settings; nobody else is", async () => {
   show(FRESH, <AiMissingNotice />);
   expect(await screen.findByRole("link", { name: "AI 설정하기" })).toHaveAttribute("href", "/settings");

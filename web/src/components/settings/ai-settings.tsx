@@ -51,7 +51,7 @@ function Loaded({ ai }: { ai: Ai }) {
         title="AI 모델"
         note="대화와 기억의 글이 고른 회사로 전송됩니다"
         action={
-          ai.llm ? (
+          ai.llm && ai.embed ? (
             <Button variant="outline" size="sm" onClick={setup}>
               회사 한 번에 바꾸기
             </Button>
