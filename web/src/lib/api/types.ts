@@ -12,24 +12,9 @@ export type CreatedToken = ServerSchemas["CreatedToken"];
 
 // ---------- scheduled jobs (GET /api/jobs) ----------
 
-/** `missed` rows stand for a slot nobody showed up for. */
-export type JobRunStatus = ServerSchemas["JobRun"]["status"];
 export type JobRun = ServerSchemas["JobRun"];
 /** A job of the catalog. Every job in the catalog is active: the server is the source of truth. */
 export type ScheduledJob = ServerSchemas["ScheduledJob"];
 /** A machine whose own scheduler starts jobs. */
 export type JobHost = ServerSchemas["JobHost"];
 export type JobsOverview = ServerSchemas["JobsOverview"];
-
-// ---------- scheduled jobs over time (GET /api/jobs/timeline) ----------
-
-/**
- * How one slot of a schedule went. `stuck`: its run never reported an end.
- * `waiting`: its time has come and the server has not judged it yet.
- * `upcoming`: still ahead. `none`: nobody was watching the job then.
- */
-export type JobMarkStatus = ServerSchemas["JobMark"]["status"];
-export type JobMark = ServerSchemas["JobMark"];
-export type JobLane = ServerSchemas["JobLane"];
-export type JobTimeline = ServerSchemas["JobTimeline"];
-export type JobTimelineSpan = JobTimeline["span"];
