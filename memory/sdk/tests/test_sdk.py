@@ -266,6 +266,125 @@ def test_hook_claude_style(agent):
     assert len(c.calls) == n
 
 
+class DynamicRecallClient(FakeClient):
+    def __init__(self, hits: list[Hit]):
+        super().__init__()
+        self.hits = hits
+
+    def recall(self, query, top_k=5, **kw):
+        self.calls.append(("recall", query, kw))
+        return list(self.hits)
+
+
+def _prompt(session_id: str = "s1", text: str = "folio-memory 포트가 몇 번이야?") -> str:
+    return json.dumps({"session_id": session_id, "cwd": "/tmp", "prompt": text})
+
+
+def test_updated_page_is_reinjected_in_open_session():
+    v1 = Hit("page:1", "포트는 8891", 0.9, "page", "work/folio-memory", "t", "2026-12-20T00:00:00+00:00", 3, "folio", "personal", False)
+    c = DynamicRecallClient([v1])
+    out = hooks.run("user-prompt", "claude-code", _prompt(), c)
+    assert "포트는 8891" in out["hookSpecificOutput"]["additionalContext"]
+
+    # 점수와 age_days가 달라져도 같은 판·같은 글이면 다시 넣지 않는다
+    c.hits = [
+        Hit("page:1", "포트는 8891", 0.72, "page", "work/folio-memory", "t", "2026-12-20T00:00:00+00:00", 4, "folio", "personal", False)
+    ]
+    assert hooks.run("user-prompt", "claude-code", _prompt(), c) == {}
+
+    # 드림이 페이지를 고치면(내용·갱신 시각 변경) 같은 세션에서도 다시 넣는다
+    v2 = Hit("page:1", "포트는 8892", 0.9, "page", "work/folio-memory", "t", "2026-12-21T01:00:00+00:00", 0, "folio", "personal", False)
+    c.hits = [v2]
+    out2 = hooks.run("user-prompt", "claude-code", _prompt(), c)
+    assert "포트는 8892" in out2["hookSpecificOutput"]["additionalContext"]
+    assert hooks.run("user-prompt", "claude-code", _prompt(), c) == {}
+
+    # 같은 조각 글이라도 페이지 갱신 시각이 바뀌면 다시 넣는다
+    v3 = Hit("page:1", "포트는 8892", 0.9, "page", "work/folio-memory", "t", "2026-12-22T00:00:00+00:00", 0, "folio", "personal", False)
+    c.hits = [v3]
+    assert "포트는 8892" in hooks.run("user-prompt", "claude-code", _prompt(), c)["hookSpecificOutput"]["additionalContext"]
+
+    # 같은 페이지의 다른 조각이 맞으면 새로 넣고, 앞서 넣은 조각으로 돌아가도 번갈아 반복하지 않는다
+    other_chunk = Hit(
+        "page:1",
+        "롤백은 이전 태그로 한다",
+        0.88,
+        "page",
+        "work/folio-memory",
+        "t",
+        "2026-12-22T00:00:00+00:00",
+        0,
+        "folio",
+        "personal",
+        False,
+    )
+    c.hits = [other_chunk]
+    assert "롤백은 이전 태그로 한다" in hooks.run("user-prompt", "claude-code", _prompt(), c)["hookSpecificOutput"]["additionalContext"]
+    c.hits = [v3]
+    assert hooks.run("user-prompt", "claude-code", _prompt(), c) == {}
+
+
+def test_updated_hit_without_date_uses_content_fingerprint():
+    """옛 서버처럼 date가 비어 있어도 글이 바뀌면 다시 넣고, 그대로면 건너뛴다."""
+    h1 = Hit("page:1", "포트는 8891", 0.9, "page", "work/folio-memory", "t", None, None, "folio", "personal", False)
+    c = DynamicRecallClient([h1])
+    assert "포트는 8891" in hooks.run("user-prompt", "claude-code", _prompt(), c)["hookSpecificOutput"]["additionalContext"]
+    assert hooks.run("user-prompt", "claude-code", _prompt(), c) == {}
+
+    h2 = Hit("page:1", "포트는 8892", 0.9, "page", "work/folio-memory", "t", None, None, "folio", "personal", False)
+    c.hits = [h2]
+    assert "포트는 8892" in hooks.run("user-prompt", "claude-code", _prompt(), c)["hookSpecificOutput"]["additionalContext"]
+    assert hooks.run("user-prompt", "claude-code", _prompt(), c) == {}
+
+
+def test_evidence_update_reinjects_page_without_spurious_repeats():
+    base = {**PAGE_HIT}
+    c = DynamicRecallClient([Hit.from_json({**base, "evidence": [EVIDENCE[0]]})])
+    out = hooks.run("user-prompt", "claude-code", _prompt(), c)
+    assert "47초로 바꿨다" in out["hookSpecificOutput"]["additionalContext"]
+    assert hooks.run("user-prompt", "claude-code", _prompt(), c) == {}
+
+    # 같은 페이지에 근거가 비어서 오면 이미 본 본문이므로 다시 넣지 않는다
+    c.hits = [Hit.from_json({**base, "evidence": []})]
+    assert hooks.run("user-prompt", "claude-code", _prompt(), c) == {}
+
+    # 새 근거 노트가 붙으면 다시 넣고, 순서만 바뀐 같은 근거는 건너뛴다
+    c.hits = [Hit.from_json({**base, "evidence": [EVIDENCE[0], EVIDENCE[1]]})]
+    out2 = hooks.run("user-prompt", "claude-code", _prompt(), c)
+    assert "3번까지" in out2["hookSpecificOutput"]["additionalContext"]
+    c.hits = [Hit.from_json({**base, "evidence": [EVIDENCE[1], EVIDENCE[0]]})]
+    assert hooks.run("user-prompt", "claude-code", _prompt(), c) == {}
+
+    # 근거 노트 내용이 바뀌면 다시 넣는다
+    edited = {**EVIDENCE[1], "text": "결제 재시도는 5번까지"}
+    c.hits = [Hit.from_json({**base, "evidence": [edited]})]
+    assert "5번까지" in hooks.run("user-prompt", "claude-code", _prompt(), c)["hookSpecificOutput"]["additionalContext"]
+
+
+def test_legacy_injected_state_and_500_item_bound():
+    """옛 세션 상태(["page:1"])도 오류 없이 읽고, 지문 키로 갈아 끼우며 500개 한도를 지킨다."""
+    hooks.save_state("claude-code", "s-legacy", {"injected": ["page:1", "episode:2"]})
+    h1 = Hit.from_json(PAGE_HIT)
+    c = DynamicRecallClient([h1])
+    out = hooks.run("user-prompt", "claude-code", _prompt("s-legacy"), c)
+    assert "결제 타임아웃" in out["hookSpecificOutput"]["additionalContext"]
+    saved = hooks.load_state("claude-code", "s-legacy")["injected"]
+    assert "page:1" not in saved and "episode:2" in saved
+    assert any(k.startswith("page:1#") for k in saved)
+    assert hooks.run("user-prompt", "claude-code", _prompt("s-legacy"), c) == {}
+
+    c.hits = [Hit.from_json({**PAGE_HIT, "text": "결제 타임아웃은 60초", "date": "2026-12-21T00:00:00+00:00"})]
+    assert "60초" in hooks.run("user-prompt", "claude-code", _prompt("s-legacy"), c)["hookSpecificOutput"]["additionalContext"]
+
+    # 500개 한도: 가장 오래된 항목이 빠지고 방금 넣은 항목이 남는다
+    hooks.save_state("claude-code", "s-cap", {"injected": [f"page:{i}#old" for i in range(hooks.MAX_INJECTED)]})
+    c.hits = [Hit.from_json({**PAGE_HIT, "id": "page:999"})]
+    assert hooks.run("user-prompt", "claude-code", _prompt("s-cap"), c)
+    capped = hooks.load_state("claude-code", "s-cap")["injected"]
+    assert len(capped) == hooks.MAX_INJECTED
+    assert "page:0#old" not in capped and capped[-1].startswith("page:999#")
+
+
 def test_hook_stop_uploads_only_new_lines(tmp_path, claude_fx):
     c = FakeClient()
     t = tmp_path / "t.jsonl"
