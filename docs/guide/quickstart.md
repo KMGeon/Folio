@@ -8,7 +8,7 @@
 |---|---|
 | 컴퓨터 | macOS(애플 칩, 인텔), 리눅스, 윈도우의 WSL 2. 메모리 2GB, 디스크 5GB쯤 |
 | Docker | [Docker Desktop](https://docs.docker.com/get-docker/)이나 Docker Engine과 compose v2. `docker compose version`으로 확인한다 |
-| Python 3.10 이상 | 에이전트를 쓰는 컴퓨터에 필요하다. `python3 --version`으로 확인한다. macOS에 원래 있는 것은 3.9라서 `brew install python`으로 새로 깐다 |
+| Python 3.10 이상 | 에이전트를 쓰는 컴퓨터에 필요하다. `python3 --version`으로 확인한다. macOS에 원래 있는 것은 3.9라서 새로 깐다. 애플 칩 맥은 `brew install python`, 인텔 맥은 https://www.python.org/downloads/ 의 설치 파일이 빠르다 |
 | AI 회사의 API 키 | 아래 표 |
 
 | 회사 | 필요한 키 | 받는 곳 |

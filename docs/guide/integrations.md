@@ -30,7 +30,7 @@
 
 | 컴퓨터 | 플러그인과 명령줄 |
 |---|---|
-| macOS (애플 칩, 인텔) | 된다. 원래 있는 Python은 3.9라서 새로 깐다: `brew install python` |
+| macOS (애플 칩, 인텔) | 된다. 원래 있는 Python은 3.9라서 새로 깐다. 애플 칩은 `brew install python`, 인텔은 https://www.python.org/downloads/ 의 설치 파일 (Homebrew에는 인텔용 완성본이 없어 소스부터 만드느라 오래 걸린다) |
 | 리눅스 | 된다 |
 | 윈도우의 WSL | 된다. 에이전트와 플러그인을 모두 WSL 안에 설치한다 |
 | 윈도우에서 바로 (PowerShell, Git Bash) | 안 된다. `fcntl`이 없다는 오류가 난다 |
