@@ -16,6 +16,9 @@ depends_on = None
 
 
 def upgrade() -> None:
+    # 드림이 쓰는 순서(페이지 → 표시)대로 잠근다. 새 칸의 외래 키는 표시를 잠근 뒤에 페이지를 잠그므로,
+    # 배포 중에 옛 작업자의 드림과 겹치면 서로 기다리다 한쪽이 실패한다
+    op.execute("lock table memory_pages in share row exclusive mode")
     op.execute(
         """alter table memory_episode_marks
              add column tries integer not null default 1 check (tries >= 1),

@@ -53,8 +53,8 @@ MAX_CURRENT = 6000
 MAX_EPISODES = 150
 FULL_PAGES = 15  # 모델 호출 한 번에 본문까지 보여 주는 페이지 수 (나머지는 제목과 요약만)
 NEAR_CHUNKS = 3  # 노트마다 가까운 페이지로 치는 페이지 조각 수
-EVIDENCE_PER_PAGE = 20  # 브리프 근거로 고를 수 있게 페이지마다 보여 주는 예전 노트 id 수
-BRIEF_PROFILE = profile_store.PROFILE  # 브리프를 고칠 수 있는 유일한 프로필 (확정 C4)
+EVIDENCE_PER_PAGE = 20  # 브리프 근거로 고를 수 있게 페이지마다 보여 주는 최근 노트 id 수
+BRIEF_PROFILE = profile_store.PROFILE  # 브리프를 고칠 수 있는 유일한 프로필: 다른 칸의 노트가 섞이지 않게
 
 PageKey = tuple[str, str]  # (type, slug)
 
@@ -65,8 +65,9 @@ def _marked(*outcomes: str):
     return exists().where(EpisodeMark.episode_id == Episode.id, EpisodeMark.outcome.in_(outcomes))
 
 
-def _scope(account: str, profile: str, include_legacy: bool):
-    return [Episode.account == account, Episode.profile == profile, or_(literal(include_legacy), Episode.kind != "legacy")]
+def _scope(account: str, profile: str):
+    """드림이 읽는 기억. 다른 곳에서 옮겨 온 기억(legacy)은 빼 둔다: 한꺼번에 쌓여 있어 읽기 시작하면 AI 비용이 크게 든다."""
+    return [Episode.account == account, Episode.profile == profile, Episode.kind != "legacy"]
 
 
 def enqueue_due(app) -> int:
@@ -85,7 +86,7 @@ def enqueue_due(app) -> int:
             select(Episode.account, Episode.profile)
             .distinct()
             .where(
-                Episode.kind != "legacy",  # mem0에서 옮긴 기억은 자동 드림 대상이 아님 (import 후 명령으로만)
+                Episode.kind != "legacy",  # 옮겨 온 기억은 정리하지 않는다 (_scope)
                 or_(and_(unread, arrived), waited),
             )
         ).all()
@@ -98,7 +99,7 @@ class Busy(Exception):
     """같은 (계정, 프로필) 드림이 이미 도는 중."""
 
 
-def run(app, account: str, profile: str, job_id: int | None = None, include_legacy: bool = False, reread_held: bool = False) -> dict:
+def run(app, account: str, profile: str, job_id: int | None = None, reread_held: bool = False) -> dict:
     """reread_held: 보류한 노트를 때를 기다리지 않고, 닫힌 것까지 모두 다시 읽는다 (사람이 시킬 때)."""
     try:
         with app.db.tx() as s:
@@ -108,7 +109,7 @@ def run(app, account: str, profile: str, job_id: int | None = None, include_lega
             raise Busy(profile) from None
         raise
     try:
-        result = _run(app, account, profile, run_id, job_id, include_legacy, reread_held)
+        result = _run(app, account, profile, run_id, job_id, reread_held)
         # 실행이 running인 동안 반영한다 → 같은 프로필 드림이 겹쳐 같은 카드를 두 번 반영하지 않는다
         result["auto_applied"] = apply_pending(app, account, profile) if app.settings.dream_auto_apply else {}
         with app.db.tx() as s:
@@ -118,7 +119,7 @@ def run(app, account: str, profile: str, job_id: int | None = None, include_lega
                 select(func.count())
                 .select_from(Episode)
                 .where(
-                    *_scope(account, profile, include_legacy),
+                    *_scope(account, profile),
                     or_(
                         ~exists().where(EpisodeMark.episode_id == Episode.id),
                         exists().where(EpisodeMark.episode_id == Episode.id, marks.soon()),
@@ -130,7 +131,7 @@ def run(app, account: str, profile: str, job_id: int | None = None, include_lega
                     s,
                     account,
                     "dream",
-                    {"profile": profile, "include_legacy": include_legacy},
+                    {"profile": profile},
                     f"dream:{account}:{profile}",
                     after_success=True,
                 )
@@ -154,7 +155,7 @@ def run(app, account: str, profile: str, job_id: int | None = None, include_lega
 
 
 def apply_pending(app, account: str, profile: str) -> dict:
-    """이 프로필의 대기 카드를 오래된 것부터 반영한다 (mem0처럼 승인 없이). 예전에 쌓인 공용 칸 카드는 사람이 정하게 둔다.
+    """이 프로필의 대기 카드를 오래된 것부터 반영한다 (승인 없이). 이미 쌓여 있는 공용 칸 카드는 사람이 정하게 둔다.
 
     모양이 틀린 카드는 invalid, 그사이 페이지가 바뀐 카드는 stale로 닫는다.
     임베딩 실패 같은 일시 오류는 pending으로 두고 다음 드림에서 다시 한다."""
@@ -180,7 +181,7 @@ def apply_pending(app, account: str, profile: str) -> dict:
     return out
 
 
-def _to_read(account: str, profile: str, include_legacy: bool, reread_held: bool):
+def _to_read(account: str, profile: str, reread_held: bool):
     """이번에 읽을 노트: 안 읽은 노트 먼저, 그다음 다시 읽을 때가 된 보류 노트를 오래 안 읽은 것부터.
 
     보류가 많아도 새 노트가 밀리지 않고, 보류가 `MAX_EPISODES`개를 넘어도 실행마다 다음 것들이 차례로 읽힌다."""
@@ -191,15 +192,15 @@ def _to_read(account: str, profile: str, include_legacy: bool, reread_held: bool
     return (
         select(*Episode.__table__.c, was_held.label("was_held"), held.tries.label("held_tries"), held.reason.label("held_reason"))
         .outerjoin(held, and_(held.episode_id == Episode.id, held.outcome == "held"))
-        .where(*_scope(account, profile, include_legacy), ~_marked("used", "kept"), or_(~was_held, again))
+        .where(*_scope(account, profile), ~_marked("used", "kept"), or_(~was_held, again))
         .order_by(was_held, held.marked_at, Episode.id)
         .limit(MAX_EPISODES)
     )
 
 
-def _run(app, account, profile, run_id, job_id, include_legacy=False, reread_held=False) -> dict:
+def _run(app, account, profile, run_id, job_id, reread_held=False) -> dict:
     with app.db.tx() as s:
-        episodes = [dict(r) for r in s.execute(_to_read(account, profile, include_legacy, reread_held)).mappings()]
+        episodes = [dict(r) for r in s.execute(_to_read(account, profile, reread_held)).mappings()]
         if not episodes:
             return {"notes_read": 0, "pages_changed": 0, "cards": 0, "profile_changed": False, "summary": "nothing to do"}
         for e in episodes:  # 지난번에 왜 보류했는지를 모델에 알려 준다 (providers/llm/prompting.py)
@@ -267,7 +268,8 @@ def _run(app, account, profile, run_id, job_id, include_legacy=False, reread_hel
         except page_edits.EditError as e:
             log.warning("dream card %s dropped: %s", c.kind, e)
             payload = None
-        if payload is None or payload.get("target_profile", "same") != "same":  # 공용 합치기는 R1 우회라 드림이 못 낸다
+        # 공용으로 합치면 본인 페이지가 새어 나갈 수 있어 드림이 못 낸다
+        if payload is None or payload.get("target_profile", "same") != "same":
             continue
         touched = {(t, slug) for t, slug, _ in card_pages(c.kind, payload)}
         # 고정 페이지, 이번 드림이 쓰는 페이지(카드가 쓰기 전 본문으로 덮어쓰지 않게), 본문을 못 본 페이지는 건드리지 않는다
@@ -451,7 +453,7 @@ def _pick(episodes: list[dict], near: dict[int, set[int]], held: Collection[int]
     읽는 순서대로, 가까운 페이지를 모두 본문으로 보여 줄 수 있는 동안만 노트를 넣는다. 첫 노트는 늘 들어간다.
     넘친 새 노트부터는 읽지 않는다. 표시가 없어 run()이 바로 이어 걸고, 그때는 그 노트가 앞에 서서 자리를 얻는다.
     보류 노트는 넘쳐도 빼지 않는다. 표시가 이미 있어 이어 걸리지 않는데, 다시 읽지 않아 하루 지난 표시가 남으면
-    예약(enqueue_due)이 드림을 끝없이 다시 건다. 그래서 예전처럼 다 읽되 그 노트의 가까운 페이지는 자리가 남을 때만
+    예약(enqueue_due)이 드림을 끝없이 다시 건다. 그래서 다 읽되 그 노트의 가까운 페이지는 자리가 남을 때만
     본문으로 보여 준다 (요약만 본 페이지에 대한 답은 _assign이 걸러 낸다)."""
     picked: list[dict] = []
     full: set[int] = set()

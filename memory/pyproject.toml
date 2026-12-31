@@ -1,13 +1,12 @@
 [project]
 name = "folio-memory-server"
 version = "0.15.0"
-description = "folio 서브 메모리 서버: 3계층 기억 + 검색 + 추출·드림 작업자 (mem0 셀프호스트 대체)"
+description = "Folio 기억 엔진: 원문·노트·페이지·브리프 저장, 검색, 추출·드림 작업자"
 requires-python = ">=3.12"
 dependencies = [
   "fastapi>=0.115",
   "uvicorn[standard]>=0.30",
   "psycopg[binary]>=3.2",
-  "psycopg-pool>=3.2",
   "sqlalchemy>=2.0.36",
   "alembic>=1.14",
   "pgvector>=0.3",

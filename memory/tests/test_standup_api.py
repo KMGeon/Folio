@@ -27,6 +27,7 @@ def test_standup_generate_get_and_edit(client, app, make_key):
     t1 = _add(app, 3, "홈 대시보드 목업을 만들기 시작했다", _today_at(0))
     _add(app, 4, "다른 계정 노트", _today_at(10, 1), account="other")
     _add(app, 5, "그저께 일", _today_at(10, 2))
+    _add(app, 6, "옮겨 온 기억", _today_at(10, 1), kind="legacy")
     h = make_key()
 
     assert client.get("/api/memory/standup", headers=h).json()["standup"] is None

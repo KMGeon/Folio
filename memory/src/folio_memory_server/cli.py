@@ -1,4 +1,4 @@
-"""folio-memory-server 명령: migrate · worker · create-key · reindex · import-mem0 · dream · profile-seed · doctor · openapi."""
+"""folio-memory-server 명령: migrate · worker · create-key · reindex · dream · profile-seed · doctor · openapi."""
 
 from __future__ import annotations
 
@@ -12,16 +12,16 @@ from folio_memory_server import config, container
 from folio_memory_server.admin.auth import create_key
 from folio_memory_server.ai.runtime import Runtime
 from folio_memory_server.db import migrate
+from folio_memory_server.db.migrate import TablesInPublicError
 
 
 def main(argv=None):
     ap = argparse.ArgumentParser(prog="folio-memory-server")
     sub = ap.add_subparsers(dest="cmd", required=True)
     sub.add_parser("migrate", help="DB 구조 적용")
-    sub.add_parser("move-to-schema", help="예전 public.memory_* 표를 MEMORY_DB_SCHEMA로 옮기기 (한 번)")
     w = sub.add_parser("worker", help="추출·드림 작업자")
     w.add_argument("--once", action="store_true")
-    k = sub.add_parser("create-key", help="API 키 만들기 (원문은 --out 파일에만)")
+    k = sub.add_parser("create-key", help="memory를 따로 띄울 때 쓰는 키 만들기 (--out을 주면 원문을 그 파일에만 쓴다)")
     k.add_argument("--name", required=True)
     k.add_argument("--profile")
     k.add_argument("--agent")
@@ -30,13 +30,8 @@ def main(argv=None):
     k.add_argument("--account")
     k.add_argument("--out", help="키 원문을 이 파일에만 쓴다")
     sub.add_parser("reindex", help="색인 전체 다시 만들기")
-    im = sub.add_parser("import-mem0", help="mem0 JSONL → legacy 에피소드")
-    im.add_argument("path")
-    im.add_argument("--profile-from", choices=["domain", "user_id"], default="domain")
-    im.add_argument("--limit", type=int)
     d = sub.add_parser("dream", help="한 profile 드림을 지금 실행")
     d.add_argument("profile")
-    d.add_argument("--include-legacy", action="store_true")
     d.add_argument("--held", action="store_true", help="보류한 노트를 닫힌 것까지 지금 모두 다시 읽는다")
     ps = sub.add_parser("profile-seed", help="사람이 쓴 공용 브리프를 드림이 고치는 나 프로필로 옮기기 (기본은 미리보기, 쓰기 없음)")
     ps.add_argument("--account", help="로그인 아이디 (기본: MEMORY_DEFAULT_ACCOUNT)")
@@ -55,12 +50,11 @@ def main(argv=None):
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s %(message)s")
     s = config.load()
     if a.cmd == "migrate":
-        print(json.dumps({"applied": migrate(s.database_url, s.db_schema)}))
-        return 0
-    if a.cmd == "move-to-schema":
-        from folio_memory_server.db.migrate import move_to_schema
-
-        print(json.dumps(move_to_schema(s.database_url, s.db_schema)))
+        try:
+            print(json.dumps({"applied": migrate(s.database_url, s.db_schema)}))
+        except TablesInPublicError as e:
+            print(e, file=sys.stderr)
+            return 1
         return 0
     app = container.build(s)
     try:
@@ -89,16 +83,12 @@ def main(argv=None):
             from folio_memory_server.search.reindex import reindex
 
             print(json.dumps(reindex(app, s.default_account)))
-        elif a.cmd == "import-mem0":
-            from folio_memory_server.ingest.importer import import_mem0
-
-            print(json.dumps(import_mem0(app, a.path, s.default_account, a.profile_from, limit=a.limit)))
         elif a.cmd == "dream":
             from folio_memory_server.pages import dream
 
             print(
                 json.dumps(
-                    dream.run(app, s.default_account, a.profile, include_legacy=a.include_legacy, reread_held=a.held),
+                    dream.run(app, s.default_account, a.profile, reread_held=a.held),
                     default=str,
                     ensure_ascii=False,
                 )

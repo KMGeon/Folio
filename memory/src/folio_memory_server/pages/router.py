@@ -1,4 +1,4 @@
-"""2계층 페이지 읽기 (쓰기는 드림과 카드만, 사람은 고정만), 1계층 브리프, 카드."""
+"""페이지(2층) 읽기 (쓰기는 드림과 카드만, 사람은 고정만), 브리프(3층), 카드."""
 
 from __future__ import annotations
 
@@ -122,7 +122,7 @@ def get_page(type: str, slug: str, profile: str | None = None, repo: str | None 
         return {"page": to_dict(page), "history": [dict(r) for r in hist], "evidence": [dict(r) for r in evidence]}
 
 
-# ── 1계층 브리프 ──
+# ── 브리프 ──
 
 
 @router.get("/brief")
