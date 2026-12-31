@@ -2,6 +2,7 @@
 # Folio 와 mem0 오픈소스판을 같은 모델(DeepSeek)·같은 임베딩(Voyage)으로 돌린다. 모든 AI 호출은 중계기(proxy.py)를 지난다.
 #   bench/mem0-bench/compare.sh up                                   # 중계기 · Qdrant · mem0 서버를 띄운다
 #   bench/mem0-bench/compare.sh <folio|mem0-oss> <locomo|longmemeval|beam-1m|beam-10m> <이름> [도구 옵션...]
+#   bench/mem0-bench/compare.sh recut <folio|mem0-oss> <시험> <이름>    # 답이 잘린 문항만 제한 16,000 으로 다시 푼다 (<이름>-long)
 #   bench/mem0-bench/compare.sh latency <folio|mem0-oss> <시험> <이름>  # 다른 작업이 없을 때 검색 시간을 잰다
 #   bench/mem0-bench/compare.sh down                                 # 끈다. 자료는 bench/.state/mem0-oss 에 남는다
 # 같은 이름으로 다시 부르면 이어서 한다.
@@ -40,7 +41,7 @@ case "${1:?up · down · latency · folio · mem0-oss}" in
   down)
     for p in proxy server; do [[ -f "$STATE/$p.pid" ]] && kill "$(cat "$STATE/$p.pid")" 2>/dev/null; rm -f "$STATE/$p.pid"; done
     docker stop bench-qdrant >/dev/null 2>&1 || true; exit ;;
-  latency) MODE=latency; shift ;;
+  latency | recut) MODE=$1; shift ;;
   *) MODE=run ;;
 esac
 PRODUCT="${1:?제품}"; BENCH="${2:?시험}"; NAME="${3:?이름}"; shift 3
@@ -56,6 +57,10 @@ cd "$DIR"; mkdir -p logs
 export TZ=UTC OPENAI_API_KEY=proxy OPENAI_BASE_URL="http://127.0.0.1:$PROXY/answer-$NAME/v1"
 export BENCH_JOURNAL_DIR="$STATE/journal/$NAME" BENCH_USAGE_LOG="$PWD/logs/$NAME-usage.jsonl"
 if [[ "$MODE" == latency ]]; then FOLIO_RERANK_TRIES=1 exec .venv/bin/python -m benchmarks.common.latency "$PRODUCT" "$MOD" "$NAME" "$STATE/latency/$NAME.json"; fi
+if [[ "$MODE" == recut ]]; then
+  BENCH_MAX_TOKENS=16000 BENCH_USAGE_LOG="$PWD/logs/$NAME-long-usage.jsonl" PYTHONPATH="$DIR" \
+    exec .venv/bin/python "$HERE/rerun_cut.py" "$MOD" "$NAME" deepseek/deepseek-v4.1-flash-eco
+fi
 exec .venv/bin/python -m "benchmarks.$MOD.run" --project-name "$NAME" --backend "$PRODUCT" --provider openai \
   --answerer-model deepseek/deepseek-v4.1-flash-eco --judge-model deepseek/deepseek-v4.1-flash-eco \
   --top-k 200 --top-k-cutoffs 200 --rpm 2000 --max-workers "${WORKERS:-10}" "${OPTS[@]}" "$@"

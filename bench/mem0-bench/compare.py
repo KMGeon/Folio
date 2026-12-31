@@ -34,9 +34,12 @@ def main() -> None:
         out[bench] = {}
         for product in PRODUCTS:
             name = f"{args.prefix}-{product}-{short}"
-            rows = read(root / "results" / bench.split("-")[0] / f"predicted_{name}")
+            folder = root / "results" / bench.split("-")[0] / f"predicted_{name}"
+            rows, long = read(folder), read(folder.with_name(f"{folder.name}-long"))
             if len(rows) != TOTAL[bench]:
                 raise SystemExit(f"{name}: {TOTAL[bench]}문항이어야 하는데 {len(rows)}문항입니다")
+            if len(long) != len(rows):
+                raise SystemExit(f"{name}: 잘린 문항을 먼저 다시 풀어 주세요 ({len(long)}문항)")
             calls = [json.loads(line) for line in open(root / "logs" / f"{name}-usage.jsonl")]
             answers = [c["in"] for c in calls if c["kind"] == "text" and c["in"]]
             types: dict[str, list[dict]] = defaultdict(list)
@@ -46,6 +49,7 @@ def main() -> None:
             out[bench][product] = {
                 "questions": len(rows),
                 "score": mean(rows),
+                "score_rerun_cut": mean(long),
                 "cut_answers": sum(c["finish"] == "length" for c in calls),
                 "no_memory_found": sum(not r["retrieval"]["search_results"] for r in rows),
                 "answer_input_tokens": round(sum(answers) / len(answers)),
@@ -59,6 +63,7 @@ def main() -> None:
         return [f"### {title}", "", head, *(f"| {NAMES[b]} | " + " | ".join(cell(v[p]) for p in PRODUCTS) + " |" for b, v in out.items()), ""]
 
     lines = table("점수 (100점 만점)", lambda x: f"{x['score']:.2f}")
+    lines += table("답이 토큰 제한에서 잘린 문항을 다시 풀면", lambda x: f"{x['score_rerun_cut']:.2f}")
     for q in ("p50", "p90", "p95"):
         lines += table(f"검색 시간 {q.upper()} (초)", lambda x, q=q: f"{x['search_ms'][q] / 1000:.2f}")
     lines += table("답할 때 읽은 토큰 (문항 평균, 지시문 포함)", lambda x: f"{x['answer_input_tokens']:,}")
