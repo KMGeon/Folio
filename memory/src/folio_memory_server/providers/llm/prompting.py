@@ -11,11 +11,13 @@ from pydantic import BaseModel
 
 from ..base import Usage
 from .prompts import (
+    ANSWER_SYSTEM,
     DREAM_SYSTEM,
     EXTRACT_SYSTEM,
     REVIEW_SYSTEM,
     SEED_SYSTEM,
     STANDUP_SYSTEM,
+    SUGGEST_SYSTEM,
     WORK_DAY_SYSTEM,
     WORK_PIECES_SYSTEM,
     WORK_WEEK_SYSTEM,
@@ -23,14 +25,17 @@ from .prompts import (
 )
 from .schemas import (
     PROFILE_LIMIT,
+    AnswerOutput,
     DreamOutput,
     Extraction,
     ProfileSeed,
+    QuestionsOutput,
     ReviewOutput,
     StandupOutput,
     WorkDay,
     WorkPieces,
     WorkWeek,
+    answer_prompt,
     standup_prompt,
 )
 
@@ -39,6 +44,7 @@ DREAM_TOKENS = 32000
 STANDUP_TOKENS = 4000
 # 추출보다 크다: 생각에 쓴 토큰도 한도에 들고, 하루로 합치는 답이 잘려 반씩 물으면 앞뒤 절반이 서로를 못 봐 같은 일이 두 줄로 갈라진다.
 WORK_TOKENS = 32000
+ANSWER_TOKENS = 4000  # 답은 짧지만 생각하는 모델은 생각한 글도 이 안에서 센다
 # 추출에 주는 줄 하나의 글자 상한. SDK가 저장하는 줄 상한(folio_memory.transcripts.MAX_TEXT)과 같은 값이라 SDK가 올린 줄은 끝까지 간다.
 # 다른 클라이언트는 더 긴 줄을 보낼 수 있어 상한은 남긴다.
 EXTRACT_LINE_CHARS = 8000
@@ -209,6 +215,15 @@ class PromptLLM(ABC):
 
     def _work[T: BaseModel](self, system: str, user: str, schema: type[T]) -> tuple[T, Usage]:
         return self._parse(self.extract_model, in_language(system, self.language), user, schema, "worklog", WORK_TOKENS)
+
+    def answer(self, question: str, today: str, memories: list[dict]):
+        user = answer_prompt(question, today, memories)
+        return self._parse(self.extract_model, in_language(ANSWER_SYSTEM, self.language), user, AnswerOutput, "answer", ANSWER_TOKENS)
+
+    def suggest(self, topics: list[dict]):
+        """topics: 최근에 바뀐 주제 (title, summary). 사용량은 answer로 함께 적는다."""
+        user = "최근 주제:\n" + "\n".join(f"- {t['title']}: {t['summary']}" for t in topics)
+        return self._parse(self.extract_model, in_language(SUGGEST_SYSTEM, self.language), user, QuestionsOutput, "answer", ANSWER_TOKENS)
 
     def check(self, uses: Collection[str] = ("extract", "dream")) -> list[Usage]:
         """고른 모델이 진짜로 쓸 수 있는지: 실제와 같은 답 모양·출력 한도로 빈 요청을 한 번씩."""

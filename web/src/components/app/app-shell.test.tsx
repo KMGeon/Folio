@@ -46,8 +46,7 @@ vi.mock("@/lib/api/auth", () => ({
 }));
 
 vi.mock("@/lib/api/memory", async (original) => ({
-  SHARED_SCOPE: "shared",
-  briefLimit: (await original<typeof import("@/lib/api/memory")>()).briefLimit,
+  ...(await original<typeof import("@/lib/api/memory")>()),
   useBriefs: () => ({ data: { limit: 6000, scopes: [{ scope: "shared", body: "가".repeat(1500), limit: state.sharedLimit }] } }),
   useProfiles: () => ({ data: state.profiles }),
   useMemoryStats: () => {
@@ -336,15 +335,15 @@ describe("AppShell", () => {
     expect(screen.getByText("공용 브리프").parentElement).toHaveTextContent("25%");
   });
 
-  test("the top bar looks a word up in the memories, except on the memory screen", async () => {
+  test("the top bar asks the memories, except on the memory screen", async () => {
     state.pathname = "/home";
     const { unmount } = renderShell();
-    await userEvent.type(screen.getByRole("searchbox", { name: "기억 검색" }), "배포 방법{Enter}");
+    await userEvent.type(screen.getByRole("searchbox", { name: "기억에 물어보기" }), "배포 방법{Enter}");
     expect(spies.push).toHaveBeenCalledWith(`/memories?q=${encodeURIComponent("배포 방법")}`);
     unmount();
     state.pathname = "/memories";
     renderShell();
-    expect(screen.queryByRole("searchbox", { name: "기억 검색" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("searchbox", { name: "기억에 물어보기" })).not.toBeInTheDocument();
   });
 
   test("the top bar picks the profile, in the address, on the screens that are about one", async () => {
@@ -366,15 +365,16 @@ describe("AppShell", () => {
     expect(panel("에이전트").getByRole("link", { name: "브리프" })).toHaveAttribute("href", "/brief");
     // A profile the list does not hold is still shown, so it can be changed.
     expect(screen.getByRole("combobox", { name: "칸" })).toHaveTextContent("old");
-    await pickOption(screen.getByRole("combobox", { name: "칸" }), "전체 칸");
+    // An answer comes from one profile, so leaving the choice means the account's own.
+    await pickOption(screen.getByRole("combobox", { name: "칸" }), "기본 칸");
     expect(spies.replace).toHaveBeenCalledWith("/memories", { scroll: false });
   });
 
-  test("a search from the top bar stays in the picked profile", async () => {
+  test("a question from the top bar stays in the picked profile", async () => {
     state.pathname = "/home";
     window.history.replaceState(null, "", "/home?profile=work");
     renderShell();
-    await userEvent.type(screen.getByRole("searchbox", { name: "기억 검색" }), "배포{Enter}");
+    await userEvent.type(screen.getByRole("searchbox", { name: "기억에 물어보기" }), "배포{Enter}");
     expect(spies.push).toHaveBeenCalledWith(`/memories?profile=work&q=${encodeURIComponent("배포")}`);
     window.history.replaceState(null, "", "/");
   });

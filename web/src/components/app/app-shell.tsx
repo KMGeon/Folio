@@ -18,7 +18,7 @@ import { isSignedOut } from "@/lib/api/client";
 import { useInboxUnread } from "@/lib/api/inbox";
 import { useLoginMethods } from "@/lib/api/auth";
 import { logout as endSession, useMeQuery, type Me } from "@/lib/api/me";
-import { SHARED_SCOPE, briefLimit, useBriefs, useMemoryStats } from "@/lib/api/memory";
+import { QUESTION_MAX, SHARED_SCOPE, briefLimit, useBriefs, useMemoryStats } from "@/lib/api/memory";
 import { HOME_PATH } from "@/lib/auth-routes";
 import { formatNumber, formatRelative } from "@/lib/format";
 import { carryProfile, hasProfileParam } from "@/lib/profile-param";
@@ -478,8 +478,8 @@ function TopBar({
         <ProfilePicker />
       </Suspense>
       <div className="ml-auto flex items-center gap-2">
-        {/* The memory screen has its own search. */}
-        {pathname === "/memories" ? null : <MemorySearch />}
+        {/* The memory screen asks in its own, larger field. */}
+        {pathname === "/memories" ? null : <MemoryAsk />}
         <UnreadPill />
         <ThemeButton />
         <DropdownMenu>
@@ -519,8 +519,8 @@ function TopBar({
   );
 }
 
-/** Looks a word up in the memories, from any screen (from 768px; on a phone the memory screen has it). */
-function MemorySearch() {
+/** Asks the memories a question from any screen (from 768px; on a phone the memory screen has it). */
+function MemoryAsk() {
   const router = useRouter();
   const pathname = usePathname();
   const submit = (e: FormEvent<HTMLFormElement>) => {
@@ -536,8 +536,9 @@ function MemorySearch() {
       <input
         type="search"
         name="q"
-        aria-label="기억 검색"
-        placeholder="기억 검색"
+        aria-label="기억에 물어보기"
+        placeholder="기억에 물어보기"
+        maxLength={QUESTION_MAX}
         className="h-8 w-56 rounded-md bg-raised pr-2 pl-8 text-[13px] text-fg outline-none placeholder:text-fg-faint focus-visible:ring-2 focus-visible:ring-fg lg:w-72"
       />
     </form>

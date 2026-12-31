@@ -84,8 +84,8 @@ class RawLine(Base):
     __table_args__ = (
         UniqueConstraint("account", "session_id", "line_uuid"),
         Index("memory_raw_lines_session", "account", "session_id", "id"),
-        Index("memory_raw_lines_when", func.coalesce(column("ts"), column("received_at"))),  # 줄의 시각으로 하루를 찾는다 (0027)
-        Index(  # 대화 전체의 첫 사용자 줄을 찾는다 (0027)
+        Index("memory_raw_lines_when", func.coalesce(column("ts"), column("received_at"))),  # 줄의 시각으로 하루를 찾는다 (0028)
+        Index(  # 대화 전체의 첫 사용자 줄을 찾는다 (0028)
             "memory_raw_lines_first_said",
             "account",
             "session_id",

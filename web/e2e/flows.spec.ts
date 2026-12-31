@@ -89,44 +89,59 @@ test.describe("홈", () => {
     await page.getByRole("link", { name: /^기억/ }).first().click();
     await expect(page).toHaveURL(/\/memories\?profile=work/);
     await expect(page.getByRole("combobox", { name: "칸" })).toContainText("work");
-    await pick(page, page.getByRole("combobox", { name: "칸" }), "전체 칸");
+    await pick(page, page.getByRole("combobox", { name: "칸" }), "기본 칸");
     await expect(page).not.toHaveURL(/profile=/);
   });
 });
 
 test.describe("기억", () => {
-  test("the kind narrows the list, and a memory opens beside it", async ({ page }) => {
+  test("a picked question is answered with its sources, a source opens, and going back asks nothing again", async ({ page, server }) => {
     await open(page, "/memories");
-    const list = page.getByRole("region", { name: "기억 목록" }).getByRole("listitem");
-    await expect(list).toHaveCount(24);
-    await pick(page, page.getByRole("combobox", { name: "종류" }), "직접 남긴 기억");
-    await expect(page).toHaveURL(/kind=event/);
-    await expect(list).toHaveCount(6);
-    await list.first().getByRole("button").click();
-    await expect(page.getByRole("complementary", { name: "기억 자세히" })).toContainText("기억 899");
+    await expect(page.getByRole("heading", { name: "무엇이 궁금하세요?" })).toBeVisible();
+    await page.getByRole("button", { name: "맥미니는 어떤 모델을 쓰지?" }).click();
+    await expect(page).toHaveURL(/\/memories\?q=/);
+    await expect(page.getByRole("heading", { name: /바로 배포되지 않습니다/ })).toBeVisible();
+    const asked = () => server.sent.filter((s) => s.path === "mem:ask");
+    expect(asked().at(-1)?.body).toEqual({ question: "맥미니는 어떤 모델을 쓰지?" });
+
+    const sources = page.getByRole("list", { name: "근거" }).getByRole("link");
+    await expect(sources).toHaveCount(3);
+    await sources.nth(2).click();
+    await expect(page.getByRole("article", { name: "기억 #899" })).toBeVisible();
+    await page.goBack();
+    await expect(page.getByRole("heading", { name: /바로 배포되지 않습니다/ })).toBeVisible();
+    expect(asked()).toHaveLength(1);
   });
 
-  test("searching by meaning asks for as many as picked", async ({ page, server }) => {
-    await open(page, "/memories?tab=recall");
-    await pick(page, page.getByRole("combobox", { name: "개수" }), "20개");
-    await page.getByLabel("찾을 말").fill("배포");
-    await page.getByRole("button", { name: "찾기" }).click();
-    await expect(page.getByRole("link", { name: "주제 페이지 1" })).toBeVisible();
-    await expect(page.getByRole("list", { name: "근거 노트" })).toContainText("달면 5분 안에 나간다");
-    expect(server.sent.at(-1)?.body).toMatchObject({ query: "배포", top_k: 20 });
+  test("the top bar asks from any screen, in the picked profile", async ({ page, server }) => {
+    await open(page, "/home?profile=work");
+    await page.getByRole("searchbox", { name: "기억에 물어보기" }).fill("내 자동차 번호가 뭐지?");
+    await page.keyboard.press("Enter");
+    await expect(page.getByRole("heading", { name: "기억에 없습니다" })).toBeVisible();
+    await expect(page.getByRole("list", { name: "가까운 주제" }).getByRole("link")).toHaveCount(1);
+    expect(server.sent.at(-1)?.body).toEqual({ question: "내 자동차 번호가 뭐지?", profile: "work" });
   });
 
-  test("a drop-down works from the keyboard alone", async ({ page }) => {
-    await open(page, "/memories");
-    await page.getByRole("combobox", { name: "종류" }).focus();
-    await page.keyboard.press("Enter");
-    await expect(page.getByRole("option", { name: "모든 종류" })).toBeFocused();
-    await page.keyboard.press("ArrowDown");
-    await expect(page.getByRole("option", { name: "뽑은 기억" })).toBeFocused();
-    await page.keyboard.press("Enter");
-    await expect(page.getByRole("combobox", { name: "종류" })).toContainText("뽑은 기억");
-    await expect(page.getByRole("combobox", { name: "종류" })).toBeFocused();
+  test("a failure keeps the question field, so another one can be asked", async ({ page }) => {
+    await open(page, "/memories?q=고장");
+    await expect(page.getByText("답을 만들지 못했습니다")).toBeVisible();
+    await page.getByRole("textbox", { name: "물어볼 것" }).fill("배포는?");
+    await page.getByRole("button", { name: "묻기" }).click();
+    await expect(page.getByRole("list", { name: "근거" })).toBeVisible();
   });
+});
+
+test("a drop-down works from the keyboard alone", async ({ page }) => {
+  await open(page, "/memories");
+  const picker = page.getByRole("combobox", { name: "칸" });
+  await picker.focus();
+  await page.keyboard.press("Enter");
+  await expect(page.getByRole("option", { name: "기본 칸" })).toBeFocused();
+  await page.keyboard.press("ArrowDown");
+  await expect(page.getByRole("option", { name: "personal" })).toBeFocused();
+  await page.keyboard.press("Enter");
+  await expect(picker).toContainText("personal");
+  await expect(picker).toBeFocused();
 });
 
 test("페이지: the filters, the pager and a row lead to the page", async ({ page }) => {

@@ -5,7 +5,7 @@ import { hasKey, inOrder, refuses } from "./ai-parts";
 
 /** The work AI does here, in the order a talk goes through it. `purposes`: what `GET /api/usage` calls it. */
 export const WORKS = [
-  { id: "extract", name: "노트 뽑기", about: "대화에서 남길 사실을 고르고, 하루의 한 일을 정리합니다", purposes: ["extract", "worklog", "standup"] },
+  { id: "extract", name: "노트 뽑기", about: "대화에서 남길 사실을 고르고, 하루의 한 일을 정리합니다", purposes: ["extract", "worklog", "standup", "answer"] },
   { id: "dream", name: "페이지 정리", about: "드림이 노트를 주제별 페이지로 묶습니다", purposes: ["dream"] },
   { id: "embed", name: "검색", about: "물음과 뜻이 비슷한 기억을 찾습니다", purposes: ["embed", "recall_embed"] },
   { id: "rerank", name: "순위 매기기", about: "찾은 기억을 알맞은 차례로 놓습니다", purposes: ["rerank"] },

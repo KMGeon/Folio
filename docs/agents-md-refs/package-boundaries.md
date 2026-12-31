@@ -41,7 +41,7 @@ memory   main.py ──▶ <기능>/router.py ──▶ <기능>/service.py · �
 3. **`server`의 `repo.py`는 자기 기능 테이블만 다룬다**: 다른 기능의 데이터가 필요하면 그 기능의 `service`(또는 `deps`)를 부른다.
 4. **`memory`에는 `repo.py`가 없다**: DB 조회는 `service.py`나 일 이름을 붙인 기능 모듈(`pages/briefs.py`, `admin/stats.py` …)에 둔다. 드림·검색처럼 조회와 계산이 한 트랜잭션에 얽힌 일이 많아 층을 하나 더 두지 않는다.
 5. **`memory`의 폴더와 파일은 서로 물고 물리지 않는다**: 오른쪽 묶음이 왼쪽 묶음만 부른다.
-   `config` · `db` → `providers` → `shared` → `ingest` · `ai` · `admin` · `standup` · `worklog` → `extract` · `pages` · `search` → `privacy` → `worker` · `mcp` → `container` → `main` → `cli`
+   `config` · `db` → `providers` → `shared` → `ingest` · `ai` · `admin` · `standup` · `worklog` → `extract` · `pages` · `search` → `ask` · `privacy` → `worker` · `mcp` → `container` → `main` → `cli`
 
 4·5번과 `memory` router의 직접 조회는 `scripts/check_memory_structure.sh`가 막는다. 함수 안쪽 import와 `TYPE_CHECKING`도 세고 예외 목록은 없다.
 `server`의 router 조회는 아직 자동으로 막지 않는다.

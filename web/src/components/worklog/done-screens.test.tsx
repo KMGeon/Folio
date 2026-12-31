@@ -318,17 +318,17 @@ describe("a screen left open past four in the morning", () => {
 });
 
 describe("the hours over the bars", () => {
-  test("are two apart up to sixteen hours, and four apart in a longer day", async () => {
+  test("are two apart up to fourteen hours, and four apart in a longer day", async () => {
     serve(() => past({ entries: [entry("a", { blocks: [{ start: KST("14:20", "2026-12-30"), end: KST("15:35", "2026-12-30") }, { start: KST("00:40"), end: KST("03:42") }], start: KST("14:20", "2026-12-30"), end: KST("03:42") })] }));
     const { container, unmount } = show("?day=2026-12-30");
     await row(/한 일 a/);
     expect(hours(container)).toBe("14시16시18시20시22시24시02시");
     unmount();
 
-    serve(() => past({ entries: [entry("a", { start: KST("07:40", "2026-12-30"), end: KST("23:10", "2026-12-30") })] }));
+    serve(() => past({ entries: [entry("a", { start: KST("08:10", "2026-12-30"), end: KST("23:10", "2026-12-30") })] }));
     const longer = show("?day=2026-12-30");
     await row(/한 일 a/);
-    expect(hours(longer.container)).toBe("04시08시12시16시20시");
+    expect(hours(longer.container)).toBe("08시12시16시20시");
   });
 });
 

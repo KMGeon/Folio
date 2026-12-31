@@ -1,4 +1,4 @@
-"""한 일의 표와 마이그레이션(0024~0027): 규칙, 원문 보존, 잠금, 색인."""
+"""한 일의 표와 마이그레이션(0025~0028): 규칙, 원문 보존, 잠금, 색인."""
 
 from __future__ import annotations
 
@@ -75,7 +75,7 @@ def test_worklog_is_a_job_kind_and_a_usage_purpose(app):
     with app.db.raw_tx() as conn:
         for kind in ("extract", "dream", "reindex", "redact", "purge", "switch_index", "review", "worklog"):
             conn.execute(job, (kind,))
-        for purpose in ("extract", "dream", "embed", "recall_embed", "rerank", "standup", "check", "worklog"):
+        for purpose in ("extract", "dream", "embed", "recall_embed", "rerank", "standup", "check", "answer", "worklog"):
             conn.execute(usage, (purpose,))
     _refused(app, psycopg.errors.CheckViolation, job, ("diary",))
     _refused(app, psycopg.errors.CheckViolation, usage, ("diary",))
@@ -86,7 +86,7 @@ def test_raw_lines_survive_going_up_down_and_up(fresh_db):
     with psycopg.connect(url) as c:
         ensure_schema(c, "memory")
     cfg = alembic_config(url, "memory")
-    command.upgrade(cfg, "0023")
+    command.upgrade(cfg, "0024")
     with psycopg.connect(url, **connect_args("memory")) as c:
         c.execute(
             "insert into memory_raw_lines (account, profile, agent, tool, repo, session_id, line_uuid, role, text, ts) values "
@@ -94,7 +94,9 @@ def test_raw_lines_survive_going_up_down_and_up(fresh_db):
             "('a','work',null,null,null,'s1','u1','assistant','시각이 없는 줄',null)"
         )
         c.execute("insert into memory_jobs (account, kind) values ('a','extract')")
-        c.execute("insert into memory_usage (account, provider, model, purpose) values ('a','fake','m','extract')")
+        c.execute(
+            "insert into memory_usage (account, provider, model, purpose) values ('a','fake','m','extract'), ('a','fake','m','answer')"
+        )
 
     def lines() -> list[dict]:
         with psycopg.connect(url, **connect_args("memory")) as c:
@@ -115,15 +117,17 @@ def test_raw_lines_survive_going_up_down_and_up(fresh_db):
         c.execute("insert into memory_jobs (account, kind) values ('a','worklog')")
         c.execute("insert into memory_usage (account, provider, model, purpose) values ('a','fake','m','worklog')")
 
-    command.downgrade(cfg, "0023")
+    command.downgrade(cfg, "0024")
     assert lines() == before
     new = "relname like 'memory_worklog%' or relname in ('memory_raw_lines_when', 'memory_raw_lines_first_said')"
     assert names(f"select relname::text from pg_class where {new}") == []
-    assert names("select kind from memory_jobs") == ["extract"] == names("select purpose from memory_usage")
+    assert names("select kind from memory_jobs") == ["extract"]
+    assert names("select purpose from memory_usage order by id") == ["extract", "answer"]
 
     assert migrate(url, "memory")
     assert lines() == before
-    assert names("select kind from memory_jobs") == ["extract"] == names("select purpose from memory_usage")
+    assert names("select kind from memory_jobs") == ["extract"]
+    assert names("select purpose from memory_usage order by id") == ["extract", "answer"]
 
 
 def test_each_step_locks_one_old_table(fresh_db):
@@ -132,7 +136,7 @@ def test_each_step_locks_one_old_table(fresh_db):
     with psycopg.connect(url) as c:
         ensure_schema(c, "memory")
     cfg = alembic_config(url, "memory")
-    command.upgrade(cfg, "0023")
+    command.upgrade(cfg, "0024")
     scripts = ScriptDirectory.from_config(cfg)
     tables = "select tablename::text from pg_tables where schemaname = 'memory'"
     blocking = (
@@ -142,7 +146,7 @@ def test_each_step_locks_one_old_table(fresh_db):
     engine = create_engine(sqlalchemy_url(url), connect_args=connect_args("memory"))
     locked: dict[str, set[str]] = {}
     try:
-        for step in ("0024", "0025", "0026", "0027"):
+        for step in ("0025", "0026", "0027", "0028"):
             with engine.begin() as conn:
                 old = set(conn.scalars(text(tables)))
                 with Operations.context(MigrationContext.configure(conn)):
@@ -150,7 +154,7 @@ def test_each_step_locks_one_old_table(fresh_db):
                 locked[step] = old & set(conn.scalars(text(blocking)))
     finally:
         engine.dispose()
-    assert locked == {"0024": set(), "0025": {"memory_jobs"}, "0026": {"memory_usage"}, "0027": {"memory_raw_lines"}}
+    assert locked == {"0025": set(), "0026": {"memory_jobs"}, "0027": {"memory_usage"}, "0028": {"memory_raw_lines"}}
 
 
 def _plan(app, query) -> str:

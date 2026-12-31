@@ -6,7 +6,18 @@ from collections.abc import Sequence
 from typing import Protocol
 
 from ..base import Usage
-from .schemas import DreamOutput, Extraction, ProfileSeed, ReviewOutput, StandupOutput, WorkDay, WorkPieces, WorkWeek
+from .schemas import (
+    AnswerOutput,
+    DreamOutput,
+    Extraction,
+    ProfileSeed,
+    QuestionsOutput,
+    ReviewOutput,
+    StandupOutput,
+    WorkDay,
+    WorkPieces,
+    WorkWeek,
+)
 
 
 class LLM(Protocol):
@@ -38,3 +49,7 @@ class LLM(Protocol):
     def work_day(self, day: str, pieces: list[dict]) -> tuple[WorkDay, Usage | None]: ...
 
     def work_week(self, week: str, entries: list[dict], todos: list[dict], projects: list[str]) -> tuple[WorkWeek, Usage | None]: ...
+
+    def answer(self, question: str, today: str, memories: list[dict]) -> tuple[AnswerOutput, Usage | None]: ...
+
+    def suggest(self, topics: list[dict]) -> tuple[QuestionsOutput, Usage | None]: ...

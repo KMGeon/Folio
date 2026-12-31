@@ -16,7 +16,7 @@ export const wholeDay = (day: { starts_at: string; ends_at: string }): Range => 
   step: 4 * HOUR,
 });
 
-/** Only the part of a day that holds something, in steps of two hours, or of four past sixteen hours: more names than eight would touch. */
+/** Only the part of a day that holds something, in steps of two hours, or of four past fourteen hours: more names than seven would touch where the font is wide. */
 export function rangeAround(startsAt: string, times: readonly number[]): Range {
   const day = Date.parse(startsAt);
   const cut = (step: number): Range => {
@@ -24,7 +24,7 @@ export function rangeAround(startsAt: string, times: readonly number[]): Range {
     return { from, to: Math.max(from + step, day + Math.ceil((Math.max(...times) - day) / step) * step), step };
   };
   const fine = cut(2 * HOUR);
-  return fine.to - fine.from > 16 * HOUR ? cut(4 * HOUR) : fine;
+  return fine.to - fine.from > 14 * HOUR ? cut(4 * HOUR) : fine;
 }
 
 const share = (at: number, { from, to }: Range) => `${(((at - from) / (to - from)) * 100).toFixed(2)}%`;

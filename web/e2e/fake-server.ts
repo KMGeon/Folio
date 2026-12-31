@@ -5,7 +5,7 @@ import type { LoginMethods } from "@/lib/api/auth";
 import type { DreamBriefsDay, DreamCardsDay, DreamOverview, DreamPageEdit, DreamPagesDay, HeldNotes } from "@/lib/api/dream";
 import type { InboxAgent, InboxAgents, InboxMessage, InboxRelease } from "@/lib/api/inbox";
 import type { Me } from "@/lib/api/me";
-import type { AgentsUsage, AgentUsage, Briefs, Card, Episode, MemoryStats, PageDetail, PageSummary, Standup, Trend, TrendSpan, Usage, WorkEntry, WorklogDay, WorklogWeek } from "@/lib/api/memory";
+import type { AgentsUsage, AgentUsage, Answer, AskSource, Briefs, Card, Episode, MemoryStats, PageDetail, PageSummary, Standup, Trend, TrendSpan, Usage, WorkEntry, WorklogDay, WorklogWeek } from "@/lib/api/memory";
 import type { ApiTokenInfo, JobRun, JobsOverview } from "@/lib/api/types";
 
 /**
@@ -142,13 +142,13 @@ const WORK: Record<string, Work[]> = {
   ],
   "2026-12-23": [{ title: "검색 순서를 바꿨다", repo: "folio", detail: "새 기억이 먼저 나온다.", blocks: [["15:10", "16:57"]], outputs: ["PR #10 병합"] }],
   "2026-12-21": [],
-  // Last week: sixteen hours in one day, and repositories whose names begin alike.
+  // Last week: fourteen hours in one day, the most that has a name every two hours, and repositories whose names begin alike.
   "2026-12-17": [
     { title: "주문 화면을 새로 그렸다", repo: "example_admin_front", detail: "표와 거르기를 한 화면에 모았다.", blocks: [["08:10", "11:40"]], outputs: ["PR #21 병합"] },
     { title: "주문 목록 API를 더했다", repo: "example_admin_back", detail: "한 번에 50개씩 읽는다.", blocks: [["12:30", "16:05"]], outputs: ["PR #22 병합"] },
     { title: "밤마다 도는 집계를 고쳤다", repo: "example_admin_batch", detail: "같은 주문을 두 번 세지 않는다.", blocks: [["17:20", "19:00"]], outputs: ["PR #23 병합"] },
     { title: "서버에 새 주소를 붙였다", repo: "folio", detail: "", blocks: [["20:10", "20:40"]] },
-    { title: "그림을 줄이는 도구를 살폈다", repo: "example-image-tools", detail: "", blocks: [["22:30", "23:50"]] },
+    { title: "그림을 줄이는 도구를 살폈다", repo: "example-image-tools", detail: "", blocks: [["20:50", "21:50"]] },
   ],
 };
 const SAID: Record<string, string> = {
@@ -207,6 +207,20 @@ function workWeek(on: string, readDay: (day: string) => WorklogDay): WorklogWeek
     todos: days.flatMap((d) => d.todos), decisions: days.flatMap((d) => d.decisions), colors: colorsOf(week),
   };
 }
+
+const QUESTIONS = ["배포는 어떻게 되돌리지?", "맥미니는 어떤 모델을 쓰지?", "드림은 언제 돌지?", `주소가 긴 질문 https://example.com/${"long-".repeat(12)}?`];
+const topic = (n: number, title: string): AskSource => ({
+  id: `page:${n}`, source_type: "page", source_id: n, page: `work/page-${n}`, title, profile: "personal", date: ago(26 * HOUR), text: "배포는 태그를 달면 나간다",
+});
+const TOLD: Answer = {
+  profile: "personal",
+  found: true,
+  answer: "아니요, main에 병합해도 바로 배포되지 않습니다. 버전 태그를 단 뒤 서버를 업데이트합니다.",
+  detail: `릴리스 태그와 서버 업데이트는 하기 전에 주인에게 묻습니다. ${LONG}`,
+  sources: [topic(1, "주제 페이지 1"), topic(2, `아주 긴 제목 ${LONG}`), { ...topic(899, ""), id: "episode:899", source_type: "episode", page: null, title: null }],
+  near: [],
+};
+const NOT_FOUND: Answer = { profile: "personal", found: false, answer: "", detail: "", sources: [], near: [topic(3, "주제 페이지 3")] };
 
 const SPAN_DAYS: Record<TrendSpan, number> = { today: 15, "7d": 7, "30d": 30, all: 8 };
 
@@ -541,16 +555,13 @@ export class FakeServer {
           ),
           next_before_id: null,
         };
-      case "POST mem:recall":
-        return {
-          profile: "personal",
-          results: [
-            {
-              id: "page:1", source_type: "page", source_id: 1, text: "배포는 태그를 달면 나간다", page: "work/page-1", title: "주제 페이지 1", episode_kind: null, kept: null, profile: "personal", repo: "folio", agent: null, date: ago(HOUR), age_days: 0, score: 0.91, score_kind: "rerank", similarity: 0.62, keyword_hits: 1, keyword_terms: 2,
-              evidence: [{ id: "episode:899", text: "배포 태그는 v로 시작하고, 달면 5분 안에 나간다", date: ago(3 * HOUR) }],
-            },
-          ].slice(0, Number(body?.top_k)),
-        };
+      case "GET mem:ask/suggestions": return { profile: of("profile") ?? "personal", questions: QUESTIONS };
+      case "POST mem:ask": {
+        const question = String(body?.question);
+        if (question.includes("AI 없음")) return this.refuse(503, "답할 AI가 설정되지 않았습니다. 관리자가 설정 화면에서 회사와 모델을 골라야 합니다");
+        if (question.includes("고장")) return this.refuse(502, "Anthropic: 요청이 거절되었습니다 (HTTP 429)");
+        return { ...(question.includes("자동차") ? NOT_FOUND : TOLD), profile: (body?.profile as string) ?? "personal" };
+      }
       case "GET mem:ai": return this.ai;
       case "PUT mem:ai/setup": {
         const { provider, key, voyage_key } = body as { provider: AiSettings["providers"][number]["id"]; key: string | null; voyage_key: string | null };

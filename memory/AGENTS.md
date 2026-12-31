@@ -15,6 +15,7 @@
 | `extract/` | 세션 원문 → 노트. 앞선 대화를 함께 주는 일도 여기 (언제 뽑을지는 `ingest/lines.py`의 `reserve`) | `service.py` |
 | `search/` | 벡터 + pg_bigm 후보와 등수, RRF + 재정렬, 주입 기준 판정, 색인 다시 만들기, 찾기 한 번에 한 줄 남기기(`recalls.py`, 찾은 말은 적지 않음) | `router.py` `service.py` `candidates.py` `gate.py` `reindex.py` |
 | `pages/` | 주제 페이지 읽기·고정과 브리프 화면·직접 고치기(`service.py`), 브리프, 승인 카드, 드림, 돌아보기, 노트 표시, 나 프로필, 드림 기록 | `router.py` `service.py` `briefs.py` `cards.py` `dream.py` `review.py`(겹치고 어긋난 페이지 돌아보기) `page_edits.py`(본문 고치기 규칙) `changes.py`(드림이 바꾼 것 읽기, `/dream`) `line_diff.py`(바뀐 줄 고르기) `marks.py`(노트 표시·보류 규칙) `profile_lines.py`(규칙) `profile_store.py`(저장) |
+| `ask/` | 기억에 물어보기: 찾기 한 번 + AI 한 번으로 한 문장 답과 근거(`service.py`), 추천 질문(`suggestions.py`, 이 프로세스의 메모리에만). 물은 말과 답은 저장하지 않는다 | `router.py` `service.py` `suggestions.py` |
 | `standup/` | 하루 스탠드업 읽기·만들기·고치기, 시간대별 활동과 추이 | `router.py` `service.py` |
 | `worklog/` | 한 일(`/worklog`): 세션 원문 → 대화별 조각 → 하루 → 주. AI는 무슨 일이었는지만 적고 시각·저장소·PR 번호는 코드가 근거 줄에서 정한다 | `router.py` `service.py`(읽기·만들기 요청·예약) `day.py` `week.py`(작업) `lines.py`(셀 대화 고르기) `pieces.py`(줄 → 조각) `clock.py`(새벽 4시, 걸린 시간) `store.py`(저장·잠금·가리기) |
 | `privacy/` | 가리기·지우기 (**purge는 `privacy/service.py`가 유일한 경로**) | `router.py` `service.py` |
@@ -28,7 +29,7 @@
 
 - DB 조회는 `service.py`나 일 이름을 붙인 기능 모듈(`briefs.py` · `episodes.py` · `stats.py` …)에 둔다. `repo.py`는 만들지 않는다.
 - 기능 폴더끼리도 파일끼리도 서로 물고 물리지 않는다. 오른쪽 묶음이 왼쪽 묶음만 부른다:
-  `config` · `db` → `providers` → `shared` → `ingest` · `ai` · `admin` · `standup` · `worklog` → `extract` · `pages` · `search` → `privacy` → `worker` · `mcp` → `container` → `main` → `cli`
+  `config` · `db` → `providers` → `shared` → `ingest` · `ai` · `admin` · `standup` · `worklog` → `extract` · `pages` · `search` → `ask` · `privacy` → `worker` · `mcp` → `container` → `main` → `cli`
 - 순환이 생기면 함께 쓰는 코드를 왼쪽 폴더(대개 `shared/`)로 내린다. 함수 안쪽 import나 `TYPE_CHECKING`으로 가려도 검사가 센다.
 - 검사: 저장소 루트에서 `./scripts/check_memory_structure.sh` (`make check-boundaries`와 CI에 들어 있다).
 
