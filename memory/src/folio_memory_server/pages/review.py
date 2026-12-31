@@ -13,11 +13,13 @@
 from __future__ import annotations
 
 import logging
+import uuid
 from datetime import UTC, datetime, timedelta
 
 from psycopg.errors import UniqueViolation
-from sqlalchemy import and_, exists, func, insert, or_, select, update
+from sqlalchemy import SQLColumnExpression, and_, exists, func, insert, or_, select, update
 from sqlalchemy.exc import IntegrityError
+from sqlalchemy.orm import Session
 
 from folio_memory_server.db.models import Card, Chunk, Episode, EpisodeMark, Page, PageHistory, Run
 from folio_memory_server.ingest import chunks
@@ -28,6 +30,7 @@ from folio_memory_server.pages.schemas import OWNER_SLUGS
 from folio_memory_server.providers.llm.schemas import PageRef, ReviewOutput
 from folio_memory_server.shared import metering
 from folio_memory_server.shared import queue as jobs
+from folio_memory_server.shared.app import App
 
 NEIGHBORS = 4  # 씨앗과 함께 본문으로 보여 주는 가까운 페이지 수
 NEAR_CHUNKS = 24  # 가까운 페이지를 찾을 때 훑는 조각 수 (한 페이지가 조각 여러 개를 차지할 수 있다)
@@ -36,7 +39,7 @@ DAY = timedelta(days=1)
 log = logging.getLogger(__name__)
 
 
-def _due(account, profile):
+def _due(account: str | SQLColumnExpression[str], profile: str | SQLColumnExpression[str | None]):
     """돌아볼 페이지의 조건: 한 번도 보지 않았거나, 본 뒤에 바뀌었다. 고정한 페이지와 합쳐진 페이지는 뺀다."""
     return and_(
         Page.account == account,
@@ -47,7 +50,7 @@ def _due(account, profile):
     )
 
 
-def _runs_today(account, profile):
+def _runs_today(account: str | SQLColumnExpression[str], profile: str | SQLColumnExpression[str | None]):
     return (
         select(func.count())
         .select_from(Run)
@@ -56,7 +59,7 @@ def _runs_today(account, profile):
     )
 
 
-def enqueue_due(app) -> int:
+def enqueue_due(app: App) -> int:
     """돌아볼 페이지가 있고, 오늘 몫이 남았고, 읽지 않은 노트가 없는 칸에 돌아보기를 건다."""
     limit = app.settings.review_daily_runs
     if not limit or not app.settings.dream_auto_apply:
@@ -76,11 +79,11 @@ def enqueue_due(app) -> int:
     return len(rows)
 
 
-def run(app, account: str, profile: str, job_id: int | None = None) -> dict:
+def run(app: App, account: str, profile: str, job_id: int | None = None) -> dict:
     """씨앗 하나와 그 이웃을 돌아본다. 같은 칸의 드림이나 돌아보기가 도는 중이면 Busy."""
     try:
         with app.db.tx() as s:
-            run_id = s.scalar(insert(Run).values(account=account, profile=profile, kind="review").returning(Run.id))
+            run_id = s.scalars(insert(Run).values(account=account, profile=profile, kind="review").returning(Run.id)).one()
     except IntegrityError as e:
         if isinstance(e.orig, UniqueViolation):
             raise Busy(profile) from None
@@ -89,7 +92,7 @@ def run(app, account: str, profile: str, job_id: int | None = None) -> dict:
         result = _run(app, account, profile, run_id, job_id)
         with app.db.tx() as s:
             left = s.scalar(select(func.count()).select_from(Page).where(_due(account, profile)))
-            room = s.scalar(select(_runs_today(account, profile))) < app.settings.review_daily_runs
+            room = s.scalars(select(_runs_today(account, profile))).one() < app.settings.review_daily_runs
             if left and room and result["pages_seen"]:  # 볼 페이지가 남았고 오늘 몫이 남았으면 바로 이어서
                 jobs.enqueue(s, account, "review", {"profile": profile}, f"review:{account}:{profile}", after_success=True)
             s.execute(
@@ -110,7 +113,7 @@ def run(app, account: str, profile: str, job_id: int | None = None) -> dict:
     return {**result, "run_id": str(run_id), "pages_left": left}
 
 
-def _run(app, account, profile, run_id, job_id) -> dict:
+def _run(app: App, account: str, profile: str, run_id: uuid.UUID, job_id: int | None) -> dict:
     with app.db.tx() as s:
         seed = s.scalar(
             select(Page)
@@ -146,7 +149,7 @@ def _view(p: Page) -> dict:
     return {k: getattr(p, k) for k in keys}
 
 
-def _neighbors(s, seed: Page) -> list[Page]:
+def _neighbors(s: Session, seed: Page) -> list[Page]:
     """씨앗과 가장 가까운 페이지들 (씨앗의 첫 조각과 다른 페이지 조각의 거리). 고정한 페이지는 고칠 수 없으니 뺀다."""
     mine = s.scalar(
         select(Chunk.embedding).where(Chunk.source_type == "page", Chunk.source_id == seed.id).order_by(Chunk.chunk_index).limit(1)
@@ -172,7 +175,7 @@ def _neighbors(s, seed: Page) -> list[Page]:
     return [found[i] for i in ids if i in found]
 
 
-def _fix(app, account, profile, run_id, job_id, out: ReviewOutput, seen: dict) -> int:
+def _fix(app: App, account: str, profile: str, run_id: uuid.UUID, job_id: int | None, out: ReviewOutput, seen: dict) -> int:
     """고칠 줄을 반영한다 (페이지마다 한 번). 새 사실을 더하는 일은 돌아보기가 하지 않는다. 반영한 뒤의 본문과 버전을 seen에 적는다."""
     plans = []
     for fix in out.fixes:
@@ -220,7 +223,7 @@ def _fix(app, account, profile, run_id, job_id, out: ReviewOutput, seen: dict) -
     return changed
 
 
-def _move(app, account, profile, run_id, out: ReviewOutput, seen: dict) -> list[str]:
+def _move(app: App, account: str, profile: str, run_id: uuid.UUID, out: ReviewOutput, seen: dict) -> list[str]:
     """합치기 · 나누기 · 이름 바꾸기를 카드로 남기고 바로 반영한다. 한 페이지는 한 번만 옮긴다. 카드마다의 결과를 돌려준다."""
     used: set[tuple[str, str]] = set()
     made: list[tuple[str, str, str, dict, int]] = []  # kind, title, reason, payload, base_version
@@ -278,7 +281,7 @@ def _move(app, account, profile, run_id, out: ReviewOutput, seen: dict) -> list[
     results: list[str] = []
     for kind, title, reason, payload, base in made:
         with app.db.tx() as s:
-            cid = s.scalar(
+            cid = s.scalars(
                 insert(Card)
                 .values(
                     account=account,
@@ -291,7 +294,7 @@ def _move(app, account, profile, run_id, out: ReviewOutput, seen: dict) -> list[
                     base_version=base,
                 )
                 .returning(Card.id)
-            )
+            ).one()
         try:
             results.append(card_ops.decide(app, account, str(cid), True)["status"])
         except (card_ops.CardError, IntegrityError) as e:  # 모양이 틀렸거나 이름이 겹친다: 다시 해도 같으니 닫는다

@@ -13,6 +13,7 @@ from folio_memory_server.providers.base import InputTooLong, OutputTruncated, Us
 from folio_memory_server.providers.llm.prompting import work_head, work_line
 from folio_memory_server.providers.llm.schemas import WorkPiece
 from folio_memory_server.shared import metering
+from folio_memory_server.shared.app import App
 from folio_memory_server.worklog import clock, store
 
 # 저장하는 글의 한도. 답 모양에는 한도가 없다: 글 하나가 길다고 하루가 통째로 실패하지 않게 여기서 자른다
@@ -50,7 +51,7 @@ def _numbers(text: str) -> set[str]:
 
 
 def in_halves[T, R](
-    app, ask: Callable[[list[T]], tuple[R, Usage | None]], items: list[T], account: str, profile: str, job_id: int | None
+    app: App, ask: Callable[[list[T]], tuple[R, Usage | None]], items: list[T], account: str, profile: str, job_id: int | None
 ) -> list[tuple[list[T], R, Usage | None]]:
     """AI에게 묻고 (보낸 것, 답, 사용량)을 준다. 답이 잘리거나 입력이 길다고 거절되면 반으로 나눠 다시 묻는다.
 
@@ -139,7 +140,7 @@ def sources(found: Iterable[dict[str, Any]]) -> list[dict[str, Any]]:
     return list({(x["tool"], x["agent"]): x for x in found if x["tool"] or x["agent"]}.values())
 
 
-def make(app, lines: list[dict], account: str, profile: str, job_id: int | None) -> list[dict[str, Any]]:
+def make(app: App, lines: list[dict], account: str, profile: str, job_id: int | None) -> list[dict[str, Any]]:
     """줄 묶음 하나에서 조각을 뽑는다."""
     answers = in_halves(app, app.llm.work_pieces, lines, account, profile, job_id)
     return [p for sent, out, _ in answers for x in out.pieces for p in _pieces(x, sent)]

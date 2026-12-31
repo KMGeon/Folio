@@ -23,7 +23,7 @@ def _bigrams(text: str) -> list[str]:
 class FakeEmbedder:
     model = "fake-bigram-1024"
 
-    def embed(self, texts, input_type):
+    def embed(self, texts: list[str], input_type: str):
         out = []
         for text in texts:
             v = [0.0] * DIM
@@ -38,5 +38,5 @@ class FakeEmbedder:
 
 
 class NoopReranker:
-    def rerank(self, query, docs, top_k):
+    def rerank(self, query: str, docs: list[str], top_k: int):
         return None, None

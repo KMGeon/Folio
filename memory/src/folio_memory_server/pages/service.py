@@ -8,6 +8,7 @@ from folio_memory_server.db.models import Episode, EpisodeMark, Page, PageHistor
 from folio_memory_server.pages import briefs, cards, marks, profile_store
 from folio_memory_server.pages.schemas import BRIEF_LIMIT, SHARED
 from folio_memory_server.providers.llm.schemas import PROFILE_LIMIT
+from folio_memory_server.shared.app import App
 
 
 def _scope(profile: str, reads_shared: bool):
@@ -22,7 +23,7 @@ def _visible(lock: str | None, reads_shared: bool, page_profile: str | None) -> 
 
 
 def list_pages(
-    app, account: str, profile: str, reads_shared: bool, *, type: str | None = None, status: str | None = None, repo: str | None = None
+    app: App, account: str, profile: str, reads_shared: bool, *, type: str | None = None, status: str | None = None, repo: str | None = None
 ) -> list[dict]:
     q = (
         select(
@@ -51,7 +52,7 @@ def list_pages(
         return [dict(r) for r in s.execute(q).mappings()]
 
 
-def history(app, account: str, lock: str | None, reads_shared: bool, page_id: int, version: int | None = None) -> dict | None:
+def history(app: App, account: str, lock: str | None, reads_shared: bool, page_id: int, version: int | None = None) -> dict | None:
     """페이지와 그 판들 (version을 주면 그 판만). 없거나 볼 수 없는 페이지면 None."""
     H = PageHistory
     with app.db.tx() as s:
@@ -68,7 +69,7 @@ def history(app, account: str, lock: str | None, reads_shared: bool, page_id: in
         return {"page": to_dict(page), "history": [dict(r) for r in s.execute(q).mappings()]}
 
 
-def pin(app, account: str, page_id: int, pinned: bool) -> int | None:
+def pin(app: App, account: str, page_id: int, pinned: bool) -> int | None:
     """고정하거나 푼다. 없는 페이지면 None. 풀면 고정해 둔 동안 넣지 못한 노트를 다음 드림이 다시 읽게 한다."""
     with app.db.tx() as s:
         pid = s.scalar(update(Page).where(Page.id == page_id, Page.account == account).values(pinned=pinned).returning(Page.id))
@@ -77,7 +78,7 @@ def pin(app, account: str, page_id: int, pinned: bool) -> int | None:
         return pid
 
 
-def get(app, account: str, profile: str, reads_shared: bool, type: str, slug: str) -> dict | None:
+def get(app: App, account: str, profile: str, reads_shared: bool, type: str, slug: str) -> dict | None:
     """페이지 하나와 최근 변경 10개, 근거 노트 20개. 자기 profile의 것이 공용보다 먼저다. 없으면 None."""
     with app.db.tx() as s:
         page = s.scalar(
@@ -107,7 +108,7 @@ def get(app, account: str, profile: str, reads_shared: bool, type: str, slug: st
 # ── 브리프 ──
 
 
-def brief_overview(app, account: str, *, with_body: bool) -> list[dict]:
+def brief_overview(app: App, account: str, *, with_body: bool) -> list[dict]:
     """브리프 화면의 칸 전부: 공용 + 에이전트 칸 (없는 칸은 빈 본문, 0판). with_body가 아니면 본문을 비운다.
 
     limit: 칸마다 쓸 수 있는 글자 수. 나 프로필이 시작된 공용 칸은 PROFILE_LIMIT이다."""
@@ -132,7 +133,7 @@ def brief_overview(app, account: str, *, with_body: bool) -> list[dict]:
     return out
 
 
-def write_brief(app, account: str, scope: str, body: str, *, agent: str | None, base_version: int | None) -> dict:
+def write_brief(app: App, account: str, scope: str, body: str, *, agent: str | None, base_version: int | None) -> dict:
     """칸 하나를 직접 고친다: 카드 한 장으로 남기고 바로 반영한다. 반영되지 않은 카드는 남기지 않는다.
 
     반영할 수 없으면 cards.CardError가 그대로 올라간다."""

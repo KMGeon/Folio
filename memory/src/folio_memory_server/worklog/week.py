@@ -6,10 +6,11 @@ from collections import Counter
 from datetime import date
 from typing import Any
 
+from folio_memory_server.shared.app import App
 from folio_memory_server.worklog import clock, pieces, store
 
 
-def run(app, account: str, profile: str, week: date, job_id: int | None = None) -> dict[str, int]:
+def run(app: App, account: str, profile: str, week: date, job_id: int | None = None) -> dict[str, int]:
     """하루들이 그대로면 AI를 부르지 않는다. 만드는 사이에 하루가 바뀌면 처음부터 다시 한다."""
     for _ in range(store.TRIES):
         with app.db.tx() as s:
@@ -25,7 +26,7 @@ def run(app, account: str, profile: str, week: date, job_id: int | None = None) 
 
 
 def _compose(
-    app, account: str, profile: str, week: date, days: dict[date, dict[str, Any]], job_id: int | None
+    app: App, account: str, profile: str, week: date, days: dict[date, dict[str, Any]], job_id: int | None
 ) -> tuple[dict[str, Any], str | None]:
     """하루들 → (주의 본문, 쓴 모델). 한 일이 없으면 AI를 부르지 않고 빈 주로 끝낸다."""
     done = [(day.isoformat(), e) for day, body in days.items() for e in body["entries"]]

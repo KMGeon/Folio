@@ -7,7 +7,7 @@
 
 from __future__ import annotations
 
-from collections.abc import Callable
+from collections.abc import Callable, Iterable
 from typing import Any
 
 from sqlalchemy import delete, func, or_, select, text, update
@@ -30,11 +30,13 @@ from folio_memory_server.db.models import (
     Standup,
     Worklog,
 )
+from folio_memory_server.db.pool import affected
 from folio_memory_server.ingest import chunks
 from folio_memory_server.pages import briefs, profile_lines, profile_store
 from folio_memory_server.pages.schemas import BRIEF_LIMIT, SHARED
 from folio_memory_server.providers.llm.schemas import MAX_CURRENT
 from folio_memory_server.shared import metering
+from folio_memory_server.shared.app import App
 from folio_memory_server.shared.mask import MASK
 from folio_memory_server.worklog import store as worklogs
 
@@ -67,7 +69,7 @@ def _mask_json(value: Any, mask: Callable[[str], str]) -> Any:
     return value
 
 
-def _mask_rows(s: Session, rows, columns: dict[str, int | None], mask: Callable[[str], str]) -> None:
+def _mask_rows(s: Session, rows: Iterable[Any], columns: dict[str, int | None], mask: Callable[[str], str]) -> None:
     """행마다 문구가 든 칸만 고친다. columns: 칸 이름 → 글자 수 한도 (없으면 None)."""
     for row in rows:
         for name, limit in columns.items():
@@ -138,7 +140,7 @@ def _mask_profile(s: Session, e: Episode, mask: Callable[[str], str] | None) -> 
         now.body = profile_lines.render(lines)
 
 
-def redact_episode(app, account: str, episode_id: int, phrases: list[str], reason: str) -> dict:
+def redact_episode(app: App, account: str, episode_id: int, phrases: list[str], reason: str) -> dict:
     """문구를 주면 이 노트에서 옮겨 간 글에서 모두 가린다. 안 주면 노트와 이 노트를 근거로 둔 프로필 줄만 통째로 가리고,
     노트가 나온 대화의 한 일은 비운 뒤 그 노트의 근거 줄을 빼고 다시 만든다."""
     phrases = sorted({p for p in phrases if p}, key=len, reverse=True)  # 긴 것부터: 짧은 문구가 긴 문구를 쪼개지 않게
@@ -220,11 +222,11 @@ def redact_episode(app, account: str, episode_id: int, phrases: list[str], reaso
     return {"episode": episode_id, "pages": [p.id for p in pages]}
 
 
-def purge_profile(app, account: str, profile: str) -> dict:
+def purge_profile(app: App, account: str, profile: str) -> dict:
     """계정·프로필 통째 지우기. 덧붙이기만 가드를 folio.purge 로만 연다. personal이면 거기서 나온 나 프로필도 지운다."""
 
-    def gone(s, model) -> int:
-        return s.execute(delete(model).where(model.account == account, model.profile == profile)).rowcount
+    def gone(s: Session, model: type[Chunk | Page | Episode | RawLine | SessionExtract | Recall | Worklog]) -> int:
+        return affected(s.execute(delete(model).where(model.account == account, model.profile == profile)))
 
     with app.db.tx() as s:
         s.execute(text("set local folio.purge = 'on'"))

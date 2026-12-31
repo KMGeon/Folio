@@ -6,13 +6,15 @@ import logging
 import math
 import re
 import time
-from collections.abc import Iterable, Sequence
+from collections.abc import Iterable, Mapping, Sequence
 from concurrent.futures import ThreadPoolExecutor
 from datetime import UTC, datetime
+from typing import Any
 
 from pgvector.sqlalchemy import VECTOR
-from sqlalchemy import BigInteger, ColumnElement, RowMapping, and_, any_, exists, func, literal, or_, select, text
+from sqlalchemy import BigInteger, ColumnElement, RowMapping, SQLColumnExpression, and_, any_, exists, func, literal, or_, select, text
 from sqlalchemy.dialects.postgresql import ARRAY, distinct_on
+from sqlalchemy.orm import Session
 
 from folio_memory_server.ai import status as ai_status
 from folio_memory_server.db.models import EMBED_DIM, Chunk, Episode, EpisodeMark, Page
@@ -22,6 +24,7 @@ from folio_memory_server.search import candidates
 from folio_memory_server.search.candidates import Placed, Source
 from folio_memory_server.search.gate import passes, question_of, word_hits
 from folio_memory_server.shared import metering
+from folio_memory_server.shared.app import App
 
 log = logging.getLogger(__name__)
 
@@ -72,7 +75,7 @@ def _visible(
     return vis
 
 
-def _one_of(column, ids: Iterable[int]) -> ColumnElement[bool]:
+def _one_of(column: SQLColumnExpression[Any], ids: Iterable[int]) -> ColumnElement[bool]:
     """column 이 ids 가운데 하나다. 번호들을 배열 값 하나로 넘긴다.
 
     번호마다 값 자리를 만드는 IN 은 목록 길이마다 문장의 글이 달라진다. 후보 조각 수백 개의 번호를 넘길 때는 그만큼 보내고 읽는 데 시간이 든다.
@@ -80,7 +83,7 @@ def _one_of(column, ids: Iterable[int]) -> ColumnElement[bool]:
     return column == any_(literal(list(ids), ARRAY(BigInteger)))
 
 
-def _used_pages(s, episode_ids: list[int]) -> dict[int, set[int]]:
+def _used_pages(s: Session, episode_ids: list[int]) -> dict[int, set[int]]:
     """노트 → 그 노트를 담은 페이지(합쳐진 페이지는 합친 쪽으로 따라간다)."""
     if not episode_ids:
         return {}
@@ -99,7 +102,7 @@ def _used_pages(s, episode_ids: list[int]) -> dict[int, set[int]]:
     return out
 
 
-def _shown_pages(s, pages: Iterable[int], page_vis: Sequence[ColumnElement[bool]]) -> set[int]:
+def _shown_pages(s: Session, pages: Iterable[int], page_vis: Sequence[ColumnElement[bool]]) -> set[int]:
     """그 가운데 보이는 페이지: 보이는 범위(profile·종류) 안에 조각이 있는 것."""
     want = sorted(set(pages))
     if not want:
@@ -119,7 +122,9 @@ def _sources(rows: Iterable[RowMapping], lift: dict[int, set[int]], shown: set[i
     return out
 
 
-def _page_chunks(s, pages: set[int], page_vis: Sequence[ColumnElement[bool]], qvec, query: str) -> dict[int, dict]:
+def _page_chunks(
+    s: Session, pages: set[int], page_vis: Sequence[ColumnElement[bool]], qvec: list[float] | None, query: str
+) -> dict[int, dict]:
     """페이지 → 그 페이지에서 질문에 가장 가까운 조각. 노트가 올려 준 페이지는 이 조각의 글로 결과에 나온다."""
     if not pages:
         return {}
@@ -149,13 +154,13 @@ def _fused(lists: Iterable[tuple[float, list[Placed]]]) -> tuple[dict[int, float
     return rrf, spot
 
 
-def _worded(app, vis: Sequence[ColumnElement[bool]], terms: list[str], query: str) -> list[RowMapping]:
+def _worded(app: App, vis: Sequence[ColumnElement[bool]], terms: list[str], query: str) -> list[RowMapping]:
     with app.db.tx() as s:
         s.execute(text("set local plan_cache_mode = force_custom_plan"))  # 낱말마다 LIKE 선택도가 달라 일반 계획이 맞지 않는다
         return candidates.worded(s, vis, terms, query)
 
 
-def _details(s, ids):
+def _details(s: Session, ids: Iterable[int]):
     C, M = Chunk, EpisodeMark
     kept = exists().where(C.source_type == "episode", M.episode_id == C.source_id, M.outcome == "kept")
     return (
@@ -186,7 +191,7 @@ def _details(s, ids):
     )
 
 
-def _rerank_text(r) -> str:
+def _rerank_text(r: Mapping[Any, Any]) -> str:
     """리랭커에 줄 글: 페이지 조각에, 그 페이지를 찾게 한 노트 글을 덧붙인다."""
     return f"{r['text']}\n\n{r['note']}" if r.get("note") else r["text"]
 
@@ -221,7 +226,7 @@ def _closeness(vec_rows: list) -> dict[int, float]:
     return {r["id"]: 1 - float(r["d"]) for r in vec_rows if not math.isnan(r["d"])}
 
 
-def _shape(r, now: datetime, evidence: list[dict] | None = None, *, score_kind: str, similarity: float | None) -> dict:
+def _shape(r: Mapping[Any, Any], now: datetime, evidence: list[dict] | None = None, *, score_kind: str, similarity: float | None) -> dict:
     """응답에 싣는 결과 하나. score_kind부터 keyword_terms까지는 score가 무엇으로 만든 값인지와 주입 판정의 근거다.
 
     맞은 낱말 수(keyword_hits · keyword_terms)는 검색이 센 뒤에 채운다: 질문과 견줄 낱말이 없는 관련 기억에서는 0이다.
@@ -250,7 +255,7 @@ def _shape(r, now: datetime, evidence: list[dict] | None = None, *, score_kind: 
     }
 
 
-def _rerank(app, query: str, head: list[dict]) -> tuple[list[tuple[int, float]] | None, Usage | None]:
+def _rerank(app: App, query: str, head: list[dict]) -> tuple[list[tuple[int, float]] | None, Usage | None]:
     """재정렬 모델의 순서. 실패하면 까닭을 남기고 None: 검색은 원래 순위로 답한다."""
     try:
         return app.reranker.rerank(query, [_rerank_text(h) for h in head], len(head))
@@ -263,7 +268,7 @@ def _rerank(app, query: str, head: list[dict]) -> tuple[list[tuple[int, float]] 
 
 
 def search(
-    app,
+    app: App,
     *,
     account: str,
     profiles: list[str],
@@ -394,7 +399,7 @@ def search(
     out_trace = None
     if trace:
 
-        def dedup(placed):
+        def dedup(placed: list[Placed]):
             return list(dict.fromkeys((p.row["source_type"], p.row["source_id"]) for p in placed))
 
         out_trace = {
@@ -415,7 +420,7 @@ def search(
     }
 
 
-def page_id(app, account: str, profile: str, include_shared: bool, type: str, slug: str) -> int | None:
+def page_id(app: App, account: str, profile: str, include_shared: bool, type: str, slug: str) -> int | None:
     """type+slug로 가리킨 페이지. 자기 profile의 것이 공용보다 먼저다."""
     scope = Page.profile == profile
     if include_shared:
@@ -430,7 +435,7 @@ def page_id(app, account: str, profile: str, include_shared: bool, type: str, sl
 
 
 def related(
-    app,
+    app: App,
     *,
     account: str,
     profiles: list[str],

@@ -65,6 +65,7 @@ class Folio:
     def __init__(self):
         self.calls, self.fail = [], False
         self.refuse, self.before_refusal = None, lambda: None  # an agent name the token may not use
+        self.hits = [HIT]
 
     def __call__(self, client, method, path, body=None, query=None, timeout=None):
         if self.fail:
@@ -76,7 +77,7 @@ class Folio:
         if path.endswith("/brief"):
             return {"shared": "한국어로 답한다", "agent": "home-server", "agent_body": ""}
         if path.endswith("/recall"):
-            return {"results": [HIT]}
+            return {"results": list(self.hits)}
         if path.endswith("/lines"):
             return {"inserted": len(body["lines"]), "duplicates": 0, "profile": "personal"}
         return {"result": {"content": [{"type": "text", "text": "찾은 기억"}]}}
@@ -121,6 +122,15 @@ def test_question_gets_memory_once_per_session(env):
     assert _recall(ctx) is None  # Hermes replays the first injection with the history
     config = folio.calls[0][2]
     assert (config.url, config.api_key) == ("https://folio.example.com/memory", "test-token")
+
+
+def test_updated_page_is_reinjected_in_open_session(env):
+    ctx, folio = env
+    assert HIT["text"] in _recall(ctx)["context"]
+    assert _recall(ctx) is None
+    folio.hits = [{**HIT, "text": "배포는 화요일 오전에 한다", "date": "2026-12-21T00:00:00+00:00"}]
+    assert "화요일 오전" in _recall(ctx)["context"]
+    assert _recall(ctx) is None
 
 
 @pytest.mark.parametrize("name", ["research-bot", None])

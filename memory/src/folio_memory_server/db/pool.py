@@ -8,11 +8,12 @@ from __future__ import annotations
 
 from collections.abc import Iterator
 from contextlib import contextmanager
+from typing import Any
 
 import psycopg
 from pgvector.psycopg import register_vector
 from psycopg.rows import dict_row, tuple_row
-from sqlalchemy import create_engine
+from sqlalchemy import CursorResult, Result, create_engine
 from sqlalchemy.orm import Session, sessionmaker
 
 
@@ -37,6 +38,12 @@ def sqlalchemy_url(url: str) -> str:
         if url.startswith(prefix):
             return "postgresql+psycopg://" + url[len(prefix) :]
     return url
+
+
+def affected(result: Result[Any]) -> int:
+    """INSERT·UPDATE·DELETE가 바꾼 줄 수. Session.execute의 타입은 Result지만 이런 문장의 결과는 늘 CursorResult다."""
+    assert isinstance(result, CursorResult)
+    return result.rowcount
 
 
 class Database:

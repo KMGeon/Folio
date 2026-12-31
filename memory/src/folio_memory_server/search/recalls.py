@@ -8,11 +8,12 @@ from sqlalchemy import insert
 from sqlalchemy.exc import SQLAlchemyError
 
 from folio_memory_server.db.models import Recall
+from folio_memory_server.shared.app import App
 
 log = logging.getLogger(__name__)
 
 
-def record(app, *, account: str, profile: str, agent: str | None, tool: str | None, auto: bool, hits: int, took_ms: float) -> None:
+def record(app: App, *, account: str, profile: str, agent: str | None, tool: str | None, auto: bool, hits: int, took_ms: float) -> None:
     """찾은 뒤에 한 줄을 남긴다. 남기지 못해도 찾기는 그대로 답한다."""
     row = dict(account=account, profile=profile, agent=agent, tool=tool, auto=auto, hits=hits, took_ms=round(took_ms))
     try:

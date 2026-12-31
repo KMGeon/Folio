@@ -4,8 +4,12 @@ target-version = "py312"
 extend-exclude = ["integrations/*/lib", "web"]
 
 [lint]
-select = ["E", "F", "I", "B", "UP"]
+select = ["E", "F", "I", "B", "UP", "ANN001"]
 ignore = ["E501", "B008"]
+
+# 인자에 타입이 없으면 pyright가 그 함수 안을 보지 못한다. 지금은 다 채운 memory/src에만 건다
+[lint.per-file-ignores]
+"!memory/src/**" = ["ANN001"]
 
 [lint.isort]
 known-first-party = ["folio_memory", "folio_memory_server", "folio_server"]

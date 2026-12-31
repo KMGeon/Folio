@@ -18,7 +18,7 @@ class VoyageEmbedder:
         self._key = api_key
         self._http = client or connect(20.0)
 
-    def embed(self, texts, input_type):
+    def embed(self, texts: list[str], input_type: str):
         started = time.perf_counter()
         out: list[list[float]] = []
         tokens = 0
@@ -52,7 +52,7 @@ class VoyageReranker:
         self._timeout = timeout
         self._http = client or connect(20.0)
 
-    def rerank(self, query, docs, top_k):
+    def rerank(self, query: str, docs: list[str], top_k: int):
         if not docs:
             return [], None
         started = time.perf_counter()
