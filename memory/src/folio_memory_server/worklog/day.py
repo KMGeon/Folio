@@ -10,10 +10,11 @@ from zoneinfo import ZoneInfo
 from folio_memory_server.providers.base import Usage
 from folio_memory_server.providers.llm.prompting import work_piece
 from folio_memory_server.providers.llm.schemas import WorkDay, WorkMerge
+from folio_memory_server.shared.app import App
 from folio_memory_server.worklog import clock, lines, pieces, store
 
 
-def run(app, account: str, profile: str, day: date, job_id: int | None = None) -> dict[str, int]:
+def run(app: App, account: str, profile: str, day: date, job_id: int | None = None) -> dict[str, int]:
     """할 일이 없으면 AI를 부르지 않는다. 만드는 사이에 읽은 것이 바뀌면 처음부터 다시 한다 (저장한 대화는 다시 읽지 않는다)."""
     zone = ZoneInfo(app.settings.timezone)
     read = 0
@@ -39,7 +40,7 @@ def _count(body: dict[str, Any] | None) -> int:
     return len(body["entries"]) if body else 0
 
 
-def _read(app, account: str, profile: str, day: date, zone: ZoneInfo, sessions: list[str], job_id: int | None) -> int:
+def _read(app: App, account: str, profile: str, day: date, zone: ZoneInfo, sessions: list[str], job_id: int | None) -> int:
     """대화를 끝까지 읽을 때마다 그 조각을 저장한다. 도중에 멈춰도 읽은 대화는 다시 보내지 않는다. 저장한 대화 수를 준다.
 
     AI는 함께 받은 다른 대화의 글을 어느 조각에든 적을 수 있다. 그래서 그 답이 본 줄이 하나라도 그사이 가려졌으면 모두 버린다."""
@@ -64,7 +65,7 @@ def _read(app, account: str, profile: str, day: date, zone: ZoneInfo, sessions: 
     return saved
 
 
-def _merge(app, account: str, profile: str, day: date, zone: ZoneInfo, job_id: int | None) -> dict[str, Any] | None:
+def _merge(app: App, account: str, profile: str, day: date, zone: ZoneInfo, job_id: int | None) -> dict[str, Any] | None:
     """저장한 조각을 합쳐 하루를 쓴다. 그사이 조각이 바뀌었거나 행이 없어졌으면 None."""
     with app.db.tx() as s:
         w = store.row(s, account, profile, "day", day)
@@ -95,7 +96,7 @@ def _fit(asked: list[dict[str, Any]], budget: int) -> list[dict[str, Any]]:
 
 
 def _compose(
-    app, account: str, profile: str, day: date, zone: ZoneInfo, stored: list[dict[str, Any]], job_id: int | None
+    app: App, account: str, profile: str, day: date, zone: ZoneInfo, stored: list[dict[str, Any]], job_id: int | None
 ) -> tuple[dict[str, Any], str | None]:
     """조각 → (하루의 본문, 쓴 모델). 조각이 없으면 AI를 부르지 않고 빈 하루로 끝낸다."""
     by_id = dict(enumerate(sorted(stored, key=lambda p: store.load_blocks(p)[0]), 1))

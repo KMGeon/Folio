@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from collections.abc import Iterable
 from datetime import date, datetime, time, timedelta
 from typing import Any
 from zoneinfo import ZoneInfo
@@ -11,6 +12,7 @@ from sqlalchemy.orm import Session
 
 from folio_memory_server.db.models import Episode, EpisodeMark, Job, RawLine, Recall, UsageRow
 from folio_memory_server.providers.prices import PRICES
+from folio_memory_server.shared.app import App
 
 TOP_REPOS = 8
 PER = 1_000_000  # 단가는 100만 토큰에 붙는다
@@ -38,7 +40,7 @@ def _day(zone: ZoneInfo, at: Any) -> ColumnElement[str]:
     return func.to_char(func.timezone(zone.key, at), "YYYY-MM-DD")
 
 
-def usage(app, account: str, days: int, lock: str | None = None) -> dict:
+def usage(app: App, account: str, days: int, lock: str | None = None) -> dict:
     """날짜·모델·쓰임별 AI 사용량과 비용, 작업 상태별 개수. lock: 잠긴 키의 profile."""
     U = UsageRow
     zone = ZoneInfo(app.settings.timezone)
@@ -123,7 +125,7 @@ class _Table:
     def of(self, agent: str | None) -> dict:
         return self._rows.setdefault(agent, _blank(agent, len(self._at)))
 
-    def put_days(self, key: str, rows) -> None:
+    def put_days(self, key: str, rows: Iterable[Any]) -> None:
         for agent, day, n in rows:
             self.of(agent)[key][self._at[day]] += n
 
@@ -145,12 +147,12 @@ def _days_from(s: Session, zone: ZoneInfo, start: datetime, firsts: list[Any]) -
     return days, datetime.combine(first, time.min, zone)
 
 
-def agents(app, account: str, days: int, lock: str | None = None) -> dict:
+def agents(app: App, account: str, days: int, lock: str | None = None) -> dict:
     """에이전트마다: 찾기, 남긴 기억과 그 행방, 대화, 일하는 시간, 저장소. lock: 잠긴 키의 profile."""
     zone = ZoneInfo(app.settings.timezone)
     end = datetime.combine(datetime.now(zone).date() + timedelta(days=1), time.min, zone)
 
-    def scope(model) -> list[Any]:
+    def scope(model: type[Episode] | type[Recall] | type[RawLine]) -> list[Any]:
         return [model.account == account] + ([model.profile == lock] if lock else [])
 
     # 옮겨 온 기억(legacy)은 그 에이전트가 한 일이 아니다
@@ -199,6 +201,7 @@ def agents(app, account: str, days: int, lock: str | None = None) -> dict:
         for model, where in ((Recall, found), (Episode, notes)):
             named = select(model.agent, model.tool, n).where(*where, model.tool.is_not(None)).group_by(model.agent, model.tool)
             for agent, tool, count in s.execute(named):
+                assert tool is not None  # 위의 조건이 빈 값을 거른다
                 mine = tools.setdefault(agent, {})
                 mine[tool] = mine.get(tool, 0) + count
         for agent, mine in tools.items():

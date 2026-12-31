@@ -9,11 +9,12 @@ from sqlalchemy.orm import Session
 from folio_memory_server.config import Settings
 from folio_memory_server.db.models import Job, RawLine, SessionExtract
 from folio_memory_server.shared import queue as jobs
+from folio_memory_server.shared.app import App
 
 LONG_CHARS = 40000  # 주고받은 횟수가 모자라도 안 뽑은 글이 이만큼 쌓이면 뽑는다
 
 
-def add_lines(app, account: str, session_id: str, rows: list[dict], flush: bool = False) -> int:
+def add_lines(app: App, account: str, session_id: str, rows: list[dict], flush: bool = False) -> int:
     """줄을 쓰고 추출을 예약한다. 새로 들어간 줄 수를 돌려준다."""
     with app.db.tx() as s:
         n = 0

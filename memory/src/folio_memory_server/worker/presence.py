@@ -12,13 +12,14 @@ from sqlalchemy import delete, func
 from sqlalchemy.dialects.postgresql import insert
 
 from folio_memory_server.db.models import WorkerSignal
+from folio_memory_server.shared.app import App
 
 log = logging.getLogger("folio_memory.worker")
 EVERY_SECONDS = 30.0
 FORGET_AFTER = timedelta(days=1)  # 작업자는 뜰 때마다 이름이 바뀐다. 지난 이름은 이만큼 두었다 지운다
 
 
-def sign(app, worker_id: str) -> None:
+def sign(app: App, worker_id: str) -> None:
     with app.db.tx() as s:
         s.execute(
             insert(WorkerSignal)
@@ -29,7 +30,7 @@ def sign(app, worker_id: str) -> None:
 
 
 @contextmanager
-def signalling(app, worker_id: str) -> Iterator[None]:
+def signalling(app: App, worker_id: str) -> Iterator[None]:
     stop = threading.Event()
 
     def beat() -> None:

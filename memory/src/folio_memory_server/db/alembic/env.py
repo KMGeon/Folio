@@ -8,6 +8,7 @@ from __future__ import annotations
 
 from alembic import context
 from sqlalchemy import engine_from_config, pool
+from sqlalchemy.schema import SchemaItem
 
 from folio_memory_server.db.models import Base, compare_type
 from folio_memory_server.db.pool import connect_args
@@ -20,7 +21,7 @@ schema = config.attributes.get("schema")
 IGNORED_TABLES = {"alembic_version"}
 
 
-def include_object(obj, name, type_, reflected, compare_to):
+def include_object(obj: SchemaItem, name: str | None, type_: str, reflected: bool, compare_to: SchemaItem | None):
     return not (type_ == "table" and name in IGNORED_TABLES)
 
 

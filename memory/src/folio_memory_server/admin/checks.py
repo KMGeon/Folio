@@ -17,6 +17,7 @@ from sqlalchemy.orm import Session, aliased
 from folio_memory_server.config import Settings
 from folio_memory_server.db.models import Job, WorkerSignal
 from folio_memory_server.providers.http import Reason
+from folio_memory_server.shared.app import App
 
 SILENT_AFTER = timedelta(minutes=3)  # 신호는 30초마다 온다 (worker/presence.py). 몇 번 빠지는 것은 봐준다
 LATE_AFTER = timedelta(minutes=15)
@@ -78,7 +79,7 @@ def _ends(s: Session) -> dict[str, _Ends]:
     return {kind: _Ends(at) for kind, at in done.items()} | ends
 
 
-def _ai(s: Session, app, ends: dict[str, _Ends]) -> dict[str, Any]:
+def _ai(s: Session, app: App, ends: dict[str, _Ends]) -> dict[str, Any]:
     """AI 연결. 마지막으로 끝난 일이 AI의 거절로 실패했으면 거절당하고 있는 것이다. 그 뒤에 된 일이 있으면 AI는 답하고 있다."""
     out: dict[str, Any] = {"state": "ok", "llm": app.can_think, "embed": app.can_embed, "reason": None, "since": None}
     if not (app.can_think and app.can_embed):
@@ -125,7 +126,7 @@ def _state(kind: str, q: _Queue, e: _Ends, now: datetime, worker_ok: bool, ai: s
     return ("ok" if e.done_at else "never"), None
 
 
-def checks(app) -> dict[str, Any]:
+def checks(app: App) -> dict[str, Any]:
     cfg: Settings = app.settings
     with app.db.tx() as s:
         now, seen_at, size = s.execute(

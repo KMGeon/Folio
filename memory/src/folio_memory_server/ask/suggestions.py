@@ -18,6 +18,7 @@ from folio_memory_server.ai import status as ai_status
 from folio_memory_server.db.models import Episode
 from folio_memory_server.pages import service as pages
 from folio_memory_server.shared import metering
+from folio_memory_server.shared.app import App
 
 log = logging.getLogger(__name__)
 clock = time.monotonic
@@ -40,12 +41,12 @@ class Kept:
 KEPT: defaultdict[tuple[str, str, bool], Kept] = defaultdict(Kept)
 
 
-def _last_redaction(app, account: str) -> datetime | None:
+def _last_redaction(app: App, account: str) -> datetime | None:
     with app.db.tx() as s:
         return s.scalar(select(func.max(Episode.redacted_at)).where(Episode.account == account))
 
 
-def questions(app, *, account: str, profile: str, reads_shared: bool) -> list[str]:
+def questions(app: App, *, account: str, profile: str, reads_shared: bool) -> list[str]:
     if not app.can_think:
         return []
     kept = KEPT[(account, profile, reads_shared)]

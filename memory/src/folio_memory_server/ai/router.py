@@ -2,6 +2,9 @@
 
 from __future__ import annotations
 
+from collections.abc import Callable
+from typing import Any
+
 from fastapi import APIRouter, Depends, HTTPException
 
 from folio_memory_server.ai import service
@@ -15,7 +18,7 @@ from folio_memory_server.shared.state import A
 router = APIRouter(prefix="/api/memory/ai")
 
 
-def _do(f, *args):
+def _do(f: Callable[..., Any], *args):
     try:
         return f(A(), *args)
     except service.Refused as e:

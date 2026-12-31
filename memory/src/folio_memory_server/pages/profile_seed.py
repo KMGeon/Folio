@@ -21,6 +21,7 @@ from folio_memory_server.pages.schemas import SHARED
 from folio_memory_server.providers.base import OutputTruncated
 from folio_memory_server.providers.llm.schemas import PROFILE_LIMIT, PROFILE_LINE_MAX, ProfileSeed
 from folio_memory_server.shared import metering
+from folio_memory_server.shared.app import App
 
 
 class SeedError(RuntimeError):
@@ -46,7 +47,7 @@ class Plan(BaseModel):
     report: Report
 
 
-def preview(app, account: str) -> Plan:
+def preview(app: App, account: str) -> Plan:
     """모델에 물어 계획을 만든다. 아무것도 쓰지 않는다."""
     with app.db.tx() as s:
         brief, page = _read(s, account)
@@ -59,7 +60,7 @@ def preview(app, account: str) -> Plan:
     return Plan(account=account, source=_fingerprint(brief, page), seed=seed, report=_place(seed, brief, page)[1])
 
 
-def apply(app, account: str, plan: Plan) -> None:
+def apply(app: App, account: str, plan: Plan) -> None:
     """미리 본 것을 그대로 쓴다. 모델을 부르지 않는다."""
     if plan.account != account:
         raise SeedError(f"계정 {account}: 이 계획은 계정 {plan.account}의 것입니다")
@@ -128,7 +129,7 @@ def _numbered(brief: Brief | None, page: Page | None) -> tuple[dict[str, str], s
     return source, "\n".join(asked)
 
 
-def _ask(app, account: str, asked: str) -> ProfileSeed:
+def _ask(app: App, account: str, asked: str) -> ProfileSeed:
     try:
         seed, usage = app.llm.seed_profile(asked)
     except OutputTruncated as e:

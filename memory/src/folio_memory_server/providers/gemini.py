@@ -6,6 +6,7 @@ import math
 import time
 
 import httpx
+from pydantic import BaseModel
 
 from .base import DIM, InputTooLong, OutputTruncated, Usage
 from .http import ProviderError, call
@@ -33,7 +34,7 @@ class GeminiLLM(PromptLLM):
         self._key = api_key
         self._http = client or httpx.Client(timeout=httpx.Timeout(300.0, connect=5.0))
 
-    def _parse(self, model, system, user, schema, purpose, max_tokens):
+    def _parse[T: BaseModel](self, model: str, system: str, user: str, schema: type[T], purpose: str, max_tokens: int):
         started = time.perf_counter()
         body = call(
             self._http,
@@ -88,7 +89,7 @@ class GeminiEmbedder:
             text = f"title: none | text: {text}" if input_type == "document" else f"task: search result | query: {text}"
         return {"model": f"models/{self.name}", "content": {"parts": [{"text": text}]}, "embedContentConfig": config}
 
-    def embed(self, texts, input_type):
+    def embed(self, texts: list[str], input_type: str):
         started = time.perf_counter()
         out: list[list[float]] = []
         tokens = 0
