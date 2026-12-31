@@ -12,7 +12,7 @@ import { notify } from "@/components/app/notify";
 import { errorMessage } from "@/components/app/states";
 import { inboxQueryKey, saveRelease, useInboxRelease, type InboxAgent, type InboxRelease } from "@/lib/api/inbox";
 import { HANDOFF_VERSION } from "@/lib/inbox/handoff";
-import { displayName } from "@/lib/inbox/letters";
+import { displayName, lastSeen, recipients } from "@/lib/inbox/letters";
 import { RELEASE_LABELS, releaseState, releaseTarget, type ReleaseState } from "@/lib/inbox/release";
 import { formatRelative } from "@/lib/format";
 import { cn } from "@/lib/utils";
@@ -46,7 +46,8 @@ export function ReleasePanel({
   onRelease: () => void;
 }) {
   const latest = release?.latest_plugin_version ?? "";
-  const rows = agents.filter((a) => !a.is_me && a.token_count > 0);
+  // One that is off, or that nothing has connected as yet, has nothing to answer: it would only read as "응답 없음".
+  const rows = recipients(agents).filter((a) => lastSeen(a) !== null);
   return (
     <div className="flex flex-col gap-4">
       <div className="flex flex-wrap items-center gap-3">

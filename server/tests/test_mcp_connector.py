@@ -20,7 +20,7 @@ def memory():
 
 @pytest.fixture
 def token(make):
-    return make.token(make.account("owner", "admin"), agent="claude-web", profile="personal")
+    return make.token(make.account("owner", "admin"), agent="laptop", profile="personal")
 
 
 def _bearer(token):
@@ -80,7 +80,7 @@ async def test_search_calls_recall_as_the_token(client, token, memory):
     req = route.calls.last.request
     assert json.loads(req.content) == {"query": "python tooling", "top_k": 20, "repo": "folio"}
     assert req.headers["x-folio-profile-lock"] == "personal"
-    assert req.headers["x-folio-agent"] == "claude-web"
+    assert req.headers["x-folio-agent"] == "laptop"
     assert req.headers["x-folio-account"] == "owner"
 
 
@@ -173,9 +173,9 @@ async def test_brief_tools_say_what_each_part_is(client, token):
 
 async def test_update_brief_writes_only_this_agents_scope(client, token, memory):
     route = memory.put(f"{MEM}/brief").mock(return_value=httpx.Response(200, json={"status": "applied", "brief_version": 3}))
-    res = await _call(client, token, "update_brief", {"body": "- Use Aside.", "base_version": 2})
-    assert res == {"content": [{"type": "text", "text": "Updated claude-web's part (version 3)."}], "isError": False}
-    assert json.loads(route.calls[0].request.content) == {"scope": "claude-web", "body": "- Use Aside.", "base_version": 2}
+    res = await _call(client, token, "update_brief", {"body": "- Use Firefox.", "base_version": 2})
+    assert res == {"content": [{"type": "text", "text": "Updated laptop's part (version 3)."}], "isError": False}
+    assert json.loads(route.calls[0].request.content) == {"scope": "laptop", "body": "- Use Firefox.", "base_version": 2}
     route.mock(return_value=httpx.Response(200, json={"status": "stale"}))
     stale = await _call(client, token, "update_brief", {"body": "x", "base_version": 2})
     assert stale["isError"] and "get_brief again" in stale["content"][0]["text"]

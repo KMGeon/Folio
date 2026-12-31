@@ -1,4 +1,4 @@
-"""2계층 페이지 읽기 (쓰기는 드림과 카드만, 사람은 고정만), 1계층 브리프, 카드."""
+"""페이지(2층) 읽기 (쓰기는 드림과 카드만, 사람은 고정만), 브리프(3층), 카드."""
 
 from __future__ import annotations
 
@@ -7,7 +7,7 @@ from sqlalchemy import func, literal, or_, select, update
 
 from folio_memory_server.admin.auth import Principal
 from folio_memory_server.db.models import Card, Episode, EpisodeMark, Page, PageHistory, to_dict
-from folio_memory_server.pages import briefs, cards, profile_store
+from folio_memory_server.pages import briefs, cards, marks, profile_store
 from folio_memory_server.pages.schemas import BRIEF_LIMIT, SHARED, BriefIn
 from folio_memory_server.providers.llm.schemas import PROFILE_LIMIT
 from folio_memory_server.shared.deps import admin, principal, resolve
@@ -87,6 +87,8 @@ def pin_page(page_id: int, action: str, p: Principal = Depends(admin)):
         raise HTTPException(404)
     with A().db.tx() as s:
         pid = s.scalar(update(Page).where(Page.id == page_id, Page.account == p.account).values(pinned=action == "pin").returning(Page.id))
+        if pid is not None and action == "unpin":
+            marks.reread_after_unpin(s, pid)
     if pid is None:
         raise HTTPException(404, "page not found")
     return {"id": pid, "pinned": action == "pin"}
@@ -120,7 +122,7 @@ def get_page(type: str, slug: str, profile: str | None = None, repo: str | None 
         return {"page": to_dict(page), "history": [dict(r) for r in hist], "evidence": [dict(r) for r in evidence]}
 
 
-# ── 1계층 브리프 ──
+# ── 브리프 ──
 
 
 @router.get("/brief")

@@ -1,5 +1,6 @@
 import type { DOC_PAGES } from "@/content/docs.gen";
 import { memoryBaseUrl } from "@/lib/api-docs";
+import { pluginCli } from "@/lib/plugin-cli";
 import { GITHUB_URL } from "@/lib/site/menu";
 
 export type InstallStep = {
@@ -31,6 +32,8 @@ export type InstallWay = {
 
 // Only the placeholders below ever go into a snippet. A real token is never put here.
 const TOKEN = "<토큰>";
+/** The agent's name: each program says its own. */
+const AGENT = "<이름>";
 const KEY = "<겹치지 않는 키>";
 
 const terminal = (code: string) => ({ code, language: "bash", where: "터미널" });
@@ -42,17 +45,30 @@ const mcpSettings = (server: object) => ({
 });
 
 const MAKE_TOKEN: InstallStep = {
-  title: "토큰 만들기",
-  description: "토큰은 한 번만 보입니다. 우편함과 내 브리프를 쓰려면 에이전트 이름을 넣으세요. 이 이름이 편지 주소가 됩니다.",
+  title: "토큰 준비하기",
+  description: "토큰은 열쇠 하나입니다. 여러 프로그램이 같이 쓰니, 토큰 화면의 '에이전트 고정'이 '안 함'인 토큰이 있으면 그것을 쓰세요. 없으면 그 칸을 비우고 하나 만듭니다. 토큰은 한 번만 보입니다.",
   link: { label: "토큰 만들기", href: "/tokens?new=1" },
 };
 
-const LOGIN = "주소와 토큰 넣기";
-const LOGIN_HELP = "터미널에서 물을 때 토큰을 입력하세요. 이 기기의 다른 플러그인과 설정을 공유합니다. 이미 같은 계정과 이름으로 연결했다면 건너뛰세요.";
+const LOGIN = "토큰 넣고 이름 정하기";
+const LOGIN_HELP = `${AGENT} 자리에 이 기기의 에이전트 이름을 넣으세요 (예: laptop). 편지 주소가 됩니다. 토큰은 터미널에서 물을 때 입력합니다.`;
+/** One settings file per device: a second plugin finds the token and the name already there. */
+const SHARED_SETTINGS = "이 기기의 다른 플러그인으로 이미 로그인했다면 이 단계 대신 다음 단계로 가세요.";
+/** `cli`: how this program's copy of the command is called. */
+const nameOnly = (cli: string): InstallStep => ({
+  title: "이미 로그인한 기기라면 이름만 정하기",
+  description: "토큰은 그대로 같이 씁니다. 이 기기의 이름을 정한 적이 없을 때만 하세요. 이름이 없으면 우편함을 쓸 수 없습니다.",
+  ...terminal(`${cli} set-agent ${AGENT}`),
+});
+/** `program`: what opens it, so the name goes to that program alone. */
+const ownName = (program: string): InstallStep => ({
+  title: "이 도구만 다른 이름 쓰기 (선택)",
+  description: "한 기기의 플러그인은 이름 하나를 같이 씁니다. 이 도구만 따로 부르려면 도구를 여는 환경에 이름을 넣으세요. 토큰은 그대로입니다.",
+  ...terminal(`FOLIO_MEMORY_AGENT=${AGENT} ${program}`),
+});
 
-/** The CLI ships inside the plugin and is not on a terminal's PATH. Old versions stay on disk: take the newest. */
-const pluginCli = (home: string) =>
-  `python3 "$(ls -d ${home}/plugins/cache/folio-memory/folio-memory/*/bin/folio-memory | sort -V | tail -1)"`;
+/** The plugin folder the reader has just moved into. */
+const ANTIGRAVITY_CLI = "python3 bin/folio-memory";
 
 /** The SDK and the `folio-memory` command come in one package. */
 const PIP_INSTALL: InstallStep = {
@@ -64,8 +80,8 @@ const PIP_INSTALL: InstallStep = {
 /** `--server` takes the site itself; the command adds /memory. */
 const cliLogin = (origin: string): InstallStep => ({
   title: LOGIN,
-  description: LOGIN_HELP,
-  ...terminal(`folio-memory login --server ${origin}`),
+  description: `${LOGIN_HELP} 이미 로그인한 기기에서 이름을 정한 적이 없으면 login 대신 folio-memory set-agent ${AGENT}을 하세요.`,
+  ...terminal(`folio-memory login --server ${origin} --agent ${AGENT}`),
 });
 
 const RESTART_FOR_MCP: InstallStep = {
@@ -92,7 +108,13 @@ export const INSTALL_WAYS: InstallWay[] = [
             description: "Python 3.10 이상이 필요합니다. 기억 도구와 우편함 도구가 함께 설치됩니다.",
             ...terminal("claude plugin marketplace add KMGeon/Folio\nclaude plugin install folio-memory@folio-memory"),
           },
-          { title: LOGIN, description: LOGIN_HELP, ...terminal(`${pluginCli("~/.claude")} login --server ${origin}`) },
+          {
+            title: LOGIN,
+            description: `${LOGIN_HELP} ${SHARED_SETTINGS}`,
+            ...terminal(`${pluginCli("claude-code")} login --server ${origin} --agent ${AGENT}`),
+          },
+          nameOnly(pluginCli("claude-code")),
+          ownName("claude"),
           {
             title: "새 세션에서 써 보기",
             description: "새 세션부터 질문에 맞는 기억을 찾고 새 대화를 올립니다. 주소록의 내 이름이 맞는지 확인하세요.",
@@ -112,7 +134,13 @@ export const INSTALL_WAYS: InstallWay[] = [
             description: "Python 3.10 이상이 필요합니다. 설치하면 기억과 우편함 도구를 직접 부를 수 있습니다.",
             ...terminal("codex plugin marketplace add KMGeon/Folio\ncodex plugin add folio-memory@folio-memory"),
           },
-          { title: LOGIN, description: LOGIN_HELP, ...terminal(`${pluginCli('"${CODEX_HOME:-$HOME/.codex}"')} login --server ${origin}`) },
+          {
+            title: LOGIN,
+            description: `${LOGIN_HELP} ${SHARED_SETTINGS}`,
+            ...terminal(`${pluginCli("codex")} login --server ${origin} --agent ${AGENT}`),
+          },
+          nameOnly(pluginCli("codex")),
+          ownName("codex"),
           {
             title: "훅 허락하기",
             description: "자동 검색과 대화 업로드를 쓰려면 Codex를 새로 열고 훅을 확인해 허락하세요. 업데이트 뒤에도 다시 확인합니다.",
@@ -140,9 +168,11 @@ export const INSTALL_WAYS: InstallWay[] = [
           },
           {
             title: LOGIN,
-            description: `같은 폴더에서 이어서 실행합니다. ${LOGIN_HELP}`,
-            ...terminal(`python3 bin/folio-memory login --server ${origin}`),
+            description: `같은 폴더에서 이어서 실행합니다. ${LOGIN_HELP} ${SHARED_SETTINGS}`,
+            ...terminal(`${ANTIGRAVITY_CLI} login --server ${origin} --agent ${AGENT}`),
           },
+          nameOnly(ANTIGRAVITY_CLI),
+          ownName("agy"),
           {
             title: "새 세션에서 써 보기",
             description: "agy를 다시 엽니다. 질문할 때 기억을 찾고 새 편지를 알리며, 대답이 끝나면 새 대화를 올립니다.",
@@ -190,7 +220,7 @@ export const INSTALL_WAYS: InstallWay[] = [
           cliLogin(origin),
           {
             title: "연결 확인하기",
-            description: "서버가 정상인지, 우편함에 토큰을 만들 때 정한 내 이름이 나오는지 봅니다.",
+            description: "서버가 정상인지, 에이전트 이름이 앞에서 정한 이름인지 봅니다. 이름만 바꾸려면 folio-memory set-agent <이름>을 씁니다.",
             ...terminal("folio-memory status"),
           },
           {
@@ -206,14 +236,14 @@ export const INSTALL_WAYS: InstallWay[] = [
         guide: "search-memory",
         steps: (origin) => {
           const url = memoryBaseUrl(origin);
-          const auth = `-H "Authorization: Bearer ${TOKEN}"`;
+          const auth = `-H "Authorization: Bearer ${TOKEN}" \\\n  -H "X-Agent-Id: ${AGENT}"`;
           const post = (path: string, body: string) =>
             terminal(`curl -X POST ${url}${path} \\\n  ${auth} \\\n  -H "Content-Type: application/json" \\\n  -d '${body}'`);
           return [
             MAKE_TOKEN,
             {
               title: "연결 확인하기",
-              description: `${TOKEN} 자리에 방금 만든 토큰을 넣습니다. 아래 단계도 같습니다.`,
+              description: `${TOKEN}과 ${AGENT} 자리에 토큰과 에이전트 이름(예: laptop)을 넣습니다. 이름은 이 요청을 누가 보냈는지 알려 줍니다. 아래 단계도 같습니다.`,
               ...terminal(`curl ${url}/health \\\n  ${auth}`),
             },
             {
@@ -244,11 +274,11 @@ export const INSTALL_WAYS: InstallWay[] = [
           MAKE_TOKEN,
           {
             title: "MCP 설정에 넣기",
-            description: `설치할 것이 없습니다. ${TOKEN} 자리에 방금 만든 토큰을 넣으세요. 기억 도구만 쓸 수 있습니다.`,
+            description: `설치할 것이 없습니다. ${TOKEN}과 ${AGENT} 자리에 토큰과 에이전트 이름(예: laptop)을 넣으세요. 기억 도구만 쓸 수 있습니다.`,
             ...mcpSettings({
               type: "http",
               url: `${memoryBaseUrl(origin)}/mcp`,
-              headers: { Authorization: `Bearer ${TOKEN}` },
+              headers: { Authorization: `Bearer ${TOKEN}`, "X-Agent-Id": AGENT },
             }),
           },
           RESTART_FOR_MCP,
@@ -282,9 +312,9 @@ export const INSTALL_WAYS: InstallWay[] = [
             ...terminal(`git clone ${GITHUB_URL} "$HOME/Folio"`),
           },
           {
-            title: "주소와 토큰 저장하기",
-            description: `Hermes가 쓰는 파일에 두 줄을 추가하고 ${TOKEN}을 바꾸세요. 토큰은 채팅에 넣지 마세요.`,
-            code: `FOLIO_BASE_URL=${origin}\nFOLIO_INBOX_TOKEN=${TOKEN}`,
+            title: "주소, 토큰, 이름 저장하기",
+            description: `Hermes가 쓰는 파일에 세 줄을 추가하고 ${TOKEN}과 ${AGENT}을 바꾸세요. 봇이 여럿이면 토큰은 같이 쓰고 이름만 봇마다 다르게 적습니다. 토큰은 채팅에 넣지 마세요.`,
+            code: `FOLIO_BASE_URL=${origin}\nFOLIO_INBOX_TOKEN=${TOKEN}\nFOLIO_AGENT=${AGENT}`,
             where: "~/.hermes/.env",
           },
           {

@@ -54,7 +54,7 @@ services:
   memory:
     <<: *memory
     restart: unless-stopped
-    command: ["uvicorn", "folio_memory_server.api.app:app", "--host", "0.0.0.0", "--port", "8000"]
+    command: ["uvicorn", "folio_memory_server.main:app", "--host", "0.0.0.0", "--port", "8000"]
     depends_on: &memory-ready
       memory-migrate: {condition: service_completed_successfully}
     healthcheck:

@@ -22,7 +22,7 @@
   - `public` 스키마에 확장을 새로 만들거나 임시 표를 만드는 권한이 없다.
   - `vector`, `pg_bigm` 확장은 `public`에 미리 설치되므로 마이그레이션이 확장을 새로 `CREATE EXTENSION`하려다 권한 오류가 나지 않게 `IF NOT EXISTS`·이미 존재 시 건너뛰기를 유지한다.
 - 트리거 함수에는 `search_path`를 고정해 둔다 (`memory` 0002 마이그레이션 참고).
-- `memory/`에서 raw SQL 문자열은 마이그레이션, `admin/doctor.py`, `db/move_to_schema.sql`에만 둔다. 나머지는 SQLAlchemy 모델 + `select()`를 쓴다.
+- `memory/`에서 raw SQL 문자열은 마이그레이션, `admin/doctor.py`에만 둔다. 나머지는 SQLAlchemy 모델 + `select()`를 쓴다.
 
 ## 3. 기억 원문 덧붙이기만(Append-only) 불변식
 

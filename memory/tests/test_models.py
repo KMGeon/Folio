@@ -12,7 +12,7 @@ def test_models_match_db(app):
             conn,
             opts={
                 "compare_type": compare_type,
-                "include_object": lambda o, n, t, r, c: not (t == "table" and n in ("alembic_version", "schema_migrations")),
+                "include_object": lambda o, n, t, r, c: not (t == "table" and n == "alembic_version"),
             },
         )
         diff = compare_metadata(ctx, Base.metadata)

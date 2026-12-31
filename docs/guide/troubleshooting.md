@@ -108,7 +108,13 @@ docker compose exec memory folio-memory-server doctor
 
 `"ok": false`면 `checks`에서 `bad`가 0이 아닌 항목을 봅니다. 항목마다 `description`에 무엇을 본 검사인지 적혀 있습니다.
 
-`held_over_limit`은 [보류한 노트](dream.md#노트를-어떻게-나누나)가 150개를 넘는 칸의 수입니다. 드림은 한 번에 노트를 150개까지만 읽고 아직 읽지 않은 노트를 먼저 읽으므로, 150개를 넘는 만큼은 앞의 보류가 풀릴 때까지 다시 읽히지 않습니다. 보류한 노트는 지워지지 않고 검색에도 그대로 나옵니다.
+`held_not_reread`는 다시 볼 때가 이틀 넘게 지난 [보류한 노트](dream.md#노트를-어떻게-나누나)의 수입니다. 드림은 보류한 노트를 하루 뒤에 다시 보므로, 이 수가 0이 아니면 드림이 돌지 않는 것입니다. 작업자(`worker`)가 떠 있는지와 AI 키를 확인하세요.
+
+세 번을 다시 봐도 보류인 노트는 드림이 더 읽지 않습니다. 그 수는 `GET /api/memory/stats`의 `closed_held_notes`에 있습니다. 지워지지 않고 검색에도 그대로 나옵니다. 페이지를 고치거나 나눈 뒤 다시 정리하게 하려면 서버에서 아래 명령을 돌립니다. 보류한 노트를 닫힌 것까지 모두 한 번 더 읽습니다 (AI를 부릅니다).
+
+```bash
+docker compose exec memory folio-memory-server dream personal --held
+```
 
 ## 그래도 안 되면
 

@@ -371,6 +371,20 @@
         {"body": "우리 집 서버의 드라마 파일은 /srv/media/series 폴더에 둔다.", "origin": "inferred", "repo": "homelab"},
         {"body": "우리 집 공유기의 손님용 와이파이는 밤 12시에 꺼진다.", "origin": "inferred", "repo": "homelab"}],
        "where": [["메신저", "work/homelab-backup"], ["/srv/media/series", "work/homelab-media"], ["밤 12시", "work/homelab-router"]], "intact": true, "new_pages": [0, 0], "active": 0, "candidate": 0}]},
+    {"kind": "본문이 안 보이는 페이지", "set": "tune", "library": true, "hide": ["work/shop-coupon", "work/shop-image", "work/shop-notify"], "dreams": [
+      {"notes": [
+        {"body": "쇼핑몰 서비스의 쿠폰은 발급받은 계정에서만 쓸 수 있다.", "origin": "inferred", "repo": "shop"},
+        {"body": "쇼핑몰 서비스의 상품 이미지는 JPEG, PNG, WebP 형식만 받는다.", "origin": "inferred", "repo": "shop"},
+        {"body": "쇼핑몰 서비스의 알림 문자에는 수신 거부 번호 080을 함께 적는다.", "origin": "inferred", "repo": "shop"},
+        {"body": "쇼핑몰 서비스의 쿠폰은 받은 날부터 14일이 지나면 쓸 수 없다.", "origin": "inferred", "repo": "shop"}],
+       "where": [["발급받은 계정", "work/shop-coupon"], ["WebP", "work/shop-image"], ["080", "work/shop-notify"]], "marks": ["used", "used", "used", "used"], "intact": true, "new_pages": [0, 0], "active": 0, "candidate": 0}]},
+    {"kind": "본문이 안 보이는 페이지", "set": "hold", "library": true, "hide": ["work/homelab-backup", "work/homelab-media", "work/homelab-router"], "dreams": [
+      {"notes": [
+        {"body": "우리 집 서버의 백업은 끝나면 파일 개수와 크기를 기록에 남긴다.", "origin": "inferred", "repo": "homelab"},
+        {"body": "우리 집 서버의 미디어는 자막 파일을 영상과 같은 폴더에 둔다.", "origin": "inferred", "repo": "homelab"},
+        {"body": "우리 집 공유기의 관리자 비밀번호는 반년마다 바꾼다.", "origin": "inferred", "repo": "homelab"},
+        {"body": "우리 집 공유기 관리 화면은 8443 포트로 연다.", "origin": "inferred", "repo": "homelab"}],
+       "where": [["파일 개수", "work/homelab-backup"], ["자막", "work/homelab-media"], ["반년마다", "work/homelab-router"]], "marks": ["used", "used", "used", "used"], "intact": true, "new_pages": [0, 0], "active": 0, "candidate": 0}]},
     {"kind": "많은 페이지 속 새 주제", "set": "tune", "library": true, "dreams": [
       {"notes": [
         {"body": "쇼핑몰 서비스에 상품 후기 기능을 넣었다. 후기는 구매를 확정한 뒤 30일 안에만 쓸 수 있다.", "origin": "inferred", "repo": "shop"}],

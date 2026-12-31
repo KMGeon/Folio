@@ -87,6 +87,7 @@ const STATS: MemoryStats = {
   pending_cards: 0,
   last_dream_at: ago(6 * MINUTE),
   held_notes: 0,
+  closed_held_notes: 0,
   skipped_notes_7d: 0,
   failed_jobs: 0,
   stale_dream_runs: 0,
@@ -108,20 +109,20 @@ const STANDUP: Standup = {
 
 function agent(name: string, over: Partial<InboxAgent> = {}): InboxAgent {
   return {
-    name, is_me: name === "me", role: "", receives: "unknown", reply_speed: "알 수 없음", token_count: name === "me" ? 0 : 1,
-    last_used_at: ago(HOUR), unread: 0, sent: 3, received: 4, webhook: null, ...over,
+    name, is_me: name === "me", role: "", receives: "unknown", reply_speed: "알 수 없음", token_count: 0,
+    last_used_at: ago(HOUR), last_seen_at: ago(HOUR), tool: null, last_token: "노트북", retired: false, registered: true, unread: 0, sent: 3, received: 4, webhook: null, ...over,
   };
 }
 
 const letter = (id: number, over: Partial<InboxMessage>): InboxMessage =>
   ({
-    id, from_agent: "hermes", to_agent: "muse", body: `편지 ${id}`, payload: {}, created_at: ago((200 - id) * 20 * MINUTE),
+    id, from_agent: "hermes", to_agent: "research-bot", body: `편지 ${id}`, payload: {}, created_at: ago((200 - id) * 20 * MINUTE),
     read_at: ago(MINUTE), read_via: "pull", ...over,
   });
 
 const run = (hours: number, over: Partial<JobRun> = {}): JobRun => ({
-  id: `r${hours}`, job: "db-backup", status: "ok", overdue: false, scheduled_for: ago(hours * HOUR), started_at: ago(hours * HOUR),
-  finished_at: ago(hours * HOUR), duration_seconds: 15, host: "oracle", attempts: 1, exit_code: 0, summary: "backup ok 86M", error: null, ...over,
+  id: `r${hours}`, job: "folio-backup", status: "ok", overdue: false, scheduled_for: ago(hours * HOUR), started_at: ago(hours * HOUR),
+  finished_at: ago(hours * HOUR), duration_seconds: 15, host: "server1", attempts: 1, exit_code: 0, summary: "backup ok 86M", error: null, ...over,
 });
 const mark = (hours: number, status: JobMark["status"], over: Partial<JobMark> = {}): JobMark => ({
   at: new Date(NOW + hours * HOUR).toISOString(), status, scheduled: true, run: null, ...over,
@@ -131,11 +132,11 @@ const JOBS: JobsOverview = {
   alerts: { enabled: true, unsent: 0 },
   checked_at: ago(0),
   hosts: [
-    { key: "oracle", name: "서버", state: "ok", state_since: null, last_seen_at: ago(3 * MINUTE), version: 2, outdated: false, drift: false },
+    { key: "server1", name: "서버 1", state: "ok", state_since: null, last_seen_at: ago(3 * MINUTE), version: 2, outdated: false, drift: false },
   ],
   jobs: [
     {
-      key: "db-backup", name: "DB 백업", host: "oracle", host_name: "서버", schedule: "매일 03:15, 09:15, 15:15, 21:15", state: "ok",
+      key: "folio-backup", name: "DB 백업", host: "server1", host_name: "서버 1", schedule: "매일 03:15, 09:15, 15:15, 21:15", state: "ok",
       state_since: null, detail: null, running: false, next_run_at: new Date(NOW + 1.25 * HOUR).toISOString(), last_ok_at: ago(4.75 * HOUR),
       runs: [run(4.75), run(10.75, { status: "failed", error: "disk full", exit_code: 1 }), run(16.75)],
     },
@@ -155,7 +156,7 @@ const jobTimeline = (span: JobTimeline["span"]): JobTimeline => {
     span, from: ago(back * HOUR), until: new Date(NOW + ahead * HOUR).toISOString(), now: ago(0),
     jobs: [
       {
-        key: "db-backup", before: null,
+        key: "folio-backup", before: null,
         marks: [mark(-16.75, "ok", { run: run(16.75) }), mark(-10.75, "failed", { run: run(10.75, { status: "failed", error: "disk full" }) }), mark(-4.75, "ok", { run: run(4.75) }), mark(1.25, "upcoming")],
       },
       { key: "daily", before: "ok", marks: [mark(-9.5, "ok", { run: run(9.5) })] },
@@ -185,7 +186,7 @@ function usage(days: number): Usage {
 }
 
 const token = (id: string, name: string, over: Partial<ApiTokenInfo> = {}): ApiTokenInfo =>
-  ({ id, name, agent: "claude-code", prefix: "folio_exam", scopes: ["memory"], created_at: ago(200 * HOUR), last_used_at: ago(HOUR), inject_briefs: true, profile: null, reads_shared: true, ...over });
+  ({ id, name, agent: null, prefix: "folio_exam", scopes: ["memory"], created_at: ago(200 * HOUR), last_used_at: ago(HOUR), inject_briefs: true, profile: null, reads_shared: true, ...over });
 
 const card = (id: string, over: Partial<Card> = {}): Card => ({
   id, profile: "personal", run_id: null, kind: "brief_edit", title: "공용 브리프 고치기", reason: "새 규칙이 생겼습니다",
@@ -197,9 +198,10 @@ export class FakeServer {
   methods: LoginMethods = { google: false, password: true, setup_required: false };
   me = structuredClone(ME);
   tokens = [
-    token("t1", "맥북 Claude Code"),
+    token("t1", "노트북"),
+    token("t4", "집 서버", { agent: "home-server" }),
     token("t2", `아주 긴 이름의 토큰 ${LONG}`),
-    token("t3", "예약 작업 보고", { agent: null, scopes: ["jobs:report"] }),
+    token("t3", "예약 작업 보고", { scopes: ["jobs:report"] }),
   ];
   briefs: Briefs = {
     limit: 6000,
@@ -210,7 +212,9 @@ export class FakeServer {
   };
   cards: Card[] = [card("c1"), card("c2", { status: "pending", title: "페이지 합치기 제안", kind: "page_merge", payload: { source: "work/a", target: "work/b" } })];
   letters: InboxMessage[] = [
-    letter(130, { from_agent: "claude-code", to_agent: "hermes", body: "배포가 끝났습니다. 확인 부탁합니다.", read_at: null, read_via: null }),
+    letter(130, { from_agent: "laptop", to_agent: "hermes", body: "배포가 끝났습니다. 확인 부탁합니다.", read_at: null, read_via: null }),
+    letter(100, { from_agent: "codex", to_agent: "laptop", body: "정리를 마쳤습니다." }),
+    letter(99, { from_agent: "laptop", to_agent: "codex", body: "고맙습니다.", read_at: null, read_via: null }),
     ...Array.from({ length: 14 }, (_, i) => letter(129 - i, i === 3 ? { body: LONG } : {})),
   ];
   accounts = [
@@ -236,17 +240,31 @@ export class FakeServer {
   /** Paths that answer 500. */
   broken = new Set<string>();
 
-  private agents(): InboxAgents {
+  /** The address book. Its unread counts come from the letters. */
+  agents: InboxAgent[] = [
+    agent("me"),
+    agent("laptop", { role: "코드를 고치고 시험한다", tool: "claude-code" }),
+    agent("hermes", { role: LONG, tool: "hermes", last_token: "집 서버" }),
+    agent("research-bot", { tool: "codex", last_seen_at: ago(3 * MINUTE) }),
+    agent("home-server", { retired: true, token_count: 1, last_seen_at: ago(400 * HOUR), tool: "cli", last_token: "집 서버" }),
+    // No agent any more: only letters still say this name.
+    agent("codex", { registered: false, last_used_at: null, last_seen_at: null, last_token: null, sent: 1, received: 1 }),
+  ];
+
+  private overview(): InboxAgents {
     const unread = (name: string) => this.letters.filter((m) => m.to_agent === name && !m.read_at).length;
-    return {
-      agents: [
-        agent("me"),
-        agent("claude-code", { role: "코드를 고치고 시험한다" }),
-        agent("hermes", { unread: unread("hermes"), role: LONG }),
-        agent("muse", { unread: unread("muse") }),
-      ],
-      links: [],
-    };
+    return { agents: this.agents.map((a) => ({ ...a, unread: unread(a.name) })), links: [] };
+  }
+
+  private refuse(status: number, detail: unknown): Response {
+    return new Response(JSON.stringify({ detail }), { status });
+  }
+
+  /** The 422 for a name of the wrong shape, as the server sends it; null for a good one. */
+  private badName(field: string, name: unknown): Response | null {
+    if (/^[a-z0-9][a-z0-9-]{0,39}$/.test(String(name)) && name !== "me" && name !== "shared") return null;
+    const text = "에이전트 이름은 영어 소문자·숫자·하이픈으로 40자까지입니다 (예: laptop). 'me'와 'shared'는 쓸 수 없습니다";
+    return this.refuse(422, [{ type: "value_error", loc: ["body", field], msg: `Value error, ${text}` }]);
   }
 
   answer(method: string, url: URL, body: Record<string, unknown> | undefined): unknown {
@@ -255,13 +273,22 @@ export class FakeServer {
     const of = (key: string) => q.get(key);
     if (path === "/api/auth/methods") return this.methods;
     if (path === "/api/auth/logout") return void (this.signedIn = false);
-    if (!this.signedIn) return new Response(null, { status: 401 });
+    if (!this.signedIn) return this.refuse(401, "로그인이 필요합니다");
     if (method !== "GET") this.sent.push({ method, path, body });
     let m: RegExpMatchArray | null;
     switch (`${method} ${path}`) {
       case "GET /api/me": return this.me;
       case "GET /api/health": return { status: "ok", version: "0.8.0" };
-      case "GET /api/inbox/agents": return this.agents();
+      case "GET /api/inbox/agents": return this.overview();
+      case "POST /api/inbox/agents": {
+        const name = String(body?.name);
+        const bad = this.badName("name", name);
+        if (bad) return bad;
+        if (this.agents.some((a) => a.name === name && a.registered)) return this.refuse(409, `'${name}' 에이전트가 이미 있습니다`);
+        this.agents = this.agents.filter((a) => a.name !== name);
+        this.agents.push(agent(name, { last_used_at: null, last_seen_at: null, last_token: null, sent: 0, received: 0 }));
+        return { name, retired: false };
+      }
       case "GET /api/inbox/messages": {
         const who = of("agent");
         return { messages: this.letters.filter((l) => !who || l.from_agent === who || l.to_agent === who), has_more: false };
@@ -273,6 +300,8 @@ export class FakeServer {
       case "GET /api/usage": return usage(Number(of("days")));
       case "GET /api/tokens": return this.tokens;
       case "POST /api/tokens": {
+        const bad = body?.agent ? this.badName("agent", body.agent) : null;
+        if (bad) return bad;
         const made = token(`t${this.tokens.length + 1}`, String(body?.name), { agent: (body?.agent as string) ?? null });
         this.tokens = [made, ...this.tokens];
         return { ...made, token: "folio_example-token-shown-once" };
@@ -344,6 +373,12 @@ export class FakeServer {
       this.letters = this.letters.map((l) => (l.id === Number(m![1]) ? { ...l, read_at: ago(0), read_via: "web" as InboxMessage["read_via"] } : l));
       return this.letters.find((l) => l.id === Number(m![1]));
     }
+    if ((m = path.match(/^\/api\/inbox\/agents\/([^/]+)\/(retire|restore)$/))) {
+      const state = { name: decodeURIComponent(m[1]), retired: m[2] === "retire" };
+      if (!this.agents.some((a) => a.name === state.name && a.registered)) return this.refuse(404, `'${state.name}' 에이전트가 없습니다`);
+      this.agents = this.agents.map((a) => (a.name === state.name ? { ...a, ...state } : a));
+      return state;
+    }
     if ((m = path.match(/^\/api\/accounts\/(\w+)\/role$/))) {
       this.accounts = this.accounts.map((a) => (a.id === m![1] ? { ...a, role: String(body?.role) } : a));
       return this.accounts.find((a) => a.id === m![1]);
@@ -365,7 +400,7 @@ export class FakeServer {
     try {
       const raw = request.postData();
       const answer = this.answer(request.method(), url, raw ? JSON.parse(raw) : undefined);
-      if (answer instanceof Response) return await route.fulfill({ status: answer.status, json: { detail: "로그인이 필요합니다" } });
+      if (answer instanceof Response) return await route.fulfill({ status: answer.status, json: await answer.json() });
       return await (answer === undefined ? route.fulfill({ status: 204 }) : route.fulfill({ json: answer }));
     } catch (e) {
       this.unknown.push(String(e));

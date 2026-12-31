@@ -95,7 +95,7 @@ repos:
         entry: make check-memory
         language: system
         pass_filenames: false
-        files: ^(memory/(src|sdk|tests|scripts|docker/postgres)/|memory/(pyproject\.toml|uv\.lock)$|integrations/|plugins/)
+        files: ^(memory/(src|sdk|tests|scripts|docker/postgres)/|memory/(pyproject\.toml|uv\.lock)$|integrations/)
         stages: [pre-push]
       - id: push-server
         name: server 검사 (make check-server)

@@ -68,6 +68,7 @@ class ProfileOp(BaseModel):
 class DreamOutput(BaseModel):
     writes: list[PageWrite]
     already_known: list[UsedRef] = Field(description="이미 페이지에 있는 사실이라 근거로만 연결할 노트")
+    need_body: list[UsedRef] = Field(default_factory=list, description="알맞은 페이지가 있는데 본문이 안 보여 정하지 못한 노트와 그 페이지")
     kept: list[int] = Field(description="일회성 기록이라 페이지에 넣지 않을 노트 id")
     held: list[int] = Field(description="확신이 없어 보류할 노트 id")
     cards: list[CardProposal]

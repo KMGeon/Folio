@@ -11,7 +11,8 @@ export function timeZone(): string {
   return zone;
 }
 
-export function setTimeZone(next: string): void {
+export function setTimeZone(next: string | null | undefined): void {
+  if (!next) return; // Intl would quietly take the browser's own zone.
   try {
     new Intl.DateTimeFormat("en-US", { timeZone: next });
     zone = next;

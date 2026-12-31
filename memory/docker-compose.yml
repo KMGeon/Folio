@@ -20,6 +20,7 @@ services:
     build: .
     environment: &env
       MEMORY_DATABASE_URL: postgresql://folio_memory:${MEMORY_DB_PASSWORD}@postgres:5432/folio_memory  # allow-secret
+      # server 없이 memory만 띄울 때 쓰는 키
       MEMORY_ADMIN_KEY: ${MEMORY_ADMIN_KEY:?set MEMORY_ADMIN_KEY}
       MEMORY_DEFAULT_ACCOUNT: ${MEMORY_DEFAULT_ACCOUNT:-default}
       MEMORY_DB_SCHEMA: ${MEMORY_DB_SCHEMA:-memory}
@@ -38,7 +39,7 @@ services:
       MEMORY_EXTRACT_EVERY_TURNS: ${MEMORY_EXTRACT_EVERY_TURNS:-5}
       MEMORY_DREAM_DELAY_SECONDS: ${MEMORY_DREAM_DELAY_SECONDS:-300}
       MEMORY_DREAM_NOTES_DELAY_SECONDS: ${MEMORY_DREAM_NOTES_DELAY_SECONDS:-1800}
-    command: sh -c "folio-memory-server migrate && exec uvicorn folio_memory_server.api.app:app --host 0.0.0.0 --port 8000"
+    command: sh -c "folio-memory-server migrate && exec uvicorn folio_memory_server.main:app --host 0.0.0.0 --port 8000"
     ports:
       - "127.0.0.1:${MEMORY_PORT:-8890}:8000"
     depends_on:

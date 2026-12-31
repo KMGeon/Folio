@@ -43,7 +43,7 @@ Folio의 나 프로필(공용 칸)과 이 에이전트 칸을 Kimi의 전역 지
 
 ## 설치
 
-1. 키와 이 기기의 에이전트 이름(예: `laptop`)을 저장한다. 다른 플러그인에서 이미 했다면 건너뛴다.
+1. 토큰과 이 기기의 에이전트 이름(예: `laptop`)을 저장한다. 다른 플러그인에서 이미 했다면 건너뛴다.
 
    ```
    python3 bin/folio-memory login --server https://<도메인> --agent laptop

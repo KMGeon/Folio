@@ -53,8 +53,8 @@ def merge(body, *lines):
     return ProfileOp(op="merge", line_ids=list(lines), body=body)
 
 
-def dream_with(app, *ops, held=False, account="acct", profile="personal", during=None, **out):
-    """모델이 이 ops를 냈을 때의 드림 한 번. during: 모델이 답하는 동안 다른 쪽이 하는 일."""
+def dream_with(app, *ops, held=False, account="acct", profile="personal", during=None, reread_held=False, **out):
+    """모델이 이 ops를 냈을 때의 드림 한 번. during: 모델이 답하는 동안 다른 쪽이 하는 일. reread_held: 보류 노트를 기다리지 않고 다시 읽는다."""
     seen = {}
 
     def model(prof, eps, pages, today, briefs=None, profile_lines=None):
@@ -67,7 +67,7 @@ def dream_with(app, *ops, held=False, account="acct", profile="personal", during
 
     orig, app.llm.dream = app.llm.dream, model
     try:
-        return {**dream.run(app, account, profile), "seen": seen.get("lines")}
+        return {**dream.run(app, account, profile, reread_held=reread_held), "seen": seen.get("lines")}
     finally:
         app.llm.dream = orig
 
@@ -235,8 +235,8 @@ def test_memory_remember_passes_on_who_said_it(client, app, admin_h, sent, origi
 
 def test_memory_brief_keeps_the_brief_switch_of_the_token(client, app, make_key):
     dream_with(app, add(TABLE, note(app)))
-    read = lambda **key: json.loads(mcp(client, make_key(agent="macbook", **key), "memory_brief", {})["content"][0]["text"])  # noqa: E731
-    assert read(inject_briefs=False) == {"shared": "", "agent": "macbook", "agent_body": "", "agent_version": 0}
+    read = lambda **key: json.loads(mcp(client, make_key(agent="laptop", **key), "memory_brief", {})["content"][0]["text"])  # noqa: E731
+    assert read(inject_briefs=False) == {"shared": "", "agent": "laptop", "agent_body": "", "agent_version": 0}
     assert TABLE in read(inject_briefs=True)["shared"]
     assert TABLE in read(inject_briefs=True, profile="work")["shared"]  # 다른 칸에 잠근 토큰도 나 프로필은 받는다
 
@@ -367,7 +367,7 @@ def test_broken_ops_are_dropped(app):
 
 
 def test_ten_dreams_without_new_notes_change_nothing(app):
-    """보류 노트는 드림마다 다시 읽힌다. 모델이 매번 다른 op를 내도 새로 읽는 노트가 없으면 글자 하나 바뀌지 않는다."""
+    """보류 노트를 몇 번을 다시 읽혀도, 모델이 매번 다른 op를 내도, 새로 읽는 노트가 없으면 글자 하나 바뀌지 않는다."""
     ids = [note(app), note(app, "inferred", "s2"), note(app, "inferred", "s3")]
     dream_with(app, add(TABLE, ids[0]), add("짐작", ids[1]), held=True)
     before, table = shared(app), rows(app)
@@ -381,6 +381,7 @@ def test_ten_dreams_without_new_notes_change_nothing(app):
             support(line_id(app, "짐작"), *ids),
             merge("합침", lid, lid + 1),
             held=True,
+            reread_held=True,
         )
         assert r["notes_read"] == 3 and not r["profile_changed"]
     assert shared(app) == before and rows(app) == table
@@ -433,8 +434,8 @@ def test_a_line_the_person_removed_returns_only_when_said_again(app):
 
 def test_sections_come_in_order_and_empty_ones_are_left_out(app):
     n = note(app)
-    dream_with(app, add("끝까지 처리한다", n, section="correction"), add("맥북을 쓴다", n, section="me"))
-    assert shared(app)[0] == "## 나\n- 맥북을 쓴다\n## 교정받은 것\n- 끝까지 처리한다"
+    dream_with(app, add("끝까지 처리한다", n, section="correction"), add("노트북을 쓴다", n, section="me"))
+    assert shared(app)[0] == "## 나\n- 노트북을 쓴다\n## 교정받은 것\n- 끝까지 처리한다"
 
 
 def test_overflow_drops_old_guesses_then_old_words(app):
@@ -519,15 +520,15 @@ def test_the_dream_waits_for_whoever_holds_the_shared_brief(app):
 def test_the_lines_follow_what_the_person_wrote(app):
     n = note(app, "inferred", "s1")
     dream_with(app, add(TABLE, n, note(app, "inferred", "s2"), note(app, "inferred", "s3")), add(PROSE, note(app)))
-    r = write_shared(app, f"## 말투\n짧게 쓴다\n\n## 나\n* 맥북을 쓴다\n\n## 선호\n- {TABLE}\n")
+    r = write_shared(app, f"## 말투\n짧게 쓴다\n\n## 나\n* 노트북을 쓴다\n\n## 선호\n- {TABLE}\n")
     assert r == {"status": "applied", "brief_version": 2}
     assert states(app) == {
         TABLE: ("inferred", "active"),  # 그대로인 줄은 출처와 근거를 지킨다
         PROSE: ("user", "removed"),
         "말투: 짧게 쓴다": ("user", "active"),  # 모르는 제목은 줄 앞에 남긴다
-        "맥북을 쓴다": ("user", "active"),
+        "노트북을 쓴다": ("user", "active"),
     }
-    assert shared(app)[0] == f"## 나\n- 맥북을 쓴다\n## 선호\n- {TABLE}\n- 말투: 짧게 쓴다"
+    assert shared(app)[0] == f"## 나\n- 노트북을 쓴다\n## 선호\n- {TABLE}\n- 말투: 짧게 쓴다"
     with app.db.raw_tx() as conn:
         assert (
             conn.execute("select count(*) as n from memory_profile_evidence where line_id=%s", (line_id(app, TABLE),)).fetchone()["n"] == 3
@@ -538,7 +539,7 @@ def test_the_lines_follow_what_the_person_wrote(app):
 
 
 def test_a_title_on_top_changes_no_line(app):
-    dream_with(app, add(TABLE, *[note(app, "inferred", f"s{i}") for i in range(3)]), add("맥북을 쓴다", note(app), section="me"))
+    dream_with(app, add(TABLE, *[note(app, "inferred", f"s{i}") for i in range(3)]), add("노트북을 쓴다", note(app), section="me"))
     before, body = states(app), shared(app)[0]
     write_shared(app, f"# 내 프로필\n{body}")
     assert states(app) == before and shared(app)[0] == body
@@ -571,21 +572,21 @@ def test_text_that_does_not_fit_is_refused_not_cut(client, app, admin_h, started
 
 def test_a_person_can_write_while_only_guesses_are_waiting(client, app, admin_h):
     dream_with(app, add(TABLE, note(app, "inferred", "s1")))
-    assert put(client, admin_h, "내가 쓴 첫 줄\n## 나\n- 맥북을 쓴다", 0).json() == {"status": "applied", "brief_version": 1}
-    assert shared(app)[0] == "## 나\n- 맥북을 쓴다\n## 선호\n- 내가 쓴 첫 줄"
+    assert put(client, admin_h, "내가 쓴 첫 줄\n## 나\n- 노트북을 쓴다", 0).json() == {"status": "applied", "brief_version": 1}
+    assert shared(app)[0] == "## 나\n- 노트북을 쓴다\n## 선호\n- 내가 쓴 첫 줄"
     assert states(app)[TABLE] == ("inferred", "candidate")
 
 
 def test_each_scope_tells_its_own_limit(client, app, admin_h):
     limits = lambda: {x["scope"]: x["limit"] for x in client.get("/api/memory/briefs", headers=admin_h).json()["scopes"]}  # noqa: E731
-    put(client, admin_h, "- 도구", scope="macbook")
-    assert limits() == {"shared": 6000, "macbook": 6000}
+    put(client, admin_h, "- 도구", scope="laptop")
+    assert limits() == {"shared": 6000, "laptop": 6000}
     assert put(client, admin_h, "가" * 4000).json()["status"] == "applied"  # 옮기기 전에는 예전처럼 쓴 그대로
     dream_with(app, add(TABLE, note(app, account="other")), account="other")
     assert limits()["shared"] == 6000
     write_shared(app, "")
     dream_with(app, add(TABLE, note(app, "inferred")))
-    assert limits() == {"shared": 3000, "macbook": 6000}
+    assert limits() == {"shared": 3000, "laptop": 6000}
     assert client.get("/api/memory/briefs", headers=admin_h).json()["limit"] == 6000
 
 
@@ -658,7 +659,7 @@ def seed_ready(app, monkeypatch):
     with app.db.raw_tx() as conn:
         conn.execute(
             "insert into memory_pages (account, profile, type, slug, title, summary, current) "
-            "values ('acct','personal','entity','me','나','s','맥북을 쓴다'), ('acct','work','work','x','x','s','회사 일')"
+            "values ('acct','personal','entity','me','나','s','노트북을 쓴다'), ('acct','work','work','x','x','s','회사 일')"
         )
     asked = []
 
@@ -667,7 +668,7 @@ def seed_ready(app, monkeypatch):
         return ProfileSeed(
             items=[
                 SeedItem(to="profile", section="preference", body="호칭은 사용자님", source_ids=["S1", "S2"]),
-                SeedItem(to="profile", section="me", body="맥북을 쓴다", source_ids=["M1"]),
+                SeedItem(to="profile", section="me", body="노트북을 쓴다", source_ids=["M1"]),
                 SeedItem(to="profile", section="me", body="지어낸 말", source_ids=["S99"]),
                 SeedItem(to="rule", section=None, body="비밀값 규칙", source_ids=["S3"]),
                 SeedItem(to="drop", section=None, body="휴가", source_ids=["S4"]),
@@ -682,14 +683,14 @@ def test_seed_shows_first_and_writes_only_when_told(app, monkeypatch):
     asked = seed_ready(app, monkeypatch)
     plan = profile_seed.preview(app, "acct")
     r = plan.report
-    assert r.body == "## 나\n- 맥북을 쓴다\n## 선호\n- 호칭은 사용자님"
+    assert r.body == "## 나\n- 노트북을 쓴다\n## 선호\n- 호칭은 사용자님"
     assert (r.rules, r.dropped, r.left) == (["- 비밀값을 출력하지 않는다"], ["- 12-21부터 휴가"], ["- 분류하지 못한 줄"])
-    assert "회사 일" not in asked[0] and "맥북을 쓴다" in asked[0]
+    assert "회사 일" not in asked[0] and "노트북을 쓴다" in asked[0]
     assert shared(app) == (BRIEF, 1) and rows(app) == []
 
     profile_seed.apply(app, "acct", plan)
     assert shared(app) == (r.body, 2)
-    assert states(app) == {"호칭은 사용자님": ("user", "active"), "맥북을 쓴다": ("inferred", "active")}
+    assert states(app) == {"호칭은 사용자님": ("user", "active"), "노트북을 쓴다": ("inferred", "active")}
     with app.db.raw_tx() as conn:  # 이전 판은 그대로 남는다
         assert conn.execute("select body from memory_briefs where version=1").fetchone()["body"] == BRIEF
     with pytest.raises(profile_seed.SeedError, match="이미"):
@@ -878,15 +879,15 @@ def test_redact_leaves_older_words_alone(app):
 def test_text_opened_before_a_redaction_cannot_be_saved(client, app, admin_h):
     eid = note(app, body="비번은 hunter2")
     dream_with(app, add("비번은 hunter2", eid))
-    put(client, admin_h, "- 비번은 hunter2", scope="macbook")
-    put(client, admin_h, "- 관계없는 칸", scope="macmini")
+    put(client, admin_h, "- 비번은 hunter2", scope="laptop")
+    put(client, admin_h, "- 관계없는 칸", scope="home-server")
     text, version = shared(app)
     redact.redact_episode(app, "acct", eid, ["hunter2"], "secret")
     assert put(client, admin_h, f"{text}\n- 사람 줄", version).json() == {"status": "stale"}
-    assert put(client, admin_h, "- 비번은 hunter2\n- 더한 줄", 1, "macbook").json() == {"status": "stale"}
+    assert put(client, admin_h, "- 비번은 hunter2\n- 더한 줄", 1, "laptop").json() == {"status": "stale"}
     assert leaks(app, "hunter2") == []  # 받지 않은 글을 카드에도 남기지 않는다
     now = {x["scope"]: x for x in client.get("/api/memory/briefs", headers=admin_h).json()["scopes"]}
-    assert now["macmini"]["version"] == 1 and now["shared"]["edited_by"] == "dream"
+    assert now["home-server"]["version"] == 1 and now["shared"]["edited_by"] == "dream"
     assert put(client, admin_h, "- 다시 읽고 고침", now["shared"]["version"]).json()["status"] == "applied"
 
 
@@ -937,7 +938,7 @@ def test_the_model_is_shown_the_lines_it_may_change(app):
 @pytest.mark.parametrize(
     "text",
     [
-        "## 나\n- 맥북을 쓴다\n## 선호\n- 표로 보고한다\n- 말투: 짧게",
+        "## 나\n- 노트북을 쓴다\n## 선호\n- 표로 보고한다\n- 말투: 짧게",
         "",
     ],
 )
@@ -947,21 +948,21 @@ def test_reading_back_what_was_made_gives_the_same_text(text):
 
 
 def test_free_text_is_split_without_losing_words():
-    text = "머리말 한 줄\n# 문서\n## 말투\n- 존댓말\n  - **짧게**\n---\n## 나\n1. 서울 시간대\n### 기기\n맥북"
+    text = "머리말 한 줄\n# 문서\n## 말투\n- 존댓말\n  - **짧게**\n---\n## 나\n1. 서울 시간대\n### 기기\n노트북"
     assert profile_lines.parse(text) == [
         ("preference", "머리말 한 줄"),
         ("preference", "문서 > 말투: 존댓말"),
         ("preference", "문서 > 말투: **짧게**"),
         ("me", "1. 서울 시간대"),  # 아는 구역을 감싼 제목은 붙이지 않는다
-        ("me", "기기: 맥북"),
+        ("me", "기기: 노트북"),
     ]
 
 
 def test_a_heading_with_nothing_under_it_is_a_line():
-    text = "# 표로 답한다\n# 문서\n## 말투\n### 존댓말을 쓴다\n# 나\n## 맥북을 쓴다\n# 선호\n# 끝까지 한다"
+    text = "# 표로 답한다\n# 문서\n## 말투\n### 존댓말을 쓴다\n# 나\n## 노트북을 쓴다\n# 선호\n# 끝까지 한다"
     assert profile_lines.parse(text) == [
         ("preference", "표로 답한다"),
         ("preference", "문서 > 말투: 존댓말을 쓴다"),
-        ("me", "맥북을 쓴다"),
+        ("me", "노트북을 쓴다"),
         ("preference", "끝까지 한다"),
     ]

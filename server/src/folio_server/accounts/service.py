@@ -1,4 +1,4 @@
-"""Accounts: who may sign in, role changes (the old change_account_role / bootstrap_master functions)."""
+"""Accounts: who may sign in, role changes."""
 
 from __future__ import annotations
 
@@ -196,17 +196,3 @@ async def recover(db: Database, handle: str, password_hash: str) -> AccountRow |
         await auth_repo.delete_sessions_of(s, a.id)
         await throttle.clear_all(s)  # the operator is at the server: whoever was waiting may try again
         return account_row(a)
-
-
-async def bootstrap_master(db: Database, email: str) -> AccountRow:
-    """Operator action (python -m folio_server.accounts.bootstrap EMAIL): make that account the master."""
-    async with db.tx() as s:
-        await repo.lock(s)
-        target = await repo.by_email(s, email)
-        if target is None:
-            raise LookupError("이 이메일의 계정이 없습니다. 먼저 Google로 로그인해 주세요")
-        current = await repo.master(s)
-        if current is not None and current.id != target.id:
-            raise LookupError("다른 마스터가 이미 있습니다")
-        target.role = "master"
-        return account_row(target)

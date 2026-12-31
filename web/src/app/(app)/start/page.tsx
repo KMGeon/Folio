@@ -1,5 +1,7 @@
 import type { Metadata } from "next";
+import { Suspense } from "react";
 
+import { LoadingState } from "@/components/app/states";
 import { AiMissingNotice } from "@/components/settings/ai-missing-notice";
 import { StartView } from "@/components/start/start-view";
 
@@ -10,7 +12,10 @@ export default function StartPage() {
   return (
     <div className="max-w-[1120px]">
       <AiMissingNotice />
-      <StartView />
+      {/* `useSearchParams` (for `?tool=`) needs a Suspense boundary. */}
+      <Suspense fallback={<LoadingState />}>
+        <StartView />
+      </Suspense>
     </div>
   );
 }

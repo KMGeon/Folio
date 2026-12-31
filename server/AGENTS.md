@@ -11,14 +11,13 @@ Folio의 바깥 문(`folio-server`). 로그인·토큰·권한, 우편함, 예�
 | `db/` | 비동기 엔진(psycopg 3, `search_path=app,public`) · 모델 · Alembic (기록표도 schema app) |
 | `auth/` | Google 로그인(code+PKCE), Google 키가 없으면 아이디·비밀번호(`password_router.py` · `passwords.py` · `throttle.py`) · 쿠키 세션 · API 토큰 · 권한 · `/api/me` · `/api/tokens` |
 | `agents/` | 에이전트 표(`app.agents`) · 이름 형식 · 요청의 에이전트 정하기(`X-Agent-Id`, `auth/deps.py`의 `memory_agent`가 부른다) · 끄기·켜기 · 마지막 접속 |
-| `accounts/` | 계정 목록 · 역할 바꾸기 · 마스터 지정 (`python -m folio_server.accounts.bootstrap EMAIL`) |
+| `accounts/` | 계정 목록 · 역할 바꾸기 · 정지 · 비밀번호 새로 정하기 |
 | `memory_gateway/` | `/memory/{path}` → memory, 서비스 머리글(`X-Folio-*`) 붙이기 |
 | `inbox/` | 에이전트 우편함 (`/mcp/inbox*`, `/api/inbox/*`, 웹훅) |
 | `jobs/` | 작업 목록(`catalog.py`) · 감시 · 알림 메일 · 장비 타이머 파일 (`python -m folio_server.jobs.units --jobs-file F --host K --out DIR`) |
 | `usage/` | `/api/usage` = memory `/api/memory/usage` |
 | `mcp/` | 클라우드 커넥터 MCP (`/mcp/connector`) |
-| `mem0_compat/` | **없앨 예정.** 옛 mem0ai 클라이언트(Hermes)용 mem0 경로 4개 → memory. 부를 때마다 `app.mem0_compat_calls`에 세고 `mem0_compat_used` 로그를 남긴다. 0이 이어지면 패키지·`main.py` 한 줄·0002 표를 지운다 |
-| `cli.py` | `folio-server reset-password` · `folio-server migrate` (새 버전을 띄우기 전에 일회용 컨테이너로 돌림) |
+| `cli.py` | `folio-server reset-password` · `set-email` · `openapi` · `migrate` (새 버전을 띄우기 전에 일회용 컨테이너로 돌림) |
 | `shared/` | 이 앱 안에서만 쓰는 공통 코드 (오류, 행 변환). 비밀값 가리기는 memory SDK(`folio_memory.redaction`) 것을 쓴다 |
 | `jobs.example.toml` | 작업 파일 예시 (실제 파일은 배포 쪽, `FOLIO_JOBS_FILE`) |
 
@@ -53,7 +52,7 @@ uv run folio-server openapi  # OpenAPI 문서(JSON). web 타입이 여기서 나
 
 `SERVER_DATABASE_URL`, `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`(둘 다 넣거나 둘 다 비움), `FOLIO_SETUP_CODE`, `FOLIO_OWNER_NAME`·`FOLIO_HUMAN_DESK`·`FOLIO_TIMEZONE`(에이전트 규칙과 화면이 쓰는 주인 이름·사람 창구·시간대. 하루 정리와 예약 작업의 일정 글도 이 시간대를 따른다), `FOLIO_PUBLIC_URL`, `FOLIO_ALLOWED_EMAILS`,
 `MEMORY_URL`(기본 `http://memory:8000`), `MEMORY_SERVICE_KEY`,
-`FOLIO_JOBS_FILE`, `MEM0_COMPAT_PROFILES`(JSON, agent_id → profile), 그 밖은 `config.py`. 값은 환경 변수로만 넣는다 (`selfhost/setup.sh`가 `selfhost/.env`에 만든다).
+`FOLIO_JOBS_FILE`, 그 밖은 `config.py`. 값은 환경 변수로만 넣는다 (`selfhost/setup.sh`가 `selfhost/.env`에 만든다).
 
 ## 지킬 것
 

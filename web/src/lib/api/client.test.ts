@@ -66,6 +66,14 @@ describe("apiFetch", () => {
     expect(fetchMock).toHaveBeenCalledTimes(1);
   });
 
+  test("a refused body (422): the server's own words are shown, the framework's are not", async () => {
+    const problem = (type: string, msg: string) => ({ type, loc: ["body", "name"], msg });
+    fetchMock.mockResolvedValueOnce(jsonResponse(422, { detail: [problem("missing", "Field required"), problem("value_error", "Value error, 내용을 적어 주세요")] }));
+    await expect(apiFetch("/api/x")).rejects.toMatchObject({ status: 422, detail: "내용을 적어 주세요" });
+    fetchMock.mockResolvedValueOnce(jsonResponse(422, { detail: [problem("missing", "Field required")] }));
+    await expect(apiFetch("/api/x")).rejects.toMatchObject({ status: 422, detail: "요청을 처리하지 못했습니다" });
+  });
+
   test("falls back to a generic detail when the body has none", async () => {
     fetchMock.mockResolvedValueOnce(new Response("<html>", { status: 502 }));
     await expect(apiFetch("/api/me")).rejects.toMatchObject({ status: 502, detail: "요청을 처리하지 못했습니다" });

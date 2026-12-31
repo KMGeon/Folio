@@ -40,8 +40,8 @@ class FakeFolio:
         self.profiles: dict[str, dict[str, Any]] = {}
         self.agents: list[dict[str, Any]] = [
             {"name": ME, "role": "코딩"},
-            {"name": "muse", "role": "비서"},
-            {"name": "hermes", "role": "조사"},
+            {"name": "research-bot", "role": "비서"},
+            {"name": "home-server", "role": "조사"},
         ]
         self.fail_status: int | None = None  # 정하면 /mcp/inbox* 가 이 코드로 답한다
         self.delay = 0.0  # 정하면 /mcp/inbox* 가 이만큼(초) 늦게 답한다
@@ -129,7 +129,7 @@ class FakeFolio:
         return 0, name
 
     # ── 편지 놓기 ──
-    def deliver(self, sender: str = "muse", body: str = "안녕", payload: dict | None = None, to: str = ME) -> dict:
+    def deliver(self, sender: str = "research-bot", body: str = "안녕", payload: dict | None = None, to: str = ME) -> dict:
         letter = {
             "id": self.next_id,
             "from_agent": sender,

@@ -32,7 +32,7 @@ ALLOWED_CROSS_ROUTER_IMPORTS: dict[str, set[tuple[str, str]]] = {
 }
 
 # 앱 조립·진입점은 기능 router 를 가져올 수 있다.
-ENTRYPOINT_FILES = {"main.py", "cli.py", "api/app.py"}
+ENTRYPOINT_FILES = {"main.py", "cli.py"}
 
 
 def _iter_py_files(base: Path) -> list[Path]:

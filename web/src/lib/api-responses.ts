@@ -88,7 +88,7 @@ export const API_RESPONSES: Record<string, string> = {
 }`,
   "brief": `{
   "shared": "- 한국어로 답한다",
-  "agent": "claude-code",
+  "agent": "laptop",
   "agent_body": "- 이 컴퓨터에서는 pnpm을 쓴다",
   "agent_version": 1
 }`,
@@ -104,11 +104,11 @@ export const API_RESPONSES: Record<string, string> = {
       "limit": 3000
     },
     {
-      "scope": "claude-code",
+      "scope": "laptop",
       "body": "- 이 컴퓨터에서는 pnpm을 쓴다",
       "version": 1,
       "approved_at": "2026-12-24T13:56:00+00:00",
-      "edited_by": "claude-code",
+      "edited_by": "laptop",
       "limit": 6000
     }
   ]
@@ -193,7 +193,8 @@ export const API_RESPONSES: Record<string, string> = {
       "kind": "note",
       "body": "앞으로 커밋 제목은 한국어로 쓴다",
       "repo": "shop",
-      "agent": "claude-code",
+      "agent": "laptop",
+      "tool": "claude-code",
       "source": "demo-1",
       "created_at": "2026-12-24T13:56:00+00:00"
     }
@@ -206,7 +207,8 @@ export const API_RESPONSES: Record<string, string> = {
   "kind": "event",
   "body": "배포는 금요일에 하지 않는다",
   "repo": "shop",
-  "agent": "claude-code",
+  "agent": "laptop",
+  "tool": "claude-code",
   "source": null,
   "created_at": "2026-12-24T13:55:00+00:00",
   "occurred_at": null,
@@ -225,6 +227,7 @@ export const API_RESPONSES: Record<string, string> = {
   "pending_cards": 0,
   "last_dream_at": "2026-12-24T13:56:00+00:00",
   "held_notes": 0,
+  "closed_held_notes": 0,
   "skipped_notes_7d": 0,
   "failed_jobs": 0,
   "stale_dream_runs": 0
@@ -253,7 +256,7 @@ export const API_RESPONSES: Record<string, string> = {
   ],
   "agents": [
     {
-      "agent": "claude-code",
+      "agent": "laptop",
       "counts": [
         4,
         0,
@@ -315,8 +318,8 @@ export const API_RESPONSES: Record<string, string> = {
 }`,
   "inbox-send": `{
   "id": 1,
-  "from_agent": "claude-code",
-  "to_agent": "hermes",
+  "from_agent": "laptop",
+  "to_agent": "research-bot",
   "body": "어제 배포 기록 확인해 줘",
   "payload": {},
   "created_at": "2026-12-24T13:56:00+00:00",
@@ -327,8 +330,8 @@ export const API_RESPONSES: Record<string, string> = {
   "messages": [
     {
       "id": 1,
-      "from_agent": "claude-code",
-      "to_agent": "hermes",
+      "from_agent": "laptop",
+      "to_agent": "research-bot",
       "body": "어제 배포 기록 확인해 줘",
       "payload": {},
       "created_at": "2026-12-24T13:56:00+00:00",
@@ -342,11 +345,11 @@ export const API_RESPONSES: Record<string, string> = {
   "marked": 1
 }`,
   "inbox-me": `{
-  "agent": "hermes",
+  "agent": "research-bot",
   "role": "배포 기록 확인",
   "receives": "pull",
   "updated_at": "2026-12-24T13:56:00+00:00",
-  "updated_by": "hermes",
+  "updated_by": "research-bot",
   "version": null,
   "handoff_version": null,
   "checked_at": null,
@@ -354,13 +357,13 @@ export const API_RESPONSES: Record<string, string> = {
   "check_detail": null
 }`,
   "inbox-agents": `{
-  "you": "claude-code",
+  "you": "laptop",
   "rules": [
     "받는 이는 아래 agents의 name 가운데 하나다. 자기 자신에게는 보내지 않는다."
   ],
   "agents": [
     {
-      "name": "hermes",
+      "name": "research-bot",
       "role": "배포 기록 확인",
       "receives": "pull",
       "reply_speed": "몇 초 안에 (에이전트가 확인하는 주기마다)",
@@ -368,6 +371,33 @@ export const API_RESPONSES: Record<string, string> = {
       "is_you": false
     }
   ]
+}`,
+  "token-create": `{
+  "id": "5f0c2b0e-6d53-4c0e-9f0a-2f6f3f0d8a11",
+  "name": "내 토큰",
+  "agent": null,
+  "profile": null,
+  "reads_shared": true,
+  "inject_briefs": true,
+  "prefix": "folio_exam",
+  "scopes": [
+    "memory"
+  ],
+  "created_at": "2026-12-24T13:56:00+00:00",
+  "last_used_at": null,
+  "token": "<토큰>"
+}`,
+  "agent-create": `{
+  "name": "research-bot",
+  "retired": false
+}`,
+  "agent-retire": `{
+  "name": "research-bot",
+  "retired": true
+}`,
+  "agent-restore": `{
+  "name": "research-bot",
+  "retired": false
 }`,
   "cards": `{
   "cards": [

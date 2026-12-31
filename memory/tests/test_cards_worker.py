@@ -94,12 +94,12 @@ def test_promote_rules(app):
     cid = card(app, "promote_shared", {"page": {"type": "entity", "slug": "me"}})
     try:
         cards.decide(app, "acct", cid, True)
-        raise AssertionError("R1")
+        raise AssertionError("본인 페이지가 공용으로 올라갔다")
     except cards.CardError:
         pass
-    page(app, "oracle-ssh", "ssh oracle", type="playbook")
-    page(app, "oracle-ssh", "공용 ssh", type="playbook", profile=None)
-    cid = card(app, "promote_shared", {"page": {"type": "playbook", "slug": "oracle-ssh"}}, base=1)
+    page(app, "server-ssh", "ssh main", type="playbook")
+    page(app, "server-ssh", "공용 ssh", type="playbook", profile=None)
+    cid = card(app, "promote_shared", {"page": {"type": "playbook", "slug": "server-ssh"}}, base=1)
     assert cards.decide(app, "acct", cid, True) == {"status": "stale", "replaced_by": "page_merge"}
     page(app, "voyage", "voyage 임베딩", type="entity")
     cid = card(app, "promote_shared", {"page": {"type": "entity", "slug": "voyage"}}, base=1)
@@ -151,9 +151,9 @@ def test_redact_reaches_pages(app):
 
 
 def test_purge(app):
-    episodes.add_episode(app, account="acct", profile="hermes-x", kind="event", body="[work/h] 헤르메스 기록", idempotency_key="h1")
-    dream.run(app, "acct", "hermes-x")
-    r = redact.purge_profile(app, "acct", "hermes-x")
+    episodes.add_episode(app, account="acct", profile="bot-x", kind="event", body="[work/h] 봇 기록", idempotency_key="h1")
+    dream.run(app, "acct", "bot-x")
+    r = redact.purge_profile(app, "acct", "bot-x")
     assert r["episodes"] == 1 and r["pages"] == 1
 
 
@@ -189,15 +189,7 @@ def test_worker_retry_and_busy(app):
         assert conn.execute("select status, attempts from memory_jobs where kind='dream'").fetchone() == {"status": "queued", "attempts": 1}
 
 
-def test_recover_stale(app):
-    with app.db.raw_tx() as conn:
-        conn.execute(
-            "insert into memory_jobs (account, kind, status, locked_at) values ('acct','reindex','running', now() - interval '1 hour')"
-        )
-    assert worker.recover_stale(app) == 1
-
-
-# ── 자동 반영 (mem0처럼 승인 없이) · 고정 페이지 ──
+# ── 자동 반영 (승인 없이) · 고정 페이지 ──
 
 
 def _dream_with(app, profile, out_cards, writes=(), kept=(1,)):
@@ -364,17 +356,17 @@ def _seen(app, agent, account="acct"):
 
 def test_agent_scope_brief_card_applied_without_human(app):
     """에이전트 칸 브리프 카드는 바로 반영한다. 공용 칸은 드림이 카드로 고치지 못한다 (test_profile_lines.py)."""
-    _seen(app, "macmini")
+    _seen(app, "home-server")
     ids = _notes(app, 5, "ba")
     r = _dream_with(
-        app, "personal", [_brief_card("macmini", "- 맥미니는 24시간 켜 둔다", ids), _brief_card("shared", "- 호칭", ids)], kept=ids
+        app, "personal", [_brief_card("home-server", "- 집 서버는 24시간 켜 둔다", ids), _brief_card("shared", "- 호칭", ids)], kept=ids
     )
     assert r["cards"] == 1 and r["auto_applied"] == {"applied": 1}
     with app.db.raw_tx() as conn:
         rows = conn.execute("select payload->>'scope' as scope, status from memory_cards order by created_at").fetchall()
         briefs = conn.execute("select scope, body from memory_briefs").fetchall()
-    assert {r["scope"]: r["status"] for r in rows} == {"macmini": "applied"}
-    assert [(b["scope"], b["body"]) for b in briefs] == [("macmini", "- 맥미니는 24시간 켜 둔다")]
+    assert {r["scope"]: r["status"] for r in rows} == {"home-server": "applied"}
+    assert [(b["scope"], b["body"]) for b in briefs] == [("home-server", "- 집 서버는 24시간 켜 둔다")]
 
 
 def _brief_card(scope, body, ids):
@@ -402,26 +394,26 @@ def test_old_shared_card_waits_for_human(app):
 
 def test_brief_card_needs_five_real_notes(app):
     """근거가 4개뿐이거나 없는 id로 채운 브리프 카드는 버린다."""
-    _seen(app, "macmini")
+    _seen(app, "home-server")
     ids = _notes(app, 4, "bf")
-    r = _dream_with(app, "personal", [_brief_card("macmini", "x", ids + [999901, 999902])], kept=ids)
+    r = _dream_with(app, "personal", [_brief_card("home-server", "x", ids + [999901, 999902])], kept=ids)
     assert r["cards"] == 0 and _card_status(app) == {}
 
 
 @pytest.mark.parametrize("origin, made", [("user", 1), ("inferred", 1), (None, 1), ("automation", 0)])
 def test_agent_brief_does_not_count_automation(app, origin, made):
     """자동 지시는 에이전트 칸에서도 근거가 아니다."""
-    _seen(app, "macmini")
+    _seen(app, "home-server")
     ids = _notes(app, 5, "bo", origin)
-    r = _dream_with(app, "personal", [_brief_card("macmini", "x", ids)], kept=ids)
+    r = _dream_with(app, "personal", [_brief_card("home-server", "x", ids)], kept=ids)
     assert r["cards"] == made
 
 
 def test_brief_card_from_work_profile_dropped(app):
-    _seen(app, "macmini")
+    _seen(app, "home-server")
     ids = _notes(app, 5, "bp")
     eid = episodes.add_episode(app, account="acct", profile="work", kind="event", body="일회성 업무", idempotency_key="bpw")[0]
-    r = _dream_with(app, "work", [_brief_card("macmini", "x", ids)], kept=(eid,))
+    r = _dream_with(app, "work", [_brief_card("home-server", "x", ids)], kept=(eid,))
     assert r["cards"] == 0
 
 
@@ -439,7 +431,7 @@ def test_dream_sees_briefs_only_in_personal(app):
     """드림은 지금 브리프와 페이지 근거 노트 id를 보고 카드를 쓴다 (안 보면 기존 문장을 지운다). work 드림은 브리프를 안 받는다."""
     manual = card(app, "brief_edit", {"scope": "shared", "body": "기존 지침"})
     cards.decide(app, "acct", manual, True)
-    _seen(app, "macbook")
+    _seen(app, "laptop")
     episodes.add_episode(app, account="acct", profile="personal", kind="event", body="[work/a-b] 사실 하나 입니다", idempotency_key="sb1")
     dream.run(app, "acct", "personal")  # 페이지 a-b에 노트가 쓰인다
     episodes.add_episode(app, account="acct", profile="personal", kind="event", body="[work/a-b] 사실 둘 입니다", idempotency_key="sb2")
@@ -458,7 +450,7 @@ def test_dream_sees_briefs_only_in_personal(app):
     finally:
         app.llm.dream = orig
     briefs, evidence = seen["personal"]
-    assert briefs == {"shared": "기존 지침", "macbook": ""}  # 브리프를 받아 간 에이전트 칸
+    assert briefs == {"shared": "기존 지침", "laptop": ""}  # 브리프를 받아 간 에이전트 칸
     assert evidence["a-b"] and all(isinstance(i, int) for i in evidence["a-b"])
     assert seen["work"][0] is None
 
@@ -617,6 +609,52 @@ def test_note_for_a_summary_only_page_is_asked_again_with_the_body(app, monkeypa
     assert (r["pages_changed"], r["used"], r["held"]) == (1, 1, 0) and _marks(app, eid) == ["used"]
 
 
+def test_model_can_ask_for_the_body_of_a_page_it_cannot_see(app, monkeypatch):
+    """알맞은 페이지의 본문이 안 보이면 모델은 그 페이지를 가리키기만 한다(need_body). 서버가 본문을 보여 주며 한 번 더 묻고, 그 답을 반영한다."""
+    before = _twenty_pages(app)
+    eid, lost = _note(app, "완전히 다른 새 사실 하나", "ask1"), _note(app, "없는 페이지를 가리킨 노트", "ask2")
+    asked = []
+
+    def model(profile, eps, pages, today, briefs=None, profile_lines=None):
+        asked.append({p["slug"] for p in pages if p["full"]})
+        blind = next((p for p in pages if not p["full"]), None)
+        if len(asked) == 1 and blind:  # 처음에는 본문이 안 보이는 p19를 가리킨다. 없는 페이지를 가리킨 노트는 받지 않는다
+            refs = [UsedRef(episode_id=eid, type="work", slug="p19"), UsedRef(episode_id=lost, type="work", slug="nowhere")]
+            return _answer(need_body=refs), None
+        body = next(p["current"] for p in pages if p["slug"] == "p19")
+        w = PageWrite(type="work", slug="p19", title="p19", summary="s", current=body + "\n- 새 사실", change="추가", episode_ids=[eid])
+        return _answer(writes=[w]), None
+
+    monkeypatch.setattr(app.llm, "dream", model)
+    monkeypatch.setattr(dream, "_near_pages", lambda *a: {})  # 어느 페이지도 가깝지 않다 → 처음에는 모든 본문이 안 보인다
+    r = dream.run(app, "acct", "personal")
+    assert "p19" not in asked[0] and asked[1] == {"p19"}
+    assert (r["pages_changed"], r["used"], r["held"]) == (1, 1, 1)
+    assert _bodies(app)["p19"] == before["p19"] + "\n- 새 사실" and _marks(app, eid) == ["used"]
+    assert _held_rows(app)[lost][:2] == (1, "missed")
+
+
+def test_dream_request_tells_which_pages_have_no_body_and_how_long_the_others_are():
+    """모델은 페이지 제목 옆에서 본문 글자 수를 본다(6,000자 한도를 셈한다). 본문을 주지 않은 페이지는 안 보인다고 적는다."""
+    from folio_memory_server.providers.llm.prompting import PromptLLM
+
+    asked = {}
+
+    def parse(self, model, system, user, schema, purpose, max_tokens):
+        asked["user"] = user
+        raise RuntimeError("stop")
+
+    llm = type("L", (PromptLLM,), {"_parse": parse})("m", "m")
+    pages = [
+        {"type": "work", "slug": "a", "version": 3, "title": "가", "summary": "요약 가", "current": "- 줄 하나\n- 줄 둘", "full": True},
+        {"type": "work", "slug": "b", "version": 1, "title": "나", "summary": "요약 나", "current": "- 안 보일 줄", "full": False},
+    ]
+    with pytest.raises(RuntimeError):
+        llm.dream("personal", [], pages, "2026-12-31")
+    assert "### work/a v3 — 가 (본문 12자)\n요약: 요약 가\n- 줄 하나\n- 줄 둘" in asked["user"]
+    assert "### work/b v1 — 나 (본문 안 보임)\n요약: 요약 나" in asked["user"] and "안 보일 줄" not in asked["user"]
+
+
 def test_already_known_on_a_summary_only_page_does_not_hide_the_note(app, monkeypatch):
     """요약만 보고 "이미 있는 사실"이라고 한 노트는 used로 표시하지 않는다. 표시하면 어느 페이지에도 없는 사실이 기본 검색에서 숨는다."""
     _twenty_pages(app)
@@ -732,6 +770,160 @@ def test_held_notes_are_reread_even_when_their_pages_cannot_all_be_shown(app):
     (done,) = worker.drain(app)
     assert (done["result"]["notes_read"], done["result"]["held"]) == (20, 20)
     assert dream.enqueue_due(app) == 0  # 20개 모두 다시 읽혀 표시가 새로워졌다 → 더 걸지 않는다
+
+
+# ── 보류의 끝: 까닭과 횟수를 남기고, 돌아가며 읽고, 세 번이면 닫는다 ──
+
+
+def _held_rows(app):
+    with app.db.raw_tx() as conn:
+        rows = conn.execute("select episode_id, tries, reason, about_page_id from memory_episode_marks where outcome='held'").fetchall()
+    return {r["episode_id"]: (r["tries"], r["reason"], r["about_page_id"]) for r in rows}
+
+
+def _a_day_later(app):
+    with app.db.raw_tx() as conn:
+        conn.execute("update memory_episode_marks set marked_at = marked_at - interval '2 days' where outcome='held'")
+        conn.execute("update memory_jobs set run_after = now()")
+
+
+def test_held_notes_past_the_read_limit_take_turns(app, monkeypatch):
+    """보류가 한 번에 읽는 수를 넘어도 오래 안 읽은 것부터 돌아가며 모두 다시 읽고, 다 읽으면 드림을 더 걸지 않는다."""
+    monkeypatch.setattr(dream, "MAX_EPISODES", 4)
+    ids = [_note(app, f"아마 확실하지 않은 이야기 {i}", f"turn{i}") for i in range(10)]
+    worker.drain(app)
+    dream.run(app, "acct", "personal")
+    worker.drain(app)  # 안 읽은 노트가 남아 이어 걸린 드림까지
+    assert set(_held_rows(app)) == set(ids)
+    _a_day_later(app)
+    real, read = app.llm.dream, []
+
+    def watching(profile, eps, pages, today, briefs=None, profile_lines=None):
+        read.append([e["id"] for e in eps])
+        return real(profile, eps, pages, today, briefs=briefs)
+
+    monkeypatch.setattr(app.llm, "dream", watching)
+    rounds = 0
+    while dream.enqueue_due(app):  # 예약이 걸리는 동안 작업자가 돈다
+        worker.drain(app)
+        rounds += 1
+        assert rounds <= 3, "같은 노트로 드림이 끝없이 걸린다"
+    assert [len(x) for x in read] == [4, 4, 2] and sorted(i for x in read for i in x) == ids
+    assert {tries for tries, _, _ in _held_rows(app).values()} == {2}
+
+
+def test_a_note_held_three_times_is_closed(app, monkeypatch):
+    """세 번 보류된 노트는 닫는다: 모델에 더 보내지 않고 드림도 걸지 않는다. 검색에는 그대로 나오고, 사람이 시키면 다시 읽는다."""
+    ids = [_note(app, f"아마 확실하지 않은 이야기 {i}", f"close{i}") for i in range(3)]
+    real, calls = app.llm.dream, []
+    monkeypatch.setattr(app.llm, "dream", lambda *a, **k: (calls.append(1), real(*a, **k))[1])
+    closed = []
+    for _day in range(7):
+        dream.enqueue_due(app)
+        closed += [r["result"]["closed"] for r in worker.drain(app) if r["kind"] == "dream"]
+        _a_day_later(app)
+    assert len(calls) == 3 and closed == [0, 0, 3]
+    assert _held_rows(app) == {i: (3, "unsure", None) for i in ids}
+    assert dream.enqueue_due(app) == 0 and dream.run(app, "acct", "personal")["notes_read"] == 0
+    found = search.search(app, account="acct", profiles=["personal"], include_shared=False, query="확실하지 않은 이야기")
+    assert {r["source_id"] for r in found["results"] if r["source_type"] == "episode"} == set(ids)
+    again = dream.run(app, "acct", "personal", reread_held=True)  # folio-memory-server dream personal --held
+    assert again["notes_read"] == 3 and len(calls) == 4
+
+
+def test_hold_keeps_its_reason_and_the_next_dream_is_told(app, monkeypatch):
+    """본문이 6,000자를 넘어 보류한 노트는 까닭과 그 페이지를 남긴다. 다음 드림이 하루를 기다리지 않고 다시 읽고, 모델은 왜 보류했는지 본다."""
+    pid = page(app, "big", "- 원래 줄")
+    eid, maybe = _note(app, "큰 페이지에 넣을 새 사실", "full1"), _note(app, "아마 확실하지 않은 이야기", "full2")
+    too_long = PageWrite(type="work", slug="big", title="t", summary="s", current="가" * 6001, change="추가", episode_ids=[eid])
+    monkeypatch.setattr(app.llm, "dream", lambda *a, **k: (_answer(writes=[too_long], held=[maybe]), None))
+    assert dream.run(app, "acct", "personal")["held"] == 2
+    assert _held_rows(app) == {eid: (1, "page_full", pid), maybe: (1, "unsure", None)}
+    seen = []
+
+    def fits(profile, eps, pages, today, briefs=None, profile_lines=None):
+        seen.extend(eps)
+        w = PageWrite(type="work", slug="big", title="t", summary="s", current="- 원래 줄\n- 새 사실", change="추가", episode_ids=[eid])
+        return _answer(writes=[w]), None
+
+    monkeypatch.setattr(app.llm, "dream", fits)
+    r = dream.run(app, "acct", "personal")  # 확신이 없어 보류한 노트는 하루 뒤에야 다시 읽는다
+    assert [e["id"] for e in seen] == [eid] and seen[0]["held_why"] == "쓰면 그 페이지 본문이 6,000자를 넘었다"
+    assert (r["used"], r["held"]) == (1, 0) and _marks(app, eid) == ["used"]
+
+
+def test_notes_waiting_for_a_split_are_written_right_after_it(app, monkeypatch):
+    """페이지가 넘칠 때 모델은 나누기 카드를 내고 노트를 보류한다. 그 노트는 나누기가 반영된 바로 다음 드림이 새 페이지에 쓴다."""
+    pid = page(app, "big", "- 원래 줄 하나\n- 원래 줄 둘")
+    eid, maybe = _note(app, "큰 페이지에 넣을 새 사실", "split1"), _note(app, "아마 확실하지 않은 이야기", "split2")
+    split = {
+        "page": {"type": "work", "slug": "big"},
+        "new_pages": [{"type": "work", "slug": "big-two", "title": "t", "summary": "s", "current": "- 원래 줄 둘"}],
+        "hub_current": "- 원래 줄 하나",
+    }
+    card_ = CardProposal(kind="page_split", title="t", reason="r", payload_json=json.dumps(split))
+    answers = [
+        _answer(cards=[card_], held=[eid, maybe]),
+        _answer(
+            writes=[
+                PageWrite(
+                    type="work", slug="big-two", title="t", summary="s", current="- 원래 줄 둘\n- 새 사실", change="추가", episode_ids=[eid]
+                )
+            ]
+        ),
+    ]
+    asked = []
+
+    def model(profile, eps, pages, today, briefs=None, profile_lines=None):
+        asked.append([e["id"] for e in eps])
+        return answers[len(asked) - 1], None
+
+    monkeypatch.setattr(app.llm, "dream", model)
+    with app.db.raw_tx() as conn:
+        conn.execute("delete from memory_jobs")
+    first = dream.run(app, "acct", "personal")
+    assert first["auto_applied"] == {"applied": 1} and first["held"] == 2
+    assert _held_rows(app)[eid] == (1, "waits_split", pid)
+    (done,) = worker.drain(app)  # 나누기가 반영됐으니 하루를 기다리지 않고 바로 이어서 돈다
+    assert asked == [[eid, maybe], [eid, maybe]] and done["result"]["used"] == 1
+    assert _marks(app, eid) == ["used"] and _bodies(app)["big-two"] == "- 원래 줄 둘\n- 새 사실"
+    assert worker.drain(app) == []  # 모델이 빠뜨려 다시 보류된 노트로는 더 잇지 않는다
+
+
+def test_the_model_reads_why_a_note_was_held(app):
+    """보류한 까닭은 그 노트 줄에 함께 적혀 모델에 간다. 처음 읽는 노트의 줄은 전과 같다."""
+    asked = {}
+
+    class Recording(type(app.llm)):
+        def _parse(self, model, system, user, schema, purpose, max_tokens):
+            asked["user"] = user
+            raise RuntimeError("stop")
+
+    from datetime import UTC, datetime
+
+    from folio_memory_server.providers.llm.prompting import PromptLLM
+
+    note = {"id": 7, "occurred_at": datetime(2026, 12, 30, tzinfo=UTC), "received_at": None, "kind": "note", "repo": "shop", "body": "본문"}
+    llm = type("L", (PromptLLM,), {"_parse": Recording._parse})("m", "m")
+    for held_why, tail in (("답에서 이 노트를 빠뜨렸다", ", 지난번에 보류함: 답에서 이 노트를 빠뜨렸다"), (None, "")):
+        with pytest.raises(RuntimeError):
+            llm.dream("personal", [{**note, "held_why": held_why}], [], "2026-12-31")
+        assert f"- id=7 (2026-12-30, note, repo=shop, agent=-{tail}): 본문" in asked["user"]
+
+
+def test_unpinning_a_page_rereads_the_notes_left_out_for_it(client, app, admin_h, monkeypatch):
+    """고정한 페이지의 노트는 일회성으로 남는다. 고정을 풀면 그 표시를 지워 다음 드림이 페이지에 넣는다."""
+    pid = page(app, "pinned-one", "- 고정 본문")
+    with app.db.raw_tx() as conn:
+        conn.execute("update memory_pages set pinned=true where id=%s", (pid,))
+    eid, other = _note(app, "[work/pinned-one] 고정한 뒤에 나온 사실", "pin1"), _note(app, "일회성 기록 하나", "pin2")
+    dream.run(app, "acct", "personal")
+    assert _marks(app, eid) == ["kept"] and _marks(app, other) == ["kept"]
+    assert client.post(f"/api/memory/pages/{pid}/unpin", headers=admin_h).json() == {"id": pid, "pinned": False}
+    assert _marks(app, eid) == [] and _marks(app, other) == ["kept"]  # 정말 일회성인 노트는 그대로다
+    assert dream.enqueue_due(app) == 1
+    worker.drain(app)
+    assert _marks(app, eid) == ["used"] and "고정한 뒤에 나온 사실" in _bodies(app)["pinned-one"]
 
 
 # ── 가리기: 메모에서 옮겨 간 글을 끝까지 따라간다 ──

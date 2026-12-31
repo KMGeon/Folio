@@ -1,12 +1,13 @@
 "use client";
 
-import { FileText, Inbox, RefreshCw } from "lucide-react";
+import { FileText, Inbox, Plus, RefreshCw } from "lucide-react";
 import type { ReactNode } from "react";
 
+import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import type { InboxAgent } from "@/lib/api/inbox";
-import { displayName, type InboxSummary } from "@/lib/inbox/letters";
-import { formatNumber } from "@/lib/format";
+import { isRegistered, type InboxAgent } from "@/lib/api/inbox";
+import { displayName, lastSeen, type InboxSummary } from "@/lib/inbox/letters";
+import { formatNumber, formatRelative } from "@/lib/format";
 import { cn } from "@/lib/utils";
 
 import { AgentAvatar } from "./agent-avatar";
@@ -23,18 +24,30 @@ function UnreadCount({ count }: { count: number }) {
   );
 }
 
+type Mark = { badge: string; title: string };
+const OFF: Mark = { badge: "꺼짐", title: "꺼짐" };
+const LEFT: Mark = { badge: "이름만", title: "편지에만 남은 이름" };
+
+/** Null for an agent that is on. */
+function markOf(a: InboxAgent): Mark | undefined {
+  return !isRegistered(a) ? LEFT : a.retired ? OFF : undefined;
+}
+
 function Row({
   label,
   sub,
   face,
-  unread,
+  unread = 0,
+  mark,
   active,
   onClick,
 }: {
   label: string;
   sub: string;
   face: ReactNode;
-  unread: number;
+  unread?: number;
+  /** Why it reads no letters: a badge and quieter words instead of a number. */
+  mark?: Mark;
   active: boolean;
   onClick: () => void;
 }) {
@@ -43,7 +56,7 @@ function Row({
       <button
         type="button"
         aria-pressed={active}
-        aria-label={unread ? `${label}, 안 읽은 편지 ${formatNumber(unread)}통` : label}
+        aria-label={mark ? `${label}, ${mark.title}` : unread ? `${label}, 안 읽은 편지 ${formatNumber(unread)}통` : label}
         onClick={onClick}
         className={cn(
           "flex w-full cursor-pointer items-center gap-2.5 rounded-md border px-3 py-1.5 text-left outline-none transition-colors focus-visible:ring-2 focus-visible:ring-brand md:border-transparent md:px-2.5 md:py-2",
@@ -54,20 +67,22 @@ function Row({
       >
         {face}
         <span className="flex min-w-0 flex-col">
-          <span className={cn("truncate text-sm whitespace-nowrap", active ? "font-semibold text-fg" : "text-fg")}>{label}</span>
+          <span className={cn("truncate text-sm whitespace-nowrap", active && "font-semibold", mark && !active ? "text-fg-faint" : "text-fg")}>{label}</span>
           <span className="hidden truncate text-xs text-fg-faint md:block">{sub}</span>
         </span>
-        <UnreadCount count={unread} />
+        {mark ? <Badge className="ml-auto">{mark.badge}</Badge> : <UnreadCount count={unread} />}
       </button>
     </li>
   );
 }
 
-/** What an agent does, or why it cannot read letters yet. */
+/** When it was last here, then what it does (or the program it runs in, until someone writes that). */
 function agentLine(a: InboxAgent): string {
   if (a.is_me) return a.role || "folio를 쓰는 사람";
-  if (a.token_count === 0) return "연결 안 됨 · 토큰 없음";
-  return a.role || "하는 일을 아직 적지 않았습니다";
+  if (!isRegistered(a)) return LEFT.title;
+  const seen = lastSeen(a);
+  const about = a.role || a.tool;
+  return `${seen ? formatRelative(seen) : "접속 기록 없음"}${about ? ` · ${about}` : ""}`;
 }
 
 /**
@@ -81,6 +96,7 @@ export function AddressBook({
   selected,
   onSelect,
   onHandoff,
+  onNewAgent,
   onRelease,
 }: {
   agents: InboxAgent[];
@@ -89,6 +105,7 @@ export function AddressBook({
   selected: string | null;
   onSelect: (name: string | null) => void;
   onHandoff: () => void;
+  onNewAgent: () => void;
   /** Opens the version status window; left out, the button is not shown. */
   onRelease?: () => void;
 }) {
@@ -123,17 +140,22 @@ export function AddressBook({
             label={displayName(a.name)}
             sub={agentLine(a)}
             face={
-              <span className="hidden md:inline-flex">
+              <span className={cn("hidden md:inline-flex", markOf(a) && "opacity-50 grayscale")}>
                 <AgentAvatar name={a.name} tone={tones.get(a.name)} />
               </span>
             }
             unread={a.unread}
+            mark={markOf(a)}
             active={selected === a.name}
             onClick={() => onSelect(a.name)}
           />
         ))}
       </ul>
       <div className="flex flex-wrap gap-1.5 border-line px-3 pb-2.5 md:border-t md:p-3">
+        <Button variant="outline" size="sm" onClick={onNewAgent}>
+          <Plus aria-hidden />
+          새 에이전트
+        </Button>
         <Button variant="outline" size="sm" onClick={onHandoff}>
           <FileText aria-hidden />
           에이전트에 붙일 안내문

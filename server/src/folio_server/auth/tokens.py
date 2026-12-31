@@ -12,7 +12,7 @@ def generate_token() -> str:
 
 
 def hash_token(token: str) -> str:
-    """sha256 hex of the stripped token: the same scheme as the old Supabase rows, so they keep working."""
+    """sha256 hex of the token, stripped of blanks around it."""
     return hashlib.sha256(token.strip().encode()).hexdigest()
 
 
@@ -23,7 +23,7 @@ def token_prefix(token: str) -> str:
 # What a token may do. Every token made before scopes existed has only "memory".
 SCOPE_MEMORY = "memory"
 SCOPE_JOBS_REPORT = "jobs:report"  # scheduled jobs report their runs; only admins may use it
-# "sessions:write" (the old session upload) is gone: old tokens may still carry it, and it grants nothing.
+# A token row may carry a scope name that is not here. It grants nothing.
 TOKEN_SCOPES = (SCOPE_MEMORY, SCOPE_JOBS_REPORT)
 DEFAULT_SCOPES = (SCOPE_MEMORY,)
 

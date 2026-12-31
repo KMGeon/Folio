@@ -11,6 +11,7 @@ from fastapi.responses import JSONResponse, Response
 from pydantic import ValidationError
 from starlette.concurrency import run_in_threadpool
 
+from folio_memory_server import __version__
 from folio_memory_server.admin.auth import Principal
 from folio_memory_server.ingest import chunks
 from folio_memory_server.ingest.router import add_episode
@@ -200,7 +201,7 @@ async def mcp(request: Request, p: Principal = Depends(principal)):
         result = {
             "protocolVersion": params.get("protocolVersion", "2025-06-18"),
             "capabilities": {"tools": {}},
-            "serverInfo": {"name": "folio-memory", "version": "0.1.0"},
+            "serverInfo": {"name": "folio-memory", "version": __version__},
         }
     elif method == "tools/list":
         result = {"tools": MCP_TOOLS}

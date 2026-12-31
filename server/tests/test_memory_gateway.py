@@ -1,7 +1,5 @@
 """/memory/* → memory, the same shape both ways, with the service headers (CONTRACTS 2·4장)."""
 
-import json
-
 import httpx
 import pytest
 import respx
@@ -194,13 +192,32 @@ async def test_usage_reads_memory_usage_for_admins(client, make, owner, mock):
     assert r.status_code == 502 and r.json()["detail"] == "기억 서버의 사용량 모양이 약속과 다릅니다"
 
 
-async def test_old_mem0_routes_are_gone(client, make, owner):
+@pytest.mark.parametrize(
+    "method,path",
+    [
+        ("POST", "/mcp/search"),
+        ("GET", "/mcp/memories"),
+        ("GET", "/api/v1/memories/"),
+        ("GET", "/api/summary"),
+        ("GET", "/api/dream/runs"),
+        ("GET", "/api/sessions/x"),
+        ("POST", "/mcp/v1/memories/"),
+        ("POST", "/mcp/v2/memories/search/"),
+        ("GET", "/mcp/v1/ping/"),
+        ("POST", "/mcp/v3/memories/add/"),
+        ("GET", "/mcp/v1/event/00000000-0000-4000-8000-000000000001/"),
+        ("POST", "/mcp/v3/memories/search/"),
+    ],
+)
+async def test_old_mem0_routes_are_gone(client, make, owner, mock, method, path):
+    route = mock.route(host="memory.test").mock(return_value=httpx.Response(200, json={}))
     token = make.token(owner)
-    h = await make.login(owner)
-    for path in ("/mcp/search", "/mcp/memories", "/api/v1/memories/", "/api/summary", "/api/dream/runs", "/api/sessions/x"):
-        r = await client.request("POST" if path == "/mcp/search" else "GET", path, headers={**bearer(token), **h})
-        assert r.status_code in (404, 405), path
-        assert "x-folio" not in json.dumps(dict(r.headers)).lower()
+    body = {"query": "q", "messages": [{"role": "user", "content": "hi"}]} if method == "POST" else None
+    for auth in (bearer(token), {"Authorization": f"Token {token}"}, await make.login(owner)):
+        r = await client.request(method, path, json=body, headers=auth)
+        assert r.status_code == 404
+        assert not [name for name in r.headers if name.startswith("x-folio")]
+    assert not route.called
 
 
 async def _chunks(*parts: bytes):

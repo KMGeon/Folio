@@ -20,9 +20,9 @@ beforeEach(() => {
 
 describe("RoleForm", () => {
   test("shows the line, or a hint when nobody wrote one", () => {
-    const { rerender } = render(<RoleForm agent={agent({ name: "hermes", role: "맥미니 상주" })} onChanged={vi.fn()} />);
-    expect(screen.getByText("맥미니 상주")).toBeInTheDocument();
-    rerender(<RoleForm agent={agent({ name: "muse" })} onChanged={vi.fn()} />);
+    const { rerender } = render(<RoleForm agent={agent({ name: "hermes", role: "집 서버 상주" })} onChanged={vi.fn()} />);
+    expect(screen.getByText("집 서버 상주")).toBeInTheDocument();
+    rerender(<RoleForm agent={agent({ name: "research-bot" })} onChanged={vi.fn()} />);
     expect(screen.getByText(/아직 적지 않았습니다/)).toBeInTheDocument();
   });
 

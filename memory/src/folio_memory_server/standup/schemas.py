@@ -6,8 +6,6 @@ from pydantic import BaseModel, Field
 
 from folio_memory_server.providers.llm.schemas import STANDUP_ITEMS_MAX, StandupItem
 
-SECTIONS = ("yesterday", "today", "blockers")
-
 
 class StandupIn(BaseModel):
     """사람이 고친 세 칸 전체 (순서 그대로 저장)."""

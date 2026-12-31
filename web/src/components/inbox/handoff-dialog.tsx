@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { useRef, useState } from "react";
 
 import { Button } from "@/components/ui/button";
@@ -11,13 +12,14 @@ import { CodeBlock } from "@/components/app/code-block";
 import { CopyButton } from "@/components/app/copy-button";
 import type { InboxAgent } from "@/lib/api/inbox";
 import { useSite } from "@/lib/api/me";
-import { HANDOFF_STYLES, handoffDoc, styleAvailable, suggestHandoffStyle, type HandoffStyle } from "@/lib/inbox/handoff";
+import { HANDOFF_STYLES, handoffDoc, ownGuide, styleAvailable, suggestHandoffStyle, type HandoffStyle, type OwnGuide } from "@/lib/inbox/handoff";
+import { recipients } from "@/lib/inbox/letters";
 import { useSiteOrigin } from "@/lib/site-origin";
 
 /**
  * Makes the Markdown instructions to paste into an agent's chat. The agent may not
- * exist yet (its token is the first step of the instructions), so the name is typed,
- * with the known agents one click away. The pull style needs the inbox signal address,
+ * exist yet (it appears once it connects under its name), so the name is typed, with the
+ * known agents one click away; the ones switched off are not among them. The pull style needs the inbox signal address,
  * which is deployment configuration (`signalUrl`); without it the style is not offered.
  */
 export function HandoffDialog({
@@ -37,15 +39,19 @@ export function HandoffDialog({
   const site = useSite();
   const targets = { base: origin ?? "", signalUrl, owner: site.owner_name, desk: site.human_desk };
   const styles = HANDOFF_STYLES.filter((s) => styleAvailable(s.style, targets));
-  const known = agents.filter((a) => !a.is_me);
+  const known = recipients(agents);
   const docRef = useRef<HTMLDivElement>(null);
   const [name, setName] = useState("");
   const [style, setStyle] = useState<HandoffStyle>(styles[0].style);
+  /** In place of a document, for a program whose steps are elsewhere, until a style is picked by hand. */
+  const [guide, setGuide] = useState<OwnGuide | null>(null);
 
   const pick = (agentName: string) => {
     setName(agentName);
     const agent = known.find((a) => a.name === agentName);
-    const suggested = suggestHandoffStyle(agent ?? { name: agentName, webhook: null });
+    const target = agent ?? { name: agentName, webhook: null };
+    const suggested = suggestHandoffStyle(target);
+    setGuide(ownGuide(target));
     // With no clear fit, or a style this deployment cannot offer (the note below says why),
     // the dialog starts from the first style it offers and the reader picks.
     setStyle(suggested && styleAvailable(suggested, targets) ? suggested : styles[0].style);
@@ -56,8 +62,7 @@ export function HandoffDialog({
   if (open !== wasOpen) {
     setWasOpen(open);
     if (open) {
-      const start = initialAgent && initialAgent !== "me" ? initialAgent : (known[0]?.name ?? "");
-      pick(start);
+      pick((known.find((a) => a.name === initialAgent) ?? known[0])?.name ?? "");
     }
   }
 
@@ -86,7 +91,7 @@ export function HandoffDialog({
       <div className="flex flex-col gap-2">
         <TextField
           label="에이전트 이름"
-          description="토큰의 에이전트 칸에 넣을 이름과 같아야 합니다."
+          description="프로그램이 스스로 밝힐 이름이고, 편지 주소가 됩니다. 영어 소문자·숫자·하이픈으로 40자까지."
           value={name}
           autoComplete="off"
           placeholder="예: research-bot"
@@ -104,24 +109,43 @@ export function HandoffDialog({
         <Segmented
           label="받는 방식"
           size="default"
-          value={style}
-          onChange={setStyle}
+          value={guide ? "" : style}
+          onChange={(next: HandoffStyle | "") => {
+            if (!next) return;
+            setStyle(next);
+            setGuide(null);
+          }}
           options={styles.map((s) => ({ value: s.style, label: s.label }))}
         />
-        <span className="text-xs text-fg-muted">{HANDOFF_STYLES.find((s) => s.style === style)?.example}</span>
+        {guide ? null : <span className="text-xs text-fg-muted">{HANDOFF_STYLES.find((s) => s.style === style)?.example}</span>}
         {signalUrl === null ? (
           <span className="text-xs text-fg-muted">
             가져가기 훅은 이 folio에 우편함 신호 주소(FOLIO_INBOX_SIGNAL_URL)가 설정되지 않아 고를 수 없습니다.
           </span>
         ) : null}
       </div>
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <span className="text-sm font-medium text-fg">안내문 ({agent || "이름 없음"} · Markdown)</span>
-        <CopyButton text={doc} label="안내문 복사" onFail={selectDoc} />
-      </div>
-      <div ref={docRef} className="max-h-[48vh] shrink-0 overflow-y-auto rounded-md" data-testid="handoff-doc">
-        <CodeBlock code={doc} language="markdown" hasCopyButton={false} />
-      </div>
+      {guide ? (
+        <div className="flex flex-col items-start gap-2 rounded-md bg-raised p-3 text-sm">
+          <p className="text-fg">
+            이 에이전트는 {guide.program}에서 돕니다. 붙여 넣을 안내문은 따로 없으니 {guide.place}를 따라 하세요.
+          </p>
+          <Button variant="outline" size="sm" asChild>
+            <Link href={guide.href} target="_blank">
+              {guide.place} 열기
+            </Link>
+          </Button>
+        </div>
+      ) : (
+        <>
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <span className="text-sm font-medium text-fg">안내문 ({agent || "이름 없음"} · Markdown)</span>
+            <CopyButton text={doc} label="안내문 복사" onFail={selectDoc} />
+          </div>
+          <div ref={docRef} className="max-h-[48vh] shrink-0 overflow-y-auto rounded-md" data-testid="handoff-doc">
+            <CodeBlock code={doc} language="markdown" hasCopyButton={false} />
+          </div>
+        </>
+      )}
     </Modal>
   );
 }

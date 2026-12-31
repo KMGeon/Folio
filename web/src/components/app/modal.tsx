@@ -1,6 +1,6 @@
 "use client";
 
-import type { FormEvent, ReactNode } from "react";
+import { useRef, type FormEvent, type ReactNode } from "react";
 
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { cn } from "@/lib/utils";
@@ -9,7 +9,8 @@ const WIDTH = { sm: "sm:max-w-[460px]", md: "sm:max-w-[760px]", lg: "sm:max-w-[8
 
 /**
  * A window over the screen: title, content that scrolls when it is long, and the buttons, which
- * always stay in sight. While `locked`, only a button inside closes it.
+ * always stay in sight. While `locked`, only a button inside closes it. Closing gives the keyboard
+ * back to what opened it.
  */
 export function Modal({
   open,
@@ -36,6 +37,7 @@ export function Modal({
   onSubmit?: (event: FormEvent) => void;
   children?: ReactNode;
 }) {
+  const opener = useRef<Element | null>(null);
   const hold = (event: Event) => {
     if (locked) event.preventDefault();
   };
@@ -50,13 +52,21 @@ export function Modal({
       <DialogContent
         role={isAlert ? "alertdialog" : "dialog"}
         showCloseButton={!locked}
+        // Runs before the focus moves into the window: what has it now is what opened the window.
+        onOpenAutoFocus={() => {
+          opener.current = document.activeElement;
+        }}
+        onCloseAutoFocus={(event) => {
+          event.preventDefault();
+          if (opener.current instanceof HTMLElement && opener.current.isConnected) opener.current.focus();
+        }}
         onEscapeKeyDown={hold}
         onInteractOutside={hold}
         {...(description ? {} : { "aria-describedby": undefined })}
         className={cn("flex max-h-[calc(100dvh-2rem)] flex-col", WIDTH[width])}
       >
         <DialogHeader className="shrink-0 pr-8">
-          <DialogTitle className="leading-5 font-semibold">{title}</DialogTitle>
+          <DialogTitle className="leading-5 font-semibold wrap-anywhere">{title}</DialogTitle>
           {description ? (
             <DialogDescription asChild>
               <div>{description}</div>

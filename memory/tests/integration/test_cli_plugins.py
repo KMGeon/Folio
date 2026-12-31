@@ -12,7 +12,7 @@ import pytest
 from fake_folio import KEY, FakeFolio
 
 from folio_memory.inbox_watch import MAX_LIFETIME_SECONDS
-from folio_memory.mcp_stdio import INBOX_TOOL_NAMES
+from folio_memory.mcp_stdio import INBOX_TOOLS
 
 ROOT = Path(__file__).resolve().parents[2]
 FX = ROOT / "sdk" / "tests" / "fixtures"
@@ -209,7 +209,7 @@ def test_mcp_bridge_from_plugin(plugin, cli_env, client):
         "memory_history",
         "memory_brief",
         "memory_brief_update",
-    } | INBOX_TOOL_NAMES
+    } | {t["name"] for t in INBOX_TOOLS}
     assert "리랭커 후보 30개" in out[2]["result"]["content"][0]["text"]
 
 
@@ -241,11 +241,11 @@ def test_claude_stop_hook_wakes_session_on_new_letter(folio, tmp_path):
     watch = [h for g in hooks["hooks"]["Stop"] for h in g["hooks"] if "inbox-watch" in h["command"]]
     assert len(watch) == 1 and watch[0]["asyncRewake"] is True and watch[0]["timeout"] > MAX_LIFETIME_SECONDS
     cmd = watch[0]["command"].replace("${CLAUDE_PLUGIN_ROOT}", str(PLUGINS / "claude-code"))
-    folio.deliver("muse", "배포 확인 부탁")
+    folio.deliver("research-bot", "배포 확인 부탁")
     payload = json.dumps({"session_id": "w1", "cwd": str(tmp_path)})
     r = subprocess.run(cmd, shell=True, input=payload, capture_output=True, text=True, env=_inbox_env(folio, tmp_path), timeout=30)
     assert r.returncode == 2 and r.stdout == ""
-    assert "새 편지 1통" in r.stderr and "muse" in r.stderr and "배포 확인 부탁" not in r.stderr  # 내용은 넣지 않는다
+    assert "새 편지 1통" in r.stderr and "research-bot" in r.stderr and "배포 확인 부탁" not in r.stderr  # 내용은 넣지 않는다
     again = subprocess.run(
         cmd,
         shell=True,
@@ -286,8 +286,8 @@ def test_codex_package_is_complete():
 
 def test_antigravity_prompt_hook_tells_unread_count(folio, tmp_path):
     """agy에는 깨우는 훅이 없다: 질문 때(PreInvocation) 안 읽은 편지가 늘었으면 한 줄을 넣는다."""
-    folio.deliver("muse")
-    folio.deliver("hermes")
+    folio.deliver("research-bot")
+    folio.deliver("home-server")
     payload = {"conversationId": "g1", "lastUserInput": "오늘 할 일 정리해 줄래요?", "workspacePaths": [str(tmp_path)]}
     r = subprocess.run(
         ["python3", str(PLUGINS / "antigravity" / "bin" / "folio-memory"), "hook", "pre-invocation", "--agent", "antigravity"],
