@@ -9,6 +9,7 @@ import dataclasses
 import threading
 import time
 
+import httpx
 from sqlalchemy import select
 
 from folio_memory_server.ai import config
@@ -16,6 +17,7 @@ from folio_memory_server.config import Settings
 from folio_memory_server.db.models import AiSettings
 from folio_memory_server.providers.base import Embedder, Reranker
 from folio_memory_server.providers.fake import NoopReranker
+from folio_memory_server.providers.http import connect
 from folio_memory_server.providers.llm.base import LLM
 from folio_memory_server.providers.missing import MissingEmbedder, MissingLLM
 from folio_memory_server.providers.registry import PROVIDERS, build_llm
@@ -24,19 +26,19 @@ from folio_memory_server.shared.app import App
 RECHECK_SECONDS = 5.0
 
 
-def build_embedder(cfg: config.AiConfig, choice: config.EmbedChoice | None) -> Embedder:
+def build_embedder(cfg: config.AiConfig, choice: config.EmbedChoice | None, web: httpx.Client | None = None) -> Embedder:
     make = PROVIDERS[choice.provider].embedder if choice else None
     if choice is None or make is None or choice.provider not in cfg.keys:
         return MissingEmbedder()
-    return make(cfg.keys[choice.provider], choice.model)
+    return make(cfg.keys[choice.provider], choice.model, web)
 
 
-def build_reranker(s: Settings, cfg: config.AiConfig) -> Reranker:
+def build_reranker(s: Settings, cfg: config.AiConfig, web: httpx.Client | None = None) -> Reranker:
     """순위 다시 매기기. 맡을 회사가 없으면 검색이 처음 순위를 그대로 쓴다."""
     make = PROVIDERS[cfg.rerank.provider].reranker if cfg.rerank else None
     if cfg.rerank is None or make is None:
         return NoopReranker()
-    return make(cfg.keys[cfg.rerank.provider], cfg.rerank.model, s.rerank_timeout)
+    return make(cfg.keys[cfg.rerank.provider], cfg.rerank.model, s.rerank_timeout, web)
 
 
 def build_models(s: Settings, cfg: config.AiConfig) -> tuple[Embedder, Reranker, LLM]:
@@ -44,7 +46,9 @@ def build_models(s: Settings, cfg: config.AiConfig) -> tuple[Embedder, Reranker,
     if cfg.llm and all(PROVIDERS[p].llm and p in cfg.keys for p in (cfg.llm.provider, cfg.llm.dream_provider)):
         llm = build_llm(cfg.keys, cfg.llm)
         llm.language = s.language
-    return build_embedder(cfg, cfg.embed), build_reranker(s, cfg), llm
+    # 찾기 한 번이 두 모델을 이어서 부른다 (질문의 벡터 → 순위 다시 매기기). 같은 회사면 앞의 연결을 그대로 쓴다
+    web = connect(20.0)
+    return build_embedder(cfg, cfg.embed, web), build_reranker(s, cfg, web), llm
 
 
 class Runtime:

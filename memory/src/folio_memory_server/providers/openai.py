@@ -5,9 +5,10 @@ from __future__ import annotations
 import time
 
 import httpx
+from pydantic import BaseModel
 
 from .base import DIM, InputTooLong, OutputTruncated, Usage
-from .http import ProviderError, call
+from .http import ProviderError, call, connect
 from .llm.prompting import PromptLLM, strict_schema
 
 LABEL = "OpenAI"
@@ -31,9 +32,9 @@ class OpenAILLM(PromptLLM):
     def __init__(self, api_key: str, extract_model: str, dream_model: str, client: httpx.Client | None = None):
         super().__init__(extract_model, dream_model)
         self._key = api_key
-        self._http = client or httpx.Client(timeout=httpx.Timeout(300.0, connect=5.0))
+        self._http = client or connect(300.0)
 
-    def _parse(self, model, system, user, schema, purpose, max_tokens):
+    def _parse[T: BaseModel](self, model: str, system: str, user: str, schema: type[T], purpose: str, max_tokens: int):
         started = time.perf_counter()
         body = call(
             self._http,
@@ -76,9 +77,9 @@ class OpenAIEmbedder:
         self.name = model
         self.model = f"openai/{model}"
         self._key = api_key
-        self._http = client or httpx.Client(timeout=httpx.Timeout(20.0, connect=5.0))
+        self._http = client or connect(20.0)
 
-    def embed(self, texts, input_type):
+    def embed(self, texts: list[str], input_type: str):
         started = time.perf_counter()
         out: list[list[float]] = []
         tokens = 0

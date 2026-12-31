@@ -405,6 +405,22 @@ def test_cut_answer_is_asked_again_in_halves(app, monkeypatch):
         day.run(app, "acct", "personal", DAY)
 
 
+def test_halves_keep_the_work_of_one_repo_together(app, monkeypatch):
+    """하루를 반으로 나눠 물어도 아침과 저녁에 한 같은 일은 한 줄이다. 나눈 답끼리는 서로를 보지 못한다."""
+    for n, (text, repo) in enumerate((("결제 알림", "shop"), ("글 고치기", "blog"), ("그림 줄이기", "blog"), ("결제 알림", "shop"))):
+        say(app, f"s{n}", (at(10 + n), "user", text), (at(10 + n, 5), "assistant", "했습니다"), repo=repo)
+    merged = app.llm.work_day
+
+    def cut(on, given):
+        if len(given) > 2:
+            raise OutputTruncated("worklog", USED)
+        return merged(on, given)
+
+    monkeypatch.setattr(app.llm, "work_day", cut)
+    day.run(app, "acct", "personal", DAY)
+    assert titles(app) == ["결제 알림", "글 고치기", "그림 줄이기"]
+
+
 def _request_size(given: list[dict]) -> int:
     """실제로 나가는 요청에서 대화 글이 차지하는 글자 수."""
     llm = Seen("small", "big")

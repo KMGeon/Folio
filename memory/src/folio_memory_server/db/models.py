@@ -36,7 +36,7 @@ EMBED_DIM = 1024
 PROFILE = Text()
 
 
-def compare_type(context, inspected_column, metadata_column, inspected_type, metadata_type):
+def compare_type(context: Any, inspected_column: Any, metadata_column: Any, inspected_type: Any, metadata_type: Any):
     """Alembic 비교: DB의 도메인(profile_name over text)과 모델의 Text는 같은 것으로 본다."""
     if isinstance(inspected_type, DOMAIN) and isinstance(metadata_type, Text):
         return False
@@ -120,7 +120,8 @@ class Episode(Base):
         Index("memory_episodes_scope", "account", "profile", "id"),
         Index("memory_episodes_session", "account", "session_id"),
         Index("memory_episodes_account_id", "account", "id"),
-        Index("memory_episodes_body_bigm", "body", postgresql_using="gin", postgresql_ops={"body": "gin_bigm_ops"}),
+        Index("memory_episodes_when", "account", func.coalesce(column("occurred_at"), column("received_at"))),  # 기간으로 센다 (0029)
+        Index("memory_episodes_redacted", "account", "redacted_at", postgresql_where=text("redacted_at is not null")),
         _lower_bigm("memory_episodes_body_lower_bigm", "body"),
     )
     id: Mapped[int] = mapped_column(BigInteger, primary_key=True)
@@ -224,6 +225,7 @@ class EpisodeMark(Base):
         Index("memory_episode_marks_used", "episode_id", "page_id", unique=True, postgresql_where=text("page_id IS NOT NULL")),
         Index("memory_episode_marks_one", "episode_id", unique=True, postgresql_where=text("page_id IS NULL")),
         Index("memory_episode_marks_page", "page_id", postgresql_where=text("page_id IS NOT NULL")),
+        Index("memory_episode_marks_held", "marked_at", postgresql_where=text("outcome = 'held'")),
     )
     episode_id: Mapped[int] = mapped_column(BigInteger, ForeignKey("memory_episodes.id", ondelete="CASCADE"), primary_key=True)
     outcome: Mapped[str] = mapped_column(primary_key=True)
@@ -342,7 +344,6 @@ class Chunk(Base):
         UniqueConstraint("source_type", "source_id", "chunk_index"),
         Index("memory_chunks_scope", "account", "profile", "source_type"),
         Index("memory_chunks_embedding", "embedding", postgresql_using="hnsw", postgresql_ops={"embedding": "vector_cosine_ops"}),
-        Index("memory_chunks_bigm", "text", postgresql_using="gin", postgresql_ops={"text": "gin_bigm_ops"}),
         _lower_bigm("memory_chunks_lower_bigm", "text"),
     )
     id: Mapped[int] = mapped_column(BigInteger, primary_key=True)
@@ -401,7 +402,10 @@ class WorkerSignal(Base):
 
 class UsageRow(Base):
     __tablename__ = "memory_usage"
-    __table_args__ = (Index("memory_usage_day", "created_at", "provider", "model"),)
+    __table_args__ = (
+        Index("memory_usage_day", "created_at", "provider", "model"),
+        Index("memory_usage_purpose", "account", "purpose", "created_at"),
+    )
     id: Mapped[int] = mapped_column(BigInteger, primary_key=True)
     account: Mapped[str | None]
     profile: Mapped[str | None]

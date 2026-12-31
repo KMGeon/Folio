@@ -4,11 +4,13 @@ from datetime import UTC, datetime, time, timedelta
 from importlib.metadata import version
 from zoneinfo import ZoneInfo
 
+import pytest
 from sqlalchemy import insert
 
 from folio_memory_server.db.models import UsageRow
 from folio_memory_server.ingest import episodes
 from folio_memory_server.providers.base import NotConfigured
+from folio_memory_server.providers.http import ProviderError
 from folio_memory_server.search import candidates, gate
 from folio_memory_server.search import reindex as reindex_mod
 from folio_memory_server.search import service as search
@@ -673,6 +675,27 @@ class _Late:
 
     def rerank(self, query, docs, top_k):
         return None, None
+
+
+class _Refused:
+    """부르면 실패하는 재정렬 모델."""
+
+    def __init__(self, status: int | None):
+        self.status = status
+
+    def rerank(self, query, docs, top_k):
+        raise ProviderError("Voyage", self.status, "실패")
+
+
+@pytest.mark.parametrize(("status", "noted"), [(401, ["key_refused"]), (None, [])])
+def test_search_goes_on_and_says_why_when_reranking_fails(app, caplog, status, noted):
+    ids = [ep(app, t, f"h{i}") for i, t in enumerate(HOME)]
+    out = _ask(dataclasses.replace(app, reranker=_Refused(status)), "자전거 타이어 공기압은 얼마지", min_score=0.5)
+    assert out["reranked"] is False and [r["source_id"] for r in out["results"]] == [ids[1]]
+    assert "rerank skipped: Voyage" in caplog.text
+    with app.db.raw_tx() as c:
+        rows = c.execute("delete from memory_ai_refusals where provider = 'voyage' returning reason").fetchall()
+    assert [r["reason"] for r in rows] == noted  # 가끔 늦는 것은 회사 상태로 적지 않는다
 
 
 def test_reranked_scores_are_gated_by_the_number_and_rank_scores_by_words(app):

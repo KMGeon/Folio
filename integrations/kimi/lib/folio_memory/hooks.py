@@ -7,7 +7,7 @@
                   파일로 들어가면 대화에는 넣지 않는다. 그런 파일이 없는 Codex에는 대화에 넣는다.
                   서버가 답하지 않으면 마지막으로 받은 글이 남는다. Kimi는 이 이벤트만 쓴다.
                   우편함의 원하는 판과 맞추고 내 판 보고 (release.py)
-- user-prompt   : 프롬프트로 검색해 관련 기억 주입 (짧은 말·슬래시 명령은 건너뜀, 세션 안에서 이미 넣은 기억은 다시 안 넣음)
+- user-prompt   : 프롬프트로 검색해 관련 기억 주입 (짧은 말·슬래시 명령은 건너뜀, 세션 안에서 이미 넣은 같은 판의 기억은 다시 안 넣음)
 - stop          : 대화 기록 파일에서 새 줄만 서버로 올림 (노트는 서버가 5번 주고받을 때마다, 또는 5분 조용해진 뒤 뽑는다).
                   세션이 끝나거나 대화를 압축할 때 불리면 남은 것을 바로 뽑으라고 알린다
 - unstick       : (Claude Code·Codex, Stop) 막혀서 사람에게 물으며 멈추려 하면 전에 어떻게 풀었는지 찾아 이어 가게 한다 — unstick.py
@@ -47,6 +47,7 @@ UNSTICK_AGENTS = ("claude-code", "codex")  # Stop 훅이 decision: block 을 받
 MIN_PROMPT_CHARS = 10
 MIN_SCORE = float(os.environ.get("FOLIO_MEMORY_MIN_SCORE", "0.5"))
 TOP_K = int(os.environ.get("FOLIO_MEMORY_TOP_K", "5"))
+MAX_INJECTED = 500
 RECALL_TIMEOUT = float(os.environ.get("FOLIO_MEMORY_HOOK_TIMEOUT", "4"))
 BRIEF_TIMEOUT = 4.0  # 세션 시작 훅 한도(5초)보다 먼저 포기해야 마지막 글이라도 넣는다
 
@@ -142,7 +143,8 @@ def _state_file(agent: str, session_id: str) -> Path:
 
 def load_state(agent: str, session_id: str) -> dict:
     try:
-        return json.loads(_state_file(agent, session_id).read_text())
+        data = json.loads(_state_file(agent, session_id).read_text())
+        return data if isinstance(data, dict) else {}
     except (OSError, ValueError):
         return {}
 
@@ -238,6 +240,31 @@ def _once(agent: str, inp: dict, context: str | None) -> str | None:
     return context
 
 
+def _digest(*parts: str | None) -> str:
+    h = hashlib.sha256()
+    for p in parts:
+        h.update((p or "").encode())
+        h.update(b"\0")
+    return h.hexdigest()[:16]
+
+
+def _hit_keys(h: Hit) -> list[str]:
+    """같은 기억(page:<id>)이라도 드림이 고치거나 새 근거 노트가 붙으면 다시 넣도록 날짜·내용 지문을 만든다."""
+    keys = [f"{h.id}#{_digest(h.date, h.text.strip())}"]
+    for e in h.evidence:
+        if isinstance(e, dict):
+            ev_text = " ".join(str(e.get("text") or "").split())
+            keys.append(f"{h.id}#ev:{_digest(str(e.get('id') or ''), str(e.get('date') or ''), ev_text)}")
+    return keys
+
+
+def _injected_history(st: dict) -> list[str]:
+    raw = st.get("injected", [])
+    if not isinstance(raw, list):
+        return []
+    return list(dict.fromkeys(x for x in raw if isinstance(x, str)))
+
+
 def on_user_prompt(client: MemoryClient, agent: str, inp: dict) -> str | None:
     prompt = (inp["prompt"] or "").strip()
     if inp["subagent"] or not inp["first_invocation"] or len(prompt) < MIN_PROMPT_CHARS or prompt.startswith("/"):
@@ -245,7 +272,8 @@ def on_user_prompt(client: MemoryClient, agent: str, inp: dict) -> str | None:
     if private(inp["cwd"]):  # 질문도 검색하러 나가지 않는다
         return None
     st = load_state(agent, inp["session_id"])
-    seen = set(st.get("injected", []))
+    history = _injected_history(st)
+    seen = set(history)
     hits = client.recall(
         redact(prompt[:8000])[:4000],  # 넉넉히 자른 글을 가린 뒤 자른다: 자른 자리에 걸린 키는 모양이 깨져 못 알아본다
         top_k=TOP_K,
@@ -255,9 +283,20 @@ def on_user_prompt(client: MemoryClient, agent: str, inp: dict) -> str | None:
         session_id=inp["session_id"] or None,
         timeout=RECALL_TIMEOUT,
     )
-    fresh = [h for h in hits if h.id not in seen]
+    fresh: list[Hit] = []
+    added: list[str] = []
+    for h in hits:
+        keys = _hit_keys(h)
+        if any(k not in seen for k in keys):
+            fresh.append(h)
+            for k in keys:
+                if k not in seen:
+                    seen.add(k)
+                    added.append(k)
     if fresh and inp["session_id"]:
-        st["injected"] = sorted(seen | {h.id for h in fresh})[-500:]
+        # 옛 세션 상태에 남은 맨 id("page:1")는 지문 키로 갈아 끼워 한도(500개) 자리를 낭비하지 않는다.
+        fresh_ids = {h.id for h in fresh}
+        st["injected"] = [*(x for x in history if x not in fresh_ids), *added][-MAX_INJECTED:]
         save_state(agent, inp["session_id"], st)
     return format_hits(fresh)
 

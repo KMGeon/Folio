@@ -6,6 +6,7 @@ import argparse
 import json
 import logging
 import sys
+from collections.abc import Sequence
 from pathlib import Path
 
 from folio_memory_server import config, container
@@ -15,7 +16,7 @@ from folio_memory_server.db.migrate import TablesInPublicError
 from folio_memory_server.shared.auth import create_key
 
 
-def main(argv=None):
+def main(argv: Sequence[str] | None = None):
     ap = argparse.ArgumentParser(prog="folio-memory-server")
     sub = ap.add_subparsers(dest="cmd", required=True)
     sub.add_parser("migrate", help="DB 구조 적용")
@@ -53,7 +54,7 @@ def main(argv=None):
     s = config.load()
     if a.cmd == "migrate":
         try:
-            print(json.dumps({"applied": migrate(s.database_url, s.db_schema)}))
+            print(json.dumps({"applied": migrate(s.database_url.get_secret_value(), s.db_schema)}))
         except TablesInPublicError as e:
             print(e, file=sys.stderr)
             return 1

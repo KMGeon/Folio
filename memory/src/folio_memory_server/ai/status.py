@@ -16,6 +16,7 @@ from sqlalchemy.orm import Session
 from folio_memory_server.db.models import AiKey, AiRefusal, UsageRow
 from folio_memory_server.providers.http import ProviderError
 from folio_memory_server.providers.registry import PROVIDERS
+from folio_memory_server.shared.app import App
 
 FRESH = timedelta(days=7)  # 이보다 오래된 답으로는 지금도 된다고 말하지 않는다
 
@@ -26,7 +27,7 @@ class Status:
     at: datetime
 
 
-def note(app, e: Exception) -> None:
+def note(app: App, e: Exception) -> None:
     """일하다 회사에 거절당했으면 적는다. 요청이 틀렸다는 답(reason 없음)은 회사의 상태가 아니다."""
     if isinstance(e, ProviderError) and e.reason and e.provider in PROVIDERS:
         with app.db.tx() as s:
@@ -52,7 +53,7 @@ def load(s: Session) -> dict[str, Status]:
         .where(
             used.created_at > func.now() - FRESH,
             or_(AiKey.updated_at.is_(None), used.created_at >= AiKey.updated_at),  # 앞 키로 받은 답은 세지 않는다
-            or_(used.purpose != "rerank", used.input_tokens > 0),  # 재정렬은 거절당해도 토큰 0으로 적는다
+            or_(used.purpose != "rerank", used.input_tokens > 0),  # 0.23.0까지는 거절당한 재정렬도 토큰 0으로 적었다
         )
         .group_by(used.provider)
     )

@@ -46,15 +46,6 @@ Claude Code、Codex、Antigravity 和 Hermes 通过插件接入，其他代理�
 
 ## 种下它
 
-| 需要准备 | 说明 |
-|---|---|
-| 电脑 | macOS（Apple 芯片或 Intel）或 Linux。Windows 的 WSL 2 尚未测试。约 2GB 内存、5GB 磁盘 |
-| Docker | [Docker Desktop](https://docs.docker.com/get-docker/)，或带 Compose v2 的 Docker Engine |
-| Python 3.10 及以上 | 装在运行代理的电脑上。macOS 自带的是 3.9，请先用 `python3 --version` 查看 |
-| AI 的 API 密钥 | [OpenAI](https://platform.openai.com/api-keys) 或 [Gemini](https://aistudio.google.com/apikey) 只需一个；Claude 需要 [Anthropic](https://platform.claude.com/settings/keys) 和 [Voyage](https://dashboard.voyageai.com) 两个。ChatGPT 或 Claude 的订阅不是 API 密钥，密钥要另外创建，费用也另外计算 |
-
-### 让代理来安装
-
 把下面这段文字粘贴到 Claude Code 或 Codex。
 
 ```text
@@ -62,52 +53,28 @@ Claude Code、Codex、Antigravity 和 Hermes 通过插件接入，其他代理�
 curl -fsSL https://raw.githubusercontent.com/KMGeon/Folio/main/docs/guide/agent-install.md
 ```
 
-代理会检查电脑、启动服务器，并把自己接入。你只需在浏览器里操作一次：创建账号、填入 AI 密钥、复制令牌。密钥和密码不会写进对话。代理所遵循的说明在[这里](docs/guide/agent-install.md)。
+代理会检查电脑、启动服务器，并把自己接入。你只需在浏览器里操作一次：创建账号、填入 AI 密钥、复制令牌。密钥和密码不会写进对话。
 
-### 自己动手安装
+**需要准备：** 一台 macOS 或 Linux 电脑，以及一个 [OpenAI](https://platform.openai.com/api-keys) 或 [Gemini](https://aistudio.google.com/apikey) 的 API 密钥。选择 Claude 则需要 [Anthropic](https://platform.claude.com/settings/keys) 和 [Voyage](https://dashboard.voyageai.com) 两个密钥。ChatGPT 或 Claude 的订阅不是 API 密钥，密钥费用另外计算。
 
-**1. 启动服务器。** 第一次要下载镜像，需要几分钟。完成后会显示地址和**安装码**。
-
-```bash
-curl -fsSL https://github.com/KMGeon/Folio/releases/latest/download/folio-selfhost.tar.gz | tar xz
-cd folio && ./setup.sh
-```
-
-**2. 在浏览器里做三件事。** 登录后的界面是韩语，因此按钮名称按界面原样写出。
-
-1. 打开 http://localhost:8080/login ，填写安装码、用户名和至少 12 个字符的密码，然后点击 **Create admin**。
-2. 在 **관리 > 설정**（管理 > 设置）中点击 **회사 고르기**（选择服务商）。选好 AI 服务商，粘贴密钥，再点击 **확인하고 저장**（检查并保存）。
-3. 在 **관리 > 토큰**（管理 > 令牌）中点击 **새 토큰**（新建令牌）。填写名称，创建后复制。令牌只显示一次。
-
-**3. 接入 Claude Code。** `laptop` 是这台电脑上代理的名字，可以换成你喜欢的，只能用小写英文字母、数字和连字符。
-
-```bash
-claude plugin marketplace add KMGeon/Folio
-claude plugin install folio-memory@folio-memory
-python3 "$(ls -d "${CLAUDE_CONFIG_DIR:-$HOME/.claude}"/plugins/cache/folio-memory/folio-memory/*/bin/folio-memory | sort -V | tail -1)" login --server http://localhost:8080 --agent laptop
-```
-
-最后一条命令会询问令牌，粘贴即可，输入的字符不会显示。出现 `저장함`（已保存）后，重新打开 Claude Code，试着说：“以后提交信息都用中文写，记住。”
-
-Codex、Antigravity、Hermes 等其他代理见[接入代理](docs/guide/integrations.md)。代理再多，一个令牌也够用。遇到问题请看[故障排查](docs/guide/troubleshooting.md)。
+想手动安装，请看[快速开始](docs/guide/quickstart.md)；想接入更多代理，请看[接入代理](docs/guide/integrations.md)。
 
 > [!IMPORTANT]
 > 记忆保存在你自己的服务器上，但为了整理和搜索，**对话和记忆的文字会发送给你选择的 AI 服务商**。
 
 ## 记忆如何生长
 
+在 Claude Code 中把支付等待时间**从 30 秒改为 60 秒**后，使用同一记忆分区的 Codex 也能查到新值和相关依据。
+
 <p align="center">
-  <img src="docs/assets/steps.png" width="100%" alt="四个场景：代理在对话，松鼠收集橡果，把书摞起来，再把简报交给代理">
+  <a href="docs/assets/memory-architecture.zh-CN.png">
+    <img src="docs/assets/memory-architecture.zh-CN.png" width="100%" alt="记忆的四个层级。Folio 从对话原文中提取笔记，梦境根据笔记分别更新主题页面和简报。">
+  </a>
 </p>
 
-| | 在森林里 | 在 Folio 里 |
-|---|---|---|
-| **1. 收集** | 倾听对话 | 代理每次回复结束后，把新的对话发送到服务器 |
-| **2. 提取** | 捡起橡果 | 每隔几轮对话，以及对话停下来后，把事实、决定和问题提取成一行一条的**笔记** |
-| **3. 整理** | 装订成书 | 阅读笔记并修订各主题的**页面**。我们把这一步称为**梦境** |
-| **4. 取出** | 递上一页 | 会话开始时提供一页关于你和你的偏好的**简报**；每次提问时只提供几条相关记忆 |
+Folio 保留对话原文和笔记。**梦境**根据新笔记更新主题页面，同时保留旧版本。
 
-通过插件接入时，第 1 步和第 4 步会自动进行。通过 MCP 接入的代理需要自己调用记忆工具。
+插件自动记录新对话，在会话开始时加载**简报**，在提问时检索相关记忆。仅通过 MCP 连接的代理会自行调用记忆工具。
 
 用于整理和搜索的 AI 可从 OpenAI、Anthropic、Gemini 和 Voyage 中选择。详情见[层级图](docs/assets/memory-layers.zh-CN.png)和[工作原理文档](docs/guide/how-it-works.md)。
 

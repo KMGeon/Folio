@@ -7,7 +7,7 @@ import time
 import httpx
 
 from .base import Usage
-from .http import call
+from .http import ProviderError, call, connect
 
 
 class VoyageEmbedder:
@@ -16,9 +16,9 @@ class VoyageEmbedder:
     def __init__(self, api_key: str, model: str, client: httpx.Client | None = None):
         self.model = model
         self._key = api_key
-        self._http = client or httpx.Client(timeout=httpx.Timeout(20.0, connect=5.0))
+        self._http = client or connect(20.0)
 
-    def embed(self, texts, input_type):
+    def embed(self, texts: list[str], input_type: str):
         started = time.perf_counter()
         out: list[list[float]] = []
         tokens = 0
@@ -50,24 +50,26 @@ class VoyageReranker:
         self.model = model
         self._key = api_key
         self._timeout = timeout
-        self._http = client or httpx.Client(timeout=httpx.Timeout(timeout, connect=2.0))
+        self._http = client or connect(20.0)
 
-    def rerank(self, query, docs, top_k):
+    def rerank(self, query: str, docs: list[str], top_k: int):
         if not docs:
             return [], None
         started = time.perf_counter()
+        body = call(
+            self._http,
+            "Voyage",
+            "POST",
+            self.URL,
+            headers={"Authorization": f"Bearer {self._key}"},
+            json={"query": query, "documents": docs, "model": self.model, "top_k": top_k},
+            timeout=self._timeout,  # 연결은 임베딩과 함께 쓰고, 기다리는 시간은 따로다
+            attempts=1,  # 검색이 기다리는 중이다. 다시 보내느니 원래 순위로 답한다
+        )
         try:
-            r = self._http.post(
-                self.URL,
-                headers={"Authorization": f"Bearer {self._key}"},
-                json={"query": query, "documents": docs, "model": self.model, "top_k": top_k},
-                timeout=self._timeout,
-            )
-            r.raise_for_status()
-            body = r.json()
-        except Exception:
-            return None, Usage("voyage", self.model, "rerank", latency_ms=int((time.perf_counter() - started) * 1000))
-        order = [(d["index"], float(d["relevance_score"])) for d in body["data"]]
+            order = [(int(d["index"]), float(d["relevance_score"])) for d in body["data"]]
+        except (KeyError, TypeError, ValueError):
+            raise ProviderError("Voyage", None, "재정렬 답을 이해할 수 없습니다") from None
         return order, Usage(
             "voyage",
             self.model,

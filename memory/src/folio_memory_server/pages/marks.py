@@ -6,13 +6,16 @@
 
 from __future__ import annotations
 
+import uuid
 from datetime import timedelta
 from typing import NamedTuple
 
 from sqlalchemy import ColumnElement, and_, delete
 from sqlalchemy.dialects.postgresql import insert as pg_insert
+from sqlalchemy.orm import Session
 
 from folio_memory_server.db.models import EpisodeMark
+from folio_memory_server.db.pool import affected
 
 HELD_LIMIT = 3  # 한 노트를 보류하는 횟수. 이만큼 보류되면 닫아서 더는 모델에 보내지 않는다
 HELD_WAIT = timedelta(days=1)  # 보류한 노트를 다시 읽기까지
@@ -51,12 +54,12 @@ class Hold(NamedTuple):
 
 
 def mark(
-    s,
+    s: Session,
     episode_id: int,
     outcome: str,
     page_id: int | None,
     page_version: int | None,
-    run_id,
+    run_id: uuid.UUID,
     reason: str | None = None,
     about_page_id: int | None = None,
 ) -> None:
@@ -78,9 +81,9 @@ def mark(
     )
 
 
-def reread_after_unpin(s, page_id: int) -> int:
+def reread_after_unpin(s: Session, page_id: int) -> int:
     """고정을 푼 페이지 때문에 일회성으로 두었던 노트의 표시를 지운다. 표시가 없으면 다음 드림이 새 노트처럼 읽는다."""
     done = s.execute(
         delete(EpisodeMark).where(EpisodeMark.outcome == "kept", EpisodeMark.reason == PINNED, EpisodeMark.about_page_id == page_id)
     )
-    return done.rowcount
+    return affected(done)

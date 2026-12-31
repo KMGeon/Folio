@@ -9,6 +9,7 @@ from dataclasses import dataclass
 
 from sqlalchemy import text
 
+from folio_memory_server.db.pool import Database
 from folio_memory_server.pages.marks import HELD_LIMIT
 
 CHECKS: list[tuple[str, str, str]] = [
@@ -125,7 +126,7 @@ class Result:
         return self.bad == 0
 
 
-def run(db) -> dict:
+def run(db: Database) -> dict:
     # 집계 점검은 SQL 그대로 둔다 (여러 표를 가로지르는 count라 SQL이 더 읽기 쉽다)
     with db.tx() as s:
         s.execute(text("set local transaction_read_only = on"))

@@ -18,13 +18,14 @@ from folio_memory_server.providers.llm.prompting import context_line, extract_li
 from folio_memory_server.providers.llm.schemas import ExtractedNote
 from folio_memory_server.shared import metering
 from folio_memory_server.shared import queue as jobs
+from folio_memory_server.shared.app import App
 
 BATCH = 300  # DB에서 한 번에 읽는 줄 수. 이 안에서 글자 예산(extract_input_chars)만큼을 한 묶음으로 삼는다
 CONTEXT_LINES = 10  # 함께 주는 앞선 대화의 줄 수
 KNOWN_NOTES = 20  # 함께 주는, 이 세션에서 이미 뽑은 노트 수
 
 
-def enqueue_due(app) -> int:
+def enqueue_due(app: App) -> int:
     """마지막 줄 이후 quiet 초가 지났고 아직 안 뽑은 줄이 있는 세션에 extract 작업을 건다."""
     L, X = RawLine, SessionExtract
     quiet = timedelta(seconds=app.settings.extract_quiet_seconds)
@@ -95,7 +96,7 @@ def _before(s: Session, account: str, session_id: str, profile: str, first_id: i
 
 
 def _notes(
-    app, lines: list[dict], before: _Before, repo: str | None, today: str, account: str, profile: str, job_id: int | None
+    app: App, lines: list[dict], before: _Before, repo: str | None, today: str, account: str, profile: str, job_id: int | None
 ) -> list[ExtractedNote]:
     """줄 묶음에서 노트를 뽑는다. 답이 출력 한도에서 잘리거나 입력이 길다고 거절되면 묶음을 반으로 나눠 다시 뽑는다.
 
@@ -194,7 +195,7 @@ def _advance(s: Session, account: str, session_id: str, last: dict) -> None:
     )
 
 
-def run(app, account: str, session_id: str, job_id: int | None = None) -> dict:
+def run(app: App, account: str, session_id: str, job_id: int | None = None) -> dict:
     made = skipped = 0
     profiles: set[str] = set()
     noted: set[str] = set()  # 새 노트가 나온 칸: 여기만 드림을 건다

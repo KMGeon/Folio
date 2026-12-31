@@ -6,21 +6,25 @@ import logging
 import math
 import re
 import time
-from collections.abc import Iterable, Sequence
+from collections.abc import Iterable, Mapping, Sequence
+from concurrent.futures import ThreadPoolExecutor
 from datetime import UTC, datetime
+from typing import Any
 
 from pgvector.sqlalchemy import VECTOR
-from sqlalchemy import BigInteger, ColumnElement, RowMapping, and_, any_, exists, func, literal, or_, select, text
+from sqlalchemy import BigInteger, ColumnElement, RowMapping, SQLColumnExpression, and_, any_, exists, func, literal, or_, select, text
 from sqlalchemy.dialects.postgresql import ARRAY, distinct_on
+from sqlalchemy.orm import Session
 
 from folio_memory_server.ai import status as ai_status
 from folio_memory_server.db.models import EMBED_DIM, Chunk, Episode, EpisodeMark, Page
-from folio_memory_server.providers.base import NotConfigured
+from folio_memory_server.providers.base import NotConfigured, Usage
 from folio_memory_server.providers.http import ProviderError
 from folio_memory_server.search import candidates
 from folio_memory_server.search.candidates import Placed, Source
 from folio_memory_server.search.gate import passes, question_of, word_hits
 from folio_memory_server.shared import metering
+from folio_memory_server.shared.app import App
 
 log = logging.getLogger(__name__)
 
@@ -33,6 +37,8 @@ KEPT_PENALTY = 0.8
 EVIDENCE_NOTES = 2  # 페이지 결과 하나에 근거로 붙이는 노트 수
 EVIDENCE_CHARS = 300  # 근거 노트 하나의 글자 수
 WORD = r"[\w.\-/]+"  # 질문에서 낱말 하나로 치는 것
+# 낱말 후보는 질문의 벡터가 필요 없다: 바깥 모델이 벡터를 만드는 동안(수백 ms) 함께 찾는다. 한 검색이 DB 연결을 둘 쥐는 때는 없다
+_WORDS = ThreadPoolExecutor(max_workers=8, thread_name_prefix="words")
 
 
 def _terms(query: str) -> list[str]:
@@ -71,7 +77,7 @@ def _visible(
     return vis
 
 
-def _one_of(column, ids: Iterable[int]) -> ColumnElement[bool]:
+def _one_of(column: SQLColumnExpression[Any], ids: Iterable[int]) -> ColumnElement[bool]:
     """column 이 ids 가운데 하나다. 번호들을 배열 값 하나로 넘긴다.
 
     번호마다 값 자리를 만드는 IN 은 목록 길이마다 문장의 글이 달라진다. 후보 조각 수백 개의 번호를 넘길 때는 그만큼 보내고 읽는 데 시간이 든다.
@@ -79,7 +85,7 @@ def _one_of(column, ids: Iterable[int]) -> ColumnElement[bool]:
     return column == any_(literal(list(ids), ARRAY(BigInteger)))
 
 
-def _used_pages(s, episode_ids: list[int]) -> dict[int, set[int]]:
+def _used_pages(s: Session, episode_ids: list[int]) -> dict[int, set[int]]:
     """노트 → 그 노트를 담은 페이지(합쳐진 페이지는 합친 쪽으로 따라간다)."""
     if not episode_ids:
         return {}
@@ -98,7 +104,7 @@ def _used_pages(s, episode_ids: list[int]) -> dict[int, set[int]]:
     return out
 
 
-def _shown_pages(s, pages: Iterable[int], page_vis: Sequence[ColumnElement[bool]]) -> set[int]:
+def _shown_pages(s: Session, pages: Iterable[int], page_vis: Sequence[ColumnElement[bool]]) -> set[int]:
     """그 가운데 보이는 페이지: 보이는 범위(profile·종류) 안에 조각이 있는 것."""
     want = sorted(set(pages))
     if not want:
@@ -118,7 +124,9 @@ def _sources(rows: Iterable[RowMapping], lift: dict[int, set[int]], shown: set[i
     return out
 
 
-def _page_chunks(s, pages: set[int], page_vis: Sequence[ColumnElement[bool]], qvec, query: str) -> dict[int, dict]:
+def _page_chunks(
+    s: Session, pages: set[int], page_vis: Sequence[ColumnElement[bool]], qvec: list[float] | None, query: str
+) -> dict[int, dict]:
     """페이지 → 그 페이지에서 질문에 가장 가까운 조각. 노트가 올려 준 페이지는 이 조각의 글로 결과에 나온다."""
     if not pages:
         return {}
@@ -148,7 +156,13 @@ def _fused(lists: Iterable[tuple[float, list[Placed]]]) -> tuple[dict[int, float
     return rrf, spot
 
 
-def _details(s, ids):
+def _worded(app: App, vis: Sequence[ColumnElement[bool]], terms: list[str], query: str) -> list[RowMapping]:
+    with app.db.tx() as s:
+        s.execute(text("set local plan_cache_mode = force_custom_plan"))  # 낱말마다 LIKE 선택도가 달라 일반 계획이 맞지 않는다
+        return candidates.worded(s, vis, terms, query)
+
+
+def _details(s: Session, ids: Iterable[int]):
     C, M = Chunk, EpisodeMark
     kept = exists().where(C.source_type == "episode", M.episode_id == C.source_id, M.outcome == "kept")
     return (
@@ -180,7 +194,7 @@ def _details(s, ids):
     )
 
 
-def _rerank_text(r) -> str:
+def _rerank_text(r: Mapping[Any, Any]) -> str:
     """리랭커에 줄 글: 페이지 조각에, 그 페이지를 찾게 한 노트 글을 덧붙인다."""
     return f"{r['text']}\n\n{r['note']}" if r.get("note") else r["text"]
 
@@ -235,7 +249,7 @@ def _closeness(vec_rows: list) -> dict[int, float]:
     return {r["id"]: 1 - float(r["d"]) for r in vec_rows if not math.isnan(r["d"])}
 
 
-def _shape(r, now: datetime, evidence: list[dict] | None = None, *, score_kind: str, similarity: float | None) -> dict:
+def _shape(r: Mapping[Any, Any], now: datetime, evidence: list[dict] | None = None, *, score_kind: str, similarity: float | None) -> dict:
     """응답에 싣는 결과 하나. score_kind부터 keyword_terms까지는 score가 무엇으로 만든 값인지와 주입 판정의 근거다.
 
     맞은 낱말 수(keyword_hits · keyword_terms)는 검색이 센 뒤에 채운다: 질문과 견줄 낱말이 없는 관련 기억에서는 0이다.
@@ -264,8 +278,20 @@ def _shape(r, now: datetime, evidence: list[dict] | None = None, *, score_kind: 
     }
 
 
+def _rerank(app: App, query: str, head: list[dict]) -> tuple[list[tuple[int, float]] | None, Usage | None]:
+    """조각들을 재정렬한 순서. 실패하면 까닭을 남기고 None: 검색은 원래 순위로 답한다."""
+    try:
+        return app.reranker.rerank(query, [_rerank_text(h) for h in head], len(head))
+    except ProviderError as e:
+        log.warning("rerank skipped: %s", e)
+        # 사람이 고쳐야 풀리는 거절만 회사 상태로 적는다. 시간 한도가 짧아(rerank_timeout) 가끔 늦는 것은 회사가 아픈 것이 아니다
+        if e.reason in ("key_refused", "no_credit"):
+            ai_status.note(app, e)
+        return None, None
+
+
 def search(
-    app,
+    app: App,
     *,
     account: str,
     profiles: list[str],
@@ -285,6 +311,11 @@ def search(
     재정렬 모델이 답한 요청은 점수를 숫자로 견주고, 답하지 못한 요청은 순위 값이라 근거(뜻의 가까움·맞은 낱말)로 판정한다.
     """
     t0 = time.perf_counter()
+    # 페이지에 들어간 노트도 찾되 결과에는 그 페이지를 올린다: 페이지는 요약이라 노트의 세부 낱말을 잃을 수 있다.
+    lift_used = not include_evidence
+    vis = _visible(account, profiles, include_shared, include_evidence, types, used_as_page=lift_used)
+    terms = _terms(query)
+    words = _WORDS.submit(_worded, app, vis, terms, query) if terms else None
     qvec = None
     try:
         qvec = metering.embed(app, [query], "query", account, profiles[0] if profiles else None)[0]
@@ -292,19 +323,14 @@ def search(
         log.warning("vector search skipped: %s", e)
         ai_status.note(app, e)
     t_embed = time.perf_counter()
-    # 페이지에 들어간 노트도 찾되 결과에는 그 페이지를 올린다: 페이지는 요약이라 노트의 세부 낱말을 잃을 수 있다.
-    lift_used = not include_evidence
-    vis = _visible(account, profiles, include_shared, include_evidence, types, used_as_page=lift_used)
-    terms = _terms(query)
+    kw_rows = words.result() if words else []  # 아래에서 연결을 잡기 전에 기다린다: 쥔 채 기다리면 연결이 모자랄 때 서로 막힌다
     with app.db.tx() as s:
         # 조건에 걸러져 줄이 모자라면 색인을 더 훑게 한다: 이것이 꺼져 있으면 ef_search개까지만 온다 (후보는 FETCH개를 가져온다)
         s.execute(text("set local hnsw.iterative_scan = relaxed_order"))
-        s.execute(text("set local hnsw.ef_search = 100"))
-        s.execute(text("set local plan_cache_mode = force_custom_plan"))  # 낱말마다 LIKE 선택도가 달라 일반 계획이 맞지 않는다
-        # 종류 조건이 붙으면 계획 비용이 크게 어림돼, 몇 ms면 끝날 문장을 기계어로 바꾸는 데(JIT) 수십 ms를 쓴다. 결과는 같다
-        s.execute(text("set local jit = off"))
+        # 넓게 훑어 다 읽은 것과 거의 같은 200개를 얻는다 (100이면 99.2%, 800이면 99.9%. 7ms쯤 더 든다)
+        s.execute(text("set local hnsw.ef_search = 800"))
+        s.execute(text("set local plan_cache_mode = force_custom_plan"))  # 칸의 크기마다 알맞은 계획이 다르다
         vec_rows = candidates.nearest(s, vis, qvec, app.embedder.model) if qvec is not None else []
-        kw_rows = candidates.worded(s, vis, terms, query) if terms else []
         fetched = [*vec_rows, *kw_rows]
         # 등수를 매기기 전에 결과가 될 원본부터 정한다: 페이지에 들어간 노트는 그 노트를 담은 페이지의 자리로 센다.
         # 페이지 쪽 보이는 범위(profile·종류)를 그대로 건다
@@ -346,8 +372,8 @@ def search(
                 nearest[key] = max(closeness[d["id"]], nearest.get(key, -1.0))
             # 한 원본의 조각들은 점수가 같다: 그 가운데 목록에서 앞선 조각을 보이고, 그것도 같으면 번호가 작은 조각을 보인다
             order = (sc, spot[d["id"]], -d["id"])
-            if not to_page and t["source_type"] == "episode":
-                pieces.setdefault(key, []).append((order, t))
+            if not to_page and d["source_type"] == "episode":
+                pieces.setdefault(key, []).append((order, d))
             if key not in best or order > best[key]["order"]:
                 best[key] = {**t, "score": sc, "order": order, "note": t.get("note") or best.get(key, {}).get("note")}
     ranked = sorted(best.values(), key=lambda r: r["score"], reverse=True)
@@ -357,7 +383,7 @@ def search(
         n = app.settings.rerank_candidates
         docs = _to_rerank(ranked, pieces, n)
         tail = ranked[n:]
-        order, usage = app.reranker.rerank(query, [_rerank_text(d) for _, d in docs], len(docs))
+        order, usage = _rerank(app, query, [d for _, d in docs])
         if usage:
             with app.db.tx() as conn:
                 metering.record_usage(conn, usage, account, profiles[0] if profiles else None)
@@ -408,7 +434,7 @@ def search(
     out_trace = None
     if trace:
 
-        def dedup(placed):
+        def dedup(placed: list[Placed]):
             return list(dict.fromkeys((p.row["source_type"], p.row["source_id"]) for p in placed))
 
         out_trace = {
@@ -429,7 +455,7 @@ def search(
     }
 
 
-def page_id(app, account: str, profile: str, include_shared: bool, type: str, slug: str) -> int | None:
+def page_id(app: App, account: str, profile: str, include_shared: bool, type: str, slug: str) -> int | None:
     """type+slug로 가리킨 페이지. 자기 profile의 것이 공용보다 먼저다."""
     scope = Page.profile == profile
     if include_shared:
@@ -444,7 +470,7 @@ def page_id(app, account: str, profile: str, include_shared: bool, type: str, sl
 
 
 def related(
-    app,
+    app: App,
     *,
     account: str,
     profiles: list[str],

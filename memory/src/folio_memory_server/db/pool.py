@@ -8,11 +8,12 @@ from __future__ import annotations
 
 from collections.abc import Iterator
 from contextlib import contextmanager
+from typing import Any
 
 import psycopg
 from pgvector.psycopg import register_vector
 from psycopg.rows import dict_row, tuple_row
-from sqlalchemy import create_engine
+from sqlalchemy import CursorResult, Result, create_engine
 from sqlalchemy.orm import Session, sessionmaker
 
 
@@ -21,9 +22,15 @@ def search_path_options(schema: str | None) -> str | None:
     return f"-c search_path={schema},public" if schema else None
 
 
+# 연결마다 거는 계획기 설정. 문장마다 SET 을 붙이면 빠뜨린 문장만 조용히 느려지므로 한 곳에 둔다.
+# - jit: 이 서버의 문장은 길어야 수십 ms다. 비용이 크게 어림된 문장을 기계어로 바꾸는 데만 수십~수백 ms를 쓴다.
+# - random_page_cost: 기본값 4는 회전 디스크 기준이라 색인이 비싸 보인다. 뜻 검색이 HNSW 색인을 두고 벡터를 모두 읽는 까닭이었다.
+PLANNER = "-c jit=off -c random_page_cost=1.1"
+
+
 def connect_args(schema: str | None) -> dict:
-    opts = search_path_options(schema)
-    return {"options": opts} if opts else {}
+    path = search_path_options(schema)
+    return {"options": f"{path} {PLANNER}" if path else PLANNER}
 
 
 def sqlalchemy_url(url: str) -> str:
@@ -31,6 +38,12 @@ def sqlalchemy_url(url: str) -> str:
         if url.startswith(prefix):
             return "postgresql+psycopg://" + url[len(prefix) :]
     return url
+
+
+def affected(result: Result[Any]) -> int:
+    """INSERT·UPDATE·DELETE가 바꾼 줄 수. Session.execute의 타입은 Result지만 이런 문장의 결과는 늘 CursorResult다."""
+    assert isinstance(result, CursorResult)
+    return result.rowcount
 
 
 class Database:

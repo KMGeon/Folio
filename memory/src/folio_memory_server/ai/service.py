@@ -16,13 +16,14 @@ from folio_memory_server.providers.base import DIM, Usage
 from folio_memory_server.providers.http import ProviderError
 from folio_memory_server.providers.registry import PROVIDERS, LlmChoice, ProviderId, build_llm
 from folio_memory_server.shared import metering
+from folio_memory_server.shared.app import App
 
 
 class Refused(ValueError):
     """사람이 고칠 수 있는 까닭으로 저장하지 않았다. 글을 그대로 보여 준다."""
 
 
-def view(app) -> dict[str, Any]:
+def view(app: App) -> dict[str, Any]:
     with app.db.tx() as s:
         cfg = config.load(s, app.settings)
         chunks, chars = s.execute(select(func.count(), func.coalesce(func.sum(func.char_length(Chunk.text)), 0)).select_from(Chunk)).one()
@@ -58,7 +59,7 @@ def _switching(s: Session, target: config.EmbedChoice, total: int) -> dict:
     return {**vars(target), "done": total - todo, "total": total, "error": error.split("\n", 1)[0][:300] if error else None}
 
 
-def _key(app, provider: ProviderId) -> str:
+def _key(app: App, provider: ProviderId) -> str:
     with app.db.tx() as s:
         key = config.load(s, app.settings).keys.get(provider)
     if key is None:
@@ -66,12 +67,12 @@ def _key(app, provider: ProviderId) -> str:
     return key
 
 
-def models(app, provider: ProviderId) -> dict[str, list[str]]:
+def models(app: App, provider: ProviderId) -> dict[str, list[str]]:
     with httpx.Client(timeout=20) as client:
         return PROVIDERS[provider].models(_key(app, provider), client)
 
 
-def _checked_key(app, provider: ProviderId, key: str) -> str:
+def _checked_key(app: App, provider: ProviderId, key: str) -> str:
     """저장해도 되는 키인지 회사에 물어본다. 틀린 키면 ProviderError."""
     if app.settings.secret_key is None:
         raise Refused("서버에 MEMORY_SECRET_KEY가 없어 키를 저장할 수 없습니다. 서버 설정에 넣거나 키를 환경 변수로 주세요")
@@ -83,13 +84,15 @@ def _checked_key(app, provider: ProviderId, key: str) -> str:
     return key
 
 
-def _store_key(s: Session, app, provider: ProviderId, key: str) -> None:
-    values = {"sealed": crypto.seal(app.settings.secret_key, provider, key), "hint": key[-4:], "updated_at": func.now()}
+def _store_key(s: Session, app: App, provider: ProviderId, key: str) -> None:
+    secret = app.settings.secret_key
+    assert secret is not None  # _checked_key가 먼저 확인한다
+    values = {"sealed": crypto.seal(secret.get_secret_value(), provider, key), "hint": key[-4:], "updated_at": func.now()}
     s.execute(insert(AiKey).values(provider=provider, **values).on_conflict_do_update(index_elements=[AiKey.provider], set_=values))
     status.forget(s, provider)
 
 
-def save_key(app, provider: ProviderId, key: str, account: str) -> None:
+def save_key(app: App, provider: ProviderId, key: str, account: str) -> None:
     """맞는 키면 저장한다. 잔액이 없는 키도 맞는 키다: 저장하고, 잔액이 없다는 것은 상태로 알린다."""
     key = _checked_key(app, provider, key)
     answer = _ping(provider, key)
@@ -101,7 +104,7 @@ def save_key(app, provider: ProviderId, key: str, account: str) -> None:
         _wake(s)
 
 
-def check(app, account: str) -> None:
+def check(app: App, account: str) -> None:
     """키가 있는 회사마다 가장 싼 요청을 한 번씩 보내 지금 답하는지 본다. 거절하던 회사가 답하면 쉬던 작업을 깨운다."""
     if app.settings.fake_models:
         return
@@ -131,7 +134,7 @@ def _record(s: Session, provider: ProviderId, answer: Usage | ProviderError, acc
         status.refused(s, provider, answer.reason or "other")
 
 
-def setup(app, provider: ProviderId, new_keys: dict[ProviderId, str], account: str) -> None:
+def setup(app: App, provider: ProviderId, new_keys: dict[ProviderId, str], account: str) -> None:
     """회사 하나와 키로 정리와 검색을 한 번에 켠다. 키와 모델이 모두 맞을 때만 한꺼번에 저장한다.
 
     검색용 모델이 이미 있으면 바꾸지 않는다: 바꾸면 모든 기억을 다시 보내 색인을 만들어야 하므로 save_embed로 따로 고른다.
@@ -172,7 +175,7 @@ def setup(app, provider: ProviderId, new_keys: dict[ProviderId, str], account: s
         _wake(s)
 
 
-def delete_key(app, provider: ProviderId) -> None:
+def delete_key(app: App, provider: ProviderId) -> None:
     with app.db.tx() as s:
         r = config.row(s, lock=True)
         cfg = config.load(s, app.settings)
@@ -186,7 +189,7 @@ def delete_key(app, provider: ProviderId) -> None:
         r.version += 1
 
 
-def save_llm(app, choice: LlmChoice, account: str) -> None:
+def save_llm(app: App, choice: LlmChoice, account: str) -> None:
     keys: dict[ProviderId, str] = {}
     for provider in (choice.provider, choice.dream_provider):
         if PROVIDERS[provider].llm is None:
@@ -207,7 +210,7 @@ def _set_llm(r: AiSettings, choice: LlmChoice) -> None:
     r.dream_provider, r.dream_model = choice.dream_provider, choice.dream_model
 
 
-def save_embed(app, provider: ProviderId, model: str, account: str) -> None:
+def save_embed(app: App, provider: ProviderId, model: str, account: str) -> None:
     if PROVIDERS[provider].embedder is None:
         raise Refused(f"{PROVIDERS[provider].label}에는 검색용 모델이 없습니다. 검색용은 OpenAI, Gemini, Voyage 가운데 골라 주세요")
     choice = config.EmbedChoice(provider, model)
@@ -223,14 +226,14 @@ def save_embed(app, provider: ProviderId, model: str, account: str) -> None:
 def _check_embed(key: str, choice: config.EmbedChoice) -> Usage:
     make = PROVIDERS[choice.provider].embedder
     assert make is not None
-    vecs, usage = make(key, choice.model).embed(["연결 확인"], "query")
+    vecs, usage = make(key, choice.model, None).embed(["연결 확인"], "query")
     if len(vecs[0]) != DIM:
         raise Refused(f"이 모델은 {DIM:,}차원 벡터를 내지 않아 쓸 수 없습니다 (받은 차원: {len(vecs[0]):,})")
     usage.purpose = "check"
     return usage
 
 
-def _set_embed(s: Session, app, r: AiSettings, choice: config.EmbedChoice) -> None:
+def _set_embed(s: Session, app: App, r: AiSettings, choice: config.EmbedChoice) -> None:
     """검색용 모델을 정한다. 다른 모델로 만든 색인이 있으면 다시 만들 작업을 걸고, 그동안은 옛 모델로 찾는다."""
     r.next_embed_provider = r.next_embed_model = None
     if s.scalar(select(exists().where(Chunk.embed_model != choice.label))):

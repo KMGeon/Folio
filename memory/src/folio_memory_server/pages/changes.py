@@ -9,26 +9,28 @@ from __future__ import annotations
 from collections.abc import Sequence
 from datetime import date, datetime, time, timedelta
 from itertools import groupby
+from typing import Any
 from zoneinfo import ZoneInfo
 
-from sqlalchemy import ColumnElement, Date, Select, cast, func, select
+from sqlalchemy import ColumnElement, Date, Row, Select, SQLColumnExpression, cast, func, select
 from sqlalchemy.orm import Session, aliased
 
 from folio_memory_server.db.models import Brief, Card, Episode, EpisodeMark, Page, PageHistory, Run
 from folio_memory_server.pages import marks
 from folio_memory_server.pages.briefs import LEGACY
 from folio_memory_server.pages.line_diff import LineChange, changed_lines
+from folio_memory_server.shared.app import App
 
 PAGE_DAYS = 3  # 고친 페이지는 하루에도 수십 장이라 며칠만
 FEW_DAYS = 14  # 큰 변경과 브리프는 드물다
 NOTE_EXCERPT = 600  # 근거·보류 노트를 보이는 글자 수. 전체는 기억 화면에 있다
 
 
-def today(app) -> date:
+def today(app: App) -> date:
     return datetime.now(_zone(app)).date()
 
 
-def _zone(app) -> ZoneInfo:
+def _zone(app: App) -> ZoneInfo:
     return ZoneInfo(app.settings.timezone)
 
 
@@ -36,12 +38,14 @@ def _start(day: date, zone: ZoneInfo) -> datetime:
     return datetime.combine(day, time.min, zone)
 
 
-def _between(at, first: date, last: date, zone: ZoneInfo) -> tuple[ColumnElement[bool], ColumnElement[bool]]:
+def _between(at: SQLColumnExpression[Any], first: date, last: date, zone: ZoneInfo) -> tuple[ColumnElement[bool], ColumnElement[bool]]:
     """at이 first부터 last까지(둘 다 넣어서)인 조건."""
     return at >= _start(first, zone), at < _start(last + timedelta(days=1), zone)
 
 
-def _days(s: Session, q: Select, at, zone: ZoneInfo, before: date | None, n: int) -> tuple[list[date], date | None]:
+def _days(
+    s: Session, q: Select, at: SQLColumnExpression[Any], zone: ZoneInfo, before: date | None, n: int
+) -> tuple[list[date], date | None]:
     """q에 줄이 있는 날을 새것부터 n일, 그리고 더 있으면 다음에 줄 before."""
     day = cast(func.timezone(zone.key, at), Date)
     if before is not None:
@@ -55,7 +59,7 @@ def _by_day(rows: Sequence, at: str, zone: ZoneInfo) -> list[tuple[date, list]]:
     return [(day, list(mine)) for day, mine in groupby(rows, key=lambda r: getattr(r, at).astimezone(zone).date())]
 
 
-def overview(app, account: str) -> dict:
+def overview(app: App, account: str) -> dict:
     """화면 위의 숫자: 오늘 고친 페이지, 큰 변경, 브리프와 지금 보류 중인 노트."""
     zone, day = _zone(app), today(app)
     with app.db.tx() as s:
@@ -99,7 +103,7 @@ def _page_counts(edits: Sequence) -> dict:
     return {"changed": len({e.id for e in edits}), "created": len({e.id for e in edits if e.version == 1}), "edits": len(edits)}
 
 
-def pages(app, account: str, before: date | None) -> dict:
+def pages(app: App, account: str, before: date | None) -> dict:
     """날마다 고친 페이지. 하루에 여러 번 고쳤어도 페이지마다 한 줄이고, 고친 횟수와 마지막 변경을 준다."""
     zone, q = _zone(app), _page_edits(account)
     with app.db.tx() as s:
@@ -124,7 +128,7 @@ def pages(app, account: str, before: date | None) -> dict:
     return {"days": out, "next_before": more and more.isoformat()}
 
 
-def page_edits(app, account: str, page_id: int, day: date) -> dict | None:
+def page_edits(app: App, account: str, page_id: int, day: date) -> dict | None:
     """페이지 하나를 그날 고친 것들 (새것부터): 바뀐 줄과 근거 노트. 없는 페이지면 None."""
     H, M, zone = PageHistory, EpisodeMark, _zone(app)
     # 이력에는 고치기 전 글만 있다. 고친 뒤의 글은 다음 판의 고치기 전 글이고, 마지막 판이면 지금 본문이다
@@ -170,7 +174,7 @@ def _note_columns() -> tuple:
     return Episode.id, func.left(Episode.body, NOTE_EXCERPT + 1).label("body"), Episode.profile, Episode.agent, said
 
 
-def _note(n) -> dict:
+def _note(n: Row) -> dict:
     body = n.body if len(n.body) <= NOTE_EXCERPT else f"{n.body[:NOTE_EXCERPT]}…"
     return {"id": n.id, "body": body, "profile": n.profile, "agent": n.agent, "at": n.said_at}
 
@@ -187,7 +191,7 @@ def _moves(account: str) -> Select:
     )
 
 
-def cards(app, account: str, before: date | None) -> dict:
+def cards(app: App, account: str, before: date | None) -> dict:
     """날마다 반영한 합치기·나누기·이름 바꾸기·공용으로 올리기."""
     zone, q = _zone(app), _moves(account)
     with app.db.tx() as s:
@@ -199,7 +203,7 @@ def cards(app, account: str, before: date | None) -> dict:
     }
 
 
-def _move(c) -> dict:
+def _move(c: Row) -> dict:
     """카드 하나를 '무엇이 무엇으로'로 줄인다. 본문이 든 payload는 보내지 않는다."""
     p = c.payload
     source = p.get("source") or p.get("page") or {}
@@ -245,12 +249,12 @@ def _brief_edits(account: str) -> Select:
     )
 
 
-def _brief_lines(b) -> list[LineChange]:
+def _brief_lines(b: Row) -> list[LineChange]:
     """더하고 빼고 고친 줄. 구역 제목('## 선호')은 줄이 생기고 없어질 때 따라 바뀔 뿐이라 뺀다."""
     return [x for x in changed_lines(b.before or "", b.body) if not (x["after"] or x["before"] or "").startswith("#")]
 
 
-def briefs(app, account: str, before: date | None) -> dict:
+def briefs(app: App, account: str, before: date | None) -> dict:
     """날마다 드림이 고친 브리프: 어느 칸에서 어떤 줄을 더하고 뺐나."""
     zone, q = _zone(app), _brief_edits(account)
     with app.db.tx() as s:
@@ -297,7 +301,7 @@ def _held(account: str) -> Select:
     )
 
 
-def held(app, account: str, before_id: int | None, limit: int) -> dict:
+def held(app: App, account: str, before_id: int | None, limit: int) -> dict:
     """못 넣은 노트와 까닭, 다시 읽는 때.
 
     reread: next_dream(다음 드림이 바로) · after(reread_at 뒤의 드림이) · never(limit번 보류되어 더는 읽지 않는다)."""

@@ -46,15 +46,6 @@ Claude Code, Codex, Antigravity, Hermes는 플러그인으로, 다른 에이전�
 
 ## 심기
 
-| 준비물 | 자세히 |
-|---|---|
-| 컴퓨터 | macOS(애플 칩, 인텔)나 리눅스. 윈도우의 WSL 2는 아직 시험하지 않았습니다. 메모리 2GB, 디스크 5GB쯤 |
-| Docker | [Docker Desktop](https://docs.docker.com/get-docker/)이나 Docker Engine과 compose v2 |
-| Python 3.10 이상 | 에이전트를 쓰는 컴퓨터에 필요합니다. macOS에 원래 있는 것은 3.9라서 `python3 --version`을 먼저 봅니다 |
-| AI 회사의 API 키 | [OpenAI](https://platform.openai.com/api-keys)나 [Gemini](https://aistudio.google.com/apikey)는 키 하나, Claude는 [Anthropic](https://platform.claude.com/settings/keys)과 [Voyage](https://dashboard.voyageai.com) 키 두 개입니다. ChatGPT나 Claude 구독은 API 키가 아닙니다. 키는 따로 만들고 요금도 따로 냅니다 |
-
-### 에이전트에게 맡기기
-
 아래 글을 Claude Code나 Codex에 붙여 넣습니다.
 
 ```text
@@ -62,52 +53,28 @@ Folio를 설치해 줘. 먼저 아래 명령으로 안내문을 받아 끝까지
 curl -fsSL https://raw.githubusercontent.com/KMGeon/Folio/main/docs/guide/agent-install.md
 ```
 
-에이전트가 컴퓨터를 확인하고, 서버를 띄우고, 스스로 연결합니다. 내가 할 일은 브라우저에서 한 번입니다: 계정 만들기, AI 키 넣기, 토큰 복사하기. 키와 비밀번호는 대화에 적지 않습니다. 에이전트가 따르는 글은 [여기](docs/guide/agent-install.md)에 있습니다.
+에이전트가 컴퓨터를 확인하고, 서버를 띄우고, 스스로 연결합니다. 내가 할 일은 브라우저에서 한 번입니다: 계정 만들기, AI 키 넣기, 토큰 복사하기. 키와 비밀번호는 대화에 적지 않습니다.
 
-### 직접 설치하기
+**준비물:** macOS나 리눅스 컴퓨터, 그리고 [OpenAI](https://platform.openai.com/api-keys)나 [Gemini](https://aistudio.google.com/apikey)의 API 키 하나. Claude를 고르면 [Anthropic](https://platform.claude.com/settings/keys)과 [Voyage](https://dashboard.voyageai.com) 키 두 개가 필요합니다. ChatGPT나 Claude 구독은 API 키가 아니고, 키 요금은 따로 냅니다.
 
-**1. 서버를 띄웁니다.** 처음에는 이미지를 받느라 몇 분 걸립니다. 끝나면 주소와 **설치 코드**가 나옵니다.
-
-```bash
-curl -fsSL https://github.com/KMGeon/Folio/releases/latest/download/folio-selfhost.tar.gz | tar xz
-cd folio && ./setup.sh
-```
-
-**2. 브라우저에서 세 가지를 합니다.**
-
-1. http://localhost:8080/login 을 엽니다. 설치 코드, 아이디, 비밀번호(12자 이상)를 넣고 **관리자 만들기**를 누릅니다.
-2. **관리 > 설정**에서 **회사 고르기**를 누릅니다. AI 회사를 고르고 키를 붙여 넣은 뒤 **확인하고 저장**을 누릅니다.
-3. **관리 > 토큰**에서 **새 토큰**을 누릅니다. 이름만 적고 만들어 복사합니다. 토큰은 한 번만 보입니다.
-
-**3. Claude Code를 붙입니다.** `laptop`은 이 컴퓨터의 에이전트 이름입니다. 원하는 이름으로 바꿉니다. 영어 소문자, 숫자, 하이픈만 씁니다.
-
-```bash
-claude plugin marketplace add KMGeon/Folio
-claude plugin install folio-memory@folio-memory
-python3 "$(ls -d "${CLAUDE_CONFIG_DIR:-$HOME/.claude}"/plugins/cache/folio-memory/folio-memory/*/bin/folio-memory | sort -V | tail -1)" login --server http://localhost:8080 --agent laptop
-```
-
-마지막 줄이 토큰을 물으면 붙여 넣습니다. 글자는 보이지 않습니다. `저장함`이 나오면 Claude Code를 새로 열고 "앞으로 커밋 메시지는 한국어로 써. 기억해"라고 해 보세요.
-
-Codex, Antigravity, Hermes와 그 밖의 에이전트는 [에이전트 붙이기](docs/guide/integrations.md)를 봅니다. 에이전트가 여럿이어도 토큰은 하나면 됩니다. 잘 안 되면 [문제 해결](docs/guide/troubleshooting.md)을 보세요.
+직접 설치하려면 [빠른 시작](docs/guide/quickstart.md)을, 에이전트를 더 붙이려면 [에이전트 붙이기](docs/guide/integrations.md)를 봅니다.
 
 > [!IMPORTANT]
 > 기억은 내 서버에 저장되지만, 정리와 검색을 위해 **대화와 기억의 글이 내가 고른 AI 회사로 전송됩니다**.
 
 ## 기억이 자라는 길
 
+Claude Code에서 결제 대기 시간을 **30초에서 60초로** 바꾸면, 같은 기억 칸을 쓰는 Codex도 새 값과 그 근거를 찾을 수 있습니다.
+
 <p align="center">
-  <img src="docs/assets/steps.png" width="100%" alt="네 장면: 에이전트가 대화하고, 다람쥐가 도토리를 모으고, 책을 쌓고, 브리프를 에이전트에게 건넨다">
+  <a href="docs/assets/memory-architecture.png">
+    <img src="docs/assets/memory-architecture.png" width="100%" alt="기억의 네 층. 대화 원문에서 노트를 뽑고, 드림이 노트로 주제별 페이지와 브리프를 각각 갱신합니다.">
+  </a>
 </p>
 
-| | 숲에서 | Folio에서 |
-|---|---|---|
-| **1. 모으기** | 대화를 듣습니다 | 에이전트의 대답이 끝날 때마다 새 대화를 서버에 올립니다 |
-| **2. 뽑기** | 도토리를 줍습니다 | 몇 번 주고받을 때마다, 그리고 대화가 멈추면 사실, 결정, 문제를 한 줄짜리 **노트**로 뽑습니다 |
-| **3. 정리하기** | 책으로 엮습니다 | 노트를 읽어 주제별 **페이지**를 고칩니다. 이 작업을 **드림**이라고 부릅니다 |
-| **4. 꺼내기** | 한 장을 건넵니다 | 세션을 열 때는 나와 내 선호를 담은 한 장인 **브리프**를, 질문할 때는 관련 기억 몇 개만 넣습니다 |
+Folio는 대화 원문과 노트를 남겨 둡니다. **드림**은 새 노트를 읽고 주제별 페이지를 고치면서 이전 판도 보관합니다.
 
-1번과 4번은 플러그인으로 붙였을 때 저절로 됩니다. MCP로 붙인 에이전트는 기억 도구를 직접 부릅니다.
+플러그인은 새 대화를 자동으로 기록하고, 세션을 열 때 **브리프**를, 질문할 때 관련 기억을 꺼냅니다. MCP로만 연결하면 에이전트가 기억 도구를 직접 부릅니다.
 
 정리와 검색에 쓰는 AI는 OpenAI, Anthropic, Gemini, Voyage 가운데 고릅니다. 자세한 구조는 [층 그림](docs/assets/memory-layers.png)과 [동작 원리](docs/guide/how-it-works.md)에 있습니다.
 

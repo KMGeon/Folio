@@ -46,68 +46,35 @@ Claude Code、Codex、Antigravity、Hermes はプラグインで、ほかのエ�
 
 ## 植える
 
-| 必要なもの | 詳細 |
-|---|---|
-| パソコン | macOS(Apple シリコン、Intel)または Linux。Windows の WSL 2 はまだ試していません。メモリ約2GB、ディスク約5GB |
-| Docker | [Docker Desktop](https://docs.docker.com/get-docker/)、または Docker Engine と Compose v2 |
-| Python 3.10 以上 | エージェントを使うパソコンに必要です。macOS に最初から入っているのは 3.9 なので、先に `python3 --version` で確認します |
-| AI の API キー | [OpenAI](https://platform.openai.com/api-keys) または [Gemini](https://aistudio.google.com/apikey) ならキー1つ、Claude なら [Anthropic](https://platform.claude.com/settings/keys) と [Voyage](https://dashboard.voyageai.com) の2つです。ChatGPT や Claude のサブスクリプションは API キーではありません。キーは別に作り、料金も別にかかります |
-
-### エージェントに任せる
-
 次の文を Claude Code か Codex に貼り付けます。
 
 ```text
-Folio をインストールしてください。まず次のコマンドで手順書を取得して最後まで読み、書かれた順に進めてください。
+Folio をインストールして。次の手順書を取得して最後まで読み、順番どおりに進めて。
 curl -fsSL https://raw.githubusercontent.com/KMGeon/Folio/main/docs/guide/agent-install.md
 ```
 
-エージェントがパソコンを確認し、サーバーを起動し、自分自身を接続します。自分でするのはブラウザで一度だけです。アカウントを作り、AI のキーを入れ、トークンをコピーします。キーやパスワードを会話に書くことはありません。エージェントが読む手順書は[こちら](docs/guide/agent-install.md)です。
+エージェントがパソコンを確認し、サーバーを起動し、自分自身を接続します。自分でするのはブラウザで一度だけです。アカウントを作り、AI のキーを入れ、トークンをコピーします。キーやパスワードを会話に書くことはありません。
 
-### 自分でインストールする
+**用意するもの:** macOS か Linux のパソコンと、[OpenAI](https://platform.openai.com/api-keys) または [Gemini](https://aistudio.google.com/apikey) の API キー1つ。Claude を選ぶ場合は [Anthropic](https://platform.claude.com/settings/keys) と [Voyage](https://dashboard.voyageai.com) の2つが必要です。ChatGPT や Claude のサブスクリプションは API キーではなく、キーの料金は別にかかります。
 
-**1. サーバーを起動します。** 初回はイメージの取得に数分かかります。終わると、アドレスと**セットアップコード**が表示されます。
-
-```bash
-curl -fsSL https://github.com/KMGeon/Folio/releases/latest/download/folio-selfhost.tar.gz | tar xz
-cd folio && ./setup.sh
-```
-
-**2. ブラウザで3つのことをします。** ログイン後の画面は韓国語なので、ボタン名は表示どおりに書いてあります。
-
-1. http://localhost:8080/login を開きます。セットアップコード、ユーザー名、12文字以上のパスワードを入れて **Create admin** を押します。
-2. **관리 > 설정**(管理 > 設定)で **회사 고르기**(提供会社を選ぶ)を押します。AI の提供会社を選び、キーを貼り付けて **확인하고 저장**(確認して保存)を押します。
-3. **관리 > 토큰**(管理 > トークン)で **새 토큰**(新しいトークン)を押します。名前を入れて作成し、コピーします。トークンは一度しか表示されません。
-
-**3. Claude Code をつなぎます。** `laptop` はこのパソコンのエージェント名です。好きな名前に変えてください。使えるのは英小文字、数字、ハイフンだけです。
-
-```bash
-claude plugin marketplace add KMGeon/Folio
-claude plugin install folio-memory@folio-memory
-python3 "$(ls -d "${CLAUDE_CONFIG_DIR:-$HOME/.claude}"/plugins/cache/folio-memory/folio-memory/*/bin/folio-memory | sort -V | tail -1)" login --server http://localhost:8080 --agent laptop
-```
-
-最後のコマンドがトークンを尋ねるので、貼り付けます。文字は表示されません。`저장함`(保存しました)と出たら、Claude Code を新しく開いて「これからコミットメッセージは日本語で書いて。覚えておいて」と言ってみてください。
-
-Codex、Antigravity、Hermes などは[エージェントをつなぐ](docs/guide/integrations.md)をご覧ください。エージェントが複数でも、トークンは1つで足ります。うまくいかないときは[トラブルシューティング](docs/guide/troubleshooting.md)をご覧ください。
+手動でインストールするなら[クイックスタート](docs/guide/quickstart.md)を、エージェントを増やすなら[エージェントをつなぐ](docs/guide/integrations.md)をご覧ください。
 
 > [!IMPORTANT]
 > 記憶は自分のサーバーに保存されますが、整理と検索のために**会話と記憶の文章は、選んだ AI の提供会社へ送信されます**。
 
 ## 記憶が育つ道のり
 
+Claude Code で決済の待ち時間を**30秒から60秒に**変更すると、同じ記憶プロファイルを使う Codex でも、新しい値とその根拠を確認できます。
+
 <p align="center">
-  <img src="docs/assets/steps.png" width="100%" alt="4つの場面: エージェントが会話し、リスがどんぐりを集め、本を積み、ブリーフをエージェントに渡す">
+  <a href="docs/assets/memory-architecture.ja.png">
+    <img src="docs/assets/memory-architecture.ja.png" width="100%" alt="記憶の4層。会話の原文からノートを抽出し、ドリームがノートをもとにテーマ別ページとブリーフをそれぞれ更新します。">
+  </a>
 </p>
 
-| | 森では | Folio では |
-|---|---|---|
-| **1. 集める** | 会話を聞く | エージェントの返答が終わるたびに、新しい会話をサーバーへ送ります |
-| **2. 抜き出す** | どんぐりを拾う | 数往復ごとに、また会話が止まると、事実・決定・問題を1行の**ノート**として抜き出します |
-| **3. 整理する** | 本に綴じる | ノートを読み、テーマ別の**ページ**を直します。この作業を**ドリーム**と呼びます |
-| **4. 取り出す** | 1枚を手渡す | セッション開始時には自分と好みをまとめた1枚の**ブリーフ**を、質問のたびに関連する記憶を数件だけ渡します |
+Folio は会話の原文とノートを残します。**ドリーム**は新しいノートをもとにテーマ別ページを更新し、以前の版も保存します。
 
-1と4は、プラグインでつないだときに自動で行われます。MCP でつないだエージェントは、記憶のツールを自分で呼び出します。
+プラグインは新しい会話を自動で記録し、セッション開始時に**ブリーフ**を、質問時に関連する記憶を読み込みます。MCP だけで接続したエージェントは、記憶ツールを自分で呼び出します。
 
 整理と検索に使う AI は、OpenAI、Anthropic、Gemini、Voyage から選びます。詳しくは[階層の図](docs/assets/memory-layers.ja.png)と[仕組みの文書](docs/guide/how-it-works.md)をご覧ください。
 

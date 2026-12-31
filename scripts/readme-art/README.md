@@ -17,6 +17,7 @@ Node 22 이상, `inbox.gif`에는 ffmpeg가 필요합니다.
 | `agents.png` | 나무 도서관 하나를 함께 쓰는 에이전트들 |
 | `steps.png` | 모으기 → 뽑기 → 정리하기 → 꺼내기 |
 | `inbox.gif` | 편지를 나르는 다람쥐 (12초 반복) |
+| `memory-architecture.png` · `.en` · `.ja` · `.zh-CN` | 기억의 네 층. 글과 색은 `memory-architecture.ts`에 있다 |
 | `end.png` | 맨 아래 그림 |
 
-벤치마크 그래프는 `bench/scripts/chart.py`가, 기억 계층도는 `docs/assets/memory-layers*.drawio`가 원본입니다.
+벤치마크 그래프는 `bench/scripts/chart.py`가, 자세한 기억 계층도는 `docs/assets/memory-layers*.drawio`가 원본입니다.

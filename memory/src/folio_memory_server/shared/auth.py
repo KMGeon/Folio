@@ -7,13 +7,15 @@ from __future__ import annotations
 import hashlib
 import hmac
 import secrets
+from collections.abc import Mapping
 from dataclasses import dataclass
 
 from sqlalchemy import func, insert, update
 from sqlalchemy.orm import Session
 
-from folio_memory_server.config import PROFILE_RE
+from folio_memory_server.config import PROFILE_RE, Settings
 from folio_memory_server.db.models import Key
+from folio_memory_server.db.pool import Database
 
 
 @dataclass(frozen=True)
@@ -68,10 +70,10 @@ def create_key(
     return str(kid), raw
 
 
-def authenticate(db, settings, raw: str | None) -> Principal | None:
+def authenticate(db: Database, settings: Settings, raw: str | None) -> Principal | None:
     if not raw:
         return None
-    if settings.admin_key and hmac.compare_digest(raw.encode(), settings.admin_key.encode()):
+    if settings.admin_key and hmac.compare_digest(raw.encode(), settings.admin_key.get_secret_value().encode()):
         return Principal(settings.default_account, None, None, True, True, None, admin=True)
     with db.tx() as s:
         key = s.scalar(
@@ -90,10 +92,10 @@ def _flag(v: str | None) -> bool:
     return (v or "").strip() == "1"
 
 
-def authenticate_service(settings, service_key: str, headers) -> Principal:
+def authenticate_service(settings: Settings, service_key: str, headers: Mapping[str, str]) -> Principal:
     """X-Folio-Service-Key가 맞을 때만 X-Folio-* 머리글을 믿는다 (CONTRACTS §2). headers는 소문자 키로 읽는 Mapping."""
     expected = settings.service_key
-    if not expected or not hmac.compare_digest(service_key.encode(), expected.encode()):
+    if not expected or not hmac.compare_digest(service_key.encode(), expected.get_secret_value().encode()):
         raise ServiceAuthError("invalid service key")
     account = (headers.get("x-folio-account") or "").strip()
     if not account:

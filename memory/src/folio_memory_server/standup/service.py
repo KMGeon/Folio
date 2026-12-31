@@ -14,6 +14,7 @@ from sqlalchemy.orm import Session
 from folio_memory_server.db.models import Episode, Standup, UsageRow
 from folio_memory_server.providers.llm.schemas import StandupOutput
 from folio_memory_server.shared import metering
+from folio_memory_server.shared.app import App
 
 MAX_NOTES = 300  # 한 칸(어제·오늘)에 AI가 읽는 노트 수 상한 (최근 것부터)
 NO_AGENT = "(이름 없음)"
@@ -22,7 +23,7 @@ Span = Literal["today", "7d", "30d", "all"]
 MAX_DAY_BARS = 62  # 전체 기간이 이보다 길면 달로 묶는다
 
 
-def today(app) -> date:
+def today(app: App) -> date:
     return datetime.now(ZoneInfo(app.settings.timezone)).date()
 
 
@@ -76,12 +77,12 @@ def to_out(st: Standup | None) -> dict | None:
     }
 
 
-def get(app, account: str, profile: str | None, day: date) -> dict | None:
+def get(app: App, account: str, profile: str | None, day: date) -> dict | None:
     with app.db.tx() as s:
         return to_out(_row(s, account, profile, day))
 
 
-def generate(app, account: str, profile: str | None, day: date) -> dict:
+def generate(app: App, account: str, profile: str | None, day: date) -> dict:
     """어제·오늘 노트와 지난 스탠드업으로 새로 쓴다. 이미 있으면 덮어쓴다 (사람이 고친 것도)."""
     zone = ZoneInfo(app.settings.timezone)
     y_start, y_end = day_range(day - timedelta(days=1), zone)
@@ -116,7 +117,7 @@ def generate(app, account: str, profile: str | None, day: date) -> dict:
         return to_out(_row(s, account, profile, day)) or {}
 
 
-def save(app, account: str, profile: str | None, day: date, body: dict) -> dict:
+def save(app: App, account: str, profile: str | None, day: date, body: dict) -> dict:
     """사람이 고친 세 칸. 아직 AI가 쓰지 않은 날이면 새로 만든다."""
     values = {"body": body, "edited_at": func.now()}
     with app.db.tx() as s:
@@ -128,7 +129,7 @@ def save(app, account: str, profile: str | None, day: date, body: dict) -> dict:
         return to_out(_row(s, account, profile, day)) or {}
 
 
-def activity(app, account: str, profile: str | None, day: date) -> dict:
+def activity(app: App, account: str, profile: str | None, day: date) -> dict:
     """그날 시간(설정한 시간대)마다 에이전트별로 쌓인 기억 수."""
     name = app.settings.timezone
     start, end = day_range(day, ZoneInfo(name))
@@ -157,7 +158,7 @@ def _buckets(unit: str, first: date, last: date) -> list[str]:
     return [f"{m // 12:04d}-{m % 12 + 1:02d}" for m in months]
 
 
-def trend(app, account: str, profile: str | None, span: Span) -> dict:
+def trend(app: App, account: str, profile: str | None, span: Span) -> dict:
     """기간 안에 쌓인 기억(에이전트별)과 기억을 찾은 횟수. 막대 하나 = 시간·날·달 (설정한 시간대).
 
     찾은 횟수는 검색 때마다 한 줄 남는 `recall_embed` 사용량이다. 검색용 AI 없이 낱말로만 찾은 것은 세지 못한다.

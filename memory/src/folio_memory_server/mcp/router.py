@@ -191,7 +191,7 @@ def _mcp_call(p: Principal, name: str, args: dict) -> Any:
     raise HTTPException(404, f"unknown tool {name}")
 
 
-def _jsonable(v):
+def _jsonable(v: Any):
     return json.loads(json.dumps(v, default=str, ensure_ascii=False))
 
 

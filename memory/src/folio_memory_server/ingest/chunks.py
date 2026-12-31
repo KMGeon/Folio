@@ -4,11 +4,12 @@ from __future__ import annotations
 
 import hashlib
 import re
+from datetime import datetime
 
 from sqlalchemy import delete, insert
 from sqlalchemy.orm import Session
 
-from folio_memory_server.db.models import Chunk
+from folio_memory_server.db.models import Chunk, Page
 
 CHUNK_CHARS = 1200
 
@@ -39,7 +40,7 @@ def chunk_text(text: str, size: int = CHUNK_CHARS) -> list[str]:
     return [p.strip() for p in parts if p.strip()]
 
 
-def page_chunk_texts(page) -> list[str]:
+def page_chunk_texts(page: Page | dict) -> list[str]:
     """페이지(모델 또는 dict) → 조각 글. 조각마다 [type/slug] 제목·요약을 머리에 붙인다."""
     g = (lambda k: page[k]) if isinstance(page, dict) else (lambda k: getattr(page, k))
     head = f"[{g('type')}/{g('slug')}] {g('title')}\n{g('summary')}"
@@ -47,7 +48,18 @@ def page_chunk_texts(page) -> list[str]:
 
 
 def insert_chunks(
-    s: Session, *, account, profile, source_type, source_id, texts, vectors, model, agent=None, repo=None, occurred_at=None
+    s: Session,
+    *,
+    account: str,
+    profile: str | None,
+    source_type: str,
+    source_id: int,
+    texts: list[str],
+    vectors: list[list[float]],
+    model: str,
+    agent: str | None = None,
+    repo: str | None = None,
+    occurred_at: datetime | None = None,
 ) -> None:
     """원본 하나의 조각을 통째로 바꾼다 (지우고 다시 넣음)."""
     s.execute(delete(Chunk).where(Chunk.source_type == source_type, Chunk.source_id == source_id))

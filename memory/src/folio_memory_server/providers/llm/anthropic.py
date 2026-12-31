@@ -5,6 +5,7 @@ from __future__ import annotations
 import time
 
 import anthropic
+from pydantic import BaseModel
 
 from ..base import InputTooLong, OutputTruncated, Usage
 from ..http import ProviderError
@@ -16,7 +17,7 @@ class AnthropicLLM(PromptLLM):
         super().__init__(extract_model, dream_model)
         self.client = anthropic.Anthropic(api_key=api_key, max_retries=3, timeout=300)
 
-    def _parse(self, model, system, user, schema, purpose, max_tokens):
+    def _parse[T: BaseModel](self, model: str, system: str, user: str, schema: type[T], purpose: str, max_tokens: int):
         started = time.perf_counter()
         # messages.parse는 잘린 답을 stop_reason을 보기 전에 형식 오류로 던진다 → 직접 부르고 끝난 까닭부터 본다
         try:

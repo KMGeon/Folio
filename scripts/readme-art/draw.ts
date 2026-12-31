@@ -1,5 +1,6 @@
 /** Draws the README's pictures into docs/assets, from the same scenes as the front page of the web. */
 import { lettering, picture, saveGif, savePng, type Ctx } from "./canvas";
+import { DIAGRAMS, diagram } from "./memory-architecture";
 
 import { acorn, agent, squirrel } from "../../web/src/components/landing/pixel/cast";
 import { createForest, paintLibrary } from "../../web/src/components/landing/pixel/forest";
@@ -165,6 +166,7 @@ const PICTURES: Record<string, () => void> = {
   "agents.png": () => savePng("agents.png", agents()),
   "steps.png": () => savePng("steps.png", steps()),
   "end.png": () => savePng("end.png", picture(WIDTH, 96, SCALE, (ctx) => endScene(WIDTH, 96)(ctx, 0.7, 0))),
+  ...Object.fromEntries(Object.entries(DIAGRAMS).map(([name, words]) => [name, () => savePng(name, diagram(words))])),
   "inbox.gif": () => {
     const { frames, perSecond } = inbox();
     saveGif("inbox.gif", frames, perSecond);

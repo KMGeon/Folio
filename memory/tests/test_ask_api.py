@@ -8,7 +8,7 @@ import pytest
 from sqlalchemy import func, select
 
 from folio_memory_server.ai import status as ai_status
-from folio_memory_server.ask import suggestions
+from folio_memory_server.ask import service, suggestions
 from folio_memory_server.db.models import Page, Recall, UsageRow
 from folio_memory_server.ingest import chunks, episodes
 from folio_memory_server.privacy import service as privacy
@@ -69,6 +69,19 @@ def _with_llm(client, app, monkeypatch, **methods):
     )()
     monkeypatch.setitem(state.STATE, "app", dataclasses.replace(app, llm=llm))
     return seen
+
+
+@pytest.mark.parametrize(
+    ("said", "shown"),
+    [
+        ("기억 2에 따르면 먼저 묻는다.", "'배포 규칙'에 따르면 먼저 묻는다."),
+        ("기억 1번과 기억 2가 같다.", "노트과 '배포 규칙'가 같다."),
+        ("기억 2개가 같은 말을 한다. 기억 12개도 그렇다.", "기억 2개가 같은 말을 한다. 기억 12개도 그렇다."),
+        ("기억 2월 노트와 기억 9, 기억 2026-12-31.", "기억 2월 노트와 기억 9, 기억 2026-12-31."),
+    ],
+)
+def test_numbers_only_the_model_saw_become_titles(said, shown):
+    assert service._named([{"title": None}, {"title": "배포 규칙"}], said) == shown
 
 
 def test_answers_with_the_memory_it_came_from(client, app, make_key):

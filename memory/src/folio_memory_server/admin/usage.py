@@ -2,31 +2,41 @@
 
 from __future__ import annotations
 
+import re
+from collections.abc import Iterable
 from datetime import date, datetime, time, timedelta
 from typing import Any
 from zoneinfo import ZoneInfo
 
-from sqlalchemy import ColumnElement, Float, Integer, and_, case, cast, func, or_, select
+from sqlalchemy import ColumnElement, Float, Integer, and_, case, cast, func, null, or_, select
 from sqlalchemy.orm import Session
 
 from folio_memory_server.db.models import Episode, EpisodeMark, Job, RawLine, Recall, UsageRow
-from folio_memory_server.providers.prices import PRICES
+from folio_memory_server.providers.prices import PRICES, Price
+from folio_memory_server.shared.app import App
 
 TOP_REPOS = 8
 PER = 1_000_000  # 단가는 100만 토큰에 붙는다
 
 
-def _usd(side: str) -> ColumnElement[Any]:
+def _priced(s: Session, where: list[Any]) -> dict[str, Price]:
+    """이 기간에 부른 모델 이름 → 단가. 이름은 몇 개뿐이라 여기서 한 번만 푼다 (줄마다 정규식으로 풀면 그것이 화면 시간의 대부분이다)."""
+    names = s.scalars(select(UsageRow.model).where(*where).distinct())
+    # 날짜가 붙은 이름 (claude-haiku-4-5-20251001)도 같은 모델이다
+    return {n: price for n in names if (price := PRICES.get(re.sub(r"-[0-9]{8}$", "", n)))}
+
+
+def _usd(side: str, prices: dict[str, Price]) -> ColumnElement[Any]:
     """호출마다의 비용을 더한 것. 단가를 모르는 모델은 null이다."""
     U = UsageRow
-    model = func.regexp_replace(U.model, "-[0-9]{8}$", "")  # 날짜가 붙은 이름 (claude-haiku-4-5-20251001)도 같은 모델이다
     tokens = getattr(U, f"{side}_tokens")
     rates = []
-    for name, price in PRICES.items():
+    for name, price in prices.items():
         if price.long:
-            rates.append((and_(model == name, U.input_tokens > price.long.over), getattr(price.long, side)))
-        rates.append((model == name, getattr(price, side)))
-    return func.sum(tokens * cast(case(*rates, else_=None), Float)) / PER
+            rates.append((and_(U.model == name, U.input_tokens > price.long.over), getattr(price.long, side)))
+        rates.append((U.model == name, getattr(price, side)))
+    rate = case(*rates, else_=None) if rates else null()
+    return func.sum(tokens * cast(rate, Float)) / PER
 
 
 def _start(zone: ZoneInfo, days: int) -> datetime:
@@ -38,7 +48,7 @@ def _day(zone: ZoneInfo, at: Any) -> ColumnElement[str]:
     return func.to_char(func.timezone(zone.key, at), "YYYY-MM-DD")
 
 
-def usage(app, account: str, days: int, lock: str | None = None) -> dict:
+def usage(app: App, account: str, days: int, lock: str | None = None) -> dict:
     """날짜·모델·쓰임별 AI 사용량과 비용, 작업 상태별 개수. lock: 잠긴 키의 profile."""
     U = UsageRow
     zone = ZoneInfo(app.settings.timezone)
@@ -47,6 +57,7 @@ def usage(app, account: str, days: int, lock: str | None = None) -> dict:
     mine, start = or_(U.account == account, U.account.is_(None)), _start(zone, days)
     calls = func.count().label("calls")
     with app.db.tx() as s:
+        prices = _priced(s, [mine, U.created_at >= start])
         rows = [
             dict(r)
             for r in s.execute(
@@ -60,8 +71,8 @@ def usage(app, account: str, days: int, lock: str | None = None) -> dict:
                     func.sum(U.output_tokens).label("output_tokens"),
                     func.sum(cast(U.rate_limited, Integer)).label("rate_limited"),
                     func.round(func.avg(U.latency_ms)).label("avg_latency_ms"),
-                    _usd("input").label("input_usd"),
-                    _usd("output").label("output_usd"),
+                    _usd("input", prices).label("input_usd"),
+                    _usd("output", prices).label("output_usd"),
                 )
                 .where(mine, U.created_at >= start)
                 .group_by(day, U.provider, U.model, U.purpose)
@@ -69,7 +80,7 @@ def usage(app, account: str, days: int, lock: str | None = None) -> dict:
             ).mappings()
         ]
         first = s.scalar(select(func.min(U.created_at)).where(mine))
-        usd = (_usd("input") + _usd("output")).label("usd")
+        usd = (_usd("input", prices) + _usd("output", prices)).label("usd")
         dreams = [
             dict(r)
             for r in s.execute(
@@ -123,7 +134,7 @@ class _Table:
     def of(self, agent: str | None) -> dict:
         return self._rows.setdefault(agent, _blank(agent, len(self._at)))
 
-    def put_days(self, key: str, rows) -> None:
+    def put_days(self, key: str, rows: Iterable[Any]) -> None:
         for agent, day, n in rows:
             self.of(agent)[key][self._at[day]] += n
 
@@ -145,12 +156,12 @@ def _days_from(s: Session, zone: ZoneInfo, start: datetime, firsts: list[Any]) -
     return days, datetime.combine(first, time.min, zone)
 
 
-def agents(app, account: str, days: int, lock: str | None = None) -> dict:
+def agents(app: App, account: str, days: int, lock: str | None = None) -> dict:
     """에이전트마다: 찾기, 남긴 기억과 그 행방, 대화, 일하는 시간, 저장소. lock: 잠긴 키의 profile."""
     zone = ZoneInfo(app.settings.timezone)
     end = datetime.combine(datetime.now(zone).date() + timedelta(days=1), time.min, zone)
 
-    def scope(model) -> list[Any]:
+    def scope(model: type[Episode] | type[Recall] | type[RawLine]) -> list[Any]:
         return [model.account == account] + ([model.profile == lock] if lock else [])
 
     # 옮겨 온 기억(legacy)은 그 에이전트가 한 일이 아니다
@@ -199,6 +210,7 @@ def agents(app, account: str, days: int, lock: str | None = None) -> dict:
         for model, where in ((Recall, found), (Episode, notes)):
             named = select(model.agent, model.tool, n).where(*where, model.tool.is_not(None)).group_by(model.agent, model.tool)
             for agent, tool, count in s.execute(named):
+                assert tool is not None  # 위의 조건이 빈 값을 거른다
                 mine = tools.setdefault(agent, {})
                 mine[tool] = mine.get(tool, 0) + count
         for agent, mine in tools.items():
