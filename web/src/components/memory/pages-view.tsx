@@ -476,6 +476,7 @@ function NotesTable({
 // ---------- 3층 브리프 ----------
 
 type BriefRow = { id: string; title: string; body: string; chars: number; limit: number };
+const briefHref = (row: BriefRow) => `/brief?scope=${encodeURIComponent(row.id)}`;
 
 function BriefTable({ brief }: { brief: ReturnType<typeof useBriefs> }) {
   const router = useRouter();
@@ -495,7 +496,7 @@ function BriefTable({ brief }: { brief: ReturnType<typeof useBriefs> }) {
       header: <ColumnLabel icon={Type} label="브리프" />,
       width: 220,
       renderCell: (row) => (
-        <Link href="/brief" className="font-medium text-fg hover:underline">
+        <Link href={briefHref(row)} className="font-medium text-fg hover:underline">
           {row.title}
         </Link>
       ),
@@ -521,7 +522,7 @@ function BriefTable({ brief }: { brief: ReturnType<typeof useBriefs> }) {
 
   return (
     <>
-      <DataTable label="브리프 목록" rows={rows} columns={columns} rowKey={(row) => row.id} onRowClick={() => router.push("/brief")} />
+      <DataTable label="브리프 목록" rows={rows} columns={columns} rowKey={(row) => row.id} onRowClick={(row) => router.push(briefHref(row))} />
       <p className="mt-3 text-[13px] text-fg-muted">
         에이전트는 공용 + 자기 칸을 받습니다 ·{" "}
         <Link href="/brief" className="hover:text-fg hover:underline">

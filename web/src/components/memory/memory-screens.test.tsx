@@ -3,7 +3,7 @@ import koKR from "@astryxdesign/core/locales/ko-KR.generated.js";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import type { ReactNode } from "react";
+import { useState, type ReactNode } from "react";
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 
 import type { Card, Episode, MemoryStats, PageDetail } from "@/lib/api/memory";
@@ -342,6 +342,7 @@ describe("pages", () => {
     const brief = await screen.findByRole("table", { name: "브리프 목록" });
     expect(within(brief).getByText("한국어로 답한다")).toBeInTheDocument();
     expect(within(brief).getByText("비어 있습니다")).toBeInTheDocument();
+    expect(within(brief).getByRole("link", { name: /공용/ })).toHaveAttribute("href", "/brief?scope=shared");
     expect(screen.getByRole("tab", { name: /3층 · 브리프/ })).toHaveTextContent("/ 3,000자");
     expect(within(brief).getByText("8 / 3,000자")).toBeInTheDocument();
     // An older memory server sends no limit per scope: the common one is used.
@@ -396,25 +397,36 @@ describe("BriefView", () => {
     ],
   });
 
-  test("shows the shared brief and one per agent, and an admin edits one scope", async () => {
+  /** The screen with its address: picking a scope changes what it is given. */
+  function Screen({ start }: { start?: string }) {
+    const [scope, setScope] = useState(start);
+    return <BriefView scope={scope} onPick={setScope} />;
+  }
+  const pick = async (name: RegExp) =>
+    userEvent.click(within(await screen.findByRole("navigation", { name: "브리프 칸" })).getByRole("button", { name }));
+
+  test("opens the shared brief, another scope is picked from the list, and an admin edits it", async () => {
     serve({
       "GET /memory/api/memory/briefs": () => scopes("한국어로 답한다", "context7로 문서를 찾는다"),
       "PUT /memory/api/memory/brief": () => ({ status: "applied", brief_version: 2 }),
     });
-    wrap(<BriefView />);
-    const shared = await screen.findByRole("region", { name: "공용 · 모든 에이전트" });
+    wrap(<Screen />);
+    const shared = await screen.findByRole("region", { name: "공용" });
     expect(within(shared).getByText("한국어로 답한다")).toBeInTheDocument();
-    expect(within(shared).getByText(/드림이 대화를 보고/)).toBeInTheDocument();
-    const claude = screen.getByRole("region", { name: "laptop 전용" });
+    expect(within(shared).getByText(/^모든 에이전트가 읽습니다 · 마지막 수정: 나 · .* · 1판$/)).toBeInTheDocument();
+    expect(screen.queryByRole("region", { name: "laptop" })).not.toBeInTheDocument();
+
+    await pick(/^home-server 비어 있음$/);
+    expect(within(screen.getByRole("region", { name: "home-server" })).getByText(/비어 있습니다/)).toBeInTheDocument();
+
+    await pick(/^laptop laptop 에이전트 · /);
+    const claude = screen.getByRole("region", { name: "laptop" });
     expect(within(claude).getByText("context7로 문서를 찾는다")).toBeInTheDocument();
-    expect(within(screen.getByRole("region", { name: "home-server 전용" })).getByText("비어 있습니다")).toBeInTheDocument();
-    // Each agent keeps its own scope like its CLAUDE.md; the screen says who wrote the latest version.
-    expect(within(claude).getByText(/자기 CLAUDE.md처럼 직접 관리합니다/)).toBeInTheDocument();
-    expect(within(claude).getByText(/^마지막 수정: laptop 에이전트 · .* · 4판$/)).toBeInTheDocument();
-    expect(within(shared).getByText(/^마지막 수정: 나 · /)).toBeInTheDocument();
+    // The screen says who wrote the latest version.
+    expect(within(claude).getByText(/^laptop만 읽습니다 · 마지막 수정: laptop 에이전트 · .* · 4판$/)).toBeInTheDocument();
 
     await userEvent.click(within(claude).getByRole("button", { name: "고치기" }));
-    const box = within(claude).getByRole("textbox", { name: "laptop 전용 내용" });
+    const box = within(claude).getByRole("textbox", { name: "laptop 내용" });
     await userEvent.clear(box);
     await userEvent.type(box, "표로 보여 준다");
     expect(within(claude).getByText(`${"표로 보여 준다".length} / 6,000자`)).toBeInTheDocument();
@@ -422,7 +434,7 @@ describe("BriefView", () => {
 
     await waitFor(() => expect(calls("PUT", "/memory/api/memory/brief")).toHaveLength(1));
     expect(JSON.parse(String(calls("PUT", "/memory/api/memory/brief")[0].init.body))).toEqual({ scope: "laptop", body: "표로 보여 준다", base_version: 4 });
-    expect(mocks.notify.success).toHaveBeenCalledWith("laptop 전용을 저장했습니다");
+    expect(mocks.notify.success).toHaveBeenCalledWith("laptop 칸을 저장했습니다");
   });
 
   test("an edit does not overwrite what the dream wrote meanwhile", async () => {
@@ -438,10 +450,10 @@ describe("BriefView", () => {
         return { status: "stale" };
       },
     });
-    wrap(<BriefView />);
-    const shared = await screen.findByRole("region", { name: "공용 · 모든 에이전트" });
+    wrap(<Screen />);
+    const shared = await screen.findByRole("region", { name: "공용" });
     await userEvent.click(within(shared).getByRole("button", { name: "고치기" }));
-    const box = within(shared).getByRole("textbox", { name: "공용 · 모든 에이전트 내용" });
+    const box = within(shared).getByRole("textbox", { name: "공용 내용" });
     await userEvent.type(box, "!");
     await userEvent.click(within(shared).getByRole("button", { name: "저장" }));
     expect(await within(shared).findByRole("alert")).toHaveTextContent("저장하지 않았습니다");
@@ -458,10 +470,10 @@ describe("BriefView", () => {
 
   test("too long cannot be saved", async () => {
     serve({ "GET /memory/api/memory/briefs": () => scopes("x".repeat(5995)) });
-    wrap(<BriefView />);
-    const shared = await screen.findByRole("region", { name: "공용 · 모든 에이전트" });
+    wrap(<Screen />);
+    const shared = await screen.findByRole("region", { name: "공용" });
     await userEvent.click(within(shared).getByRole("button", { name: "고치기" }));
-    await userEvent.type(within(shared).getByRole("textbox", { name: "공용 · 모든 에이전트 내용" }), "123456");
+    await userEvent.type(within(shared).getByRole("textbox", { name: "공용 내용" }), "123456");
     expect(within(shared).getByText("6,001 / 6,000자")).toBeInTheDocument();
     expect(within(shared).getByRole("button", { name: "저장" })).toBeDisabled();
   });
@@ -476,10 +488,10 @@ describe("BriefView", () => {
       }),
       "PUT /memory/api/memory/brief": () => new Response(JSON.stringify({ detail }), { status: 422 }),
     });
-    wrap(<BriefView />);
-    const shared = await screen.findByRole("region", { name: "공용 · 모든 에이전트" });
+    wrap(<Screen />);
+    const shared = await screen.findByRole("region", { name: "공용" });
     await userEvent.click(within(shared).getByRole("button", { name: "고치기" }));
-    const box = within(shared).getByRole("textbox", { name: "공용 · 모든 에이전트 내용" });
+    const box = within(shared).getByRole("textbox", { name: "공용 내용" });
     await userEvent.type(box, "12");
     expect(within(shared).getByText("3,001 / 3,000자")).toBeInTheDocument();
     expect(within(shared).getByRole("button", { name: "저장" })).toBeDisabled();
@@ -488,15 +500,28 @@ describe("BriefView", () => {
     expect(await within(shared).findByRole("alert")).toHaveTextContent(detail);
     expect(box).toHaveValue(`${"x".repeat(2999)}1`);
 
-    const own = screen.getByRole("region", { name: "laptop 전용" });
+    // Looking at another scope keeps the unsaved text, and the list says so.
+    await pick(/^laptop /);
+    const own = screen.getByRole("region", { name: "laptop" });
     await userEvent.click(within(own).getByRole("button", { name: "고치기" }));
     expect(within(own).getByText("2 / 6,000자")).toBeInTheDocument();
+    await pick(/^공용 고치는 중$/);
+    expect(screen.getByRole("textbox", { name: "공용 내용" })).toHaveValue(`${"x".repeat(2999)}1`);
+  });
+
+  test("the address picks the scope, and a name that is not there opens the shared one", async () => {
+    serve({ "GET /memory/api/memory/briefs": () => scopes("a", "b") });
+    const { unmount } = wrap(<Screen start="laptop" />);
+    expect(await screen.findByRole("region", { name: "laptop" })).toBeInTheDocument();
+    unmount();
+    wrap(<Screen start="gone" />);
+    expect(await screen.findByRole("region", { name: "공용" })).toBeInTheDocument();
   });
 
   test("a member reads but has no edit button", async () => {
     mocks.role = "member";
     serve({ "GET /memory/api/memory/briefs": () => scopes("a") });
-    wrap(<BriefView />);
+    wrap(<Screen />);
     expect(await screen.findByText("a")).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "고치기" })).not.toBeInTheDocument();
   });

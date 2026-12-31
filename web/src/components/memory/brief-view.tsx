@@ -2,100 +2,153 @@
 
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { Pencil } from "lucide-react";
+import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { useState } from "react";
 
 import { Button } from "@/components/ui/button";
+import { Markdown } from "@/components/app/markdown";
 import { TextAreaField } from "@/components/app/text-field";
 import { notify } from "@/components/app/notify";
 import { PageHeader } from "@/components/app/page-header";
 import { Section } from "@/components/app/section";
 import { ErrorState, LoadingState, errorMessage } from "@/components/app/states";
 import { useMe } from "@/lib/api/me";
-import { SHARED_SCOPE, briefLimit, briefTitle, memoryKeys, saveBrief, useBriefs, type BriefScope } from "@/lib/api/memory";
+import { SHARED_SCOPE, briefLimit, memoryKeys, saveBrief, useBriefs, type BriefScope } from "@/lib/api/memory";
 import { useHydrated } from "@/lib/use-hydrated";
 import { formatNumber } from "@/lib/format";
 import { permits } from "@/lib/rbac";
+import { cn } from "@/lib/utils";
 
-function describe(scope: string): { title: string; blurb: string } {
-  return scope === SHARED_SCOPE
-    ? {
-        title: briefTitle(scope),
-        blurb: "나 프로필입니다. 나, 선호, 교정받은 것만 담고, 드림이 대화를 보고 3,000자 안에서 알아서 고칩니다. 직접 고칠 수도 있습니다. 꼭 지킬 규칙은 각 AI의 지침 파일에 두며, 부딪히면 지침 파일이 이깁니다.",
-      }
-    : {
-        title: briefTitle(scope),
-        blurb: `${scope}가 자기 CLAUDE.md처럼 직접 관리합니다. 이 기기에만 맞는 경로·도구·설정. 드림이 고친 것도 바로 반영됩니다.`,
-      };
-}
+/** Text being written, and the version it started from. */
+type Draft = { text: string; baseVersion: number };
 
-/** "마지막 수정: 드림 · 12월 21일 17:40" */
-function editedLine(brief: BriefScope): string | null {
+const isShared = (brief: BriefScope) => brief.scope === SHARED_SCOPE;
+const nameOf = (brief: BriefScope) => (isShared(brief) ? "공용" : brief.scope);
+
+/** "드림 · 12월 21일", with `time` "드림 · 12월 21일 오후 05:40"; null before the first version. */
+function edited(brief: BriefScope, time?: Intl.DateTimeFormatOptions): string | null {
   if (!brief.edited_by || !brief.approved_at) return null;
   const who =
     brief.edited_by === "person" ? "나" : brief.edited_by === "dream" ? "드림" : `${brief.edited_by} 에이전트`;
-  const when = new Date(brief.approved_at).toLocaleString("ko-KR", {
-    month: "long",
-    day: "numeric",
-    hour: "2-digit",
-    minute: "2-digit",
-  });
-  return `마지막 수정: ${who} · ${when} · ${formatNumber(brief.version)}판`;
+  return `${who} · ${new Date(brief.approved_at).toLocaleString("ko-KR", { month: "long", day: "numeric", ...time })}`;
+}
+
+/** BriefView with `?scope=` from the address. */
+export function BriefFromAddress() {
+  const pathname = usePathname();
+  const router = useRouter();
+  const scope = useSearchParams().get("scope") ?? undefined;
+  return <BriefView scope={scope} onPick={(next) => router.replace(`${pathname}?scope=${encodeURIComponent(next)}`, { scroll: false })} />;
 }
 
 /**
- * The briefs every agent session starts with
- * (`GET /memory/api/memory/briefs`): `shared` (the profile the dream keeps) for every agent, then one scope per agent.
- * Admins edit them directly (`PUT /memory/api/memory/brief`), up to the API's `limit` each.
+ * The briefs every agent session starts with (`GET /memory/api/memory/briefs`): `shared` (the profile
+ * the dream keeps) for every agent, then one scope per agent. A list of them and the one picked, drawn
+ * from its markdown. Admins edit it in place (`PUT /memory/api/memory/brief`), up to the API's `limit` each.
  */
-export function BriefView() {
+export function BriefView({ scope, onPick }: { scope?: string; onPick: (scope: string) => void }) {
   const briefs = useBriefs();
   // The side menu may already hold the briefs when this screen hydrates; the server HTML never does.
   const hydrated = useHydrated();
   const canEdit = permits(useMe()?.role, "system:manage");
+  // Kept here, by scope: looking at another scope does not lose what was typed.
+  const [drafts, setDrafts] = useState<Record<string, Draft | undefined>>({});
+
+  const scopes = briefs.data?.scopes ?? [];
+  const picked = scopes.find((b) => b.scope === scope) ?? scopes.find(isShared) ?? scopes[0];
 
   return (
     <>
-      <PageHeader
-        title="브리프"
-        description="에이전트가 세션마다 먼저 읽는 글입니다. 공용 + 자기 칸을 받습니다. 칸은 에이전트가 처음 브리프를 받아 가면 생깁니다."
-      />
+      <PageHeader title="브리프" description="에이전트가 세션마다 먼저 읽는 글입니다. 공용 칸과 자기 칸을 받습니다." />
       {!hydrated || briefs.isPending ? (
         <LoadingState />
       ) : briefs.isError ? (
         <ErrorState error={briefs.error} onRetry={() => void briefs.refetch()} />
       ) : (
-        // The shared brief beside the agents' own, on a wide screen.
-        <div className="grid items-start gap-3 xl:grid-cols-2">
-          {[briefs.data.scopes.filter((b) => b.scope === SHARED_SCOPE), briefs.data.scopes.filter((b) => b.scope !== SHARED_SCOPE)].map(
-            (column, i) => (
-              <div key={i} className="flex min-w-0 flex-col gap-3">
-                {column.map((b) => (
-                  <BriefCard key={b.scope} brief={b} limit={briefLimit(briefs.data, b)} canEdit={canEdit} />
-                ))}
-              </div>
-            ),
-          )}
+        <div className="grid items-start gap-3 lg:grid-cols-[200px_minmax(0,1fr)]">
+          <ScopeList scopes={scopes} picked={picked} drafts={drafts} onPick={onPick} />
+          {/* All stay mounted, so a save that fails while another scope is on show is still told on its own card. */}
+          {scopes.map((b) => (
+            <div key={b.scope} hidden={b !== picked} className="min-w-0">
+              <BriefCard
+                brief={b}
+                limit={briefLimit(briefs.data, b)}
+                canEdit={canEdit}
+                draft={drafts[b.scope]}
+                onDraft={(draft) => setDrafts((all) => ({ ...all, [b.scope]: draft }))}
+              />
+            </div>
+          ))}
         </div>
       )}
     </>
   );
 }
 
-function BriefCard({ brief, limit, canEdit }: { brief: BriefScope; limit: number; canEdit: boolean }) {
+/** Every scope with who wrote it last. Beside the text from 1024px, above it on a narrower screen. */
+function ScopeList({
+  scopes,
+  picked,
+  drafts,
+  onPick,
+}: {
+  scopes: BriefScope[];
+  picked: BriefScope | undefined;
+  drafts: Record<string, Draft | undefined>;
+  onPick: (scope: string) => void;
+}) {
+  return (
+    <nav aria-label="브리프 칸" className="min-w-0 lg:sticky lg:top-15">
+      <ul className="flex flex-wrap gap-0.5 lg:flex-col">
+        {scopes.map((b) => {
+          const active = b === picked;
+          return (
+            <li key={b.scope} className={cn("min-w-0", isShared(b) && "lg:mb-2 lg:border-b lg:border-line lg:pb-2")}>
+              <button
+                type="button"
+                aria-current={active ? "true" : undefined}
+                onClick={() => onPick(b.scope)}
+                className={cn(
+                  "relative flex w-full min-w-0 flex-col rounded-md py-2 pr-3 pl-4 text-left outline-none focus-visible:ring-2 focus-visible:ring-fg",
+                  active ? "bg-brand-muted" : "hover:bg-raised",
+                )}
+              >
+                {active ? <span aria-hidden className="absolute inset-y-1 left-0 w-1 bg-olive" /> : null}
+                <span className={cn("max-w-full truncate text-base font-semibold", active && "text-brand")}>{nameOf(b)}</span>{" "}
+                <span className="max-w-full truncate text-[12px] text-fg-muted">
+                  {drafts[b.scope] ? "고치는 중" : b.body.trim() ? edited(b) : "비어 있음"}
+                </span>
+              </button>
+            </li>
+          );
+        })}
+      </ul>
+    </nav>
+  );
+}
+
+function BriefCard({
+  brief,
+  limit,
+  canEdit,
+  draft,
+  onDraft,
+}: {
+  brief: BriefScope;
+  limit: number;
+  canEdit: boolean;
+  draft: Draft | undefined;
+  onDraft: (draft: Draft | undefined) => void;
+}) {
   const queryClient = useQueryClient();
-  const [draft, setDraft] = useState<string | null>(null);
-  const [baseVersion, setBaseVersion] = useState(brief.version);
-  const { title, blurb } = describe(brief.scope);
-  const edited = editedLine(brief);
-  const body = brief.body;
-  const total = (draft ?? body).length;
-  const tooLong = total > limit;
+  const name = nameOf(brief);
+  const last = edited(brief, { hour: "2-digit", minute: "2-digit" });
 
   const save = useMutation({
-    mutationFn: (text: string) => saveBrief(brief.scope, text, baseVersion),
+    mutationFn: ({ text, baseVersion }: Draft) => saveBrief(brief.scope, text, baseVersion),
     onSuccess: async () => {
-      notify.success(`${title}을 저장했습니다`);
-      setDraft(null);
+      notify.success(`${name} 칸을 저장했습니다`);
+      onDraft(undefined);
       await queryClient.invalidateQueries({ queryKey: memoryKeys.briefs });
     },
     // The scope may have changed meanwhile: show the new text once the edit is cancelled.
@@ -104,72 +157,117 @@ function BriefCard({ brief, limit, canEdit }: { brief: BriefScope; limit: number
 
   return (
     <Section
-      title={title}
+      title={name}
+      isFlush
+      note={
+        <>
+          {isShared(brief) ? "모든 에이전트가 읽습니다" : `${name}만 읽습니다`}
+          {last ? ` · 마지막 수정: ${last} · ${formatNumber(brief.version)}판` : null}
+        </>
+      }
       action={
-        canEdit && draft === null ? (
+        canEdit && !draft ? (
           <Button
             variant="outline"
             size="sm"
             onClick={() => {
               save.reset();
-              setBaseVersion(brief.version);
-              setDraft(body);
+              onDraft({ text: brief.body, baseVersion: brief.version });
             }}
           >
             <Pencil aria-hidden />
             고치기
           </Button>
-        ) : null
+        ) : (
+          // As high as the button, so the text does not jump when the edit opens.
+          <span aria-hidden className="h-7" />
+        )
       }
     >
-      <p className="text-[12px] text-fg-muted">{blurb}</p>
-      {edited ? <p className="text-xs text-fg-faint">{edited}</p> : null}
-      <div className="mt-2.5">
-      {draft === null ? (
-        body.trim() ? (
-          <p className="text-sm whitespace-pre-wrap break-words">{body}</p>
-        ) : (
-          <p className="text-sm text-fg-muted">비어 있습니다</p>
-        )
-      ) : (
-        <form
-          className="flex flex-col gap-2"
-          onSubmit={(e) => {
-            e.preventDefault();
-            if (!tooLong) save.mutate(draft);
-          }}
-        >
-          <TextAreaField
-            label={`${title} 내용`}
-            value={draft}
-            onChange={setDraft}
-            rows={12}
-            disabled={save.isPending}
-          />
-          <p className={tooLong ? "text-xs text-danger" : "text-xs text-fg-muted"} aria-live="polite">
-            {formatNumber(total)} / {formatNumber(limit)}자
-          </p>
-          {save.isError ? (
-            <p role="alert" className="text-sm text-danger">
-              {errorMessage(save.error)}
-            </p>
-          ) : null}
-          <div className="flex gap-2">
-            <Button size="sm" type="submit" disabled={save.isPending || tooLong}>
-              {save.isPending ? "저장하는 중입니다" : "저장"}
-            </Button>
-            <Button
-              variant="outline"
-              size="sm"
-              disabled={save.isPending}
-              onClick={() => setDraft(null)}
-            >
-              취소
-            </Button>
-          </div>
-        </form>
-      )}
+      <div className="border-t border-line px-4 py-5 md:px-6">
+        {/* Lines a reader can follow: at most 760px. */}
+        <div className="max-w-[760px]">
+          {draft ? (
+            <BriefEditor
+              brief={brief}
+              text={draft.text}
+              limit={limit}
+              saving={save.isPending}
+              error={save.isError ? errorMessage(save.error) : null}
+              onChange={(text) => onDraft({ ...draft, text })}
+              onSave={() => save.mutate(draft)}
+              onCancel={() => onDraft(undefined)}
+            />
+          ) : brief.body.trim() ? (
+            <Markdown>{brief.body}</Markdown>
+          ) : (
+            <p className="text-lg text-fg-muted">비어 있습니다{canEdit ? ". 고치기를 눌러 첫 줄을 적을 수 있습니다" : null}</p>
+          )}
+        </div>
       </div>
     </Section>
+  );
+}
+
+function BriefEditor({
+  brief,
+  text,
+  limit,
+  saving,
+  error,
+  onChange,
+  onSave,
+  onCancel,
+}: {
+  brief: BriefScope;
+  text: string;
+  limit: number;
+  saving: boolean;
+  error: string | null;
+  onChange: (text: string) => void;
+  onSave: () => void;
+  onCancel: () => void;
+}) {
+  const tooLong = text.length > limit;
+  return (
+    <form
+      className="flex flex-col gap-3"
+      onSubmit={(e) => {
+        e.preventDefault();
+        if (!tooLong) onSave();
+      }}
+    >
+      <TextAreaField
+        label={`${nameOf(brief)} 내용`}
+        hideLabel
+        description={
+          isShared(brief)
+            ? "드림도 대화를 보고 이 칸을 고칩니다. 꼭 지킬 규칙은 각 AI의 지침 파일에 두세요. 부딪히면 지침 파일이 이깁니다."
+            : "이 에이전트에만 맞는 경로, 도구, 설정을 적습니다. 이 에이전트와 드림도 고칩니다."
+        }
+        value={text}
+        onChange={onChange}
+        // Scrolls inside, so the buttons under it stay on the screen.
+        className="h-[480px] max-h-[60dvh] resize-y px-3.5 py-3 text-base leading-6"
+        autoFocus
+        disabled={saving}
+      />
+      {error ? (
+        <p role="alert" className="text-sm text-danger">
+          {error}
+        </p>
+      ) : null}
+      <div className="flex items-center gap-2">
+        <Button size="sm" type="submit" disabled={saving || tooLong}>
+          {saving ? "저장하는 중입니다" : "저장"}
+        </Button>
+        <Button variant="outline" size="sm" type="button" disabled={saving} onClick={onCancel}>
+          취소
+        </Button>
+        <p className={cn("ml-auto text-xs tabular-nums", tooLong ? "text-danger" : "text-fg-muted")} aria-live="polite">
+          {formatNumber(text.length)} / {formatNumber(limit)}자
+        </p>
+      </div>
+    </form>
   );
 }
