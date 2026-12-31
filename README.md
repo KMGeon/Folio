@@ -46,50 +46,18 @@ Claude Code, Codex, Antigravity and Hermes connect through a plugin; other agent
 
 ## Plant it
 
-| You need | Details |
-|---|---|
-| A computer | macOS (Apple silicon or Intel) or Linux. Windows with WSL 2 has not been tested yet. About 2 GB of memory and 5 GB of disk |
-| Docker | [Docker Desktop](https://docs.docker.com/get-docker/), or Docker Engine with Compose v2 |
-| Python 3.10 or later | On the computer your agent runs on. macOS comes with 3.9, so check `python3 --version` first |
-| An AI API key | One key from [OpenAI](https://platform.openai.com/api-keys) or [Gemini](https://aistudio.google.com/apikey), or two for Claude: [Anthropic](https://platform.claude.com/settings/keys) and [Voyage](https://dashboard.voyageai.com). A ChatGPT or Claude subscription is not an API key. The key is created and billed separately |
-
-### Let your agent install it
-
 Paste this into Claude Code or Codex.
 
 ```text
-Install Folio for me. First fetch the guide with the command below, read it to the end, and follow it in order.
+Install Folio for me. Fetch this guide, read it to the end, and follow it in order.
 curl -fsSL https://raw.githubusercontent.com/KMGeon/Folio/main/docs/guide/agent-install.md
 ```
 
-The agent checks your computer, starts the server, and connects itself. You step in once, in the browser: create your account, enter the AI key, and copy a token. Keys and passwords never go through the chat. The guide it follows is [here](docs/guide/agent-install.md).
+The agent checks your computer, starts the server, and connects itself. You step in once, in the browser: create your account, enter the AI key, and copy a token. Keys and passwords never go through the chat.
 
-### Or install it yourself
+**Have ready:** a Mac or Linux computer, and an API key from [OpenAI](https://platform.openai.com/api-keys) or [Gemini](https://aistudio.google.com/apikey). For Claude you need two: [Anthropic](https://platform.claude.com/settings/keys) and [Voyage](https://dashboard.voyageai.com). A ChatGPT or Claude subscription is not an API key; the key is billed separately.
 
-**1. Start the server.** The first run downloads the images and takes a few minutes. It ends by printing an address and a **setup code**.
-
-```bash
-curl -fsSL https://github.com/KMGeon/Folio/releases/latest/download/folio-selfhost.tar.gz | tar xz
-cd folio && ./setup.sh
-```
-
-**2. Do three things in the browser.** After you sign in, the app is in Korean, so the button names are given as they appear.
-
-1. Open http://localhost:8080/login. Enter the setup code, a username and a password of 12 or more characters, then press **Create admin**.
-2. Go to **관리 > 설정** (Admin > Settings) and press **회사 고르기** (Choose a provider). Pick your AI provider, paste the key, and press **확인하고 저장** (Check and save).
-3. Go to **관리 > 토큰** (Admin > Tokens) and press **새 토큰** (New token). Enter a name, create it, and copy it. A token is shown only once.
-
-**3. Connect Claude Code.** `laptop` is the name of this computer's agent. Change it to anything made of lowercase letters, digits and hyphens.
-
-```bash
-claude plugin marketplace add KMGeon/Folio
-claude plugin install folio-memory@folio-memory
-python3 "$(ls -d "${CLAUDE_CONFIG_DIR:-$HOME/.claude}"/plugins/cache/folio-memory/folio-memory/*/bin/folio-memory | sort -V | tail -1)" login --server http://localhost:8080 --agent laptop
-```
-
-The last command asks for the token. Paste it; nothing shows as you type. When it prints `저장함` (saved), open a new Claude Code session and say "Write commit messages in English from now on. Remember that."
-
-For Codex, Antigravity, Hermes and others, see [connect your agents](docs/guide/integrations.md). One token is enough for all of them. If something does not work, see [troubleshooting](docs/guide/troubleshooting.md).
+To install it by hand, see the [quickstart](docs/guide/quickstart.md). To add more agents, see [connect your agents](docs/guide/integrations.md).
 
 > [!IMPORTANT]
 > Memories are stored on your server, but to organize and search them, **the text of your conversations and memories is sent to the AI provider you choose**.
