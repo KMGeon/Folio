@@ -7,9 +7,10 @@ from sqlalchemy import delete, select
 from folio_memory_server.db.models import Chunk, Episode, Page
 from folio_memory_server.ingest import chunks
 from folio_memory_server.shared import metering
+from folio_memory_server.shared.app import App
 
 
-def reindex(app, account: str) -> dict:
+def reindex(app: App, account: str) -> dict:
     with app.db.tx() as s:
         pages = s.scalars(select(Page).where(Page.account == account, Page.status != "merged")).all()
         eps = s.scalars(select(Episode).where(Episode.account == account)).all()

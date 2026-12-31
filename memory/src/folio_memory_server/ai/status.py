@@ -16,6 +16,7 @@ from sqlalchemy.orm import Session
 from folio_memory_server.db.models import AiKey, AiRefusal, UsageRow
 from folio_memory_server.providers.http import ProviderError
 from folio_memory_server.providers.registry import PROVIDERS
+from folio_memory_server.shared.app import App
 
 FRESH = timedelta(days=7)  # 이보다 오래된 답으로는 지금도 된다고 말하지 않는다
 
@@ -26,7 +27,7 @@ class Status:
     at: datetime
 
 
-def note(app, e: Exception) -> None:
+def note(app: App, e: Exception) -> None:
     """일하다 회사에 거절당했으면 적는다. 요청이 틀렸다는 답(reason 없음)은 회사의 상태가 아니다."""
     if isinstance(e, ProviderError) and e.reason and e.provider in PROVIDERS:
         with app.db.tx() as s:

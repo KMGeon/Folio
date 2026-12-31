@@ -14,6 +14,7 @@ from sqlalchemy.orm import Session
 
 from folio_memory_server.db.models import Brief, BriefAgent, Card, Key
 from folio_memory_server.pages.schemas import SCOPE_PATTERN, SHARED
+from folio_memory_server.shared.app import App
 
 LEGACY = ("USER", "MEMORY")  # 0004 전 칸. 기록으로만 남고 내보내지 않는다
 ACTIVE_DAYS = 30  # 이 기간 안에 브리프를 받아 간 에이전트의 칸만 드림에게 준다. 화면에는 이미 쓴 칸도 늘 보인다
@@ -93,7 +94,7 @@ def for_agent(s: Session, account: str, agent: str | None) -> dict:
     }
 
 
-def read(app, account: str, agent: str | None, *, caller: str | None) -> dict:
+def read(app: App, account: str, agent: str | None, *, caller: str | None) -> dict:
     """에이전트가 받아 가는 브리프. caller: 요청이 밝힌 에이전트 이름 (밝히지 않았으면 None).
 
     받아 간 이름을 칸 목록에 올린다. 이름을 밝히지 않은 요청이 ?agent=로 읽은 칸은 본문이 있는 칸만 적는다 (읽기만 해도 빈 칸이 늘지 않게).

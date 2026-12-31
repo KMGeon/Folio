@@ -9,11 +9,12 @@ from sqlalchemy.orm import Session
 
 from folio_memory_server.db.models import Card, Chunk, Episode, EpisodeMark, Job, Page, RawLine, Run
 from folio_memory_server.pages import marks
+from folio_memory_server.shared.app import App
 
 SKIPPED_DAYS = 7  # 추출이 버린 노트를 이 기간만큼 거슬러 센다 (응답 칸 이름 skipped_notes_7d)
 
 
-def chunk_count(app) -> int | None:
+def chunk_count(app: App) -> int | None:
     with app.db.tx() as s:
         return s.scalar(select(func.count()).select_from(Chunk))
 
@@ -51,7 +52,7 @@ def _left_behind(s: Session, acct: str, lock: str | None, lease_seconds: int) ->
     }
 
 
-def stats(app, acct: str, lock: str | None) -> dict:
+def stats(app: App, acct: str, lock: str | None) -> dict:
     """기억·페이지·카드 수와 뒤 작업이 남긴 것. lock: 잠긴 키의 profile (없으면 계정 전체)."""
     ep_where = [Episode.account == acct] + ([Episode.profile == lock] if lock else [])
     page_where = [Page.account == acct, Page.status != "merged"] + ([Page.profile == lock] if lock else [])
@@ -80,7 +81,7 @@ def stats(app, acct: str, lock: str | None) -> dict:
     }
 
 
-def profiles(app, acct: str, lock: str | None) -> list[dict]:
+def profiles(app: App, acct: str, lock: str | None) -> list[dict]:
     """프로필마다 노트와 페이지 수. 잠긴 키에는 자기 프로필만."""
     with app.db.tx() as s:
         ep: dict[str, int] = dict(

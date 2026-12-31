@@ -5,7 +5,7 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 from datetime import datetime
 
-from sqlalchemy import func, select, text
+from sqlalchemy import Row, func, select, text
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.orm import Session
 
@@ -13,6 +13,7 @@ from folio_memory_server.db.models import Episode
 from folio_memory_server.ingest import chunks
 from folio_memory_server.shared import metering
 from folio_memory_server.shared import queue as jobs
+from folio_memory_server.shared.app import App
 
 
 @dataclass
@@ -37,7 +38,7 @@ class NewEpisode:
 Embedded = tuple[NewEpisode, list[str], list[list[float]]]
 
 
-def _existing(s, account: str, key: str) -> int | None:
+def _existing(s: Session, account: str, key: str) -> int | None:
     return s.scalar(select(Episode.id).where(Episode.account == account, Episode.idempotency_key == key))
 
 
@@ -82,7 +83,7 @@ def _insert(s: Session, account: str, e: NewEpisode, texts: list[str], vectors: 
 
 
 def add_episode(
-    app,
+    app: App,
     *,
     account: str,
     profile: str,
@@ -97,7 +98,7 @@ def add_episode(
     line_uuids: list[str] | None = None,
     occurred_at: datetime | None = None,
     origin: str | None = None,
-    job_id=None,
+    job_id: int | None = None,
 ) -> tuple[int, bool]:
     """임베딩을 먼저 받고, 에피소드와 조각을 한 트랜잭션에 쓴다. (id, 새로 만듦?)"""
     body = body.strip()
@@ -130,7 +131,7 @@ def add_episode(
     return new_id, True
 
 
-def embed_episodes(app, account: str, items: list[NewEpisode], job_id=None) -> list[Embedded]:
+def embed_episodes(app: App, account: str, items: list[NewEpisode], job_id: int | None = None) -> list[Embedded]:
     """아직 없는 키의 에피소드만 골라 임베딩을 받는다. DB에는 쓰지 않으므로 여기서 실패하면 남는 것이 없다."""
     if not items:
         return []
@@ -158,7 +159,7 @@ def write_episodes(s: Session, account: str, items: list[Embedded], model: str) 
     return sum(_insert(s, account, e, texts, vectors, model) is not None for e, texts, vectors in items)
 
 
-def reserve_dream(app, account: str, profile: str) -> None:
+def reserve_dream(app: App, account: str, profile: str) -> None:
     """방금 온 메모('기억해')를 정리할 드림을 건다. 대화 노트를 기다리는 드림이 이미 걸려 있으면 앞당긴다."""
     with app.db.tx() as s:
         jobs.enqueue(
@@ -171,7 +172,7 @@ def reserve_dream(app, account: str, profile: str) -> None:
 LIST_COLS = (Episode.id, Episode.profile, Episode.kind, Episode.body, Episode.repo, Episode.agent, Episode.tool, Episode.session_id)
 
 
-def _row(r) -> dict:
+def _row(r: Row) -> dict:
     return {
         "id": r.id,
         "profile": r.profile,
@@ -186,7 +187,7 @@ def _row(r) -> dict:
 
 
 def list_episodes(
-    app, account: str, *, profile: str | None, kind: str | None, q: str | None, before_id: int | None, limit: int
+    app: App, account: str, *, profile: str | None, kind: str | None, q: str | None, before_id: int | None, limit: int
 ) -> tuple[list[dict], int | None]:
     """최신순 (id 내림차순) 한 쪽과, 다음 쪽이 있으면 그 before_id."""
     stmt = select(*LIST_COLS, Episode.received_at).where(Episode.account == account)
@@ -210,7 +211,7 @@ def list_episodes(
     return [_row(r) for r in rows], rows[-1].id if more else None
 
 
-def get_episode(app, account: str, episode_id: int) -> dict | None:
+def get_episode(app: App, account: str, episode_id: int) -> dict | None:
     with app.db.tx() as s:
         r = s.execute(
             select(*LIST_COLS, Episode.received_at, Episode.occurred_at, Episode.redacted_at).where(

@@ -36,7 +36,7 @@ EMBED_DIM = 1024
 PROFILE = Text()
 
 
-def compare_type(context, inspected_column, metadata_column, inspected_type, metadata_type):
+def compare_type(context: Any, inspected_column: Any, metadata_column: Any, inspected_type: Any, metadata_type: Any):
     """Alembic 비교: DB의 도메인(profile_name over text)과 모델의 Text는 같은 것으로 본다."""
     if isinstance(inspected_type, DOMAIN) and isinstance(metadata_type, Text):
         return False

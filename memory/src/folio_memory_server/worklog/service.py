@@ -14,6 +14,7 @@ from sqlalchemy.orm import Session, defer
 
 from folio_memory_server.db.models import Episode, Job, RawLine, Worklog, WorklogSince
 from folio_memory_server.providers.base import NotConfigured
+from folio_memory_server.shared.app import App
 from folio_memory_server.worklog import clock, lines, pieces, store
 from folio_memory_server.worklog.schemas import (
     WorkBar,
@@ -51,7 +52,7 @@ Rows = dict[tuple[str, str, date], Worklog]  # (칸, day·week, 날) → 행
 Talks = dict[tuple[str, date], dict[str, int]]  # (칸, 날) → 셀 대화 (lines.between)
 
 
-def read_day(app, account: str, profile: str | None, day: date) -> WorklogDay:
+def read_day(app: App, account: str, profile: str | None, day: date) -> WorklogDay:
     zone = ZoneInfo(app.settings.timezone)
     today = clock.today(zone)
     monday = clock.week_of(day)
@@ -79,7 +80,7 @@ def read_day(app, account: str, profile: str | None, day: date) -> WorklogDay:
     )
 
 
-def read_week(app, account: str, profile: str | None, day: date) -> WorklogWeek:
+def read_week(app: App, account: str, profile: str | None, day: date) -> WorklogWeek:
     zone = ZoneInfo(app.settings.timezone)
     today = clock.today(zone)
     monday = clock.week_of(day)
@@ -108,7 +109,7 @@ def read_week(app, account: str, profile: str | None, day: date) -> WorklogWeek:
     )
 
 
-def request(app, account: str, profile: str | None, day: date) -> None:
+def request(app: App, account: str, profile: str | None, day: date) -> None:
     """사람이 시킨 하루 만들기. 할 일이 있는 칸마다 작업을 넣고, 실패해서 쉬는 중이어도 바로 돌게 한다."""
     if not app.can_think:
         raise NotConfigured("정리용 AI가 설정되지 않았습니다. 관리자가 설정 화면에서 회사와 모델을 골라야 합니다")
@@ -307,7 +308,7 @@ def _projects(works: list[_Work], said: list[dict[str, str]]) -> list[WorkProjec
 # ── 예약 ──
 
 
-def enqueue_due(app) -> int:
+def enqueue_due(app: App) -> int:
     """어제까지의 읽지 않은 날과, 다시 합쳐야 하는 하루·주에 작업을 건다. 오늘은 넣지 않는다 (화면이 부른다).
 
     켠 날 전의 날은 사람이 단추로 시작한 것만 이어서 끝낸다: 업데이트하자마자 지난 대화가 모두 AI로 가지 않게 한다."""

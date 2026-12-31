@@ -16,7 +16,8 @@ from __future__ import annotations
 
 import logging
 import re
-from collections.abc import Collection
+import uuid
+from collections.abc import Collection, Iterable
 from datetime import UTC, datetime, timedelta
 from typing import NamedTuple
 
@@ -24,7 +25,7 @@ from psycopg.errors import UniqueViolation
 from pydantic import ValidationError
 from sqlalchemy import and_, exists, func, insert, lateral, literal, or_, select, update
 from sqlalchemy.exc import IntegrityError
-from sqlalchemy.orm import aliased
+from sqlalchemy.orm import Session, aliased
 
 from folio_memory_server.db.models import Card, Chunk, Episode, EpisodeMark, Page, PageHistory, Run
 from folio_memory_server.ingest import chunks
@@ -47,6 +48,7 @@ from folio_memory_server.providers.llm.schemas import (
 )
 from folio_memory_server.shared import metering
 from folio_memory_server.shared import queue as jobs
+from folio_memory_server.shared.app import App
 
 SLUG_RE = re.compile(r"^[a-z0-9][a-z0-9-]{0,79}$")
 MAX_CURRENT = 6000
@@ -70,7 +72,7 @@ def _scope(account: str, profile: str):
     return [Episode.account == account, Episode.profile == profile, Episode.kind != "legacy"]
 
 
-def enqueue_due(app) -> int:
+def enqueue_due(app: App) -> int:
     """읽을 노트가 있는 칸에 드림을 건다: 때가 된 새 노트, 또는 다시 읽을 때가 된 보류 노트.
 
     닫힌 보류(`HELD_LIMIT`번)는 세지 않는다. 드림이 읽지 않을 노트로 드림을 걸면 같은 드림이 끝없이 다시 걸린다."""
@@ -99,11 +101,11 @@ class Busy(Exception):
     """같은 (계정, 프로필) 드림이 이미 도는 중."""
 
 
-def run(app, account: str, profile: str, job_id: int | None = None, reread_held: bool = False) -> dict:
+def run(app: App, account: str, profile: str, job_id: int | None = None, reread_held: bool = False) -> dict:
     """reread_held: 보류한 노트를 때를 기다리지 않고, 닫힌 것까지 모두 다시 읽는다 (사람이 시킬 때)."""
     try:
         with app.db.tx() as s:
-            run_id = s.scalar(insert(Run).values(account=account, profile=profile).returning(Run.id))
+            run_id = s.scalars(insert(Run).values(account=account, profile=profile).returning(Run.id)).one()
     except IntegrityError as e:
         if isinstance(e.orig, UniqueViolation):
             raise Busy(profile) from None
@@ -154,7 +156,7 @@ def run(app, account: str, profile: str, job_id: int | None = None, reread_held:
     return {**result, "run_id": str(run_id)}
 
 
-def apply_pending(app, account: str, profile: str) -> dict:
+def apply_pending(app: App, account: str, profile: str) -> dict:
     """이 프로필의 대기 카드를 오래된 것부터 반영한다 (승인 없이). 이미 쌓여 있는 공용 칸 카드는 사람이 정하게 둔다.
 
     모양이 틀린 카드는 invalid, 그사이 페이지가 바뀐 카드는 stale로 닫는다.
@@ -198,7 +200,7 @@ def _to_read(account: str, profile: str, reread_held: bool):
     )
 
 
-def _run(app, account, profile, run_id, job_id, reread_held=False) -> dict:
+def _run(app: App, account: str, profile: str, run_id: uuid.UUID, job_id: int | None, reread_held: bool = False) -> dict:
     with app.db.tx() as s:
         episodes = [dict(r) for r in s.execute(_to_read(account, profile, reread_held)).mappings()]
         if not episodes:
@@ -341,7 +343,7 @@ def _run(app, account, profile, run_id, job_id, reread_held=False) -> dict:
                 s.flush()
             else:
                 version, prev, repo = 1, None, w.repo
-                page_id = s.scalar(
+                page_id = s.scalars(
                     insert(Page)
                     .values(
                         account=account,
@@ -354,7 +356,7 @@ def _run(app, account, profile, run_id, job_id, reread_held=False) -> dict:
                         current=page["current"],
                     )
                     .returning(Page.id)
-                )
+                ).one()
             s.execute(
                 insert(PageHistory).values(
                     page_id=page_id, version=version, change=w.change[:2000] or "update", previous_current=prev, run_id=run_id
@@ -425,7 +427,7 @@ def _run(app, account, profile, run_id, job_id, reread_held=False) -> dict:
     }
 
 
-def _near_pages(s, account: str, profile: str, episode_ids: list[int]) -> dict[int, set[int]]:
+def _near_pages(s: Session, account: str, profile: str, episode_ids: list[int]) -> dict[int, set[int]]:
     """노트마다 가까운 페이지 id: 노트 첫 조각과 가장 가까운 페이지 조각 NEAR_CHUNKS개가 속한 페이지."""
     ec = Chunk.__table__.alias("ec")
     pc = Chunk.__table__.alias("pc")
@@ -468,10 +470,10 @@ def _pick(episodes: list[dict], near: dict[int, set[int]], held: Collection[int]
 
 
 def _ask(
-    app,
-    account,
-    profile,
-    job_id,
+    app: App,
+    account: str,
+    profile: str,
+    job_id: int | None,
     episodes: list[dict],
     page_list: list[dict],
     today: str,
@@ -531,10 +533,10 @@ def _assign(
     held: dict[int, Hold] = {}
     unseen: dict[int, PageKey] = {}
 
-    def hold(ids, reason: str, page: dict | None = None):
+    def hold(ids: Iterable[int], reason: str, page: dict | None = None):
         held.update(dict.fromkeys(ids, Hold(reason, page["id"] if page else None)))
 
-    def claim(ids):
+    def claim(ids: Iterable[int]):
         ok = [i for i in ids if i in ep_ids and i not in assigned]
         assigned.update(ok)
         return ok
@@ -631,10 +633,10 @@ def _body_after(w: PageWrite, page: dict | None) -> str:
 
 
 def _ask_again(
-    app,
-    account,
-    profile,
-    job_id,
+    app: App,
+    account: str,
+    profile: str,
+    job_id: int | None,
     episodes: list[dict],
     seen_page: dict[PageKey, dict],
     today: str,
@@ -662,7 +664,7 @@ def _ask_again(
     return _assign(out, {e["id"] for e in notes}, profile, seen_page, targets, taken)
 
 
-def _briefs(app, account: str) -> tuple[dict[str, str], dict[str, int]]:
+def _briefs(app: App, account: str) -> tuple[dict[str, str], dict[str, int]]:
     """칸마다 지금 본문과 판 번호: 공용 + 최근 브리프를 받아 간 에이전트 칸 (없는 칸은 빈 본문, 0판)."""
     with app.db.tx() as s:
         have = brief_ops.latest(s, account)
@@ -672,7 +674,7 @@ def _briefs(app, account: str) -> tuple[dict[str, str], dict[str, int]]:
     return bodies, versions
 
 
-def _page_evidence(app, page_ids: list[int]) -> dict[int, list[int]]:
+def _page_evidence(app: App, page_ids: list[int]) -> dict[int, list[int]]:
     """페이지마다 그 페이지에 쓰인 최근 노트 id (브리프 근거로 고를 수 있게)."""
     if not page_ids:
         return {}
@@ -684,13 +686,14 @@ def _page_evidence(app, page_ids: list[int]) -> dict[int, list[int]]:
         ).all()
     out: dict[int, list[int]] = {}
     for pid, eid in rows:
+        assert pid is not None  # 위의 in_ 조건이 빈 값을 거른다
         ids = out.setdefault(pid, [])
         if len(ids) < EVIDENCE_PER_PAGE and eid not in ids:
             ids.append(eid)
     return out
 
 
-def _real_evidence(app, account: str, ids: list[int]) -> list[int]:
+def _real_evidence(app: App, account: str, ids: list[int]) -> list[int]:
     """에이전트 칸 카드의 근거 중 실제로 있는 이 계정 personal 노트만 (지어낸 id와 자동 지시는 세지 않는다)."""
     want = sorted(set(ids))
     if not want:

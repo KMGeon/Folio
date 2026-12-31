@@ -73,7 +73,7 @@ class Settings(BaseSettings):
 
     @field_validator("timezone")
     @classmethod
-    def _known_timezone(cls, v):
+    def _known_timezone(cls, v: str):
         try:
             ZoneInfo(v)
         except (ZoneInfoNotFoundError, ValueError):
@@ -82,14 +82,14 @@ class Settings(BaseSettings):
 
     @field_validator("language")
     @classmethod
-    def _one_short_line(cls, v):
+    def _one_short_line(cls, v: str):
         if not re.fullmatch(r"[^\W\d_][\w ()\-]{0,39}", v):
             raise ValueError("MEMORY_LANGUAGE: 말 이름만 적습니다 (예: English)")
         return v
 
     @field_validator("secret_key")
     @classmethod
-    def _secret_is_long(cls, v):
+    def _secret_is_long(cls, v: SecretStr | None):
         if v is not None and len(v) < 32:
             raise ValueError("MEMORY_SECRET_KEY: 32자 이상이어야 합니다")
         return v
@@ -106,12 +106,12 @@ class Settings(BaseSettings):
         mode="before",
     )
     @classmethod
-    def _blank_is_none(cls, v):
+    def _blank_is_none(cls, v: object):
         return None if v == "" else v  # compose의 `${X:-}`는 빈 문자열로 온다 = 설정 안 함. 0은 값이다
 
     @field_validator("db_schema", mode="before")
     @classmethod
-    def _schema(cls, v):
+    def _schema(cls, v: str | None):
         return schema_name(v)
 
 

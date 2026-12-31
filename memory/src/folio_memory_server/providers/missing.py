@@ -19,5 +19,5 @@ class MissingLLM:
 class MissingEmbedder:
     model = ""
 
-    def embed(self, texts, input_type):
+    def embed(self, texts: list[str], input_type: str):
         raise NotConfigured("검색용 AI가 설정되지 않았습니다. 관리자가 설정 화면에서 회사와 모델을 골라야 합니다")
