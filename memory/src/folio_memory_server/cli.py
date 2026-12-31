@@ -12,6 +12,7 @@ from folio_memory_server import config, container
 from folio_memory_server.admin.auth import create_key
 from folio_memory_server.ai.runtime import Runtime
 from folio_memory_server.db import migrate
+from folio_memory_server.db.migrate import TablesInPublicError
 
 
 def main(argv=None):
@@ -49,7 +50,11 @@ def main(argv=None):
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s %(message)s")
     s = config.load()
     if a.cmd == "migrate":
-        print(json.dumps({"applied": migrate(s.database_url, s.db_schema)}))
+        try:
+            print(json.dumps({"applied": migrate(s.database_url, s.db_schema)}))
+        except TablesInPublicError as e:
+            print(e, file=sys.stderr)
+            return 1
         return 0
     app = container.build(s)
     try:

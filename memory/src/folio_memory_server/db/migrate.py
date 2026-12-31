@@ -1,6 +1,8 @@
 """DB 구조 적용: Alembic upgrade head. 서버·작업자가 같이 떠도 advisory lock으로 한 번만.
 
 - schema가 있으면(기본 "memory") 연결은 search_path=<schema>,public, Alembic 기록표도 그 스키마에 둔다.
+- 밀린 마이그레이션은 하나씩 커밋한다 (alembic/env.py).
+- public에 memory의 표가 있는데 schema에는 없으면 멈춘다: 빈 DB로 뜨면 기억이 사라진 것처럼 보인다.
 - schema가 없으면(MEMORY_DB_SCHEMA=public) 표와 기록표를 public에 둔다.
 """
 
@@ -17,6 +19,16 @@ from .pool import connect_args, sqlalchemy_url
 
 ALEMBIC_DIR = pathlib.Path(__file__).parent / "alembic"
 LOCK_ID = 727201
+
+
+class TablesInPublicError(RuntimeError):
+    """public에 memory의 표가 있는데 목표 스키마는 비어 있다."""
+
+    def __init__(self, schema: str):
+        super().__init__(
+            f"기억이 든 표가 스키마 public에 있는데 MEMORY_DB_SCHEMA는 {schema}입니다. 이대로 올리면 빈 DB로 시작하므로 멈췄습니다. "
+            "public의 표를 계속 쓰려면 memory의 환경 변수에 MEMORY_DB_SCHEMA=public을 넣고 다시 실행해 주세요"
+        )
 
 
 def alembic_config(url: str, schema: str | None = None) -> Config:
@@ -45,6 +57,8 @@ def migrate(url: str, schema: str | None = None) -> list[str]:
         conn.execute("select pg_advisory_lock(%s)", (LOCK_ID,))
         try:
             if schema:
+                if _exists(conn, "public.memory_episodes") and not _exists(conn, f"{schema}.memory_episodes"):
+                    raise TablesInPublicError(schema)
                 ensure_schema(conn, schema)
             before = _version(conn, target) if _exists(conn, f"{target}.alembic_version") else None
             command.upgrade(cfg, "head")

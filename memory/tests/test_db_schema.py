@@ -11,8 +11,9 @@ from alembic.script import ScriptDirectory
 from psycopg import sql
 from sqlalchemy.exc import ProgrammingError
 
+from folio_memory_server.cli import main
 from folio_memory_server.db import migrate
-from folio_memory_server.db.migrate import alembic_config, ensure_schema
+from folio_memory_server.db.migrate import TablesInPublicError, alembic_config, ensure_schema
 
 
 def _other_db(database_url: str, name: str) -> str:
@@ -210,3 +211,27 @@ def test_each_migration_is_committed_on_its_own(fresh_db):
         c.execute(rule.format("add") + " check (true)")
     assert migrate(url, "memory") == [ScriptDirectory.from_config(alembic_config(url, "memory")).get_current_head()]
     assert _notes(url) == ["먼저 있던 노트"]
+
+
+def test_tables_in_public_stop_the_migration(fresh_db, monkeypatch, capsys):
+    """public의 기억을 두고 빈 스키마로 뜨지 않는다. MEMORY_DB_SCHEMA=public이면 그대로 올라간다."""
+    url = fresh_db()
+    command.upgrade(alembic_config(url, None), "0013")
+    with psycopg.connect(url) as c:
+        c.execute(
+            "insert into memory_episodes (account, profile, kind, body, idempotency_key, content_hash) "
+            "values ('a','personal','note','public의 노트','k1','h')"
+        )
+    with pytest.raises(TablesInPublicError):
+        migrate(url, "memory")
+    monkeypatch.setenv("MEMORY_DATABASE_URL", url)
+    monkeypatch.setenv("MEMORY_DEFAULT_ACCOUNT", "a")
+    monkeypatch.setenv("MEMORY_DB_SCHEMA", "memory")
+    assert main(["migrate"]) == 1
+    assert "MEMORY_DB_SCHEMA=public" in capsys.readouterr().err
+    with psycopg.connect(url) as c:  # 멈추기 전에 아무것도 만들지 않는다
+        assert c.execute("select 1 from pg_namespace where nspname = 'memory'").fetchone() is None
+    monkeypatch.setenv("MEMORY_DB_SCHEMA", "public")
+    assert main(["migrate"]) == 0
+    assert _notes(url, "public") == ["public의 노트"]
+    assert migrate(url, None) == []
