@@ -32,11 +32,19 @@ def test_env_names_and_types(env):
         MEMORY_SERVICE_KEY="svc-test",  # allow-secret
     )
     s = config.load()
-    assert s.database_url == BASE["MEMORY_DATABASE_URL"] and s.default_account == "owner"
+    assert s.database_url.get_secret_value() == BASE["MEMORY_DATABASE_URL"] and s.default_account == "owner"
     assert s.work_repo_patterns == ("acme-*", "globex*")
     assert s.fake_models is True and s.job_lease_seconds == 120
-    assert s.voyage_api_key == "v-test" and s.service_key == "svc-test"
+    assert s.voyage_api_key.get_secret_value() == "v-test" and s.service_key.get_secret_value() == "svc-test"
     assert s.db_schema == "memory"  # 기본은 CONTRACTS §1의 스키마
+
+
+def test_printed_settings_hide_every_secret(env):
+    names = ("MEMORY_ADMIN_KEY", "MEMORY_SERVICE_KEY", "MEMORY_SECRET_KEY")
+    names += ("VOYAGE_API_KEY", "ANTHROPIC_API_KEY", "OPENAI_API_KEY", "GEMINI_API_KEY")
+    env(MEMORY_DATABASE_URL="postgresql://u:hidden-pw@db/folio", **{n: f"hidden-{n}-{'x' * 32}" for n in names})  # allow-secret
+    s = config.load()
+    assert s.gemini_api_key and "hidden" not in f"{s!r} {s} {s.model_dump()} {s.model_dump_json()}"
 
 
 def test_defaults_carry_no_deployment_values(env):

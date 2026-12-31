@@ -53,7 +53,7 @@ def main(argv=None):
     s = config.load()
     if a.cmd == "migrate":
         try:
-            print(json.dumps({"applied": migrate(s.database_url, s.db_schema)}))
+            print(json.dumps({"applied": migrate(s.database_url.get_secret_value(), s.db_schema)}))
         except TablesInPublicError as e:
             print(e, file=sys.stderr)
             return 1

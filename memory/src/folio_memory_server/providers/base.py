@@ -48,4 +48,6 @@ class Embedder(Protocol):
 
 
 class Reranker(Protocol):
+    """순서를 매기지 않는 모델은 None을 준다. 부르다 실패하면 ProviderError를 내고, 검색이 까닭을 남긴 뒤 원래 순위로 잇는다."""
+
     def rerank(self, query: str, docs: list[str], top_k: int) -> tuple[list[tuple[int, float]] | None, Usage | None]: ...
