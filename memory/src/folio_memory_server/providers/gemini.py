@@ -104,7 +104,7 @@ class GeminiEmbedder:
             )
             vecs = [e.get("values") or [] for e in body.get("embeddings") or []]
             if len(vecs) != len(batch):
-                raise ProviderError(LABEL, None, "임베딩 개수가 보낸 글과 다릅니다")
+                raise ProviderError(LABEL, 200, "임베딩 개수가 보낸 글과 다릅니다")
             out.extend(_unit(v) for v in vecs)
             tokens += (body.get("usageMetadata") or {}).get("promptTokenCount", 0)
         purpose = "embed" if input_type == "document" else "recall_embed"

@@ -262,6 +262,30 @@ def test_busy_server_is_tried_again_and_a_bad_key_is_not():
     assert len(seen) == 1 and leaked not in str(e.value) and "401" in str(e.value)
 
 
+@pytest.mark.parametrize(
+    ("answer", "reason"),
+    [
+        (httpx.Response(401, json={"error": {"message": "x"}}), "key_refused"),
+        (httpx.Response(403, json={"error": {"message": "x"}}), "key_refused"),
+        # Gemini는 틀린 키를 401이 아니라 400으로 거절하고, 까닭은 details에 적는다
+        (httpx.Response(400, json={"error": {"code": 400, "message": "x", "details": [{"reason": "API_KEY_INVALID"}]}}), "key_refused"),
+        (httpx.Response(400, json={"error": {"code": 400, "message": "x"}}), None),
+        (httpx.Response(402, json={"error": {"message": "x"}}), "rate_limited"),
+        (httpx.Response(429, json={"error": {"message": "x", "code": "insufficient_quota"}}), "rate_limited"),
+        (httpx.Response(503, json={}), "unreachable"),
+        (httpx.ConnectError("x"), "unreachable"),
+        (httpx.ReadTimeout("x"), "unreachable"),
+        (httpx.Response(200, text="이건 JSON이 아니다"), None),
+        ({"data": []}, None),  # 답은 왔지만 쓸 수 없다
+    ],
+)
+def test_a_refusal_says_what_kind_it_is(answer, reason):
+    client, _ = server(answer, answer, answer)
+    with pytest.raises(ProviderError) as e:
+        openai.OpenAIEmbedder("k", "m", client).embed(["a"], "query")
+    assert e.value.reason == reason
+
+
 def test_a_slow_answer_is_not_asked_twice():
     client, seen = server(httpx.ReadTimeout("x"))
     with pytest.raises(ProviderError):
