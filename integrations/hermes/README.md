@@ -121,7 +121,7 @@ hermes mcp test folio
 
 아래 예시는 Hermes와 같은 기기의 프록시가 `https://hermes.example.com/webhooks/folio-inbox`로 받은 요청을 `http://127.0.0.1:8644/webhooks/folio-inbox`로 전달하는 구성입니다. 프록시가 원래 본문과 `webhook-`으로 시작하는 머리글을 그대로 넘기게 하세요.
 
-1. Folio **우편함**에서 `research-bot`을 고르고 **웹훅 주소**에 Folio 서버가 접속할 수 있는 외부 주소를 저장합니다.
+1. Folio **우편함**에서 `research-bot`을 고르고 **웹훅 주소**에 Folio 서버가 접속할 수 있는 외부 주소를 넣은 뒤 **웹훅 켜기**를 누릅니다.
 2. 한 번만 보이는 `whsec_`로 시작하는 서명용 비밀값을 복사합니다. Hermes의 `.env`에 `FOLIO_WEBHOOK_SECRET=` 뒤에 전체 값을 붙입니다. **게이트웨이**가 이 값으로 받은 요청을 확인합니다. 앞서 넣은 **토큰**은 답장을 보낼 때 씁니다.
 3. `config.yaml`에 다음 경로를 추가합니다. 기존 `platforms`나 `routes`가 있으면 그 안에 합칩니다. `mcp-folio`는 위에서 이름을 `folio`로 등록한 도구 묶음입니다.
 
