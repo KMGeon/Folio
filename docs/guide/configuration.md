@@ -18,6 +18,7 @@
 | `MEMORY_EXTRACT_EVERY_TURNS` | `5` | 대화 중에 이만큼 주고받을 때마다 노트를 뽑는다. 키우면 AI를 덜 부르고, `0`이면 대화가 멈추거나 끝난 뒤에만 뽑는다 |
 | `MEMORY_EXTRACT_QUIET_SECONDS` | `300` | 대화가 이만큼(초) 멈추면 나머지 노트를 뽑는다 |
 | `MEMORY_DREAM_NOTES_DELAY_SECONDS` | `1800` | 대화에서 나온 노트를 이만큼(초) 모았다가 페이지로 정리한다 |
+| `MEMORY_REVIEW_DAILY_RUNS` | `20` | 겹치거나 어긋난 페이지를 정리하는 [돌아보기](dream.md#돌아보기)가 하루에 칸마다 AI를 부르는 횟수. `0`이면 돌아보지 않는다 |
 
 `FOLIO_HUMAN_DESK`와 `MEMORY_`로 시작하는 위의 값은 `.env`에 줄이 없습니다. 쓰려면 새로 적습니다.
 

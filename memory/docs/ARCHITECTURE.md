@@ -22,6 +22,8 @@
    - 나 프로필(`memory_profile_lines`)과 공용 브리프: `personal` 드림만. 올릴지는 노트의 출처와 세션 수로 코드가 정한다 (`dream-rules.md`)
    안 읽은 노트가 남았으면 바로 한 번 더 돈다.
    페이지가 15장을 넘으면 가까운 페이지를 본문으로 보여 줄 수 있는 노트까지만 읽고, 본문을 보여 주지 않은 페이지는 고치지 않는다 (`dream-rules.md`).
+   안 읽은 노트가 없는 칸에서는 돌아보기(`pages/review.py`)가 돈다. 고쳤거나 아직 보지 않은 페이지 한 장과 가까운 페이지 4장을 함께 보고,
+   겹친 페이지를 합치고 어긋난 줄을 바로잡는다. 하루에 칸마다 `MEMORY_REVIEW_DAILY_RUNS`번까지다 (`dream-rules.md`의 "돌아보기").
 
 ## 읽기 흐름
 1. 어느 칸(`profile`)을 볼지는 토큰의 잠금 → 요청의 `profile` → 저장소 이름 규칙(`MEMORY_WORK_REPO_PATTERNS`에 맞으면 `work`, 아니면 `personal`) 순서로 정한다 (`pages/profile.py`). 쓰기도 같다.

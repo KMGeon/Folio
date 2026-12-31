@@ -154,3 +154,4 @@ flowchart TB
 3. **노트 추출**: `worker/runner.py`가 `SKIP LOCKED`로 작업을 임대해 `extract/service.py`를 돌린다. 새 줄과 함께 앞선 대화 10줄과 이 세션에서 이미 뽑은 노트를 모델에 준다. 노트를 `memory_episodes`에 저장하고 `dream` 작업을 30분 뒤로 예약한다("기억해"가 오면 5분 뒤로 앞당긴다).
 4. **드림 반영**: `worker/runner.py`가 `pages/dream.py`를 돌린다. 안 읽은 노트와 다시 읽을 때가 된 보류 노트(`pages/marks.py`)를 모아 페이지를 갱신하고, 임베딩을 먼저 받은 뒤 **한 트랜잭션** 안에서 `memory_pages`(version+1), `memory_page_history`, `memory_chunks`, `memory_episode_marks`를 저장한다.
 5. **카드 반영**: `pages/cards.py`가 `page_split`·`page_merge`·`page_edit`·`promote_shared`·에이전트 브리프 카드를 자동 반영한다. 공용 브리프(나 프로필)는 드림이 승인 카드 없이 고친다. 고정(`pinned`) 페이지는 건드리지 않는다.
+6. **돌아보기**: 안 읽은 노트가 없는 칸에서는 `pages/review.py`가 페이지 몇 장을 함께 보고 겹친 페이지를 합치고 어긋난 줄을 바로잡는다 (노트 없이, 하루에 정해진 횟수까지).
