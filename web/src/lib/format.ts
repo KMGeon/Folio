@@ -92,6 +92,34 @@ export function formatNumber(n: number | null | undefined): string {
   return n == null ? "-" : NUMBER.format(n);
 }
 
+const [ROUNDED, ROUGH] = [0, 1].map((digits) => new Intl.NumberFormat("ko-KR", { notation: "compact", maximumFractionDigits: digits, useGrouping: true }));
+
+/** "1.5억", "2,484만", "8,120": a number too long to read, where its size matters more than its last digits. */
+export function formatCompact(n: number): string {
+  if (n < 10_000) return formatNumber(Math.round(n));
+  // 만, 억 and 조 are four digits apart. From 100 of them on, a decimal says nothing.
+  return (n / 10_000 ** Math.floor(Math.log10(n) / 4) >= 100 ? ROUNDED : ROUGH).format(n);
+}
+
+/** "$73.65", "$1,204", "$0.01 미만"; "-" when the price is not known. */
+export function formatUsd(n: number | null | undefined): string {
+  if (n == null) return "-";
+  if (n > 0 && n < 0.01) return "$0.01 미만";
+  return `$${n === 0 || n >= 100 ? NUMBER.format(Math.round(n)) : n.toFixed(2)}`;
+}
+
+/** "320ms", "1.8초"; "-" when nothing was timed. */
+export function formatMs(ms: number | null | undefined): string {
+  if (ms == null) return "-";
+  return ms < 1000 ? `${Math.round(ms)}ms` : `${(ms / 1000).toFixed(1)}초`;
+}
+
+/** "12%", and "1% 미만" for a part that is there but rounds to nothing. */
+export function formatShare(part: number, whole: number): string {
+  const share = whole ? (100 * part) / whole : 0;
+  return share > 0 && share < 1 ? "1% 미만" : `${Math.round(share)}%`;
+}
+
 /** "곧", "12분 뒤", "3시간 뒤", "2일 뒤"; "-" when empty or invalid. */
 export function formatUntil(iso: string | null | undefined, now: Date | number = Date.now()): string {
   const at = iso ? Date.parse(iso) : Number.NaN;
