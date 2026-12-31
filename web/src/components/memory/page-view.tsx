@@ -1,21 +1,20 @@
 "use client";
 
-import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { ArrowLeft, History, Pin, PinOff } from "lucide-react";
+import { ArrowLeft, History } from "lucide-react";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { useState } from "react";
 
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { notify } from "@/components/app/notify";
 import { PageHeader } from "@/components/app/page-header";
 import { Section } from "@/components/app/section";
-import { ErrorState, LoadingState, errorMessage } from "@/components/app/states";
-import { memoryKeys, setPagePinned, usePage, usePageHistory, type Page, type PageDetail } from "@/lib/api/memory";
+import { ErrorState, LoadingState } from "@/components/app/states";
+import { usePage, usePageHistory, type Page, type PageDetail } from "@/lib/api/memory";
 import { formatDateTime, formatRelative } from "@/lib/format";
 
 import { episodeKindLabel, pageTypeLabel, profileLabel } from "./labels";
+import { PinButton } from "./pin-button";
 
 /** PageView with `?profile=` from the address. */
 export function PageFromAddress({ type, slug }: { type: string; slug: string }) {
@@ -131,30 +130,6 @@ function Loaded({ detail }: { detail: PageDetail }) {
         </div>
       </div>
     </>
-  );
-}
-
-/** Pin keeps the dream and its cards off this page. Admin only on the server. */
-function PinButton({ page }: { page: Page }) {
-  const queryClient = useQueryClient();
-  const toggle = useMutation({
-    mutationFn: () => setPagePinned(page.id, !page.pinned),
-    onSuccess: async (r) => {
-      notify.success(r.pinned ? "고정했습니다. 드림이 이 페이지를 고치지 않습니다" : "고정을 풀었습니다");
-      await queryClient.invalidateQueries({ queryKey: memoryKeys.all });
-    },
-    onError: (e) => notify.error(errorMessage(e)),
-  });
-  return (
-    <Button
-      variant="outline"
-      size="sm"
-      disabled={toggle.isPending}
-      onClick={() => toggle.mutate()}
-    >
-      {page.pinned ? <PinOff aria-hidden /> : <Pin aria-hidden />}
-      {page.pinned ? "고정 풀기" : "고정"}
-    </Button>
   );
 }
 

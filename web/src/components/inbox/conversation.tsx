@@ -9,8 +9,8 @@ import { FilterChip } from "@/components/app/filter-chip";
 import { EmptyState, ErrorState, LoadingState } from "@/components/app/states";
 import { isRegistered, type InboxAgent, type InboxMessage } from "@/lib/api/inbox";
 import { displayName, isConnected, statusLabel, type InboxSummary } from "@/lib/inbox/letters";
-import { dayLabel, isLong, isMine, clockTime, threadDays } from "@/lib/inbox/thread";
-import { formatDateTime, formatNumber } from "@/lib/format";
+import { isLong, isMine, threadDays } from "@/lib/inbox/thread";
+import { clockTime, dayLabel, formatDateTime, formatNumber } from "@/lib/format";
 import { cn } from "@/lib/utils";
 
 import { AgentAvatar } from "./agent-avatar";

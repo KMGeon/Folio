@@ -44,6 +44,31 @@ export function formatDateTime(iso: string | null | undefined): string {
   return `${p.year}-${p.month}-${p.day} ${p.hour}:${p.minute}`;
 }
 
+/** Calendar day (`YYYY-MM-DD`) of a time. */
+export function calendarDay(iso: string | Date): string {
+  return formatDateTime(typeof iso === "string" ? iso : iso.toISOString()).slice(0, 10);
+}
+
+/** `HH:mm` in the server's time zone. */
+export function clockTime(iso: string): string {
+  return formatDateTime(iso).slice(11, 16);
+}
+
+/** "오늘", "어제", or "12월 5일" (with the year when it is not this year). */
+export function dayLabel(day: string, now: Date): string {
+  const today = calendarDay(now);
+  if (day === today) return "오늘";
+  if (day === calendarDay(new Date(now.getTime() - 86_400_000))) return "어제";
+  return dateLabel(day, now);
+}
+
+/** "12월 5일" (with the year when it is not this year). */
+export function dateLabel(day: string, now: Date): string {
+  const [y, m, d] = day.split("-").map(Number);
+  const label = `${m}월 ${d}일`;
+  return String(y) === calendarDay(now).slice(0, 4) ? label : `${y}년 ${label}`;
+}
+
 /** "방금", "3분 전", "2시간 전", "5일 전"; "-" when empty or invalid. */
 export function formatRelative(
   iso: string | null | undefined,
