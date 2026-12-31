@@ -3,13 +3,13 @@
 from __future__ import annotations
 
 from datetime import date
-from functools import partial
 from itertools import groupby
 from typing import Any
 from zoneinfo import ZoneInfo
 
+from folio_memory_server.providers.base import Usage
 from folio_memory_server.providers.llm.prompting import work_piece
-from folio_memory_server.providers.llm.schemas import WorkMerge
+from folio_memory_server.providers.llm.schemas import WorkDay, WorkMerge
 from folio_memory_server.worklog import clock, lines, pieces, store
 
 
@@ -103,8 +103,13 @@ def _compose(
         {**p, "id": i, "at": store.load_blocks(p)[0][0].astimezone(zone).strftime("%H:%M"), "minutes": _minutes(p)}
         for i, p in by_id.items()
     ]
-    given = _fit(asked, app.settings.extract_input_chars)
-    answers = pieces.in_halves(app, partial(app.llm.work_day, day.isoformat()), given, account, profile, job_id) if given else []
+    # 한 줄이 되는 조각은 저장소가 같다. 저장소끼리 모아 두면 답이 잘려 반으로 나눠 물어도 같은 일이 덜 갈라진다
+    given = sorted(_fit(asked, app.settings.extract_input_chars), key=lambda p: p["repo"] or "")
+
+    def ask(part: list[dict[str, Any]]) -> tuple[WorkDay, Usage | None]:
+        return app.llm.work_day(day.isoformat(), sorted(part, key=lambda p: p["id"]))  # AI는 시각 차례로 읽는다
+
+    answers = pieces.in_halves(app, ask, given, account, profile, job_id) if given else []
     free = dict(by_id)  # 아직 어느 한 일에도 들어가지 않은 조각
     entries = []
     for sent, out, _ in answers:
@@ -113,7 +118,7 @@ def _compose(
             parts = [free.pop(i) for i in dict.fromkeys(m.piece_ids) if i in known and i in free]
             if parts:
                 entries.append(_entry(m, parts))
-    for i, p in free.items():  # AI가 빠뜨린 조각도 한 줄로 남긴다
+    for i, p in free.items():  # AI는 합친 것만 적는다. 나머지 조각은 글 그대로 한 줄이다
         alone = {k: p[k] for k in ("title", "detail", "outputs", "is_done", "todos", "decisions")}
         entries.append(_entry(WorkMerge(piece_ids=[i], **alone), [p]))
     entries.sort(key=lambda e: store.load_blocks(e)[0])
