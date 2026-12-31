@@ -7,7 +7,7 @@ import { Badge, type BadgeVariant } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import type { AiSettings as Ai, ProviderId } from "@/lib/api/ai";
 import type { UsageRow } from "@/lib/api/memory";
-import { formatNumber } from "@/lib/format";
+import { formatNumber, formatRelative } from "@/lib/format";
 
 import { CompanyName, nameOf } from "./ai-parts";
 import { keyRows, workRows, type KeyRow, type KeyState, type PickedWork, type WorkRow, type WorkState } from "./ai-rows";
@@ -121,7 +121,13 @@ export function WorkTable({ ai, usage, onPick, onSetup }: { ai: Ai; usage?: Usag
   );
 }
 
-const KEY_STATE: Record<KeyState, { label: string; variant: BadgeVariant }> = {
+export const KEY_STATE: Record<KeyState, { label: string; variant: BadgeVariant }> = {
+  ok: { label: "정상", variant: "success" },
+  no_credit: { label: "잔액 없음", variant: "destructive" },
+  key_refused: { label: "키 거절", variant: "destructive" },
+  rate_limited: { label: "한도 초과", variant: "warning" },
+  unreachable: { label: "연결 안 됨", variant: "warning" },
+  other: { label: "확인 실패", variant: "warning" },
   used: { label: "쓰는 중", variant: "success" },
   idle: { label: "안 씀", variant: "default" },
   none: { label: "키 없음", variant: "default" },
@@ -152,7 +158,12 @@ export function KeyTable({
   const state = (row: KeyRow) => {
     // A company at work without a key: that work has stopped.
     const variant = row.state === "none" && row.works.length ? "destructive" : KEY_STATE[row.state].variant;
-    return <Badge variant={variant}>{KEY_STATE[row.state].label}</Badge>;
+    const { status } = row.provider;
+    return (
+      <Badge variant={variant} title={status ? `${formatRelative(status.at)} 받은 답` : undefined}>
+        {KEY_STATE[row.state].label}
+      </Badge>
+    );
   };
   const actions = ({ provider }: KeyRow) => {
     if (!ai.can_save_keys) return null;

@@ -36,9 +36,15 @@ def get_models(provider: ProviderId, _: Principal = Depends(admin)):
     return _do(service.models, provider)
 
 
+@router.post("/check", response_model=AiOut)
+def post_check(p: Principal = Depends(admin)):
+    _do(service.check, p.account)
+    return service.view(A())
+
+
 @router.put("/keys/{provider}", response_model=AiOut)
-def put_key(provider: ProviderId, body: KeyIn, _: Principal = Depends(admin)):
-    _do(service.save_key, provider, body.key.get_secret_value())
+def put_key(provider: ProviderId, body: KeyIn, p: Principal = Depends(admin)):
+    _do(service.save_key, provider, body.key.get_secret_value(), p.account)
     return service.view(A())
 
 

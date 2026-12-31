@@ -1,7 +1,7 @@
-import type { AiProvider, AiSettings, ProviderId } from "@/lib/api/ai";
+import type { AiAnswer, AiProvider, AiSettings, ProviderId } from "@/lib/api/ai";
 import type { UsageRow } from "@/lib/api/memory";
 
-import { hasKey, inOrder } from "./ai-parts";
+import { hasKey, inOrder, refuses } from "./ai-parts";
 
 /** The work AI does here, in the order a talk goes through it. `purposes`: what `GET /api/usage` calls it. */
 export const WORKS = [
@@ -36,18 +36,19 @@ const sum = (usage: UsageRow[] | undefined, mine: (r: UsageRow) => boolean) =>
 export function workRows(ai: AiSettings, usage?: UsageRow[]): WorkRow[] {
   return WORKS.map((work) => {
     const now = modelOf(ai, work.id);
+    const company = ai.providers.find((p) => p.id === now?.provider) ?? null;
     const state: WorkState = !now
       ? work.id === "rerank"
         ? "unused"
         : "off"
-      : !hasKey(ai, now.provider)
+      : !hasKey(ai, now.provider) || (company && refuses(company))
         ? "stopped"
         : work.id === "embed" && ai.switching
           ? "indexing"
           : "on";
     return {
       ...work,
-      company: ai.providers.find((p) => p.id === now?.provider) ?? null,
+      company,
       model: now?.model ?? null,
       state,
       calls: sum(usage, (r) => (work.purposes as readonly string[]).includes(r.purpose)),
@@ -55,7 +56,8 @@ export function workRows(ai: AiSettings, usage?: UsageRow[]): WorkRow[] {
   });
 }
 
-export type KeyState = "used" | "idle" | "none" | "broken";
+/** What the company last said; until it has said anything, whether the key is in use. */
+export type KeyState = AiAnswer | "used" | "idle" | "none" | "broken";
 export type KeyRow = {
   provider: AiProvider;
   /** What the key is used for now. */
@@ -75,7 +77,7 @@ export function keyRows(ai: AiSettings, usage?: UsageRow[]): KeyRow[] {
       provider,
       works,
       could: [provider.llm && "정리", provider.embed && "검색", provider.rerank && "순위"].filter((w) => w !== false),
-      state: !provider.key ? "none" : provider.key.broken ? "broken" : works.length ? "used" : "idle",
+      state: !provider.key ? "none" : provider.key.broken ? "broken" : (provider.status?.state ?? (works.length ? "used" : "idle")),
       calls: sum(usage, (r) => r.provider === provider.id),
     };
   });

@@ -12,7 +12,26 @@ from folio_memory.redaction import redact
 
 ATTEMPTS = 3
 RETRY_STATUS = frozenset({408, 409, 429, 500, 502, 503, 504, 529})
-Reason = Literal["key_refused", "rate_limited", "unreachable"]
+Reason = Literal["no_credit", "key_refused", "rate_limited", "unreachable"]
+
+# 잔액이 없거나 정해 둔 지출 한도에 닿았다는 거절. 잠깐 쉬어서는 풀리지 않고, 사람이 그 회사의 결제 화면에서 고친다.
+NO_CREDIT_CODES = frozenset(
+    {
+        "credit_balance_exhausted",  # 여기부터 OpenAI
+        "organization_spend_limit_exceeded",
+        "project_spend_limit_exceeded",
+        "api_key_spend_limit_exceeded",
+        "organization_usage_limit_exceeded",
+        "insufficient_quota",
+        "enforced_spend_limit_reached",  # Anthropic
+    }
+)
+# 코드 없이 글로만 알려 주는 거절. 글이 바뀌면 전처럼 다른 까닭으로 읽힌다
+NO_CREDIT_WORDS = (
+    "credit balance is too low",  # Anthropic 400
+    "you have reached your specified",  # Anthropic 400: 스스로 정한 지출 한도
+    "prepayment credits are depleted",  # Gemini 429
+)
 
 
 class ProviderError(RuntimeError):
@@ -22,14 +41,17 @@ class ProviderError(RuntimeError):
 
     def __init__(self, label: str, status: int | None, message: str, code: str | None = None):
         super().__init__(f"{label}: {message}" + (f" (HTTP {status})" if status else ""))
+        self.provider = label.lower()  # registry.ProviderId와 같은 이름
         self.status, self.message, self.code = status, message, code
 
     @property
     def reason(self) -> Reason | None:
-        """사람이 할 일이 갈리는 까닭: 키를 고친다 · 한도를 본다 · 기다린다. 요청 쪽 문제면 None."""
+        """사람이 할 일이 갈리는 까닭: 키를 고친다 · 돈을 채운다 · 한도를 본다 · 기다린다. 요청 쪽 문제면 None."""
         if self.status in (401, 403) or self.code == "API_KEY_INVALID":
             return "key_refused"
-        if self.status in (402, 429):
+        if self.status == 402 or self.code in NO_CREDIT_CODES or any(w in self.message.lower() for w in NO_CREDIT_WORDS):
+            return "no_credit"
+        if self.status == 429:
             return "rate_limited"
         if self.status is None or self.status == 408 or self.status >= 500:
             return "unreachable"
@@ -64,6 +86,7 @@ def call(
     refused: Callable[[ProviderError], ProviderError] | None = None,
 ) -> dict:
     """JSON 하나를 주고받는다. 붐비거나(429) 잠깐 아픈 서버(5xx)는 쉬었다 다시, 나머지는 ProviderError.
+    잔액이 없다는 429는 다시 보내도 같으므로 바로 알린다.
 
     refused: 거절 응답으로 만든 오류를 회사마다 더 좁은 오류로 바꾼다 (예: 입력이 너무 길다는 거절).
     """
@@ -78,11 +101,11 @@ def call(
                 raise ProviderError(label, None, "연결할 수 없습니다") from None
             time.sleep(0.5 * 2**attempt)
             continue
-        if r.status_code in RETRY_STATUS and not last:
-            time.sleep(2**attempt)
-            continue
         if r.is_error:
             error = ProviderError(label, r.status_code, *_refusal(r))
+            if r.status_code in RETRY_STATUS and not last and error.reason != "no_credit":
+                time.sleep(2**attempt)
+                continue
             raise refused(error) if refused else error
         try:
             body = r.json()

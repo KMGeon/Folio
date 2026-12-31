@@ -419,6 +419,18 @@ test("설정: a key is replaced right where it is listed", async ({ page, server
   expect(server.sent.at(-1)).toMatchObject({ method: "PUT", body: { key: typed } });
 });
 
+test("설정: a company out of credit says so over the tables, and a check after paying clears it", async ({ page, server }) => {
+  server.ai = { ...server.ai, providers: server.ai.providers.map((p) => (p.id === "anthropic" ? { ...p, status: { state: "no_credit", at: new Date().toISOString() } } : p)) };
+  await open(page, "/settings");
+  const notice = page.getByRole("alert").filter({ hasText: "Claude 잔액이 없거나" });
+  const row = page.getByRole("table", { name: "API 키" }).getByRole("row", { name: /^Claude/ });
+  await expect(row).toContainText("잔액 없음");
+  await notice.getByRole("button", { name: "지금 확인" }).click();
+  await expect(row).toContainText("정상");
+  await expect(notice).toHaveCount(0);
+  expect(server.sent.at(-1)).toMatchObject({ method: "POST" });
+});
+
 test("설정: the two tables share their edges and columns, and on a phone every button is in sight", async ({ page }) => {
   await open(page, "/settings");
   const lines = (name: string) =>

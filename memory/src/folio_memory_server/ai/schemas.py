@@ -1,9 +1,11 @@
 from __future__ import annotations
 
-from typing import Annotated
+from datetime import datetime
+from typing import Annotated, Literal
 
 from pydantic import BaseModel, ConfigDict, SecretStr, StringConstraints
 
+from folio_memory_server.providers.http import Reason
 from folio_memory_server.providers.registry import ProviderId
 
 # 주소 조각으로도 쓰이므로(Gemini) 글자를 좁게 받는다
@@ -46,6 +48,13 @@ class KeyOut(BaseModel):
     broken: bool
 
 
+class StatusOut(BaseModel):
+    """이 키로 마지막에 받은 답. other는 회사가 답했지만 까닭을 알 수 없는 거절."""
+
+    state: Literal["ok"] | Reason | Literal["other"]
+    at: datetime
+
+
 class PresetOut(BaseModel):
     """이 회사를 고르면 함께 정해지는 모델."""
 
@@ -63,6 +72,7 @@ class ProviderOut(BaseModel):
     rerank: bool
     preset: PresetOut | None
     key: KeyOut | None
+    status: StatusOut | None  # 키가 없거나, 그 키로 최근에 부른 적이 없으면 비어 있다
 
 
 class LlmOut(BaseModel):
