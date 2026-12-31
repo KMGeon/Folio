@@ -155,6 +155,19 @@ test("브리프: an edit is saved and shown", async ({ page, server }) => {
   expect(server.sent.at(-1)).toMatchObject({ method: "PUT", body: { scope: "shared", body: "새 규칙" } });
 });
 
+test("브리프: the picked scope is drawn from its markdown and stays in the address", async ({ page }) => {
+  await open(page, "/brief");
+  await page.getByRole("navigation", { name: "브리프 칸" }).getByRole("button", { name: /claude-code/ }).click();
+  await expect(page).toHaveURL(/\/brief\?scope=claude-code$/);
+  await page.reload();
+  const own = page.getByRole("region", { name: "claude-code" });
+  await expect(own.getByRole("heading", { name: "이 기기" })).toBeVisible();
+  await expect(own.getByRole("listitem")).toHaveCount(2);
+  // The app's own size for every <p> must not reach the text.
+  await expect(own.getByText("이 기기의 경로와 설정입니다.")).toHaveCSS("font-size", "15px");
+  await expect(own.getByRole("cell", { name: "8000" })).toBeVisible();
+});
+
 test("드림: a waiting card is approved and moves to 반영됨", async ({ page }) => {
   await open(page, "/dream");
   await page.getByRole("radio", { name: "검토 대기" }).click();

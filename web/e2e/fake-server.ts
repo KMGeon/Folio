@@ -28,6 +28,11 @@ const ME: Me = {
   site: { owner_name: "주인님", human_desk: null, timezone: "Asia/Seoul" },
 };
 
+/** One of everything the markdown viewer draws. */
+const AGENT_BRIEF = [
+  "이 기기의 경로와 설정입니다.", "", "## 이 기기", "", "1. `pnpm`으로 설치한다", "2. **시험**을 먼저 돌린다", "", "### 포트", "",
+  "| 무엇 | 포트 |", "|---|---|", "| server | 8000 |", "", "> 막히면 묻는다", "", "```", "make check-web", "```", "", "[안내서](https://docs.example.com/guide)",
+].join("\n");
 const LONG = "아주 긴 문장도 한 줄에서 잘려야 합니다. ".repeat(12).trim();
 
 const EPISODES: Episode[] = Array.from({ length: 24 }, (_, i) => ({
@@ -192,7 +197,7 @@ export class FakeServer {
     limit: 6000,
     scopes: [
       { scope: "shared", body: "## 말하는 방식\n- 짧게 답한다\n\n## 도구\n- 기록은 저장소에 남긴다", version: 3, approved_at: ago(90 * HOUR), edited_by: "person" },
-      { scope: "claude-code", body: "이 기기의 경로와 설정", version: 1, approved_at: ago(80 * HOUR), edited_by: "claude-code" },
+      { scope: "claude-code", body: AGENT_BRIEF, version: 1, approved_at: ago(80 * HOUR), edited_by: "claude-code" },
     ],
   };
   cards: Card[] = [card("c1"), card("c2", { status: "pending", title: "페이지 합치기 제안", kind: "page_merge", payload: { source: "work/a", target: "work/b" } })];

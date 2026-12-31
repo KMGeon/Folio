@@ -5,7 +5,7 @@ import { expect, open, test } from "./fake-server";
 /** The numbers of docs/design-system.md, measured on every signed-in screen. */
 
 const SCREENS = [
-  "/home", "/inbox", "/memories", "/memories?id=900", "/memories?tab=recall", "/pages", "/pages/work/page-1", "/brief", "/dream",
+  "/home", "/inbox", "/memories", "/memories?id=900", "/memories?tab=recall", "/pages", "/pages/work/page-1", "/brief", "/brief?scope=claude-code", "/dream",
   "/start", "/tokens", "/usage", "/jobs", "/settings",
 ];
 /** Text sizes of the app. 18 and 24px: the pixel font, sharp only at multiples of its grid. */
