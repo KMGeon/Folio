@@ -32,7 +32,7 @@ cd folio
 처음에는 이미지를 받느라 몇 분 걸립니다. 끝나면 이렇게 나옵니다.
 
 ```text
-Folio 0.20.0 이 떴습니다: http://localhost:8080
+Folio 0.21.0 이 떴습니다: http://localhost:8080
 설치 코드: 3f9c…
 ```
 

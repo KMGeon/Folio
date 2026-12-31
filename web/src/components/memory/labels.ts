@@ -22,7 +22,6 @@ const HELD_REASON: Record<string, string> = {
   bad_edit: "고칠 줄을 페이지에서 찾지 못했다",
   unseen: "본문을 보지 못한 페이지를 고치려 했다",
 };
-const SOURCE: Record<string, string> = { page: "페이지", episode: "노트" };
 
 const pick = (table: Record<string, string>, code: string | null | undefined) =>
   code ? (Object.hasOwn(table, code) ? table[code] : code) : "-";
@@ -39,7 +38,6 @@ const PAGE_TYPE: Record<string, string> = {
 export const episodeKindLabel = (kind: string | null | undefined) => pick(KIND, kind);
 export const cardKindLabel = (kind: string) => pick(CARD_KIND, kind);
 export const heldReasonLabel = (reason: string | null) => (reason ? pick(HELD_REASON, reason) : "까닭이 남아 있지 않다");
-export const sourceLabel = (source: string) => pick(SOURCE, source);
 export const pageTypeLabel = (type: string) => pick(PAGE_TYPE, type);
 /** Shared pages have no profile. */
 export const profileLabel = (profile: string | null | undefined) => profile ?? "공용";
@@ -48,9 +46,4 @@ export const profileLabel = (profile: string | null | undefined) => profile ?? "
 export function pageHref(type: string, slug: string, profile?: string | null): string {
   const base = `/pages/${encodeURIComponent(type)}/${encodeURIComponent(slug)}`;
   return profile ? `${base}?profile=${encodeURIComponent(profile)}` : base;
-}
-
-/** 0.8731 → "87%". */
-export function scorePercent(score: number): string {
-  return `${Math.round(score * 100)}%`;
 }

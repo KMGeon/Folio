@@ -5,7 +5,7 @@ import type { LoginMethods } from "@/lib/api/auth";
 import type { DreamBriefsDay, DreamCardsDay, DreamOverview, DreamPageEdit, DreamPagesDay, HeldNotes } from "@/lib/api/dream";
 import type { InboxAgent, InboxAgents, InboxMessage, InboxRelease } from "@/lib/api/inbox";
 import type { Me } from "@/lib/api/me";
-import type { AgentsUsage, AgentUsage, Briefs, Card, Episode, MemoryStats, PageDetail, PageSummary, Standup, Trend, TrendSpan, Usage } from "@/lib/api/memory";
+import type { AgentsUsage, AgentUsage, Answer, AskSource, Briefs, Card, Episode, MemoryStats, PageDetail, PageSummary, Standup, Trend, TrendSpan, Usage } from "@/lib/api/memory";
 import type { ApiTokenInfo, JobRun, JobsOverview } from "@/lib/api/types";
 
 /**
@@ -115,6 +115,20 @@ const HELD: HeldNotes = {
     { id: 895, body: "신호 주소는 나중에 정한다", profile: "work", agent: null, at: ago(90 * HOUR), reason: "unsure", tries: 3, held_at: ago(HOUR), reread: "never", reread_at: null, page: null },
   ],
 };
+
+const QUESTIONS = ["배포는 어떻게 되돌리지?", "맥미니는 어떤 모델을 쓰지?", "드림은 언제 돌지?", `주소가 긴 질문 https://example.com/${"long-".repeat(12)}?`];
+const topic = (n: number, title: string): AskSource => ({
+  id: `page:${n}`, source_type: "page", source_id: n, page: `work/page-${n}`, title, profile: "personal", date: ago(26 * HOUR), text: "배포는 태그를 달면 나간다",
+});
+const TOLD: Answer = {
+  profile: "personal",
+  found: true,
+  answer: "아니요, main에 병합해도 바로 배포되지 않습니다. 버전 태그를 단 뒤 서버를 업데이트합니다.",
+  detail: `릴리스 태그와 서버 업데이트는 하기 전에 주인에게 묻습니다. ${LONG}`,
+  sources: [topic(1, "주제 페이지 1"), topic(2, `아주 긴 제목 ${LONG}`), { ...topic(899, ""), id: "episode:899", source_type: "episode", page: null, title: null }],
+  near: [],
+};
+const NOT_FOUND: Answer = { profile: "personal", found: false, answer: "", detail: "", sources: [], near: [topic(3, "주제 페이지 3")] };
 
 const SPAN_DAYS: Record<TrendSpan, number> = { today: 15, "7d": 7, "30d": 30, all: 8 };
 
@@ -433,16 +447,13 @@ export class FakeServer {
           ),
           next_before_id: null,
         };
-      case "POST mem:recall":
-        return {
-          profile: "personal",
-          results: [
-            {
-              id: "page:1", source_type: "page", source_id: 1, text: "배포는 태그를 달면 나간다", page: "work/page-1", title: "주제 페이지 1", episode_kind: null, kept: null, profile: "personal", repo: "folio", agent: null, date: ago(HOUR), age_days: 0, score: 0.91, score_kind: "rerank", similarity: 0.62, keyword_hits: 1, keyword_terms: 2,
-              evidence: [{ id: "episode:899", text: "배포 태그는 v로 시작하고, 달면 5분 안에 나간다", date: ago(3 * HOUR) }],
-            },
-          ].slice(0, Number(body?.top_k)),
-        };
+      case "GET mem:ask/suggestions": return { profile: of("profile") ?? "personal", questions: QUESTIONS };
+      case "POST mem:ask": {
+        const question = String(body?.question);
+        if (question.includes("AI 없음")) return this.refuse(503, "답할 AI가 설정되지 않았습니다. 관리자가 설정 화면에서 회사와 모델을 골라야 합니다");
+        if (question.includes("고장")) return this.refuse(502, "Anthropic: 요청이 거절되었습니다 (HTTP 429)");
+        return { ...(question.includes("자동차") ? NOT_FOUND : TOLD), profile: (body?.profile as string) ?? "personal" };
+      }
       case "GET mem:ai": return this.ai;
       case "PUT mem:ai/setup": {
         const { provider, key, voyage_key } = body as { provider: AiSettings["providers"][number]["id"]; key: string | null; voyage_key: string | null };

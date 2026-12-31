@@ -48,6 +48,8 @@
 | `GET /standup?day=YYYY-MM-DD` | `{"day", "standup": {day, yesterday, today, blockers, episodes_read, model, generated_at, edited_at}|null}` 날짜는 설정한 시간대, 빼면 오늘. 항목 = `{text, tags, episode_ids}` |
 | `POST /standup/generate?day=` | 위와 같은 모양. 어제·오늘 노트(옛 기억·가린 것 제외)와 지난 스탠드업으로 AI가 새로 쓴다 (덮어씀, 사용량 `standup`) |
 | `PUT /standup?day=` | 본문 `{yesterday, today, blockers}` (칸마다 12개, 한 줄 300자). 사람이 고친 판, `edited_at` 기록 |
+| `POST /ask` | 본문 `{question, profile?}` (물음 1~500자). 기억을 한 번 찾고 AI에 한 번 물어 한 문장으로 답한다 (아래 "물어보기") |
+| `GET /ask/suggestions?profile=` | `{"profile", "questions":[...]}` 지금 기억이 답할 수 있는 질문 네 개까지. AI가 없거나 실패하면 빈 배열 |
 | `GET /trend?span=today\|7d\|30d\|all&profile=` | `{"span", "unit": "hour"\|"day"\|"month", "timezone", "buckets":[...], "agents":[{agent, counts, total}], "total", "searches":[...], "searches_total"}` 막대마다 쌓인 기억(옛 기억 포함, 가린 것 제외)과 검색 횟수. 빈 막대도 준다. `all`은 첫 기억부터, 62일보다 길면 달로 묶는다. 검색용 AI 없이 낱말로만 찾은 것은 세지 않는다 |
 | `GET /usage?days=30` | `{"usage":[{day, provider, model, purpose, calls, input_tokens, output_tokens, rate_limited, avg_latency_ms, input_usd, output_usd}], "jobs":[{kind, status, n}], "first_day": day|null, "dream_by_profile":[{profile, calls, usd}]}` 하루는 설정한 시간대로 자르고 오늘을 포함해 `days`일. `*_usd`는 어림한 비용 (아래 "사용량") |
 | `GET /usage/agents?days=30` | 에이전트마다 기억을 어떻게 쓰는지 (아래 "사용량"). `days` 1~366. 잠긴 토큰에는 그 profile 것만 센다 |
@@ -93,6 +95,21 @@
 - `waiting`: 때가 됐거나 실패해서 쉬고 있는 작업의 수.
 - `when`: 언제 도는지의 설정값. `extract`는 `{turns, quiet_seconds}`(`turns`가 0이면 대화 중에는 뽑지 않는다), `dream`은 `{after_seconds}`, `review`는 `{daily_runs}`, 시킬 때만 도는 일은 null.
 
+### 물어보기 (`POST /ask`, `GET /ask/suggestions`)
+
+```
+{"profile", "found": true, "answer": "한 문장", "detail": "두세 문장", "sources": [기억], "near": []}
+{"profile", "found": false, "answer": "", "detail": "", "sources": [], "near": [기억]}
+기억 = {"id": "page:12"|"episode:345", "source_type", "source_id", "page": "type/slug"|null, "title", "profile", "date", "text"}
+```
+
+- 칸은 `POST /recall`과 같은 순서로 하나를 정한다. 다른 칸의 기억은 AI에도 넘기지 않는다.
+- `sources`는 AI에 실제로 넘긴 기억 가운데 셋까지다. AI가 근거를 대지 못했거나 넘기지 않은 번호만 댔으면 답을 버리고 `found`를 false로 한다.
+- `near`는 답이 없을 때만 있다: 물음과 같은 대상을 다루는 페이지 둘까지. 없으면 빈 배열이다.
+- 물은 말과 답은 저장하지 않는다. 찾기 기록 한 줄(찾은 말 없이)과 사용량 `answer`만 남는다. 비밀값 모양은 찾기 전에 가린다.
+- 노트 뽑기에 고른 모델이 답한다. 모델이 없으면 503, 회사가 거절했거나 답이 잘렸으면 502.
+- 추천 질문은 최근에 바뀐 주제 12개의 제목과 요약으로 만들어 memory 프로세스의 메모리에만 둔다. 주제가 바뀌었을 때만, 여섯 시간에 한 번까지 새로 만든다. 기억을 가리면(`redact`) 바로 버린다.
+
 ### 드림 기록 (`GET /dream…`)
 
 드림과 돌아보기가 이미 남긴 기록(페이지 이력, 반영한 카드, 브리프 판, 보류 표시)을 모아 읽기만 한다. 따로 저장하는 것은 없다. 하루는 설정한 시간대로 자른다. 이 경로가 없는 옛 서버는 404를 준다.
@@ -118,7 +135,7 @@
 - `first_day`: 이 계정의 첫 AI 호출이 있던 날. 화면은 그 전의 날을 0으로 그리지 않는다.
 - `dream_by_profile`: 기간 안의 드림 비용을 칸별로 묶은 것. 비용이 큰 순서이고, 단가를 모르면 `usd`가 null이다. 잠긴 토큰에는 그 칸만 준다.
 
-**찾기 기록.** `POST /recall`과 MCP `memory_search`는 한 번에 한 줄을 `memory_recalls`에 남긴다. 적는 것은 `agent`, `tool`, `auto`, 준 결과 수(`hits`), 걸린 시간(`took_ms`), 칸, 때다. **찾은 말과 찾은 기억은 적지 않는다.** 기록하지 못해도 찾기는 그대로 답한다.
+**찾기 기록.** `POST /recall`, `POST /ask`와 MCP `memory_search`는 한 번에 한 줄을 `memory_recalls`에 남긴다. 적는 것은 `agent`, `tool`, `auto`, 준 결과 수(`hits`), 걸린 시간(`took_ms`), 칸, 때다. **찾은 말과 찾은 기억은 적지 않는다.** 기록하지 못해도 찾기는 그대로 답한다.
 
 - `agent`와 `tool`은 위의 꼬리표 표대로 정한다. MCP `memory_search`의 도구는 `mcp`다.
 - `auto`: `min_score`가 0보다 크면 참이다. 플러그인이 말을 걸 때마다 저절로 하는 찾기만 이 기준을 보낸다.

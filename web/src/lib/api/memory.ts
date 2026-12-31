@@ -86,58 +86,37 @@ export interface ProfileInfo {
   pages: number;
 }
 
-export type RecallBody = MemorySchemas["RecallIn"];
+export type AskBody = MemorySchemas["AskIn"];
+/** The longest question memory takes (`QUESTION_MAX` in its ask/schemas.py). */
+export const QUESTION_MAX = 500;
 
-/** A note a page was built from, sent with the page it brought up. */
-export interface RecallEvidence {
-  /** `episode:345`. */
-  id: string;
-  /** The note's text, at most 300 characters and then `…`. */
-  text: string;
-  date: string | null;
-}
-
-export interface RecallResult {
+/** A memory an answer rests on, or a topic near a question that has no answer. */
+export interface AskSource {
   /** `page:12` or `episode:345`. */
   id: string;
   source_type: "page" | "episode" | string;
   source_id: number;
-  text: string;
-  /** `type/slug` for a page result. */
+  /** `type/slug` for a page. */
   page: string | null;
+  /** A page's title; a note has none. */
   title: string | null;
-  episode_kind: string | null;
-  kept: boolean | null;
   profile: string | null;
-  repo: string | null;
-  agent: string | null;
   date: string | null;
-  age_days: number | null;
-  score: number;
-  /**
-   * What `score` is. `rerank`: the reranking model's relevance. `rank`: made from the rank alone,
-   * high for unrelated results too, so not a relevance. `similarity`: closeness in meaning
-   * (`/related`). An older memory server sends none.
-   */
-  score_kind?: "rerank" | "rank" | "similarity" | string;
-  /** Closeness in meaning to the question, 1 − cosine distance. Null when not found by meaning. */
-  similarity?: number | null;
-  /** How many of the question's words are in the text (and its evidence notes), of `keyword_terms`. */
-  keyword_hits?: number;
-  keyword_terms?: number;
-  /**
-   * For a page: the notes in it that matched the question, best first, two at most. A page is a
-   * summary, so exact numbers and dates may only be here. Empty for a note; an older memory
-   * server sends none.
-   */
-  evidence?: RecallEvidence[];
+  /** The words found, at most 300 characters and then `…`. */
+  text: string;
 }
 
-export interface RecallResponse {
-  results: RecallResult[];
+export interface Answer {
+  /** The one profile (and the shared pages) that was searched. */
   profile: string;
-  reranked?: boolean;
-  timing_ms?: { embed: number; db: number; total: number };
+  found: boolean;
+  /** One sentence; empty when not found. */
+  answer: string;
+  detail: string;
+  /** Three at most, never empty when found: memory drops an answer whose sources it did not hand to the model. */
+  sources: AskSource[];
+  /** Only when not found: pages about the same thing, two at most. */
+  near: AskSource[];
 }
 
 export interface PageSummary {
@@ -292,6 +271,8 @@ export const memoryKeys = {
   all: ["memory"] as const,
   episodes: (f: EpisodeFilter) => ["memory", "episodes", f] as const,
   episode: (id: number) => ["memory", "episode", id] as const,
+  ask: (question: string, profile?: string) => ["memory", "ask", profile ?? null, question] as const,
+  askSuggestions: (profile?: string) => ["memory", "ask-suggestions", profile ?? null] as const,
   stats: ["memory", "stats"] as const,
   profiles: ["memory", "profiles"] as const,
   pages: (f: PageFilter) => ["memory", "pages", f] as const,
@@ -327,6 +308,35 @@ export function useEpisode(id: number | null) {
     queryKey: memoryKeys.episode(id ?? 0),
     queryFn: ({ signal }) => apiFetch<EpisodeDetail>(`${BASE}/episodes/${id}`, { signal }),
     enabled: id != null,
+  });
+}
+
+/**
+ * Asks the memories one question. Every ask is a paid AI call, so an answer is kept for the visit:
+ * going back to it does not ask again. `refetch` does, and so does a write that refreshes `memoryKeys.all`.
+ */
+export function useAsk(question: string | undefined, profile?: string) {
+  return useQuery({
+    queryKey: memoryKeys.ask(question ?? "", profile),
+    queryFn: ({ signal }) => {
+      const body: AskBody = { question: question ?? "", profile };
+      return apiFetch<Answer>(`${BASE}/ask`, { ...json("POST", body), signal });
+    },
+    enabled: !!question,
+    staleTime: Infinity,
+    gcTime: 30 * 60_000,
+    retry: false,
+  });
+}
+
+/** Questions the memories can answer now, four at most; none when no AI is set up or it failed. */
+export function useAskSuggestions(profile?: string) {
+  return useQuery({
+    queryKey: memoryKeys.askSuggestions(profile),
+    queryFn: ({ signal }) => apiFetch<{ profile: string; questions: string[] }>(`${BASE}/ask/suggestions${buildQuery({ profile })}`, { signal }),
+    select: (d) => d.questions,
+    staleTime: 10 * 60_000,
+    retry: false,
   });
 }
 
@@ -423,10 +433,6 @@ export function useUsageAgents(days: number) {
 }
 
 // ---------- writes ----------
-
-export function recall(body: RecallBody, signal?: AbortSignal) {
-  return apiFetch<RecallResponse>(`${BASE}/recall`, { ...json("POST", body), signal });
-}
 
 /** `version` is the one the edit started from: the dream may have written a newer one meanwhile, and that one stays. */
 export async function saveBrief(scope: string, body: string, version: number) {

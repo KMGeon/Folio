@@ -3,6 +3,7 @@
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 
 import { useProfiles } from "@/lib/api/memory";
+import { HOME_PATH } from "@/lib/auth-routes";
 import { PROFILE_PARAM, hasProfileParam, searchWithProfile } from "@/lib/profile-param";
 import { useHydrated } from "@/lib/use-hydrated";
 
@@ -27,8 +28,8 @@ function Picker({ pathname }: { pathname: string }) {
   // An address may name a profile that is not in the list (yet): it stays visible, and can be left.
   if (value && !names.includes(value)) names.push(value);
   if (names.length < 2 && !value) return null;
-  // Pages and the search by meaning read "no choice" as the account's own profile, the others as all of them.
-  const single = pathname === "/pages" || search.get("tab") === "recall";
+  // Pages and an asked question read "no choice" as the account's own profile, home as all of them.
+  const single = pathname !== HOME_PATH;
   return (
     <SelectField
       label="칸"
