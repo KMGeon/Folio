@@ -245,7 +245,7 @@ jobs:
       - name: 안내문대로 설치 (WSL)
         if: runner.os == 'Windows'
         shell: pwsh
-        run: wsl -d Ubuntu-24.04 -u root -- bash -ec "export MEMORY_FAKE_MODELS=1 PATH=/root/.local/bin:`$PATH; python3 scripts/install_guide.py --bundle dist/folio-selfhost.tar.gz --clipboard wsl"
+        run: wsl -d Ubuntu-24.04 -u root --exec bash -ec 'export MEMORY_FAKE_MODELS=1 PATH=/root/.local/bin:$PATH; python3 scripts/install_guide.py --bundle dist/folio-selfhost.tar.gz --clipboard wsl' # -- 로 넘기면 셸이 $PATH 를 먼저 풀어 "Program Files (x86)" 에서 깨진다
 
       - if: failure() && runner.os != 'Windows'
         run: cd ~/folio && docker compose ps -a && docker compose logs --tail 60
