@@ -27,7 +27,6 @@ export interface InboxSummary {
   unread: number;
   /** Agents that are on and have connected: the ones that read and write letters. */
   connected: number;
-  webhooks: number;
 }
 
 export function summarize(data: InboxAgents | undefined): InboxSummary | null {
@@ -36,7 +35,6 @@ export function summarize(data: InboxAgents | undefined): InboxSummary | null {
   return {
     unread: unreadTotal(data),
     connected: agents.filter(isConnected).length,
-    webhooks: agents.filter((a) => a.webhook !== null).length,
   };
 }
 
@@ -50,28 +48,39 @@ export function isConnected(agent: InboxAgent): boolean {
   return agent.token_count > 0 || lastSeen(agent) !== null;
 }
 
-/** The user first, then the agents by name, then the ones switched off, then the names left only in letters. */
+/** The agents by name, then the ones switched off, then the names left only in letters. */
 export function orderAgents(agents: InboxAgent[]): InboxAgent[] {
-  const place = (a: InboxAgent) => (a.is_me ? 0 : !isRegistered(a) ? 3 : a.retired ? 2 : 1);
+  const place = (a: InboxAgent) => (!isRegistered(a) ? 2 : a.retired ? 1 : 0);
   return [...agents].sort((a, b) => place(a) - place(b) || a.name.localeCompare(b.name));
 }
 
-/** The agents a letter can go to: not the user, nor one switched off, nor a name left only in letters. */
+/** The agents a letter can go to: not one switched off, nor a name left only in letters. */
 export function recipients(agents: InboxAgent[]): InboxAgent[] {
-  return agents.filter((a) => !a.is_me && !a.retired && isRegistered(a));
+  return agents.filter((a) => !a.retired && isRegistered(a));
 }
 
 /** Tools any program may use: they do not tell which one the agent is. */
 const SHARED_TOOLS = new Set(["cli", "mcp"]);
 
-/** The program an agent runs in: what it last said (`X-Agent-Tool`), else a guess from its name. */
+/** The program an agent said it runs in (`X-Agent-Tool`). Null when it never said, or only used a shared tool. */
+export function saidProgram({ tool }: { tool?: string | null }): string | null {
+  return tool && !SHARED_TOOLS.has(tool) ? tool : null;
+}
+
+/** The program an agent runs in: what it said, else a guess from its name. */
 export function programOf({ name, tool }: { name: string; tool?: string | null }): string | null {
-  if (tool && !SHARED_TOOLS.has(tool)) return tool;
+  const said = saidProgram({ tool });
+  if (said) return said;
   const words = name.toLowerCase();
   if (words.includes("hermes")) return "hermes";
   if (words.includes("codex")) return "codex";
   if (words.includes("claude")) return "claude-code";
   return null;
+}
+
+/** True when only the words of its name tell the program: good for a suggestion, not to be shown as a fact. */
+export function isProgramGuess(agent: { name: string; tool?: string | null }): boolean {
+  return saidProgram(agent) === null && programOf(agent) !== null;
 }
 
 /** The ways a letter can reach an agent. */

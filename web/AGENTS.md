@@ -92,7 +92,7 @@ Next.js 16 · React 19 · TanStack Query · Tailwind 4 · shadcn(로그인한 �
 | 값                        | 어디서                                                                  | 뜻                                                                   |
 | ------------------------ | -------------------------------------------------------------------- | ------------------------------------------------------------------- |
 | 사이트 주소                   | 브라우저의 `window.location.origin` (`useSiteOrigin`), `/llms.txt`는 요청 주소 | API 문서·시작하기·토큰·우편함 안내문의 모든 주소. 도메인을 코드에 쓰지 않는다                      |
-| `FOLIO_INBOX_SIGNAL_URL` | web 컨테이너 환경 변수, `src/lib/runtime-config.ts`                          | 우편함 신호 주소(Tailscale). 없으면 "가져가기 훅"을 고를 수 없고 화면이 까닭을 말한다. 잘못된 값이면 오류 |
+| `FOLIO_INBOX_SIGNAL_URL` | web 컨테이너 환경 변수, `src/lib/runtime-config.ts`                          | 우편함 신호 주소(Tailscale). 없으면 안내문 창에 "가져가기 훅"이 나오지 않는다. 잘못된 값이면 오류 |
 | `FOLIO_API_ORIGIN`       | 개발 때만                                                                | `next dev`가 `/api`·`/memory`를 넘길 곳                                  |
 
 

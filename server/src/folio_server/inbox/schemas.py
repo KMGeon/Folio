@@ -34,7 +34,6 @@ class WebhookOut(BaseModel):
 
 class AgentCard(BaseModel):
     name: str
-    is_me: bool
     role: str
     receives: Receives
     reply_speed: str

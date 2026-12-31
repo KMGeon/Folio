@@ -6,7 +6,7 @@ import type { ReactNode } from "react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { isRegistered, type InboxAgent } from "@/lib/api/inbox";
-import { displayName, lastSeen, type InboxSummary } from "@/lib/inbox/letters";
+import { lastSeen, saidProgram, type InboxSummary } from "@/lib/inbox/letters";
 import { formatNumber, formatRelative } from "@/lib/format";
 import { cn } from "@/lib/utils";
 
@@ -78,15 +78,14 @@ function Row({
 
 /** When it was last here, then what it does (or the program it runs in, until someone writes that). */
 function agentLine(a: InboxAgent): string {
-  if (a.is_me) return a.role || "folio를 쓰는 사람";
   if (!isRegistered(a)) return LEFT.title;
   const seen = lastSeen(a);
-  const about = a.role || a.tool;
+  const about = a.role || saidProgram(a);
   return `${seen ? formatRelative(seen) : "접속 기록 없음"}${about ? ` · ${about}` : ""}`;
 }
 
 /**
- * The left column: every letter, then the user and each agent. Picking one opens the
+ * The left column: every letter, then each agent. Picking one opens the
  * conversation with it on the right. On a phone the list becomes a row that scrolls sideways.
  */
 export function AddressBook({
@@ -137,7 +136,7 @@ export function AddressBook({
         {agents.map((a) => (
           <Row
             key={a.name}
-            label={displayName(a.name)}
+            label={a.name}
             sub={agentLine(a)}
             face={
               <span className={cn("hidden md:inline-flex", markOf(a) && "opacity-50 grayscale")}>

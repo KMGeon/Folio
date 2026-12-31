@@ -379,7 +379,6 @@ async def test_web_agents_lists_agents_with_counts_and_links_and_no_owner_card(c
     r = await client.get("/api/inbox/agents", headers=box.web)
     data = r.json()
     assert [a["name"] for a in data["agents"]] == ["claude-code", "home-server", "research-bot"]
-    assert not any(a["is_me"] for a in data["agents"])
     bot = next(a for a in data["agents"] if a["name"] == "research-bot")
     assert bot["unread"] == 2 and bot["received"] == 2 and bot["token_count"] == 1
     assert {(link["from"], link["to"], link["count"]) for link in data["links"]} == {

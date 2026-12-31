@@ -111,7 +111,7 @@ const STANDUP: Standup = {
 
 function agent(name: string, over: Partial<InboxAgent> = {}): InboxAgent {
   return {
-    name, is_me: name === "me", role: "", receives: "unknown", reply_speed: "알 수 없음", token_count: 0,
+    name, role: "", receives: "unknown", reply_speed: "알 수 없음", token_count: 0,
     last_used_at: ago(HOUR), last_seen_at: ago(HOUR), tool: null, last_token: "노트북", retired: false, registered: true, unread: 0, sent: 3, received: 4, webhook: null, ...over,
   };
 }
@@ -244,10 +244,9 @@ export class FakeServer {
 
   /** The address book. Its unread counts come from the letters. */
   agents: InboxAgent[] = [
-    agent("me"),
     agent("laptop", { role: "코드를 고치고 시험한다", tool: "claude-code" }),
     agent("hermes", { role: LONG, tool: "hermes", last_token: "집 서버" }),
-    agent("research-bot", { tool: "codex", last_seen_at: ago(3 * MINUTE) }),
+    agent("research-bot", { tool: "codex", receives: "pull", reply_speed: "다음 질문 때 (쉬는 동안에는 보지 못함)", last_seen_at: ago(3 * MINUTE) }),
     agent("home-server", { retired: true, token_count: 1, last_seen_at: ago(400 * HOUR), tool: "cli", last_token: "집 서버" }),
     // No agent any more: only letters still say this name.
     agent("codex", { registered: false, last_used_at: null, last_seen_at: null, last_token: null, sent: 1, received: 1 }),
@@ -304,6 +303,10 @@ export class FakeServer {
       case "POST /api/tokens": {
         const bad = body?.agent ? this.badName("agent", body.agent) : null;
         if (bad) return bad;
+        if (body?.agent && Array.isArray(body.scopes) && !body.scopes.includes("memory")) {
+          const text = "작업 보고만 하는 토큰에는 에이전트를 고정할 수 없습니다. 에이전트 이름은 기억과 우편함에서만 씁니다";
+          return this.refuse(422, [{ type: "value_error", loc: ["body"], msg: `Value error, ${text}` }]);
+        }
         const made = token(`t${this.tokens.length + 1}`, String(body?.name), { agent: (body?.agent as string) ?? null });
         this.tokens = [made, ...this.tokens];
         return { ...made, token: "folio_example-token-shown-once" };
@@ -377,7 +380,7 @@ export class FakeServer {
     }
     if ((m = path.match(/^\/api\/inbox\/agents\/([^/]+)\/(retire|restore)$/))) {
       const state = { name: decodeURIComponent(m[1]), retired: m[2] === "retire" };
-      if (!this.agents.some((a) => a.name === state.name && a.registered)) return this.refuse(404, `'${state.name}' 에이전트가 없습니다`);
+      if (!this.agents.some((a) => a.name === state.name && a.registered)) return this.refuse(404, `'${state.name}'은(는) 에이전트 목록에 없는 이름이라 끄거나 켤 수 없습니다. 편지에만 남은 이름일 수 있습니다`);
       this.agents = this.agents.map((a) => (a.name === state.name ? { ...a, ...state } : a));
       return state;
     }

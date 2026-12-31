@@ -307,15 +307,20 @@ export const INSTALL_WAYS: InstallWay[] = [
         steps: (origin) => [
           MAKE_TOKEN,
           {
-            title: "우편함 도구 받기",
-            description: "Hermes가 실행되는 기기에 Python 3.10 이상이 필요합니다. 이미 받은 저장소가 있다면 그 폴더를 쓰세요.",
-            ...terminal(`git clone ${GITHUB_URL} "$HOME/Folio"`),
-          },
-          {
             title: "주소, 토큰, 이름 저장하기",
             description: `Hermes가 쓰는 파일에 세 줄을 추가하고 ${TOKEN}과 ${AGENT}을 바꾸세요. 봇이 여럿이면 토큰은 같이 쓰고 이름만 봇마다 다르게 적습니다. 토큰은 채팅에 넣지 마세요.`,
             code: `FOLIO_BASE_URL=${origin}\nFOLIO_INBOX_TOKEN=${TOKEN}\nFOLIO_AGENT=${AGENT}`,
             where: "~/.hermes/.env",
+          },
+          {
+            title: "기억 플러그인 설치하기",
+            description: "질문에 관련 기억이 붙고 대화가 저장됩니다. 새 대화에서 \"Folio에서 지난 결정을 찾아 줘\"라고 해 보세요. 기억만 쓴다면 여기까지입니다.",
+            ...terminal("hermes plugins install KMGeon/Folio/integrations/hermes --enable\nhermes gateway restart"),
+          },
+          {
+            title: "우편함 도구 받기",
+            description: "편지를 주고받으려면 이어서 합니다. Hermes가 실행되는 기기에 Python 3.10 이상이 필요합니다. 이미 받은 저장소가 있다면 그 폴더를 쓰세요.",
+            ...terminal(`git clone ${GITHUB_URL} "$HOME/Folio"`),
           },
           {
             title: "Hermes에 도구 등록하기",

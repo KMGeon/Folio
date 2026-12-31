@@ -438,7 +438,6 @@ async def web_agents(request: Request, response: Response, p: Principal = Depend
         style = receive_style(name, hook_by_agent, profiles, last_via)
         return {
             "name": name,
-            "is_me": name == ME,
             "role": role_of(name, profiles),
             "receives": style,
             "reply_speed": reply_speed(style, agent.tool if agent else None),

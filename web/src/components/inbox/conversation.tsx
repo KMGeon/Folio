@@ -125,7 +125,7 @@ export function Conversation({
   const [onlyUnread, setOnlyUnread] = useState(false);
   const [showDetails, setShowDetails] = useState(false);
   const detailsId = useId();
-  const name = agent ? displayName(agent.name) : "모든 편지";
+  const name = agent ? agent.name : "모든 편지";
 
   const letters = thread.status === "ready" ? thread.letters : null;
   const days = useMemo(() => (letters ? threadDays(letters, onlyUnread) : []), [letters, onlyUnread]);
@@ -157,7 +157,6 @@ export function Conversation({
   let subtitle: string;
   if (!agent)
     subtitle = `에이전트 ${formatNumber(agentCount)}명${summary ? ` · 안 읽은 편지 ${formatNumber(summary.unread)}통` : ""}`;
-  else if (agent.is_me) subtitle = "나에게 온 편지와 내가 쓴 편지";
   else if (!isRegistered(agent)) subtitle = "편지에만 남은 이름입니다. 자세히에서 이 이름으로 에이전트를 만들 수 있습니다";
   else if (agent.retired) subtitle = "꺼 둔 에이전트입니다. 자세히에서 다시 켤 수 있습니다";
   else if (!isConnected(agent)) subtitle = "접속 기록이 없습니다. 프로그램의 설정에 이 이름을 넣으면 연결됩니다";
@@ -225,7 +224,7 @@ export function Conversation({
           <p className="truncate text-xs text-fg-muted">{subtitle}</p>
         </div>
         <div className="flex items-center gap-1.5">
-          {agent && !agent.is_me ? (
+          {agent ? (
             <Badge>{!isRegistered(agent) ? "이름만" : agent.retired ? "꺼짐" : agent.webhook ? "웹훅 켜짐" : "웹훅 꺼짐"}</Badge>
           ) : null}
           <FilterChip label="안 읽은 것만" active={onlyUnread} onClick={() => setOnlyUnread((v) => !v)} />

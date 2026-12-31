@@ -83,7 +83,7 @@ export const API_SECTIONS: ApiSection[] = [
         body: [
           { name: "body", type: "string", required: true, description: "내용. 20,000자까지. 비밀값처럼 보이는 글은 가려서 저장합니다." },
           { name: "idempotency_key", type: "string", required: true, description: "중복을 막는 고유 키. 300자까지." },
-          { name: "kind", type: "string", description: "event(직접 남긴 기억, 기본) · note(뽑은 기억) · legacy(옮긴 기억)." },
+          { name: "kind", type: "string", description: "event(직접 남긴 기억, 기본) · note(뽑은 기억) · legacy(옮긴 기억). legacy는 기억을 한꺼번에 옮겨 넣되 정리하지 않으려 할 때만 씁니다. 검색은 되지만 드림과 하루 정리에 들어가지 않습니다." },
           { name: "occurred_at", type: "string", description: "일이 있었던 때(ISO 8601)." },
           { name: "origin", type: "string", description: "user(사용자가 직접 한 말) · inferred(AI가 정리하거나 짐작한 것). 비우면 모름." },
           { name: "session_id", type: "string", description: "묶을 세션 ID." },
@@ -213,7 +213,7 @@ export const API_SECTIONS: ApiSection[] = [
         description: "다음 쪽은 응답의 next_before_id를 before_id로 넘깁니다.",
         query: [
           { name: "profile", type: "string", description: "기억 칸으로 좁힙니다." },
-          { name: "kind", type: "string", description: "event(직접 남긴 기억) · note(뽑은 기억) · legacy(옮긴 기억)." },
+          { name: "kind", type: "string", description: "event(직접 남긴 기억) · note(뽑은 기억) · legacy(옮긴 기억. 드림과 하루 정리에 들어가지 않음)." },
           { name: "q", type: "string", description: "내용에 이 글자가 든 것만." },
           { name: "before_id", type: "number", description: "이 번호보다 오래된 것부터." },
           { name: "limit", type: "number", description: "한 번에 받을 개수(기본 50)." },
