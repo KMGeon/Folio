@@ -2,12 +2,16 @@ import { render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 
+const address = vi.hoisted(() => ({ search: "" }));
+vi.mock("next/navigation", () => ({ useSearchParams: () => new URLSearchParams(address.search) }));
+
 import { StartView } from "./start-view";
 
 const writeText = vi.fn();
 const fetchSpy = vi.fn();
 
 beforeEach(() => {
+  address.search = "";
   writeText.mockReset();
   writeText.mockResolvedValue(undefined);
   Object.defineProperty(navigator, "clipboard", { value: { writeText }, configurable: true });
@@ -34,6 +38,17 @@ describe("StartView", () => {
     expect(screen.queryByRole("radio", { name: "Claude Code" })).not.toBeInTheDocument();
     expect(screen.getByRole("radio", { name: "Python" })).toBeChecked();
     expect(screen.getByRole("list", { name: "Python 설치 순서" })).toBeInTheDocument();
+  });
+
+  test.each([
+    ["tool=antigravity", "Antigravity"],
+    ["tool=hermes", "Hermes"],
+    ["tool=nothing", "Claude Code"],
+  ])("?%s opens on %s", (search, label) => {
+    address.search = search;
+    render(<StartView />);
+    expect(screen.getByRole("radio", { name: label })).toBeChecked();
+    expect(screen.getByRole("list", { name: `${label} 설치 순서` })).toBeInTheDocument();
   });
 
   test("a tab changes the steps, and picking the same card again keeps the tab", async () => {

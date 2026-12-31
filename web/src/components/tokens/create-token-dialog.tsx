@@ -1,6 +1,7 @@
 "use client";
 
 import { useQueryClient } from "@tanstack/react-query";
+import Link from "next/link";
 import { useId, useRef, useState, type FormEvent } from "react";
 
 import { Button } from "@/components/ui/button";
@@ -21,37 +22,44 @@ import { JOB_REPORT_SCOPES, MEMORY_SCOPES } from "./token-scopes";
 
 export const TOKEN_NAME_MAX = 60;
 
-/** What to do with a new token: one token for every program, and a name for each. */
+/**
+ * What to do with a new token. Programs with a plugin are sent to 시작하기: their command is not on
+ * a terminal's PATH, so it differs from one to the next. The link opens a new tab, or the token
+ * would be lost with this window.
+ */
 function NextSteps({ origin, pinned }: { origin: string; pinned: string | null }) {
   const code = "block font-mono break-words text-fg";
+  const name = pinned ?? "<이름>";
   return (
     <div className="flex flex-col gap-3">
       <p>
         {pinned ? (
           <>
-            이 토큰은 <span className="font-mono text-fg">{pinned}</span> 이름으로만 쓸 수 있습니다. 프로그램에 이름을 따로 정하지 않아도 됩니다.
+            이 토큰은 <span className="font-mono wrap-anywhere text-fg">{pinned}</span> 이름으로만 쓸 수 있습니다. 프로그램의 에이전트 이름도 똑같이
+            정하세요. 다르면 서버가 거절합니다.
           </>
         ) : (
           "이 토큰 하나를 여러 프로그램이 함께 씁니다. 에이전트는 프로그램마다 정하는 이름으로 구별됩니다."
         )}
       </p>
-      <div>
-        <p className="mb-1">{pinned ? "플러그인과 명령줄: 로그인할 때 토큰을 넣습니다" : "플러그인과 명령줄: 로그인하면서 이름을 정합니다"}</p>
-        <code className={code}>{`folio-memory login --server ${origin}${pinned ? "" : " --agent <이름>"}`}</code>
+      <div className="flex flex-col items-start gap-1.5">
+        <p>Claude Code, Codex 같은 플러그인: 프로그램마다 명령이 다릅니다</p>
+        <Button variant="outline" size="sm" asChild>
+          <Link href="/start" target="_blank">
+            시작하기 열기
+          </Link>
+        </Button>
       </div>
-      {pinned ? null : (
-        <div>
-          <p className="mb-1">이미 로그인한 기기: 이름만 정합니다</p>
-          <code className={code}>{"folio-memory set-agent <이름>"}</code>
-        </div>
-      )}
+      <div>
+        <p className="mb-1">명령줄 (pip으로 설치했을 때)</p>
+        <code className={code}>{`folio-memory login --server ${origin} --agent ${name}`}</code>
+      </div>
       <div>
         <p className="mb-1">직접 부를 때</p>
         <code className={code}>주소: {origin ? memoryBaseUrl(origin) : ""}</code>
         <code className={code}>{"Authorization: Bearer <토큰>"}</code>
-        {pinned ? null : <code className={code}>{"X-Agent-Id: <이름>"}</code>}
+        <code className={code}>{`X-Agent-Id: ${name}`}</code>
       </div>
-      <p>프로그램마다 넣는 순서는 &lsquo;시작하기&rsquo; 화면에 있습니다.</p>
     </div>
   );
 }

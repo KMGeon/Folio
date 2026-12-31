@@ -1,3 +1,6 @@
+import { GITHUB_URL } from "@/lib/site/menu";
+import { pluginCli } from "@/lib/plugin-cli";
+
 import { programOf, type ReceiveStyle } from "./letters";
 
 /**
@@ -74,8 +77,22 @@ const STYLE_OF_PROGRAM = new Map<string, HandoffStyle>([
   ["hermes", "webhook"],
 ]);
 
+/** Programs with a folio plugin but no document here: where their own steps are. */
+export type OwnGuide = { program: string; place: string; href: string };
+const GUIDE_OF_PROGRAM = new Map<string, OwnGuide>([
+  ["antigravity", { program: "Antigravity", place: "시작하기의 Antigravity 순서", href: "/start?tool=antigravity" }],
+  ["kimi", { program: "Kimi Code", place: "저장소의 Kimi 안내", href: `${GITHUB_URL}/blob/main/integrations/kimi/README.md` }],
+]);
+
+type Known = { name: string; tool?: string | null; webhook?: unknown };
+
+/** Set when the agent's program has steps of its own and no letter is pushed to it: no document here fits. */
+export function ownGuide(agent: Known): OwnGuide | null {
+  return agent.webhook ? null : (GUIDE_OF_PROGRAM.get(programOf(agent) ?? "") ?? null);
+}
+
 /** The style the handoff screen suggests for an agent: a webhook it already has, then the program it runs in, and pull for the rest. */
-export function suggestHandoffStyle(agent: { name: string; tool?: string | null; webhook?: unknown }): HandoffStyle {
+export function suggestHandoffStyle(agent: Known): HandoffStyle {
   if (agent.webhook) return "webhook";
   // An agent we know nothing about may run where no letter can reach it from outside: start from pull.
   return STYLE_OF_PROGRAM.get(programOf(agent) ?? "") ?? "pull";
@@ -124,8 +141,8 @@ function tokenStep(n: number, agent: string, base: string): string {
 
 토큰은 folio에 들어오는 **열쇠**이고, 에이전트는 요청마다 **스스로 밝히는 이름**으로 구별됩니다. 이 에이전트의 이름은 \`${agent}\`이고, 이 이름이 곧 우편함 주소입니다.
 
-1. 토큰은 하나를 여러 프로그램이 같이 씁니다. ${OWNER}이 이미 가진 토큰이 있으면 그것을 쓰고, \`${agent}\`만의 토큰을 새로 만들지 않습니다.
-2. 토큰이 없으면 ${OWNER}이 ${base} 에 로그인해 **관리 › 토큰 › 새 토큰**에서 하나 만듭니다. **에이전트 고정** 칸은 비워 둡니다. 다른 이름에 고정된 토큰으로는 \`${agent}\`가 될 수 없습니다(403).
+1. 토큰은 하나를 여러 프로그램이 같이 씁니다. ${OWNER}이 이미 가진 토큰 가운데 **에이전트 고정**이 없는 것이 있으면 그것을 쓰고, \`${agent}\`만의 토큰을 새로 만들지 않습니다.
+2. 그런 토큰이 없으면 ${OWNER}이 ${base} 에 로그인해 **관리 › 토큰 › 새 토큰**에서 하나 만듭니다. **에이전트 고정** 칸은 비워 둡니다. 다른 이름에 고정된 토큰으로는 \`${agent}\`가 될 수 없습니다(403).
 3. 토큰은 **보안 입력 칸이나 비밀번호 관리자로만** 받으세요. 채팅창에 토큰을 붙여 넣어 달라고 하지 말고, 받은 토큰을 답장에 다시 적지도 마세요.`;
 }
 
@@ -314,19 +331,19 @@ ${FENCE}
 토큰은 **클립보드에서 바로** 넣습니다. 토큰을 명령에 적거나 화면에 출력하지 마세요. 리눅스에서는 \`pbpaste\` 대신 \`wl-paste\`나 \`xclip -selection clipboard -o\`를 씁니다.
 
 ${FENCE}bash
-pbpaste | python3 "$(ls -d ~/.claude/plugins/cache/folio-memory/folio-memory/*/bin/folio-memory | sort -V | tail -1)" login --server ${base} --agent ${agent}
+pbpaste | ${pluginCli("claude-code")} login --server ${base} --agent ${agent}
 ${FENCE}
 
 - 설정은 \`~/.config/folio-memory/config.json\`(권한 600)에 저장됩니다: \`server_url\` = \`${base}\`, \`url\` = \`${base}/memory\`, \`agent\` = \`${agent}\`.
-- 이미 로그인한 컴퓨터라면 토큰을 다시 넣지 않고 이름만 정합니다: \`folio-memory set-agent ${agent}\`
+- 이미 로그인한 컴퓨터라면 토큰을 다시 넣지 않고 이름만 정합니다: \`${pluginCli("claude-code")} set-agent ${agent}\`
 - 이 컴퓨터의 다른 folio 플러그인도 같은 설정과 이름을 씁니다. Claude Code만 다른 이름을 쓰려면 Claude Code를 띄우는 환경에 \`FOLIO_MEMORY_AGENT=${agent}\`를 넣습니다.
 - Claude 설정 폴더를 따로 쓰는 프로필이 있어도 설정 파일은 하나라서 같이 씁니다. 플러그인 설치만 프로필마다 합니다.
 - 토큰이나 이름을 바꾼 뒤에는 열려 있는 Claude Code 세션을 **모두 다시 시작**합니다.
 
 ## 3단계. 연결 확인
 
-1. \`folio-memory status\`로 기억 서버와 우편함이 둘 다 정상인지 봅니다.
-2. 서버가 나를 \`${agent}\`로 보는지 확인합니다: \`folio-memory status\`의 에이전트 이름과 \`GET ${base}/mcp/inbox/agents\`의 \`you\`가 \`${agent}\`여야 합니다.
+1. \`${pluginCli("claude-code")} status\`로 기억 서버와 우편함이 둘 다 정상인지 봅니다.
+2. 서버가 나를 \`${agent}\`로 보는지 확인합니다: 위 \`status\`의 에이전트 이름과 \`GET ${base}/mcp/inbox/agents\`의 \`you\`가 \`${agent}\`여야 합니다.
 
 ${pluginLettersStep(4)}
 
@@ -381,14 +398,14 @@ ${FENCE}
 토큰은 **클립보드에서 바로** 넣습니다. 토큰을 명령에 적거나 화면에 출력하지 마세요. 리눅스에서는 \`pbpaste\` 대신 \`wl-paste\`나 \`xclip -selection clipboard -o\`를 씁니다.
 
 ${FENCE}bash
-pbpaste | python3 "$(ls -d ~/.codex/plugins/cache/folio-memory/folio-memory/*/bin/folio-memory | sort -V | tail -1)" login --server ${base} --agent ${agent}
+pbpaste | ${pluginCli("codex")} login --server ${base} --agent ${agent}
 ${FENCE}
 
 설정은 \`~/.config/folio-memory/config.json\`(권한 600)에 저장되고, 이 컴퓨터의 다른 folio 플러그인도 같은 토큰과 이름을 씁니다.
 
 - 이미 로그인한 컴퓨터라면 \`login\`을 다시 하지 않습니다. 토큰은 그대로 같이 씁니다.
 - Codex만 다른 이름을 쓰려면 Codex를 띄우는 환경에 \`FOLIO_MEMORY_AGENT=${agent}\`를 넣습니다. 이 값이 설정 파일의 이름보다 먼저입니다.
-- 다른 플러그인과 같은 이름을 써도 되면 \`folio-memory set-agent ${agent}\`로 이름만 정합니다.
+- 다른 플러그인과 같은 이름을 써도 되면 이름만 정합니다: \`${pluginCli("codex")} set-agent ${agent}\`
 
 ## 3단계. 훅 허락과 연결 확인
 

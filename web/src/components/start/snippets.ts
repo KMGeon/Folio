@@ -1,5 +1,6 @@
 import type { DOC_PAGES } from "@/content/docs.gen";
 import { memoryBaseUrl } from "@/lib/api-docs";
+import { pluginCli } from "@/lib/plugin-cli";
 import { GITHUB_URL } from "@/lib/site/menu";
 
 export type InstallStep = {
@@ -45,14 +46,20 @@ const mcpSettings = (server: object) => ({
 
 const MAKE_TOKEN: InstallStep = {
   title: "토큰 준비하기",
-  description: "토큰은 열쇠 하나입니다. 여러 프로그램이 같이 쓰니 이미 있으면 그것을 쓰세요. 없으면 '에이전트 고정'을 비우고 하나 만듭니다. 토큰은 한 번만 보입니다.",
+  description: "토큰은 열쇠 하나입니다. 여러 프로그램이 같이 쓰니, 토큰 화면의 '에이전트 고정'이 '안 함'인 토큰이 있으면 그것을 쓰세요. 없으면 그 칸을 비우고 하나 만듭니다. 토큰은 한 번만 보입니다.",
   link: { label: "토큰 만들기", href: "/tokens?new=1" },
 };
 
 const LOGIN = "토큰 넣고 이름 정하기";
 const LOGIN_HELP = `${AGENT} 자리에 이 기기의 에이전트 이름을 넣으세요 (예: laptop). 편지 주소가 됩니다. 토큰은 터미널에서 물을 때 입력합니다.`;
 /** One settings file per device: a second plugin finds the token and the name already there. */
-const SHARED_SETTINGS = "이 기기의 다른 플러그인으로 이미 로그인했다면 건너뛰세요. 토큰과 이름을 같이 씁니다.";
+const SHARED_SETTINGS = "이 기기의 다른 플러그인으로 이미 로그인했다면 이 단계 대신 다음 단계로 가세요.";
+/** `cli`: how this program's copy of the command is called. */
+const nameOnly = (cli: string): InstallStep => ({
+  title: "이미 로그인한 기기라면 이름만 정하기",
+  description: "토큰은 그대로 같이 씁니다. 이 기기의 이름을 정한 적이 없을 때만 하세요. 이름이 없으면 우편함을 쓸 수 없습니다.",
+  ...terminal(`${cli} set-agent ${AGENT}`),
+});
 /** `program`: what opens it, so the name goes to that program alone. */
 const ownName = (program: string): InstallStep => ({
   title: "이 도구만 다른 이름 쓰기 (선택)",
@@ -60,9 +67,8 @@ const ownName = (program: string): InstallStep => ({
   ...terminal(`FOLIO_MEMORY_AGENT=${AGENT} ${program}`),
 });
 
-/** The CLI ships inside the plugin and is not on a terminal's PATH. Old versions stay on disk: take the newest. */
-const pluginCli = (home: string) =>
-  `python3 "$(ls -d ${home}/plugins/cache/folio-memory/folio-memory/*/bin/folio-memory | sort -V | tail -1)"`;
+/** The plugin folder the reader has just moved into. */
+const ANTIGRAVITY_CLI = "python3 bin/folio-memory";
 
 /** The SDK and the `folio-memory` command come in one package. */
 const PIP_INSTALL: InstallStep = {
@@ -74,7 +80,7 @@ const PIP_INSTALL: InstallStep = {
 /** `--server` takes the site itself; the command adds /memory. */
 const cliLogin = (origin: string): InstallStep => ({
   title: LOGIN,
-  description: LOGIN_HELP,
+  description: `${LOGIN_HELP} 이미 로그인한 기기에서 이름을 정한 적이 없으면 login 대신 folio-memory set-agent ${AGENT}을 하세요.`,
   ...terminal(`folio-memory login --server ${origin} --agent ${AGENT}`),
 });
 
@@ -105,8 +111,9 @@ export const INSTALL_WAYS: InstallWay[] = [
           {
             title: LOGIN,
             description: `${LOGIN_HELP} ${SHARED_SETTINGS}`,
-            ...terminal(`${pluginCli("~/.claude")} login --server ${origin} --agent ${AGENT}`),
+            ...terminal(`${pluginCli("claude-code")} login --server ${origin} --agent ${AGENT}`),
           },
+          nameOnly(pluginCli("claude-code")),
           ownName("claude"),
           {
             title: "새 세션에서 써 보기",
@@ -130,8 +137,9 @@ export const INSTALL_WAYS: InstallWay[] = [
           {
             title: LOGIN,
             description: `${LOGIN_HELP} ${SHARED_SETTINGS}`,
-            ...terminal(`${pluginCli('"${CODEX_HOME:-$HOME/.codex}"')} login --server ${origin} --agent ${AGENT}`),
+            ...terminal(`${pluginCli("codex")} login --server ${origin} --agent ${AGENT}`),
           },
+          nameOnly(pluginCli("codex")),
           ownName("codex"),
           {
             title: "훅 허락하기",
@@ -161,8 +169,9 @@ export const INSTALL_WAYS: InstallWay[] = [
           {
             title: LOGIN,
             description: `같은 폴더에서 이어서 실행합니다. ${LOGIN_HELP} ${SHARED_SETTINGS}`,
-            ...terminal(`python3 bin/folio-memory login --server ${origin} --agent ${AGENT}`),
+            ...terminal(`${ANTIGRAVITY_CLI} login --server ${origin} --agent ${AGENT}`),
           },
+          nameOnly(ANTIGRAVITY_CLI),
           ownName("agy"),
           {
             title: "새 세션에서 써 보기",

@@ -4,6 +4,7 @@ import { BookOpen, Bot, Braces, Link2, Mail, Orbit, SquareTerminal } from "lucid
 import { useState, type ReactNode } from "react";
 
 import Link from "next/link";
+import { useSearchParams } from "next/navigation";
 import { Button } from "@/components/ui/button";
 import { CodeBlock } from "@/components/app/code-block";
 import { PageHeader } from "@/components/app/page-header";
@@ -41,8 +42,10 @@ export function StartView() {
 }
 
 function Install({ origin }: { origin: string }) {
-  const [way, setWay] = useState(INSTALL_WAYS[0]);
-  const [option, setOption] = useState(way.options[0]);
+  // `/start?tool=antigravity` (the inbox sends people here) opens that tab.
+  const tool = useSearchParams().get("tool");
+  const [way, setWay] = useState(() => INSTALL_WAYS.find((w) => w.options.some((o) => o.id === tool)) ?? INSTALL_WAYS[0]);
+  const [option, setOption] = useState(() => way.options.find((o) => o.id === tool) ?? way.options[0]);
 
   const pickWay = (next: InstallWay) => {
     if (next.id === way.id) return;

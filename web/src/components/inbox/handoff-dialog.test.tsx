@@ -50,6 +50,19 @@ describe("HandoffDialog", () => {
     expect(doc()).toContain("(laptop · Claude Code 플러그인)");
   });
 
+  test.each([
+    ["antigravity", "시작하기의 Antigravity 순서 열기", "/start?tool=antigravity"],
+    ["kimi", "저장소의 Kimi 안내 열기", "https://github.com/KMGeon/Folio/blob/main/integrations/kimi/README.md"],
+  ])("%s has no document here: it is sent to its own steps until a style is picked", async (tool, link, href) => {
+    render(<HandoffDialog open onOpenChange={vi.fn()} agents={[agent({ name: "laptop", tool })]} initialAgent="laptop" signalUrl={null} />);
+    expect(screen.getByRole("link", { name: link })).toHaveAttribute("href", href);
+    expect(screen.queryByTestId("handoff-doc")).not.toBeInTheDocument();
+    for (const choice of screen.getAllByRole("radio")) expect(choice).not.toBeChecked();
+    await userEvent.click(screen.getByRole("radio", { name: "웹훅" }));
+    expect(doc()).toContain("(laptop · 웹훅)");
+    expect(screen.queryByRole("link", { name: link })).not.toBeInTheDocument();
+  });
+
   test("an agent that is switched off is not offered, even when it is the one on the screen", () => {
     const agents = [agent({ name: "laptop" }), agent({ name: "research-bot", retired: true })];
     render(<HandoffDialog open onOpenChange={vi.fn()} agents={agents} initialAgent="research-bot" signalUrl={SIGNAL} />);

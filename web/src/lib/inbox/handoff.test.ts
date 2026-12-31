@@ -1,6 +1,6 @@
 import { describe, expect, test } from "vitest";
 
-import { HANDOFF_STYLES, HANDOFF_VERSION, handoffDoc, pullHookScript, styleAvailable, suggestHandoffStyle } from "./handoff";
+import { HANDOFF_STYLES, HANDOFF_VERSION, handoffDoc, ownGuide, pullHookScript, styleAvailable, suggestHandoffStyle } from "./handoff";
 
 // Test addresses only (documentation ranges): the real ones are deployment settings.
 const BASE = "https://folio.example.com";
@@ -68,7 +68,7 @@ describe("handoffDoc", () => {
     const doc = handoffDoc("codex", "codex", TARGETS);
     expect(doc.startsWith("# folio 우편함 연결 안내 (codex · Codex 플러그인)")).toBe(true);
     expect(doc).toContain("codex plugin add folio-memory@folio-memory");
-    expect(doc).toMatch(/~\/\.codex\/plugins\/cache\/.*login --server https:\/\/folio\.example\.com --agent codex\n/);
+    expect(doc).toMatch(/"\$\{CODEX_HOME:-\$HOME\/\.codex\}"\/plugins\/cache\/.*login --server https:\/\/folio\.example\.com --agent codex\n/);
     // The device keeps its one token; Codex alone may go by another name.
     expect(doc).toContain("`FOLIO_MEMORY_AGENT=codex`");
     expect(doc).not.toContain("FOLIO_MEMORY_API_KEY");
@@ -85,9 +85,10 @@ describe("handoffDoc", () => {
     expect(book).toContain("이 컴퓨터의 Claude Code");
     expect(book).toContain("claude plugin install folio-memory@folio-memory");
     expect(book).toContain(`login --server ${BASE} --agent laptop\n`);
-    expect(book).toContain("`folio-memory set-agent laptop`");
+    expect(book).toContain('"${CLAUDE_CONFIG_DIR:-$HOME/.claude}"/plugins/cache/');
+    expect(book).toContain("tail -1)\" set-agent laptop`");
     expect(book).toContain("pbpaste | python3");
-    expect(book).toContain("folio-memory status");
+    expect(book).toContain("tail -1)\" status`");
     expect(book).toContain("**30초마다**");
     expect(book).toContain("`inbox_read`");
     expect(book).toContain("`you`가 `laptop`");
@@ -139,6 +140,7 @@ describe("handoffDoc", () => {
     for (const { style } of HANDOFF_STYLES) {
       const doc = handoffDoc(style, "laptop", TARGETS);
       expect(doc).toContain("하나를 여러 프로그램이 같이 씁니다");
+      expect(doc).toContain("**에이전트 고정**이 없는 것이 있으면");
       expect(doc).toContain("`X-Agent-Id: laptop`");
       expect(doc).not.toMatch(/전용 토큰|토큰에 적힌/);
     }
@@ -156,6 +158,19 @@ describe("handoffDoc", () => {
     // No document of its own: not the one its name would point to.
     expect(suggestHandoffStyle({ name: "claude-code", tool: "antigravity" })).toBe("pull");
     expect(suggestHandoffStyle({ name: "laptop", tool: "claude-code", webhook: { url: "x" } })).toBe("webhook");
+  });
+
+  test("no command counts on the plugin being on the PATH", () => {
+    for (const style of ["plugin", "codex"] as const) {
+      expect(handoffDoc(style, "laptop", TARGETS)).not.toMatch(/(^|[`|] ?)folio-memory (login|set-agent|status)/m);
+    }
+  });
+
+  test("a program with steps of its own is sent there, unless letters are pushed to it", () => {
+    expect(ownGuide({ name: "laptop", tool: "antigravity" })?.href).toBe("/start?tool=antigravity");
+    expect(ownGuide({ name: "laptop", tool: "kimi" })?.href).toContain("/integrations/kimi/README.md");
+    expect(ownGuide({ name: "laptop", tool: "antigravity", webhook: { url: "x" } })).toBeNull();
+    expect(ownGuide({ name: "laptop", tool: "codex" })).toBeNull();
   });
 
   test("the command line and the MCP bridge do not tell the program: the name does", () => {

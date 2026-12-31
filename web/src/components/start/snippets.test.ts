@@ -30,7 +30,7 @@ describe("install snippets", () => {
     expect(all).toContain(ORIGIN);
     expect(all).not.toMatch(/folio_[A-Za-z0-9]{43}/);
     // One token for every program, and a name for each.
-    expect(first.description).toContain("여러 프로그램이 같이 쓰니");
+    expect(first.description).toContain("'에이전트 고정'이 '안 함'인 토큰");
     expect(all).toMatch(/--agent <이름>|X-Agent-Id: <이름>|"X-Agent-Id": "<이름>"|FOLIO_AGENT=<이름>/);
   });
 
@@ -38,7 +38,8 @@ describe("install snippets", () => {
     const codes = codesOf("claude-code");
     expect(codes[0]).toBe("claude plugin marketplace add KMGeon/Folio\nclaude plugin install folio-memory@folio-memory");
     expect(codes[1]).toMatch(/\/bin\/folio-memory \| sort -V \| tail -1\)" login --server https:\/\/folio\.example\.com --agent <이름>$/);
-    expect(codes[2]).toBe("FOLIO_MEMORY_AGENT=<이름> claude");
+    expect(codes[1]).toContain('"${CLAUDE_CONFIG_DIR:-$HOME/.claude}"/plugins/cache/');
+    expect(codes[3]).toBe("FOLIO_MEMORY_AGENT=<이름> claude");
   });
 
   test("Codex installs folio-memory, logs in from its own cache and asks to trust the hooks", () => {
@@ -46,9 +47,16 @@ describe("install snippets", () => {
     expect(codes[0]).toBe("codex plugin marketplace add KMGeon/Folio\ncodex plugin add folio-memory@folio-memory");
     expect(codes[1]).toContain('"${CODEX_HOME:-$HOME/.codex}"/plugins/cache/');
     expect(codes[1]).toMatch(/login --server https:\/\/folio\.example\.com --agent <이름>$/);
-    expect(codes[2]).toBe("FOLIO_MEMORY_AGENT=<이름> codex");
-    expect(codes[3]).toBe("/hooks");
-    expect(codes[4]).toContain("우편함이 연결됐는지");
+    expect(codes[3]).toBe("FOLIO_MEMORY_AGENT=<이름> codex");
+    expect(codes[4]).toBe("/hooks");
+    expect(codes[5]).toContain("우편함이 연결됐는지");
+  });
+
+  test.each(["claude-code", "codex", "antigravity"] as const)("%s: a device already signed in sets only its name, by the same path as the login", (id) => {
+    const [, login, name] = codesOf(id);
+    expect(name).toBe(login.replace(/login .*$/, "set-agent <이름>"));
+    // Installed as a plugin, `folio-memory` alone is no command of the terminal.
+    for (const code of codesOf(id)) expect(code).not.toMatch(/^folio-memory /m);
   });
 
   test("Hermes uses the site root and the documented stdio server without putting the token in YAML", () => {

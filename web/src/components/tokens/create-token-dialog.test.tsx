@@ -82,7 +82,11 @@ describe("CreateTokenDialog", () => {
 
     // Not pinned: it says that every program brings its own name.
     expect(screen.getByText(`folio-memory login --server ${window.location.origin} --agent <이름>`)).toBeInTheDocument();
-    expect(screen.getByText("folio-memory set-agent <이름>")).toBeInTheDocument();
+    // A plugin's command is not on the PATH: those are sent to their own steps, in a new tab so the token stays.
+    const start = screen.getByRole("link", { name: "시작하기 열기" });
+    expect(start).toHaveAttribute("href", "/start");
+    expect(start).toHaveAttribute("target", "_blank");
+    expect(screen.getByText("명령줄 (pip으로 설치했을 때)")).toBeInTheDocument();
     expect(screen.getByText("X-Agent-Id: <이름>")).toBeInTheDocument();
 
     // Only the footer button closes the dialog once the token is shown.
@@ -114,7 +118,7 @@ describe("CreateTokenDialog", () => {
     await waitFor(() => expect(screen.queryByRole("alertdialog")).not.toBeInTheDocument());
   });
 
-  test("a pinned token says so and asks for no name", async () => {
+  test("a pinned token puts its name in every command: a device may have another one saved", async () => {
     api.createToken.mockResolvedValue({ id: "1", name: "노트북", agent: "laptop", token: RAW });
     setup();
     await userEvent.type(screen.getByLabelText(/이름/), "노트북");
@@ -122,8 +126,9 @@ describe("CreateTokenDialog", () => {
     await userEvent.click(screen.getByRole("button", { name: "만들기" }));
     await screen.findByText(RAW);
     expect(screen.getByText(/이름으로만 쓸 수 있습니다/)).toHaveTextContent("laptop");
-    expect(screen.getByText(`folio-memory login --server ${window.location.origin}`)).toBeInTheDocument();
-    expect(screen.queryByText(/set-agent|X-Agent-Id/)).not.toBeInTheDocument();
+    expect(screen.getByText(`folio-memory login --server ${window.location.origin} --agent laptop`)).toBeInTheDocument();
+    expect(screen.getByText("X-Agent-Id: laptop")).toBeInTheDocument();
+    expect(screen.queryByText(/<이름>/)).not.toBeInTheDocument();
   });
 
   test("two submits in the same tick create one token", async () => {
