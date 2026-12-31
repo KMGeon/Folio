@@ -85,6 +85,7 @@ uv run python scripts/dream_eval.py --times 3     # 드림이 나 프로필과 �
 uv run python scripts/flow_eval.py   # 지어낸 대화를 추출 → 드림 → 훅과 같은 검색까지 돌려 답에 필요한 값이 남는지 잰다 (대역 모델) → docs/PERFORMANCE.md
 uv run python scripts/worklog_eval.py             # 지어낸 하루의 대화로 한 일을 있었던 대로 정리하는지 실제 모델로 재기 (구독 CLI) → docs/PERFORMANCE.md
 uv run python scripts/worklog_eval.py --busy      # 대화 24개를 하루에 몰아넣은 상황 하나만 (출력 한도 WORK_TOKENS를 볼 때)
+uv run python scripts/worklog_eval.py --big       # 조각 70개를 하루로 합치는 답만 (WORK_DAY_SYSTEM을 고칠 때)
 ```
 
 - 이미지가 없으면: `docker build -t folio-memory-postgres:0.8.7-bigm docker/postgres`.

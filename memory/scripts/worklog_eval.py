@@ -3,6 +3,7 @@
     uv run python scripts/worklog_eval.py                   # 모든 상황을 한 번씩, 임시 Postgres 컨테이너, 노트 뽑기와 같은 모델
     uv run python scripts/worklog_eval.py --set tune        # 지시문을 고칠 때 보는 상황만
     uv run python scripts/worklog_eval.py --busy --times 3  # tune의 여섯 날(대화 24개)을 하루에 몰아넣은 상황 하나를 3번
+    uv run python scripts/worklog_eval.py --big --times 3   # 조각 70개를 하루로 합치는 답만 3번 (데이터베이스 없이)
     uv run python scripts/worklog_eval.py --json 결과.json  # 모델의 답과 저장된 하루·주까지 파일로
     uv run python scripts/worklog_eval.py --check           # 맞게 나온 것이 80%보다 적거나 지어낸 것이 상황 수의 10%를 넘으면 1로 끝난다
 
@@ -11,6 +12,7 @@
 
 사례는 scripts/worklog_eval_cases.json에 있다. 모두 지어낸 자료다. 상황 하나가 하루다. 같은 묶음의 상황은 적힌 차례대로 한 주의 월·화·수…가 되고,
 하루를 모두 만든 뒤 그 주를 한 번 만든다.
+대화가 60개를 넘는 하루(--big)는 scripts/worklog_eval_big.json의 지어낸 조각으로 잰다. 조각의 `work`가 같으면 한 줄이 되어야 한다.
 - `set`: tune은 지시문을 고칠 때 보는 상황, hold는 고친 지시문이 처음 보는 말에도 맞는지 보는 상황. 지시문은 tune만 보고 고친다.
 - `talks`: 그날의 대화들. `tool`, `repo`, `lines`([시:분, 말한 쪽(user·assistant·automation), 글]). 04:00 전의 시각은 그날 밤(다음 날 새벽)이다.
 - `want`: 그날의 한 일. 하나가 화면의 한 줄이다. `name`, `match`(한 일의 제목에서 찾을 정규식), `repo`,
@@ -27,6 +29,7 @@ import tempfile
 import time as timer
 from concurrent.futures import ThreadPoolExecutor
 from datetime import date, datetime, time, timedelta
+from itertools import combinations
 from pathlib import Path
 from typing import Any
 from zoneinfo import ZoneInfo
@@ -41,6 +44,7 @@ from folio_memory_server.providers.llm.prompting import WORK_TOKENS
 from folio_memory_server.worklog import clock, day, pieces, store, week
 
 CASES = Path(__file__).with_name("worklog_eval_cases.json")
+BIG = Path(__file__).with_name("worklog_eval_big.json")
 PROFILE = "personal"
 MODEL = config.Settings.model_fields["extract_model"].default
 MONDAY = date(2026, 12, 14)
@@ -229,6 +233,43 @@ def measure(app: container.App, llm: Any, cases: list[dict], times: int) -> tupl
     return runs, weeks
 
 
+def merged(pieces: list[dict], entries: list[dict]) -> dict[str, int]:
+    """합친 답을 조각의 짝으로 센다: 한 줄이 되어야 할 짝, 그 가운데 된 짝, 다른 일인데 합친 짝, 화면의 줄 수."""
+    work = {p["id"]: p["work"] for p in pieces}
+    rows: list[list[int]] = []
+    free = set(work)
+    for e in entries:  # 저장하는 코드처럼 조각은 처음 나온 줄의 것이다
+        if mine := sorted(free.intersection(e["piece_ids"])):
+            rows.append(mine)
+            free.difference_update(mine)
+    want = {x for x in combinations(sorted(work), 2) if work[x[0]] == work[x[1]]}
+    made = {x for row in rows for x in combinations(row, 2)}
+    return {"want": len(want), "right": len(want & made), "wrong": len(made - want), "rows": len(rows) + len(free)}
+
+
+def run_big(llm: Any, times: int) -> list[dict]:
+    pieces = json.loads(BIG.read_text("utf-8"))
+
+    def once(_: int) -> dict:
+        llm.mine.calls = calls = []
+        try:
+            llm.work_day(MONDAY.isoformat(), pieces)
+        except OutputTruncated:
+            pass  # 잘린 답도 얼마나 길었는지는 calls에 남는다
+        return calls[-1] | merged(pieces, calls[-1]["answer"]["entries"])
+
+    with ThreadPoolExecutor(PARALLEL) as ex:
+        return list(ex.map(once, range(times)))
+
+
+def report_big(runs: list[dict]) -> str:
+    return "\n".join(
+        f"{'✗' if r['cut'] or r['wrong'] or r['right'] < r['want'] else '✓'} 합친 짝 {r['right']}/{r['want']} · 잘못 합친 짝 {r['wrong']}"
+        f" · 줄 {r['rows']} · 출력 {r['out']:,}토큰{' (한도를 넘음)' if r['cut'] else ''} · {r['seconds']}초"
+        for r in runs
+    )
+
+
 def _total(runs: list[dict], key: str) -> int:
     return sum(len(r["judged"][key]) for r in runs if "judged" in r)
 
@@ -269,9 +310,17 @@ def main() -> int:
     which = ap.add_mutually_exclusive_group()
     which.add_argument("--set", choices=("tune", "hold"), help="이 묶음만")
     which.add_argument("--busy", action="store_true", help="tune의 모든 대화를 하루에 몰아넣은 상황 하나만")
+    which.add_argument("--big", action="store_true", help="조각 70개를 하루로 합치는 답만")
     ap.add_argument("--json", type=Path, help="상황마다의 결과와 모델의 답을 이 파일로")
     ap.add_argument("--check", action="store_true", help="기준에 못 미치면 1로 끝난다")
     a = ap.parse_args()
+    if a.big:
+        with tempfile.TemporaryDirectory() as cwd:
+            big = run_big(LikeServer(MODEL, cwd), a.times)
+        print(report_big(big))
+        if a.json:
+            a.json.write_text(json.dumps(big, ensure_ascii=False, indent=1), "utf-8")
+        return int(a.check and any(r["cut"] or r["wrong"] or r["right"] < r["want"] * FOUND for r in big))
     cases = load_cases()
     if wrong := problems(cases):
         print("\n".join(wrong), file=sys.stderr)
