@@ -748,6 +748,12 @@ export interface components {
              * @enum {string}
              */
             receives: "webhook" | "pull" | "search" | "unknown";
+            /**
+             * Registered
+             * @description In the agent table, switched off or not: it can be retired and restored. False for a name that is left only in letters. Defaults to true: a card is an agent unless it says otherwise
+             * @default true
+             */
+            registered?: boolean;
             /** Reply Speed */
             reply_speed: string;
             /**
