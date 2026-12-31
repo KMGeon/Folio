@@ -19,6 +19,7 @@ from sqlalchemy import func
 from folio_memory.redaction import redact
 from folio_server.agents.names import ME, checked_name
 from folio_server.agents.service import Agents
+from folio_server.agents.tools import LOOKS_AT_QUESTIONS, LOOKS_WHEN_ASKED
 from folio_server.auth.deps import account_owner, memory_agent, signal_principal
 from folio_server.auth.principal import Principal
 from folio_server.auth.rbac import permits
@@ -278,6 +279,15 @@ def receive_style(name: str, hooks: dict[str, Webhook], profiles: dict[str, Prof
     return "unknown"
 
 
+def reply_speed(style: str, tool: str | None) -> str:
+    """How soon a letter is seen. An agent that fetches its letters is as quick as the program it runs in."""
+    if style == "pull" and tool in LOOKS_AT_QUESTIONS:
+        return "다음 질문 때 (쉬는 동안에는 보지 못함)"
+    if style == "pull" and tool in LOOKS_WHEN_ASKED:
+        return "우편함을 열어 볼 때 (새 편지를 알려 주지 않음)"
+    return REPLY_SPEED[style]
+
+
 def role_of(name: str, profiles: dict[str, Profile]) -> str:
     said = profiles.get(name)
     if said is not None and said.role:
@@ -301,7 +311,7 @@ async def _directory(store: InboxStore, account_id: str) -> list[dict]:
             "name": a.name,
             "role": role_of(a.name, profiles),
             "receives": style,
-            "reply_speed": REPLY_SPEED[style],
+            "reply_speed": reply_speed(style, a.tool),
             "last_seen": a.last_seen_at,
         }
 
@@ -430,7 +440,7 @@ async def web_agents(request: Request, response: Response, p: Principal = Depend
             "is_me": name == ME,
             "role": role_of(name, profiles),
             "receives": style,
-            "reply_speed": REPLY_SPEED[style],
+            "reply_speed": reply_speed(style, agent.tool if agent else None),
             "token_count": agent.token_count if agent else 0,
             "last_used_at": agent.last_used_at if agent else None,
             "unread": unread.get(name, 0),
