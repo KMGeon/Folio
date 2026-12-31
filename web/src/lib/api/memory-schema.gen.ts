@@ -677,6 +677,7 @@ export interface components {
             llm: components["schemas"]["LlmOut"] | null;
             /** Providers */
             providers: components["schemas"]["ProviderOut"][];
+            rerank: components["schemas"]["RerankOut"] | null;
             switching: components["schemas"]["SwitchOut"] | null;
         };
         /** BriefIn */
@@ -859,6 +860,8 @@ export interface components {
             /** Llm */
             llm: boolean;
             preset: components["schemas"]["PresetOut"] | null;
+            /** Rerank */
+            rerank: boolean;
         };
         /** RecallIn */
         RecallIn: {
@@ -936,6 +939,19 @@ export interface components {
             top_k?: number;
             /** Type */
             type?: string | null;
+        };
+        /**
+         * RerankOut
+         * @description 찾은 기억의 순위를 다시 매기는 모델. 할 수 있는 회사의 키가 있으면 저절로 켜진다.
+         */
+        RerankOut: {
+            /** Model */
+            model: string;
+            /**
+             * Provider
+             * @enum {string}
+             */
+            provider: "openai" | "anthropic" | "gemini" | "voyage";
         };
         /**
          * SetupIn

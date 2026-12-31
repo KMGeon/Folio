@@ -6,6 +6,8 @@ import type { ReactNode } from "react";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { cn } from "@/lib/utils";
 
+import { useWidth } from "./use-width";
+
 export type TableColumn<T> = {
   key: string;
   header: ReactNode;
@@ -20,7 +22,8 @@ const FLEX_MIN = 120;
 
 /**
  * Every table of the app: a 36px head, one 40px line a row, text cut short instead of wrapped.
- * When the columns do not fit it scrolls sideways inside itself, so the page never does.
+ * When the columns do not fit it scrolls sideways inside itself, so the page never does. With
+ * `renderNarrow` it turns into a list there instead, so a button at the end of a row stays in sight.
  *
  * On its own it is a card. `isBare`: inside a card already (`Section`), so no frame and no band.
  */
@@ -31,6 +34,7 @@ export function DataTable<T>({
   rowKey,
   onRowClick,
   isBare = false,
+  renderNarrow,
 }: {
   label: string;
   rows: readonly T[];
@@ -39,11 +43,27 @@ export function DataTable<T>({
   /** The pointer's way in. The keyboard's is a real link or button inside the row, so the row takes no focus. */
   onRowClick?: (row: T) => void;
   isBare?: boolean;
+  /** One row of the list that takes the table's place where the columns do not fit. */
+  renderNarrow?: (row: T) => ReactNode;
 }) {
+  const [frame, width] = useWidth<HTMLDivElement>();
   const minWidth = columns.reduce((n, c) => n + (c.width ?? c.minWidth ?? FLEX_MIN), 0);
   const cell = cn("overflow-hidden px-4 text-ellipsis", isBare && "first:pl-0 last:pr-0");
+  if (renderNarrow && width > 0 && width < minWidth) {
+    return (
+      <div ref={frame} className={cn("min-w-0", !isBare && "rounded-lg border border-line bg-surface px-4")}>
+        <ul aria-label={label} className={cn("divide-y divide-line", isBare && "border-t border-line")}>
+          {rows.map((row) => (
+            <li key={rowKey(row)} className="py-2.5">
+              {renderNarrow(row)}
+            </li>
+          ))}
+        </ul>
+      </div>
+    );
+  }
   return (
-    <div className={cn("relative max-w-full min-w-0", !isBare && "overflow-hidden rounded-lg border border-line bg-surface")}>
+    <div ref={frame} className={cn("relative max-w-full min-w-0", !isBare && "overflow-hidden rounded-lg border border-line bg-surface")}>
       <Table aria-label={label} className="table-fixed" style={{ minWidth }}>
         <colgroup>
           {columns.map((c) => (
