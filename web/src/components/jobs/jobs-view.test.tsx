@@ -2,37 +2,31 @@ import { render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterAll, beforeAll, beforeEach, describe, expect, test, vi } from "vitest";
 
-import type { JobHost, JobMark, JobRun, JobsOverview, JobTimeline, JobTimelineSpan, ScheduledJob } from "@/lib/api/types";
+import type { JobHost, JobRun, JobsOverview, ScheduledJob } from "@/lib/api/types";
 
 type QueryState<T> = { isPending: boolean; isError: boolean; error: unknown; data: T | undefined; refetch: () => void };
-type TimelineState = QueryState<JobTimeline> & { isPlaceholderData: boolean };
 
 const state = vi.hoisted(() => ({
   jobs: {} as QueryState<JobsOverview>,
-  /** What the timeline query answers for the span it is asked for. */
-  timeline: (() => ({})) as unknown as (span: JobTimelineSpan) => TimelineState,
+  server: {} as QueryState<{ version: string }>,
+  memory: {} as QueryState<{ ok: boolean }>,
 }));
 
-vi.mock("@/lib/api/jobs", () => ({
-  useJobs: () => state.jobs,
-  useJobTimeline: (span: JobTimelineSpan) => state.timeline(span),
-  jobsQueryKey: ["jobs"],
-}));
+vi.mock("@/lib/api/jobs", () => ({ useJobs: () => state.jobs }));
+vi.mock("@/lib/api/health", () => ({ useServerHealth: () => state.server, useMemoryHealth: () => state.memory }));
 
 import { JobsView } from "./jobs-view";
 
-function run(id: string, job: string, started: string, extra: Partial<JobRun> = {}): JobRun {
-  return {
-    id, job, status: "ok", overdue: false, scheduled_for: started, started_at: started, finished_at: started,
-    duration_seconds: 42, host: "server1", attempts: 1, exit_code: 0, summary: null, error: null, ...extra,
-  };
-}
+const RUN: JobRun = {
+  id: "r1", job: "j", status: "ok", overdue: false, scheduled_for: null, started_at: "2026-11-19T09:00:00Z", finished_at: null,
+  duration_seconds: 42, host: "server1", attempts: 1, exit_code: 0, summary: "deleted=188 rewritten=93", error: null,
+};
 
 function job(key: string, name: string, extra: Partial<ScheduledJob> = {}): ScheduledJob {
   return {
     key, name, host: "server1", host_name: "서버 1", schedule: "매일 12:00, 18:00", state: "ok",
     state_since: "2026-11-19T00:00:00Z", detail: null, running: false, next_run_at: "2026-11-20T03:00:00Z",
-    last_ok_at: null, runs: [], ...extra,
+    last_ok_at: null, runs: [RUN], ...extra,
   };
 }
 
@@ -48,66 +42,20 @@ const overview: JobsOverview = {
   judged_at: "2026-11-19T09:59:30Z",
   judging: "ok",
   alerts: { enabled: true, unsent: 0 },
-  hosts: [host("server1", "서버 1"), host("mac1", "맥 1", { last_seen_at: null })],
+  hosts: [host("server1", "서버 1"), host("mac1", "맥 1")],
   jobs: [
-    job("disk-check", "디스크 점검", {
-      runs: [run("c1", "disk-check", "2026-11-19T09:00:00Z", { summary: "deleted=188 rewritten=93" })],
-    }),
-    job("folio-backup", "DB 백업", {
-      state: "missed",
-      detail: "11-19 18:15에 돌아야 했는데 시작했다는 소식이 없습니다.",
-      runs: [
-        run("b2", "folio-backup", "2026-11-19T09:15:00Z", { status: "missed", duration_seconds: null, host: null }),
-        run("b1", "folio-backup", "2026-11-19T03:15:00Z", { status: "failed", error: "disk full", exit_code: 1 }),
-      ],
-    }),
-    job("dream-weekly", "드림 주간 분석", { host: "api", host_name: "folio 서버" }),
+    job("disk-check", "디스크 점검"),
+    job("folio-backup", "DB 백업", { host: "mac1", host_name: "맥 1" }),
+    job("daily", "하루 정리", { host: "api", host_name: "folio 서버", schedule: "매일 04:30" }),
   ],
 };
 
-function loaded(data: JobsOverview | undefined, extra: Partial<QueryState<JobsOverview>> = {}) {
-  state.jobs = { isPending: false, isError: false, error: null, data, refetch: vi.fn(), ...extra };
+function answer<T>(data: T | undefined, extra: Partial<QueryState<T>> = {}): QueryState<T> {
+  return { isPending: false, isError: false, error: null, data, refetch: vi.fn(), ...extra };
 }
-
-const mark = (at: string, status: JobMark["status"]): JobMark => ({ at, status, scheduled: true, run: null });
-
-/** The last day: the backup failed once, missed once and went well twice; one slot is ahead. */
-const day: JobTimeline = {
-  span: "day",
-  from: "2026-11-18T10:00:00Z",
-  until: "2026-11-19T16:00:00Z",
-  now: "2026-11-19T10:00:00Z",
-  jobs: [
-    {
-      key: "folio-backup",
-      before: "ok",
-      marks: [
-        mark("2026-11-18T15:15:00Z", "ok"),
-        mark("2026-11-18T21:15:00Z", "ok"),
-        mark("2026-11-19T03:15:00Z", "failed"),
-        mark("2026-11-19T09:15:00Z", "missed"),
-        mark("2026-11-19T15:15:00Z", "upcoming"),
-      ],
-    },
-    { key: "disk-check", before: null, marks: [mark("2026-11-19T09:00:00Z", "ok")] },
-  ],
-};
-const week: JobTimeline = { ...day, span: "week", from: "2026-11-12T10:00:00Z", until: "2026-11-20T10:00:00Z", jobs: [] };
-
-function pictured(extra: Partial<TimelineState> = {}) {
-  state.timeline = (span) => ({
-    isPending: false, isError: false, error: null, data: span === "day" ? day : week, refetch: vi.fn(),
-    isPlaceholderData: false, ...extra,
-  });
-}
+const down = { isError: true, error: new Error("down") };
 
 beforeAll(() => {
-  // jsdom has no ResizeObserver; the picture measures its own width with one.
-  globalThis.ResizeObserver ??= class {
-    observe() {}
-    unobserve() {}
-    disconnect() {}
-  };
   // "17시간 뒤", "방금": such words follow the reader's clock. Only the clock is faked, so clicks still run.
   vi.useFakeTimers({ now: Date.parse(overview.checked_at), toFake: ["Date"] });
 });
@@ -117,173 +65,140 @@ afterAll(() => {
 });
 
 beforeEach(() => {
-  loaded(overview);
-  pictured();
+  state.jobs = answer(overview);
+  state.server = answer({ version: "1.2.3" });
+  state.memory = answer({ ok: true });
 });
 
-const tile = (name: string) => screen.getByRole("group", { name });
+const card = (name: string) => within(screen.getByRole("region", { name }));
+const row = (section: string, name: string) => card(section).getByText(name).closest("li") as HTMLElement;
 
-describe("JobsView", () => {
-  test("draws every job with its state and calls out the ones that need a look", () => {
+describe("the scheduler", () => {
+  test("lists every job: how it stands, when and where it runs, and when it is next", () => {
     render(<JobsView />);
-    const board = screen.getByRole("region", { name: "실행 흐름" });
-    expect(within(board).getByRole("button", { name: "디스크 점검" })).toBeInTheDocument();
-    expect(within(board).getByText("정상")).toBeInTheDocument();
-    expect(within(board).getAllByText("놓침")).toHaveLength(2); // the job's state, and the legend
-    expect(within(board).queryByText("꺼짐")).not.toBeInTheDocument();
-    expect(within(board).getByText("기록 없음")).toBeInTheDocument();
-    expect(within(board).getByRole("region", { name: "folio 서버에서 도는 작업" })).toBeInTheDocument();
-    expect(within(board).getAllByTestId("job-mark")).toHaveLength(6);
-    const alert = screen.getByRole("alert");
-    expect(alert).toHaveTextContent("살펴볼 것이 1개 있습니다");
-    expect(alert).toHaveTextContent("DB 백업: 돌아야 할 시각이 지났는데 소식이 없습니다");
+    expect(card("스케줄러").getAllByRole("listitem")).toHaveLength(3);
+    expect(row("스케줄러", "디스크 점검")).toHaveTextContent("정상");
+    expect(row("스케줄러", "디스크 점검")).toHaveTextContent("매일 12:00, 18:00 · 서버 1");
+    expect(row("스케줄러", "디스크 점검")).toHaveTextContent("다음 실행 17시간 뒤");
+    expect(row("스케줄러", "하루 정리")).toHaveTextContent("매일 04:30 · folio 서버");
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
   });
 
-  test("the tiles answer: is anything wrong, how did it go, what is next, is anyone looking", () => {
+  test("keeps no record of past runs on the screen", () => {
     render(<JobsView />);
-    expect(tile("지금 상태")).toHaveTextContent("살펴볼 것 1개");
-    expect(tile("지금 상태")).toHaveTextContent("작업 3개 · 컴퓨터 2대 중 1대 연락됨");
-    // Three of the five slots behind us went well.
-    expect(tile("지난 24시간 성공률")).toHaveTextContent("60%");
-    expect(tile("지난 24시간 성공률")).toHaveTextContent("성공 3 · 실패 1 · 놓침 1");
-    expect(tile("다음 실행")).toHaveTextContent("17시간 뒤");
-    expect(tile("다음 실행")).toHaveTextContent("디스크 점검 · 내일 12:00");
-    expect(tile("마지막 확인")).toHaveTextContent("방금");
-    expect(tile("마지막 확인")).toHaveTextContent("서버가 1분마다 살펴봅니다");
+    expect(screen.queryByRole("table")).not.toBeInTheDocument();
+    expect(screen.queryByText(/deleted=188/)).not.toBeInTheDocument();
   });
 
-  test("the success rate is never rounded up to a number it did not reach", () => {
-    const lane = { key: "folio-backup", before: null, marks: [mark("2026-11-18T15:15:00Z", "ok"), mark("2026-11-18T21:15:00Z", "ok"), mark("2026-11-19T03:15:00Z", "missed")] };
-    pictured({ data: { ...day, jobs: [lane] } });
-    render(<JobsView />);
-    expect(tile("지난 24시간 성공률")).toHaveTextContent("66%");
-  });
-
-  test("the span picks what the picture and the success rate cover", async () => {
-    const asked: JobTimelineSpan[] = [];
-    const answer = state.timeline;
-    state.timeline = (span) => {
-      asked.push(span);
-      return answer(span);
-    };
-    render(<JobsView />);
-    expect(screen.getByRole("radio", { name: "24시간" })).toBeChecked();
-    expect(asked.at(-1)).toBe("day");
-    await userEvent.click(screen.getByRole("radio", { name: "7일" }));
-    expect(asked.at(-1)).toBe("week");
-    // Nothing ran in this week's answer: no rate is claimed.
-    expect(tile("지난 7일 성공률")).toHaveTextContent("-");
-    expect(tile("지난 7일 성공률")).toHaveTextContent("아직 기록된 실행이 없습니다");
-    expect(screen.queryByTestId("job-mark")).not.toBeInTheDocument();
-  });
-
-  test("while the other span loads, the picture on screen stays, dimmed", () => {
-    pictured({ isPlaceholderData: true });
-    render(<JobsView />);
-    const lanes = screen.getByRole("region", { name: "서버 1에서 도는 작업" }).parentElement as HTMLElement;
-    expect(lanes).toHaveClass("opacity-50");
-    expect(screen.getAllByTestId("job-mark")).toHaveLength(6);
-  });
-
-  test("when the picture cannot be read, every job is still listed and a retry is offered", async () => {
-    const refetch = vi.fn();
-    pictured({ data: undefined, isError: true, error: new Error("down"), refetch });
-    render(<JobsView />);
-    expect(screen.getByRole("button", { name: "DB 백업" })).toBeInTheDocument();
-    expect(screen.queryByTestId("job-mark")).not.toBeInTheDocument();
-    expect(tile("지난 24시간 성공률")).toHaveTextContent("-");
-    // Not "nothing ran": nobody knows yet.
-    expect(tile("지난 24시간 성공률")).toHaveTextContent("실행 흐름을 아직 받지 못했습니다");
-    expect(screen.getByText("실행 흐름을 불러오지 못했습니다")).toBeInTheDocument();
-    expect(screen.queryByText("마지막으로 성공한 자료를 보여 주고 있습니다")).not.toBeInTheDocument();
-    await userEvent.click(screen.getByRole("button", { name: "다시 시도" }));
-    expect(refetch).toHaveBeenCalled();
-    // The tile names the span that was asked for, not the one it last had an answer for.
-    await userEvent.click(screen.getByRole("radio", { name: "7일" }));
-    expect(tile("지난 7일 성공률")).toHaveTextContent("실행 흐름을 아직 받지 못했습니다");
-  });
-
-  test("when a refresh of the picture fails, the last one stays and is said to be old", async () => {
-    const refetch = vi.fn();
-    loaded({ ...overview, jobs: [overview.jobs[0]] }); // nothing else to call out
-    pictured({ isError: true, error: new Error("down"), refetch });
-    render(<JobsView />);
-    expect(screen.getAllByTestId("job-mark")).toHaveLength(1);
-    expect(screen.getByRole("alert")).toHaveTextContent("마지막으로 성공한 자료를 보여 주고 있습니다");
-    await userEvent.click(screen.getByRole("button", { name: "다시 시도" }));
-    expect(refetch).toHaveBeenCalled();
-  });
-
-  test("recent runs show summaries, failures, and the slots nobody showed up for", () => {
-    render(<JobsView />);
-    const runs = screen.getByRole("table", { name: "최근 실행 목록" });
-    expect(within(runs).getByText("deleted=188 rewritten=93")).toBeInTheDocument();
-    expect(within(runs).getByText("disk full")).toBeInTheDocument();
-    expect(within(runs).getByText("예정 시각이 지나도록 시작했다는 소식이 없었습니다")).toBeInTheDocument();
-    expect(within(runs).getAllByText("42초")).toHaveLength(2);
-  });
-
-  test("picking a job shows only its runs until 전체 보기", async () => {
-    render(<JobsView />);
-    await userEvent.click(screen.getByRole("button", { name: "DB 백업" }));
-    expect(screen.getByRole("heading", { name: "최근 실행 · DB 백업" })).toBeInTheDocument();
-    const runs = screen.getByRole("table", { name: "최근 실행 목록" });
-    expect(within(runs).queryByText("deleted=188 rewritten=93")).not.toBeInTheDocument();
-    await userEvent.click(screen.getByRole("button", { name: "전체 보기" }));
-    expect(screen.getByRole("heading", { name: "최근 실행" })).toBeInTheDocument();
-  });
-
-  test("machines show whether they are connected and what has to be done on them", () => {
-    loaded({
+  test("a job that went wrong says why, since no list of runs does", () => {
+    const [first, ...rest] = overview.jobs;
+    state.jobs = answer({
       ...overview,
-      hosts: [host("server1", "서버 1", { drift: true }), host("mac1", "맥 1", { state: "lost" })],
+      jobs: [
+        { ...first, state: "failed", detail: "11-19 18:00에 시작한 실행이 실패했습니다.\ndisk full" },
+        { ...rest[0], state: "missed" },
+        rest[1],
+      ],
     });
     render(<JobsView />);
-    const board = screen.getByRole("region", { name: "실행 흐름" });
-    expect(within(board).getByText(/^연락됨/)).toBeInTheDocument();
-    expect(within(board).getByText("연락 끊김")).toBeInTheDocument();
-    expect(screen.getByRole("alert")).toHaveTextContent("맥 1: 연락이 끊겼습니다");
-    expect(screen.getByText("컴퓨터에서 할 일이 있습니다")).toBeInTheDocument();
-    expect(screen.getByText(/서버 1: 설치된 예약이 작업표와 다릅니다/)).toBeInTheDocument();
-    expect(tile("지금 상태")).toHaveTextContent("살펴볼 것 2개");
+    expect(row("스케줄러", "디스크 점검")).toHaveTextContent("실패");
+    expect(row("스케줄러", "디스크 점검")).toHaveTextContent("disk full");
+    expect(row("스케줄러", "DB 백업")).toHaveTextContent("돌아야 할 시각이 지났는데 소식이 없습니다");
   });
 
-  test("a machine that never connected is not a problem", () => {
-    loaded({ ...overview, jobs: [overview.jobs[0]] });
+  test("a job on a machine that is cut off is not called fine", () => {
+    state.jobs = answer({ ...overview, hosts: [overview.hosts[0], host("mac1", "맥 1", { state: "lost" })] });
     render(<JobsView />);
-    expect(screen.getByText("연결 전")).toBeInTheDocument();
-    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
-    expect(tile("지금 상태")).toHaveTextContent("모두 정상");
+    expect(row("스케줄러", "DB 백업")).toHaveTextContent("모름");
+    expect(row("스케줄러", "DB 백업")).not.toHaveTextContent("정상");
+    expect(row("스케줄러", "디스크 점검")).toHaveTextContent("정상");
   });
 
-  test("says so when the server has stopped looking at the jobs", () => {
-    loaded({ ...overview, jobs: [overview.jobs[0]], judging: "stale" });
+  test("says when the server last looked, and says so loudly when it has stopped looking", () => {
+    const { unmount } = render(<JobsView />);
+    expect(screen.getByText(/마지막 확인 방금/)).toBeInTheDocument();
+    unmount();
+    state.jobs = answer({ ...overview, judging: "stale" });
     render(<JobsView />);
     expect(screen.getByRole("alert")).toHaveTextContent("서버가 작업을 살펴보고 있지 않습니다");
   });
 
+  test("a server that just started is not called stale", () => {
+    state.jobs = answer({ ...overview, judged_at: null, judging: "starting" });
+    render(<JobsView />);
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+    expect(screen.getByText(/서버가 방금 시작했습니다/)).toBeInTheDocument();
+  });
+
   test("says so when alert mail is off, or when some could not be sent", () => {
-    loaded({ ...overview, alerts: { enabled: false, unsent: 2 } });
+    state.jobs = answer({ ...overview, alerts: { enabled: false, unsent: 2 } });
     const { unmount } = render(<JobsView />);
     expect(screen.getByText("알림 메일이 꺼져 있습니다")).toBeInTheDocument();
     unmount();
-    loaded({ ...overview, alerts: { enabled: true, unsent: 2 } });
+    state.jobs = answer({ ...overview, alerts: { enabled: true, unsent: 2 } });
     render(<JobsView />);
     expect(screen.getByText("아직 보내지 못한 알림 메일이 2통 있습니다")).toBeInTheDocument();
   });
+});
 
-  test("a server that just started is not called stale", () => {
-    loaded({ ...overview, judged_at: null, judging: "starting", jobs: [overview.jobs[0]] });
+describe("the servers", () => {
+  test("lists folio itself, the memory engine and every machine", () => {
     render(<JobsView />);
-    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
-    expect(screen.getByText("서버가 방금 시작했습니다")).toBeInTheDocument();
+    expect(card("서버").getAllByRole("listitem")).toHaveLength(4);
+    expect(row("서버", "folio 서버")).toHaveTextContent("정상");
+    expect(row("서버", "folio 서버")).toHaveTextContent("버전 1.2.3");
+    expect(row("서버", "기억 엔진")).toHaveTextContent("정상");
+    expect(row("서버", "맥 1")).toHaveTextContent("연락됨");
+    expect(row("서버", "맥 1")).toHaveTextContent("예약 작업 1개");
+    expect(row("서버", "맥 1")).toHaveTextContent("마지막 연락 2분 전");
   });
 
-  test("an error with nothing loaded offers a retry", async () => {
-    const refetch = vi.fn();
-    loaded(undefined, { isError: true, error: new Error("down"), refetch });
+  test("a machine says when it is cut off, not connected yet, or has something to be done on it", () => {
+    state.jobs = answer({
+      ...overview,
+      hosts: [
+        host("server1", "서버 1", { drift: true }),
+        host("mac1", "맥 1", { state: "lost", last_seen_at: "2026-11-19T07:00:00Z" }),
+        host("mac2", "맥 2", { last_seen_at: null }),
+      ],
+    });
     render(<JobsView />);
+    expect(row("서버", "서버 1")).toHaveTextContent("설치된 예약이 작업표와 다릅니다");
+    expect(row("서버", "맥 1")).toHaveTextContent("연락 끊김");
+    expect(row("서버", "맥 1")).toHaveTextContent("마지막 연락 3시간 전");
+    expect(row("서버", "맥 2")).toHaveTextContent("연결 전");
+    expect(row("서버", "맥 2")).not.toHaveTextContent("마지막 연락");
+  });
+
+  test("the memory engine is down", () => {
+    state.memory = answer<{ ok: boolean }>(undefined, down);
+    render(<JobsView />);
+    expect(row("서버", "folio 서버")).toHaveTextContent("정상");
+    expect(row("서버", "기억 엔진")).toHaveTextContent("답 없음");
+  });
+
+  test("folio itself is down: the memory engine behind it is unknown, not broken", () => {
+    state.server = answer<{ version: string }>(undefined, down);
+    state.memory = answer<{ ok: boolean }>(undefined, down);
+    render(<JobsView />);
+    expect(row("서버", "folio 서버")).toHaveTextContent("답 없음");
+    expect(row("서버", "기억 엔진")).toHaveTextContent("모름");
+  });
+
+  test("the servers are still checked when the jobs cannot be read", async () => {
+    const refetch = vi.fn();
+    state.jobs = answer<JobsOverview>(undefined, { ...down, refetch });
+    render(<JobsView />);
+    expect(row("서버", "folio 서버")).toHaveTextContent("정상");
+    expect(screen.queryByRole("region", { name: "스케줄러" })).not.toBeInTheDocument();
     await userEvent.click(screen.getByRole("button", { name: "다시 시도" }));
     expect(refetch).toHaveBeenCalled();
+  });
+
+  test("when a refresh fails, the last answer stays and is said to be old", () => {
+    state.jobs = answer(overview, down);
+    render(<JobsView />);
+    expect(card("스케줄러").getAllByRole("listitem")).toHaveLength(3);
+    expect(screen.getByRole("alert")).toHaveTextContent("마지막으로 성공한 자료를 보여 주고 있습니다");
   });
 });
