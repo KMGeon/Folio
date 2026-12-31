@@ -342,6 +342,30 @@ async def test_a_card_says_whether_its_name_is_an_agent(client, make, web, owner
     )
 
 
+async def test_the_tailnet_signal_follows_the_switch(client, web, sql, owner):
+    client.app.state.tailnet_signal = {"100.64.0.1": (owner, "home-server"), "100.64.0.2": (owner, "laptop")}
+    home, other = {"X-Folio-Tailnet-Src": "100.64.0.1"}, {"X-Folio-Tailnet-Src": "100.64.0.2"}
+    assert (await client.get("/mcp/inbox/signal", headers=home)).status_code == 200
+    assert table(sql) == []  # looking is not joining
+    await client.post(CARDS, json={"name": "home-server"}, headers=web)
+    await client.post(f"{CARDS}/home-server/retire", headers=web)
+    r = await client.get("/mcp/inbox/signal", headers=home)
+    assert r.status_code == 403
+    assert r.json()["detail"] == "'home-server'은(는) 꺼 둔 에이전트입니다. folio 웹의 우편함에서 다시 켤 수 있습니다"
+    assert (await client.get("/mcp/inbox/signal", headers=other)).status_code == 200
+    await client.post(f"{CARDS}/home-server/restore", headers=web)
+    assert (await client.get("/mcp/inbox/signal", headers=home)).status_code == 200
+    await client.app.state.agents.drain()
+    assert sql.execute("select last_seen_at from app.agents").fetchall() == [(None,)]
+
+
+async def test_a_name_the_signal_looked_up_is_still_added_when_it_connects(client, sql, owner, free):
+    client.app.state.tailnet_signal = {"100.64.0.1": (owner, "laptop")}
+    assert (await client.get("/mcp/inbox/signal", headers={"X-Folio-Tailnet-Src": "100.64.0.1"})).status_code == 200
+    assert (await client.get(BOOK, headers=as_agent(free, "laptop"))).status_code == 200
+    assert table(sql) == ["laptop"]
+
+
 async def test_switching_an_unknown_name_is_404(client, web, sql):
     for action in ("retire", "restore"):
         for name in ("laptop", "team/laptop", "lap%00top"):

@@ -1,5 +1,7 @@
 """Who is calling: FastAPI dependencies for tokens, browser sessions and the Tailscale signal."""
 
+from collections.abc import Iterator
+from contextlib import contextmanager
 from dataclasses import replace
 from urllib.parse import urlsplit
 
@@ -23,6 +25,18 @@ def _http_error(e: AuthError) -> HTTPException:
     return HTTPException(status_code=e.status, detail=e.detail, headers=e.headers or None)
 
 
+@contextmanager
+def _agent_errors() -> Iterator[None]:
+    try:
+        yield
+    except AgentRefused as e:
+        raise HTTPException(status_code=e.status, detail=e.detail) from None
+    except StoreUnavailable:
+        raise HTTPException(
+            status_code=503, detail="인증 서버에 연결할 수 없습니다", headers={"Retry-After": RETRY_AFTER_SECONDS}
+        ) from None
+
+
 # Set by caddy's Tailscale-only site to the real peer IP, and stripped by the public site, so a
 # request that still carries it reached folio over the tailnet, not the public internet.
 _TAILNET_SRC_HEADER = "x-folio-tailnet-src"
@@ -43,7 +57,7 @@ def parse_tailnet_signal_map(raw: str) -> dict[str, tuple[str, str]]:
     return out
 
 
-def signal_principal(request: Request) -> Principal:
+async def signal_principal(request: Request) -> Principal:
     """A named agent trusted by its Tailscale source IP, for the read-only inbox signal only.
     No token is needed, and the agent gets only the unread count and the newest letter's id,
     sender and time — never bodies, sending or marking read, which still require a token."""
@@ -53,6 +67,9 @@ def signal_principal(request: Request) -> Principal:
     if entry is None:
         raise HTTPException(status_code=403, detail="등록된 Tailscale 기기에서만 쓸 수 있는 주소입니다")
     account_id, agent = entry
+    agents: Agents = request.app.state.agents
+    with _agent_errors():
+        await agents.refuse_retired(account_id, agent)
     return Principal(
         account_id=account_id,
         handle="tailnet",
@@ -125,14 +142,8 @@ async def memory_agent(request: Request, p: Principal = Depends(agent_principal)
         raise HTTPException(status_code=403, detail="이 토큰에는 기억 권한이 없습니다")
     agents: Agents = request.app.state.agents
     says, tool = request.headers.getlist(AGENT_HEADER), request.headers.get(TOOL_HEADER)
-    try:
+    with _agent_errors():
         name = await agents.resolve(p.account_id, p.token_id, p.agent, says, tool)
-    except AgentRefused as e:
-        raise HTTPException(status_code=e.status, detail=e.detail) from None
-    except StoreUnavailable:
-        raise HTTPException(
-            status_code=503, detail="인증 서버에 연결할 수 없습니다", headers={"Retry-After": RETRY_AFTER_SECONDS}
-        ) from None
     return replace(p, agent=name)
 
 

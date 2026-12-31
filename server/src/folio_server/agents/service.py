@@ -91,8 +91,13 @@ class Agents:
         self._maybe_touch(account_id, name, token_id, tool if is_shaped(tool) else None)
         return name
 
-    async def _retired(self, account_id: str, name: str, limited: bool) -> bool:
-        """Whether the agent is switched off. A name not in the table is added."""
+    async def refuse_retired(self, account_id: str, name: str) -> None:
+        """For a caller known by something other than a token: nothing is added or marked as seen."""
+        if await self._retired(account_id, name, add=False):
+            raise AgentRefused(403, retired_text(name))
+
+    async def _retired(self, account_id: str, name: str, *, limited: bool = True, add: bool = True) -> bool:
+        """Whether the agent is switched off. A name not in the table is added, unless `add` is off."""
         key, now = (account_id, name), self._clock()
         known = self._known.get(key)
         if known and now - known[1] < KNOWN_TTL:
@@ -101,6 +106,8 @@ class Agents:
         async with self._db.tx() as s:
             found = await repo.find(s, account_id, name)
             if found is None:
+                if not add:
+                    return False
                 await self._add(s, account_id, name, limited)
                 found = await repo.find(s, account_id, name)
         retired = found is not None and found.retired
