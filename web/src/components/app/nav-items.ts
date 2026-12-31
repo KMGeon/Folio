@@ -11,7 +11,7 @@ export type NavItem = { href: string; label: string; icon: PixelIconName; adminO
 /** A run of rows in an area's panel, under a small heading when the area has more than one. */
 export type NavGroup = { title?: string; items: NavItem[] };
 
-export type AreaKey = "home" | "agent" | "inbox" | "manage";
+export type AreaKey = "home" | "done" | "agent" | "inbox" | "manage";
 
 /**
  * The area's colour, the same in the top bar and the home cards. Theme tokens
@@ -39,7 +39,7 @@ export type NavArea = {
 };
 
 /**
- * The menu: four areas (홈, 에이전트, 우편함, and 관리 at the foot). From 768px one
+ * The menu: five areas (홈, 한 일, 에이전트, 우편함, and 관리 at the foot). From 768px one
  * side menu lists them all: the one-screen areas as rows, the others under their names.
  * On a phone they are a bar at the foot, with the screens of the area on show in a row
  * under the top bar (docs/design-system.md).
@@ -52,6 +52,15 @@ export const NAV_AREAS: NavArea[] = [
     icon: "home",
     tone: TONE.brand,
     groups: [{ items: [{ href: HOME_PATH, label: "홈", icon: "home" }] }],
+  },
+  {
+    key: "done",
+    label: "한 일",
+    blurb: "하루와 한 주에 한 일",
+    icon: "calendar",
+    tone: TONE.brand,
+    // Written down from the conversations: a day, or a week, at a time.
+    groups: [{ items: [{ href: "/done", label: "한 일", icon: "calendar" }] }],
   },
   {
     key: "agent",

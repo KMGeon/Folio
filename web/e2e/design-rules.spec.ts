@@ -8,6 +8,10 @@ const SCREENS = [
   "/home", "/inbox", "/memories", "/memories?q=배포", "/memories?q=자동차", "/memories?q=고장", "/memories?q=AI 없음", "/memories?id=898", "/pages", "/pages/work/page-1", "/brief", "/brief?scope=claude-code",
   "/dream", "/dream?tab=cards", "/dream?tab=briefs", "/dream?tab=held",
   "/start", "/tokens", "/usage", "/usage?tab=agents", "/usage?tab=cost", "/jobs", "/settings",
+  // Today, a row opened, a week, a day not made yet, a day nobody talked, and one whose talk held no work.
+  "/done", "/done?open=personal-251", "/done?view=week", "/done?day=2026-12-23", "/done?day=2026-12-22", "/done?day=2026-12-21",
+  // Long names that begin alike.
+  "/done?view=week&day=2026-12-17", "/done?day=2026-12-17&open=personal-170",
 ];
 /** Text sizes of the app. 18 and 24px: the pixel font, sharp only at multiples of its grid. */
 const SIZES = [11, 12, 13, 14, 15, 18, 24];

@@ -12,15 +12,23 @@ from .schemas import (
     ExtractedNote,
     Extraction,
     LineEdit,
+    LineSpan,
     PageType,
     PageWrite,
     ProfileSeed,
+    ProjectLine,
     QuestionsOutput,
     ReviewOutput,
     SeedItem,
     StandupItem,
     StandupOutput,
+    StepLine,
     UsedRef,
+    WorkDay,
+    WorkMerge,
+    WorkPiece,
+    WorkPieces,
+    WorkWeek,
 )
 
 _SLUG_RE = re.compile(r"[^a-z0-9]+")
@@ -28,6 +36,10 @@ _SLUG_RE = re.compile(r"[^a-z0-9]+")
 
 def slugify(s: str) -> str:
     return _SLUG_RE.sub("-", s.lower()).strip("-")[:60] or "general"
+
+
+def _unique(items) -> list[str]:
+    return list(dict.fromkeys(items))
 
 
 class FakeLLM:
@@ -128,6 +140,63 @@ class FakeLLM:
         todo = [item(e) for e in today if "막힘" not in e["body"]] + carried
         out = StandupOutput(yesterday=[item(e) for e in plain[:6]], today=todo[:5], blockers=blocked[:5])
         return out, Usage("fake", self.extract_model, "standup", sum(len(e["body"]) for e in yesterday + today) // 3, 50)
+
+    def work_pieces(self, lines):
+        """대화마다 조각 하나: 제목 = 첫 사용자 줄의 앞 40자, 때 = 사용자 줄마다 하나, 나온 것 = 글에 나온 'PR #숫자'.
+
+        '안 끝'이 든 대화는 안 끝난 일이고, '남은 일: X' 줄은 남은 일, '정함: X' 줄은 정한 것이다."""
+        talks: dict[str, list[dict]] = {}
+        for ln in lines:
+            talks.setdefault(ln["conversation"], []).append(ln)
+
+        def short(ln) -> str:
+            return " ".join(ln["text"].split())[:40]
+
+        pieces = []
+        for talk in talks.values():
+            text = "\n".join(ln["text"] for ln in talk)
+            asked = [ln for ln in talk if ln["role"] == "user"]
+            pieces.append(
+                WorkPiece(
+                    title=short((asked or talk)[0]),
+                    detail=" ".join(talk[-1]["text"].split())[:200],
+                    spans=[LineSpan(first=talk[0]["n"], last=talk[-1]["n"])],
+                    outputs=_unique(re.findall(r"PR #\d+", text)),
+                    is_done="안 끝" not in text,
+                    steps=[StepLine(line=ln["n"], text=short(ln)) for ln in asked],
+                    todos=re.findall(r"^남은 일: *(.+)$", text, re.M),
+                    decisions=re.findall(r"^정함: *(.+)$", text, re.M),
+                )
+            )
+        return WorkPieces(pieces=pieces), self._work_usage(ln["text"] for ln in lines)
+
+    def work_day(self, day, pieces):
+        """제목이 같은 조각은 하나로 합친다. 설명과 끝났는지는 마지막 조각의 것이고, 요약은 첫 한 일의 제목이다."""
+        same: dict[str, list[dict]] = {}
+        for p in pieces:
+            same.setdefault(p["title"], []).append(p)
+        entries = [
+            WorkMerge(
+                title=title,
+                detail=group[-1]["detail"],
+                piece_ids=[p["id"] for p in group],
+                outputs=_unique(x for p in group for x in p["outputs"]),
+                is_done=group[-1]["is_done"],
+                todos=_unique(x for p in group for x in p["todos"]),
+                decisions=_unique(x for p in group for x in p["decisions"]),
+            )
+            for title, group in same.items()
+        ]
+        return WorkDay(summary=entries[0].title if entries else "", entries=entries), self._work_usage(p["title"] for p in pieces)
+
+    def work_week(self, week, entries, todos, projects):
+        """한 일의 수만 센다. 끝난 남은 일은 찾지 않는다 (가짜 모델은 글의 뜻을 모른다)."""
+        lines = [ProjectLine(project=name, text=f"{name}에서 {sum(e['repo'] == name for e in entries)}개를 했다") for name in projects]
+        out = WorkWeek(summary=f"한 일 {len(entries)}개를 했다", projects=lines, closed_todo_ids=[])
+        return out, self._work_usage(e["title"] for e in entries)
+
+    def _work_usage(self, texts) -> Usage:
+        return Usage("fake", self.extract_model, "worklog", sum(map(len, texts)) // 3, 50)
 
     def answer(self, question, today, memories):
         """물음의 낱말(두 글자 이상)이 든 첫 기억의 첫 줄이 답이다. 그런 기억이 없으면 모른다."""

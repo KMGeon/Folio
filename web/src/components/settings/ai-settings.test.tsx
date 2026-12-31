@@ -163,7 +163,7 @@ test("the tables say who does what and how often; without the counts they still 
   };
   show(READY);
   const notes = await row("AI 모델", "노트 뽑기");
-  expect(notes.getAllByRole("cell").map((c) => c.textContent)).toEqual(["노트 뽑기대화에서 남길 사실을 골라 적습니다", "Claude", "small", "-", "켜짐", "바꾸기"]);
+  expect(notes.getAllByRole("cell").map((c) => c.textContent)).toEqual(["노트 뽑기대화에서 남길 사실을 고르고, 하루의 한 일을 정리합니다", "Claude", "small", "-", "켜짐", "바꾸기"]);
   expect((await row("AI 모델", "순위 매기기")).getByText("자동")).toBeInTheDocument();
   expect((await row("API 키", "Claude")).getByText("노트 뽑기, 페이지 정리")).toBeInTheDocument();
 });
