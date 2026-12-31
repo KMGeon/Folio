@@ -249,7 +249,10 @@ async def test_retire_and_restore(client, web, free, pinned, memory):
     unknown = await client.post("/mcp/inbox", json={**letter, "to": "nobody"}, headers=asker)
     refused = await client.post("/mcp/inbox", json=letter, headers=asker)
     assert refused.status_code == unknown.status_code == 404
-    assert refused.json()["detail"] == unknown.json()["detail"].replace("nobody", "laptop")
+    assert unknown.json()["detail"] == "'nobody' 에이전트가 없습니다. 보낼 수 있는 곳: home-server"
+    assert refused.json()["detail"] == (
+        "'laptop'은(는) 꺼 둔 에이전트입니다. folio 웹의 우편함에서 다시 켤 수 있습니다. 보낼 수 있는 곳: home-server"
+    )
     memory.calls.reset()
     for path in ("/mcp/inbox", BRIEF, "/mcp/connector"):
         r = await client.get(path, headers=laptop)

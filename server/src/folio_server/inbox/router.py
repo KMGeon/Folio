@@ -17,7 +17,7 @@ from pydantic import BaseModel, Field, StringConstraints, field_validator
 from sqlalchemy import func
 
 from folio_memory.redaction import redact
-from folio_server.agents.names import ME, checked_name
+from folio_server.agents.names import ME, checked_name, retired_text
 from folio_server.agents.service import Agents
 from folio_server.agents.tools import LOOKS_AT_QUESTIONS, LOOKS_WHEN_ASKED
 from folio_server.auth.deps import account_owner, memory_agent, signal_principal
@@ -187,11 +187,12 @@ async def _recipient(request: Request, account_id: str, to: str) -> str:
         owner, desk = settings.folio_owner_name, settings.folio_human_desk
         ask = f"'{desk}'에게 보내세요" if desk else f"{owner}께 직접 물어보세요"
         raise HTTPException(status_code=404, detail=f"'{ME}'({owner}) 칸은 없습니다. 사람의 허락·결정이 필요하면 {ask}")
-    names = [a.name for a in await store.agent_names(account_id)]
-    if to in names:
+    retired = {a.name: a.retired for a in await store.agents(account_id)}
+    if retired.get(to) is False:
         return to
-    known = ", ".join(names)
-    raise HTTPException(status_code=404, detail=f"'{to}' 에이전트가 없습니다. 보낼 수 있는 곳: {known}")
+    why = retired_text(to) if to in retired else f"'{to}' 에이전트가 없습니다"
+    known = ", ".join(name for name, off in retired.items() if not off)
+    raise HTTPException(status_code=404, detail=f"{why}. 보낼 수 있는 곳: {known}")
 
 
 def _tailnet_ok(p: Principal) -> bool:

@@ -14,7 +14,7 @@ from collections.abc import Callable, Sequence
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from folio_server.agents import repo
-from folio_server.agents.names import BAD_NAME, ME, is_agent_name, is_shaped
+from folio_server.agents.names import BAD_NAME, ME, is_agent_name, is_shaped, retired_text
 from folio_server.agents.repo import AgentRow
 from folio_server.db.engine import Database
 
@@ -87,7 +87,7 @@ class Agents:
         if not pinned and not is_agent_name(name):
             raise AgentRefused(422, BAD_NAME)
         if await self._retired(account_id, name, limited=not pinned):
-            raise AgentRefused(403, f"'{name}'은(는) 꺼 둔 에이전트입니다. folio 웹의 우편함에서 다시 켤 수 있습니다")
+            raise AgentRefused(403, retired_text(name))
         self._maybe_touch(account_id, name, token_id, tool if is_shaped(tool) else None)
         return name
 
