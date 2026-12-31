@@ -38,7 +38,7 @@ export const WORKS: { key: Work; label: string; about: string; color: string }[]
   { key: "index", label: "색인", about: "새 기억을 뜻으로 찾을 수 있게 바꿔 둡니다", color: "var(--color-chart-2)" },
   { key: "dream", label: "드림", about: "노트를 모아 페이지로 묶습니다", color: "var(--color-chart-3)" },
   { key: "extract", label: "노트 뽑기", about: "대화에서 남길 사실을 고릅니다", color: "var(--color-chart-4)" },
-  { key: "rest", label: "그 밖", about: "기억에 답하기, 오늘 스탠드업, AI 연결 확인 등", color: "var(--color-chart-rest)" },
+  { key: "rest", label: "그 밖", about: "한 일 정리, 기억에 답하기, 오늘 스탠드업, AI 연결 확인 등", color: "var(--color-chart-rest)" },
 ];
 
 const PURPOSE: Record<string, { work: Work; label: string }> = {
@@ -47,6 +47,7 @@ const PURPOSE: Record<string, { work: Work; label: string }> = {
   embed: { work: "index", label: "색인" },
   extract: { work: "extract", label: "노트 뽑기" },
   dream: { work: "dream", label: "드림" },
+  worklog: { work: "rest", label: "한 일 정리" },
   answer: { work: "rest", label: "기억에 답하기" },
   standup: { work: "rest", label: "스탠드업" },
   check: { work: "rest", label: "연결 확인" },
@@ -179,6 +180,7 @@ export const daysAfter = (day: string, count: number) => dayRange(new Date(Date.
 const JOB_KIND: Record<string, string> = {
   extract: "노트 뽑기",
   dream: "드림",
+  worklog: "한 일 정리",
   reindex: "색인 다시 만들기",
   redact: "가리기",
   purge: "지우기",

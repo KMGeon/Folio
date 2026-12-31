@@ -47,7 +47,8 @@ def enqueue(
 
     실패해서 쉬는 중인 작업(attempts > 0)은 앞당기지 않는다. 대화가 이어질 때마다 다시 돌아 시도를 다 써 버리지 않게 한다.
 
-    after_success: 방금 성공한 작업이 이어서 거는 것. 그 작업은 아직 running이라 옛 실패가 남아 보이지만 쉬지 않는다."""
+    after_success: 방금 성공한 작업이 이어서 거는 것. 그 작업은 아직 running이라 옛 실패가 남아 보이지만 쉬지 않는다.
+    사람이 단추로 시킨 것도 이렇게 건다: 기다리는 사람이 있으니 쉬는 중이어도 바로 돈다."""
     run_after = func.now() + timedelta(seconds=delay_seconds)
     until = _cooldown(s, dedupe_key) if dedupe_key and not after_success else None
     if until is not None:

@@ -10,13 +10,14 @@
 | `main.py` | 앱 조립 (기능마다 router 하나). 새 설치는 `folio_memory_server.main:app`을 쓰고, `api/app.py`는 전에 설치한 서버가 뜨는 경로라 남겨 둔다 | |
 | `config.py` · `container.py` · `cli.py` | 환경 변수 · 실행 묶음(DB+모델) 만들기 · 명령 | |
 | `db/` | 엔진·세션(`pool.py`), 표 모델(`models.py`), Alembic | |
-| `shared/` | 여러 기능이 함께 쓰는 것: 인증·키(`auth.py`)와 그 의존성(`deps.py`), profile 결정(`profile.py`), 사용량 기록(`metering.py`), 작업 큐 넣기(`queue.py`), 실행 묶음의 모양(`app.py`)과 보관(`state.py`) | |
+| `shared/` | 여러 기능이 함께 쓰는 것: 인증·키(`auth.py`)와 그 의존성(`deps.py`), profile 결정(`profile.py`), 사용량 기록(`metering.py`), 작업 큐 넣기(`queue.py`), 가린 자리에 남는 글(`mask.py`), 실행 묶음의 모양(`app.py`)과 보관(`state.py`) | |
 | `ingest/` | 세션 원문 줄 쓰기와 추출 예약(`lines.py`), 에피소드 쓰기(덧붙이기만)·읽기, 색인 조각 | `router.py` `lines.py` `episodes.py` `chunks.py` |
 | `extract/` | 세션 원문 → 노트. 앞선 대화를 함께 주는 일도 여기 (언제 뽑을지는 `ingest/lines.py`의 `reserve`) | `service.py` |
 | `search/` | 벡터 + pg_bigm 후보와 등수, RRF + 재정렬, 주입 기준 판정, 색인 다시 만들기, 찾기 한 번에 한 줄 남기기(`recalls.py`, 찾은 말은 적지 않음) | `router.py` `service.py` `candidates.py` `gate.py` `reindex.py` |
 | `pages/` | 주제 페이지 읽기·고정과 브리프 화면·직접 고치기(`service.py`), 브리프, 승인 카드, 드림, 돌아보기, 노트 표시, 나 프로필, 드림 기록 | `router.py` `service.py` `briefs.py` `cards.py` `dream.py` `review.py`(겹치고 어긋난 페이지 돌아보기) `page_edits.py`(본문 고치기 규칙) `changes.py`(드림이 바꾼 것 읽기, `/dream`) `line_diff.py`(바뀐 줄 고르기) `marks.py`(노트 표시·보류 규칙) `profile_lines.py`(규칙) `profile_store.py`(저장) |
 | `ask/` | 기억에 물어보기: 찾기 한 번 + AI 한 번으로 한 문장 답과 근거(`service.py`), 추천 질문(`suggestions.py`, 이 프로세스의 메모리에만). 물은 말과 답은 저장하지 않는다 | `router.py` `service.py` `suggestions.py` |
 | `standup/` | 하루 스탠드업 읽기·만들기·고치기, 시간대별 활동과 추이 | `router.py` `service.py` |
+| `worklog/` | 한 일(`/worklog`): 세션 원문 → 대화별 조각 → 하루 → 주. AI는 무슨 일이었는지만 적고 시각·저장소·PR 번호는 코드가 근거 줄에서 정한다 | `router.py` `service.py`(읽기·만들기 요청·예약) `day.py` `week.py`(작업) `lines.py`(셀 대화 고르기) `pieces.py`(줄 → 조각) `clock.py`(새벽 4시, 걸린 시간) `store.py`(저장·잠금·가리기) |
 | `privacy/` | 가리기·지우기 (**purge는 `privacy/service.py`가 유일한 경로**) | `router.py` `service.py` |
 | `worker/` | 작업자(`runner.py`: SKIP LOCKED, 임대·심장박동, SIGTERM)와 살아 있다는 신호(`presence.py`). 작업 넣기는 `shared/queue.py` | |
 | `admin/` | 저장 상태 점검(`doctor.py`), 제 일을 하고 있는지의 판정(`checks.py`, `/checks`), 사용량과 비용·에이전트마다의 쓰임(`usage.py`, `/usage` `/usage/agents`), `/health` `/stats` `/profiles`의 조회(`stats.py`) | `router.py` |
@@ -28,7 +29,7 @@
 
 - DB 조회는 `service.py`나 일 이름을 붙인 기능 모듈(`briefs.py` · `episodes.py` · `stats.py` …)에 둔다. `repo.py`는 만들지 않는다.
 - 기능 폴더끼리도 파일끼리도 서로 물고 물리지 않는다. 오른쪽 묶음이 왼쪽 묶음만 부른다:
-  `config` · `db` → `providers` → `shared` → `ingest` · `ai` · `admin` · `standup` → `extract` · `pages` · `search` → `ask` · `privacy` → `worker` · `mcp` → `container` → `main` → `cli`
+  `config` · `db` → `providers` → `shared` → `ingest` · `ai` · `admin` · `standup` · `worklog` → `extract` · `pages` · `search` → `ask` · `privacy` → `worker` · `mcp` → `container` → `main` → `cli`
 - 순환이 생기면 함께 쓰는 코드를 왼쪽 폴더(대개 `shared/`)로 내린다. 함수 안쪽 import나 `TYPE_CHECKING`으로 가려도 검사가 센다.
 - 검사: 저장소 루트에서 `./scripts/check_memory_structure.sh` (`make check-boundaries`와 CI에 들어 있다).
 
@@ -58,7 +59,7 @@
 
 ## 설치마다 다른 값
 
-- `MEMORY_TIMEZONE`: 스탠드업·활동의 하루 경계. server의 `FOLIO_TIMEZONE`과 같게 둔다.
+- `MEMORY_TIMEZONE`: 스탠드업·활동·한 일의 하루 경계 (한 일의 하루는 새벽 4시에 바뀐다). server의 `FOLIO_TIMEZONE`과 같게 둔다.
 - `MEMORY_LANGUAGE`: 기억을 쓰는 말. 기본(한국어)이면 재 둔 지시문 그대로다.
 - 주인 본인 페이지는 누구에게나 `entity/me`다. 사람 이름을 코드·지시문에 넣지 않는다.
 - 배포의 DB 계정은 권한이 좁다(`selfhost/db/init.sh`: 임시 표도 못 만든다). 마이그레이션은 그 권한으로 시험한다.
@@ -82,6 +83,8 @@ uv run pytest tests/integration      # docker compose 스택 (약 2분)
 uv run python scripts/bench.py       # 2만 건 넣고 0001(before)·최신(after) 지연 비교 → docs/PERFORMANCE.md
 uv run python scripts/dream_eval.py --times 3     # 드림이 나 프로필과 페이지를 규칙대로 쓰는지 실제 모델로 재기 (구독 CLI) → docs/PERFORMANCE.md
 uv run python scripts/flow_eval.py   # 지어낸 대화를 추출 → 드림 → 훅과 같은 검색까지 돌려 답에 필요한 값이 남는지 잰다 (대역 모델) → docs/PERFORMANCE.md
+uv run python scripts/worklog_eval.py             # 지어낸 하루의 대화로 한 일을 있었던 대로 정리하는지 실제 모델로 재기 (구독 CLI) → docs/PERFORMANCE.md
+uv run python scripts/worklog_eval.py --busy      # 대화 24개를 하루에 몰아넣은 상황 하나만 (출력 한도 WORK_TOKENS를 볼 때)
 ```
 
 - 이미지가 없으면: `docker build -t folio-memory-postgres:0.8.7-bigm docker/postgres`.
