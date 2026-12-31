@@ -1,4 +1,4 @@
-"""추출·드림·스탠드업 요청 글. 어느 회사 모델이든 같은 지시문과 같은 답 모양을 쓴다 (회사별 파일은 보내는 법만 안다)."""
+"""추출·드림·스탠드업·한 일 정리 요청 글. 어느 회사 모델이든 같은 지시문과 같은 답 모양을 쓴다 (회사별 파일은 보내는 법만 안다)."""
 
 from __future__ import annotations
 
@@ -10,16 +10,41 @@ import anthropic
 from pydantic import BaseModel
 
 from ..base import Usage
-from .prompts import DREAM_SYSTEM, EXTRACT_SYSTEM, REVIEW_SYSTEM, SEED_SYSTEM, STANDUP_SYSTEM, in_language
-from .schemas import PROFILE_LIMIT, DreamOutput, Extraction, ProfileSeed, ReviewOutput, StandupOutput, standup_prompt
+from .prompts import (
+    DREAM_SYSTEM,
+    EXTRACT_SYSTEM,
+    REVIEW_SYSTEM,
+    SEED_SYSTEM,
+    STANDUP_SYSTEM,
+    WORK_DAY_SYSTEM,
+    WORK_PIECES_SYSTEM,
+    WORK_WEEK_SYSTEM,
+    in_language,
+)
+from .schemas import (
+    PROFILE_LIMIT,
+    DreamOutput,
+    Extraction,
+    ProfileSeed,
+    ReviewOutput,
+    StandupOutput,
+    WorkDay,
+    WorkPieces,
+    WorkWeek,
+    standup_prompt,
+)
 
 EXTRACT_TOKENS = 8000
 DREAM_TOKENS = 32000
 STANDUP_TOKENS = 4000
+WORK_TOKENS = 8000
 # 추출에 주는 줄 하나의 글자 상한. SDK가 저장하는 줄 상한(folio_memory.transcripts.MAX_TEXT)과 같은 값이라 SDK가 올린 줄은 끝까지 간다.
 # 다른 클라이언트는 더 긴 줄을 보낼 수 있어 상한은 남긴다.
 EXTRACT_LINE_CHARS = 8000
 CONTEXT_LINE_CHARS = 1000
+# 한 일 정리에 주는 줄 하나: 무엇을 하려 했는지는 앞에, 무엇이 되었는지는 뒤에 있다. 하루치를 읽으므로 가운데는 줄인다.
+WORK_HEAD_CHARS, WORK_TAIL_CHARS = 400, 200
+_SPEAKER = {"user": "사용자", "assistant": "에이전트"}  # 나머지(automation 등)는 사람도 답도 아니라 '자동'이다
 
 
 def extract_line(ln: dict) -> str:
@@ -31,6 +56,35 @@ def context_line(ln: dict) -> str:
     """앞선 대화 한 줄. 길면 뒤쪽만 준다: 답변의 제안과 되묻는 말은 끝에 있다."""
     text = ln["text"]
     return f"[{ln['line_uuid']}] {ln['role']}: {text if len(text) <= CONTEXT_LINE_CHARS else '…' + text[-CONTEXT_LINE_CHARS:]}"
+
+
+def _one_line(text: str) -> str:
+    """줄바꿈을 빈칸으로. 남겨 두면 글 속의 '## 대화 2' 같은 말이 요청 글의 머리로 읽힌다."""
+    return " ".join(row for row in map(str.strip, text.splitlines()) if row)
+
+
+def work_head(number: int, ln: dict) -> str:
+    """조각 뽑기 요청 글에서 대화가 바뀔 때마다 붙는 머리."""
+    return f"\n## 대화 {number} ({ln['tool'] or '-'} · {ln['repo'] or '-'})"
+
+
+def work_line(ln: dict) -> str:
+    """조각 뽑기 요청 글에 들어가는 줄 하나. 묶음을 나눌 때도 머리와 이 모양으로 잰다. at은 '시:분'이다."""
+    text = _one_line(ln["text"])
+    if len(text) > WORK_HEAD_CHARS + WORK_TAIL_CHARS:
+        text = f"{text[:WORK_HEAD_CHARS]} … {text[-WORK_TAIL_CHARS:]}"
+    return f"{ln['n']} {ln['at']} {_SPEAKER.get(ln['role'], '자동')}: {text}"
+
+
+def work_piece(p: dict) -> str:
+    """하루 합치기 요청 글에 들어가는 조각 하나. 조각이 예산에 드는지도 이 모양으로 잰다. 빈 칸은 적지 않는다."""
+    head = f"- id={p['id']} {p['at']} {p['minutes']}분 [{p['repo'] or '-'}] ({_done(p)}) {_one_line(p['title'])}"
+    rows = [("설명", [p["detail"]]), ("나온 것", p["outputs"]), ("남은 일", p["todos"]), ("정한 것", p["decisions"])]
+    return head + "".join(f"\n  {name}: {' / '.join(_one_line(x) for x in texts)}" for name, texts in rows if any(texts))
+
+
+def _done(work: dict) -> str:
+    return "끝남" if work["is_done"] else "안 끝남"
 
 
 def _held_before(e: dict) -> str:
@@ -122,6 +176,38 @@ class PromptLLM(ABC):
     def standup(self, day: str, yesterday: list[dict], today: list[dict], previous: dict | None):
         user = standup_prompt(day, yesterday, today, previous)
         return self._parse(self.extract_model, in_language(STANDUP_SYSTEM, self.language), user, StandupOutput, "standup", STANDUP_TOKENS)
+
+    def work_pieces(self, lines: list[dict]):
+        """대화의 줄에서 한 일 조각을 뽑는다. lines: n(줄 번호), conversation(대화 id), tool, repo, at(시:분), role, text."""
+        numbers: dict[str, int] = {}
+        rows, last = [], None
+        for ln in lines:
+            if ln["conversation"] != last:
+                last = ln["conversation"]
+                rows.append(work_head(numbers.setdefault(last, len(numbers) + 1), ln))
+            rows.append(work_line(ln))
+        user = "그날의 대화:\n" + "\n".join(rows)
+        return self._work(WORK_PIECES_SYSTEM, user, WorkPieces)
+
+    def work_day(self, day: str, pieces: list[dict]):
+        """조각을 하루의 한 일로 합친다. pieces: id, at(시:분), minutes, repo, title, detail, outputs, is_done, todos, decisions."""
+        user = f"날짜: {day}\n\n## 조각\n" + ("\n".join(map(work_piece, pieces)) or "(없음)")
+        return self._work(WORK_DAY_SYSTEM, user, WorkDay)
+
+    def work_week(self, week: str, entries: list[dict], todos: list[dict], projects: list[str]):
+        """entries: id, day, repo, minutes, title, detail, is_done. todos: id, day, text. projects: 한 문장씩 받을 이름."""
+        work = "\n".join(
+            f"- id={e['id']} {e['day']} [{e['repo'] or '-'}] {e['minutes']}분 ({_done(e)}) {_one_line(e['title'])}"
+            + (f" — {_one_line(e['detail'])}" if e["detail"] else "")
+            for e in entries
+        )
+        left = "\n".join(f"- id={t['id']} {t['day']} {_one_line(t['text'])}" for t in todos)
+        names = "\n".join(f"- {name}" for name in projects)
+        user = f"주: {week}\n\n## 프로젝트\n{names or '(없음)'}\n\n## 한 일\n{work or '(없음)'}\n\n## 남은 일\n{left or '(없음)'}"
+        return self._work(WORK_WEEK_SYSTEM, user, WorkWeek)
+
+    def _work[T: BaseModel](self, system: str, user: str, schema: type[T]) -> tuple[T, Usage]:
+        return self._parse(self.extract_model, in_language(system, self.language), user, schema, "worklog", WORK_TOKENS)
 
     def check(self, uses: Collection[str] = ("extract", "dream")) -> list[Usage]:
         """고른 모델이 진짜로 쓸 수 있는지: 실제와 같은 답 모양·출력 한도로 빈 요청을 한 번씩."""

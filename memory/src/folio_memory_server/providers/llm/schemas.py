@@ -266,3 +266,61 @@ def standup_prompt(day: str, yesterday: list[dict], today: list[dict], previous:
     if previous:
         prev = "\n".join(f"- [{k}] {it.get('text', '')}" for k in ("today", "blockers") for it in previous.get(k, [])) or "(없음)"
     return f"오늘: {day}\n\n## 지난 스탠드업\n{prev}\n\n## 어제 노트\n{notes(yesterday)}\n\n## 오늘 노트 (지금까지)\n{notes(today)}"
+
+
+# ── 한 일 정리 결과 (worklog/). 한도는 설명 글로만 적는다: 글 하나가 길다고 하루가 통째로 실패하지 않게, 자르는 일은 저장하는 쪽이 한다 ──
+
+
+class LineSpan(BaseModel):
+    first: int = Field(description="이어진 구간의 첫 줄 번호")
+    last: int = Field(description="그 구간의 마지막 줄 번호")
+
+
+class StepLine(BaseModel):
+    line: int = Field(description="그 일이 일어난 줄의 번호. 화면의 시각은 이 줄에서 나온다")
+    text: str = Field(description="그때 있었던 일 하나 (한국어, 40자 안팎). 예: 'PR #12 병합'")
+
+
+class WorkPiece(BaseModel):
+    """한 대화 안에서 한 일 하나."""
+
+    title: str = Field(description="무엇이 되었는지 드러나는 '~했다' 한 문장 (한국어, 기술 용어는 원문, 40자 안팎)")
+    detail: str = Field(description="왜 했고 무엇이 달라졌는지 한두 문장 (한국어, 200자 안팎)")
+    spans: list[LineSpan] = Field(description="이 일을 한 줄 번호의 구간들. 구간 하나는 한 대화 안에 있다")
+    outputs: list[str] = Field(description="그 일이 남긴 결과물을 짧게, 5개 안쪽. 예: 'PR #12 병합', '0.3.0 냄'. 없으면 빈 배열")
+    is_done: bool = Field(description="사용자가 바란 결과가 나왔는가")
+    steps: list[StepLine] = Field(description="시각과 함께 떠올릴 순간, 5개 안쪽. 없으면 빈 배열")
+    todos: list[str] = Field(description="대화가 끝났을 때 아직 남은 일, 한 줄에 하나. 없으면 빈 배열")
+    decisions: list[str] = Field(description="사용자가 정한 것, 한 줄에 하나. 없으면 빈 배열")
+
+
+class WorkPieces(BaseModel):
+    pieces: list[WorkPiece]
+
+
+class WorkMerge(BaseModel):
+    """하루의 한 일 하나. 여러 대화의 조각을 합친 것이다."""
+
+    title: str = Field(description="무엇이 되었는지 드러나는 '~했다' 한 문장 (한국어, 기술 용어는 원문, 40자 안팎)")
+    detail: str = Field(description="왜 했고 무엇이 달라졌는지 한두 문장 (한국어, 200자 안팎)")
+    piece_ids: list[int] = Field(description="이 일에 들어가는 모든 조각의 id")
+    outputs: list[str] = Field(description="그 일이 남긴 결과물을 짧게, 5개 안쪽. 없으면 빈 배열")
+    is_done: bool = Field(description="하루가 끝났을 때 사용자가 바란 결과가 나와 있는가")
+    todos: list[str] = Field(description="하루가 끝났을 때 아직 남은 일, 한 줄에 하나. 없으면 빈 배열")
+    decisions: list[str] = Field(description="사용자가 정한 것, 한 줄에 하나. 없으면 빈 배열")
+
+
+class WorkDay(BaseModel):
+    summary: str = Field(description="그날을 한 문장으로 (한국어, 60자 안팎). 한 일이 없으면 빈 글")
+    entries: list[WorkMerge]
+
+
+class ProjectLine(BaseModel):
+    project: str = Field(description="받은 프로젝트 이름 그대로")
+    text: str = Field(description="그 프로젝트에서 이번 주에 한 일 한 문장 (한국어, 60자 안팎)")
+
+
+class WorkWeek(BaseModel):
+    summary: str = Field(description="그 주를 한 문장으로 (한국어, 60자 안팎). 한 일이 없으면 빈 글")
+    projects: list[ProjectLine]
+    closed_todo_ids: list[int] = Field(description="그 주 안에서 나중에 끝난 남은 일의 id. 없으면 빈 배열")
