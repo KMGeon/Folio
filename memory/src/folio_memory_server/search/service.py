@@ -15,7 +15,7 @@ from sqlalchemy.dialects.postgresql import ARRAY, distinct_on
 
 from folio_memory_server.ai import status as ai_status
 from folio_memory_server.db.models import EMBED_DIM, Chunk, Episode, EpisodeMark, Page
-from folio_memory_server.providers.base import NotConfigured
+from folio_memory_server.providers.base import NotConfigured, Usage
 from folio_memory_server.providers.http import ProviderError
 from folio_memory_server.search import candidates
 from folio_memory_server.search.candidates import Placed, Source
@@ -241,6 +241,18 @@ def _shape(r, now: datetime, evidence: list[dict] | None = None, *, score_kind: 
     }
 
 
+def _rerank(app, query: str, head: list[dict]) -> tuple[list[tuple[int, float]] | None, Usage | None]:
+    """재정렬 모델의 순서. 실패하면 까닭을 남기고 None: 검색은 원래 순위로 답한다."""
+    try:
+        return app.reranker.rerank(query, [_rerank_text(h) for h in head], len(head))
+    except ProviderError as e:
+        log.warning("rerank skipped: %s", e)
+        # 사람이 고쳐야 풀리는 거절만 회사 상태로 적는다. 시간 한도가 짧아(rerank_timeout) 가끔 늦는 것은 회사가 아픈 것이 아니다
+        if e.reason in ("key_refused", "no_credit"):
+            ai_status.note(app, e)
+        return None, None
+
+
 def search(
     app,
     *,
@@ -330,7 +342,7 @@ def search(
     if rerank and ranked:
         n = app.settings.rerank_candidates
         head, tail = ranked[:n], ranked[n:]
-        order, usage = app.reranker.rerank(query, [_rerank_text(h) for h in head], len(head))
+        order, usage = _rerank(app, query, head)
         if usage:
             with app.db.tx() as conn:
                 metering.record_usage(conn, usage, account, profiles[0] if profiles else None)

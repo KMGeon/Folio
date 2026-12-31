@@ -7,7 +7,7 @@ import time
 import httpx
 
 from .base import Usage
-from .http import call
+from .http import ProviderError, call
 
 
 class VoyageEmbedder:
@@ -49,25 +49,25 @@ class VoyageReranker:
     def __init__(self, api_key: str, model: str, timeout: float, client: httpx.Client | None = None):
         self.model = model
         self._key = api_key
-        self._timeout = timeout
-        self._http = client or httpx.Client(timeout=httpx.Timeout(timeout, connect=2.0))
+        self._http = client or httpx.Client(timeout=timeout)
 
     def rerank(self, query, docs, top_k):
         if not docs:
             return [], None
         started = time.perf_counter()
+        body = call(
+            self._http,
+            "Voyage",
+            "POST",
+            self.URL,
+            headers={"Authorization": f"Bearer {self._key}"},
+            json={"query": query, "documents": docs, "model": self.model, "top_k": top_k},
+            attempts=1,  # 검색이 기다리는 중이다. 다시 보내느니 원래 순위로 답한다
+        )
         try:
-            r = self._http.post(
-                self.URL,
-                headers={"Authorization": f"Bearer {self._key}"},
-                json={"query": query, "documents": docs, "model": self.model, "top_k": top_k},
-                timeout=self._timeout,
-            )
-            r.raise_for_status()
-            body = r.json()
-        except Exception:
-            return None, Usage("voyage", self.model, "rerank", latency_ms=int((time.perf_counter() - started) * 1000))
-        order = [(d["index"], float(d["relevance_score"])) for d in body["data"]]
+            order = [(int(d["index"]), float(d["relevance_score"])) for d in body["data"]]
+        except (KeyError, TypeError, ValueError):
+            raise ProviderError("Voyage", None, "재정렬 답을 이해할 수 없습니다") from None
         return order, Usage(
             "voyage",
             self.model,

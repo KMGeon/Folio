@@ -52,7 +52,7 @@ def load(s: Session) -> dict[str, Status]:
         .where(
             used.created_at > func.now() - FRESH,
             or_(AiKey.updated_at.is_(None), used.created_at >= AiKey.updated_at),  # 앞 키로 받은 답은 세지 않는다
-            or_(used.purpose != "rerank", used.input_tokens > 0),  # 재정렬은 거절당해도 토큰 0으로 적는다
+            or_(used.purpose != "rerank", used.input_tokens > 0),  # 0.23.0까지는 거절당한 재정렬도 토큰 0으로 적었다
         )
         .group_by(used.provider)
     )

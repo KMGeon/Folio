@@ -84,14 +84,16 @@ def call(
     json: Any = None,
     params: dict | None = None,
     refused: Callable[[ProviderError], ProviderError] | None = None,
+    attempts: int = ATTEMPTS,
 ) -> dict:
     """JSON 하나를 주고받는다. 붐비거나(429) 잠깐 아픈 서버(5xx)는 쉬었다 다시, 나머지는 ProviderError.
     잔액이 없다는 429는 다시 보내도 같으므로 바로 알린다.
 
+    attempts: 모두 몇 번 보내나. 기다릴 틈이 없는 일(검색 중의 재정렬)은 1을 준다.
     refused: 거절 응답으로 만든 오류를 회사마다 더 좁은 오류로 바꾼다 (예: 입력이 너무 길다는 거절).
     """
-    for attempt in range(ATTEMPTS):
-        last = attempt == ATTEMPTS - 1
+    for attempt in range(attempts):
+        last = attempt == attempts - 1
         try:
             r = client.request(method, url, headers=headers, json=json, params=params)
         except httpx.TimeoutException:

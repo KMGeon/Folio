@@ -14,7 +14,7 @@ from folio_memory_server.providers.llm.anthropic import AnthropicLLM
 from folio_memory_server.providers.llm.prompting import PromptLLM, strict_schema
 from folio_memory_server.providers.llm.schemas import DreamOutput, Extraction, ProfileSeed, StandupOutput
 from folio_memory_server.providers.registry import PROVIDERS
-from folio_memory_server.providers.voyage import VoyageEmbedder
+from folio_memory_server.providers.voyage import VoyageEmbedder, VoyageReranker
 
 LINES = [{"line_uuid": "u1", "role": "user", "text": "배포는 도커로"}]
 
@@ -374,3 +374,23 @@ def test_model_lists_keep_only_what_folio_can_use():
     client, seen = server(*pages)
     assert gemini.models("k", client) == {"llm": ["gemini-x"], "embed": ["gemini-embedding-2"]}
     assert seen[1].url.params["pageToken"] == "n"
+
+
+def test_reranker_asks_once_and_says_why_it_failed():
+    good = {"data": [{"index": 1, "relevance_score": 0.9}, {"index": 0, "relevance_score": 0.2}], "usage": {"total_tokens": 7}}
+    client, seen = server(
+        good,
+        httpx.Response(401, json={"detail": "bad key"}),
+        httpx.Response(503, json={}),
+        httpx.ReadTimeout("slow"),
+        {"detail": "no data"},
+        {"data": [{"index": None}]},
+    )
+    r = VoyageReranker("k", "rank", 1.0, client)
+    order, usage = r.rerank("q", ["a", "b"], 2)
+    assert order == [(1, 0.9), (0, 0.2)] and usage.input_tokens == 7
+    for reason in ("key_refused", "unreachable", "unreachable", "unreachable", "unreachable"):
+        with pytest.raises(ProviderError) as e:
+            r.rerank("q", ["a", "b"], 2)
+        assert e.value.reason == reason
+    assert len(seen) == 6  # 실패해도 다시 보내지 않는다
