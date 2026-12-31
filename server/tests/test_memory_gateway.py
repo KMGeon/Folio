@@ -274,7 +274,7 @@ async def test_every_memory_path_is_forwarded_one_to_one(client, make, owner, mo
 @pytest.mark.parametrize(
     "path", ["/api/memory/ai", "/api/memory/ai/keys/openai", "/api/memory/a%69/llm", "/api//memory/ai", "/api/memory/AI/llm"]
 )
-async def test_agent_tokens_never_reach_the_ai_settings(client, make, owner, mock, path):
+async def test_tokens_never_reach_the_ai_settings(client, make, owner, mock, path):
     """A master's token is an admin in memory. The keys and models are still only for a signed-in person."""
     route = mock.route(host="memory.test").mock(return_value=httpx.Response(200, json={}))
     r = await client.put(f"/memory{path}", json={}, headers=bearer(make.token(owner, agent="claude-code")))
