@@ -395,6 +395,18 @@ async def test_last_seen_is_written_once_a_minute(client, make, sql, owner, web,
     assert card["last_seen_at"] is not None and card["last_used_at"] == card["last_seen_at"]
 
 
+async def test_the_command_line_does_not_hide_the_program(client, sql, free):
+    clock = Clock()
+    agents = client.app.state.agents = Agents(client.app.state.db, clock=clock)
+    seen = []
+    for tool in ("cli", "mcp", "claude-code", "cli", "mcp", "codex"):
+        assert (await client.get(BOOK, headers=as_agent(free, "laptop", tool))).status_code == 200
+        await agents.drain()
+        seen.append(sql.execute("select tool from app.agents where name = 'laptop'").fetchone()[0])
+        clock.now += 61
+    assert seen == ["cli", "mcp", "claude-code", "claude-code", "claude-code", "codex"]
+
+
 async def test_last_seen_is_kept_per_account(client, make, sql, owner, free):
     """Two accounts with an agent of the same name, within the same minute: each row tells its own story."""
     friend = make.account("friend", "member")
