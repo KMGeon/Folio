@@ -9,7 +9,7 @@ from datetime import UTC, date, datetime, timedelta
 from typing import Any, NamedTuple
 from zoneinfo import ZoneInfo
 
-from sqlalchemy import and_, any_, func, or_, select
+from sqlalchemy import and_, func, or_, select
 from sqlalchemy.orm import Session, defer
 
 from folio_memory_server.db.models import Episode, Job, RawLine, Worklog, WorklogSince
@@ -56,7 +56,7 @@ def read_day(app, account: str, profile: str | None, day: date) -> WorklogDay:
     today = clock.today(zone)
     monday = clock.week_of(day)
     with app.db.tx() as s:
-        making, failed = _jobs(s, account, profile, [("day", day)])  # 맨 먼저: 뒤에 읽으면 막 끝난 작업의 옛 정리를 다 된 것으로 준다
+        making, broken = _jobs(s, account, profile, [("day", day)])  # 맨 먼저: 뒤에 읽으면 막 끝난 작업의 옛 정리를 다 된 것으로 준다
         rows = _rows(s, account, profile, monday, monday + timedelta(days=6))  # 색은 그 주를 모두 보고 정한다
         talks = lines.between(s, account, profile, day, day, zone)
         week = _works(rows)
@@ -69,7 +69,7 @@ def read_day(app, account: str, profile: str | None, day: date) -> WorklogDay:
         timezone=zone.key,
         starts_at=starts_at,
         ends_at=ends_at,
-        state=_state(rows, talks, day, zone, making and app.can_think, failed, day == today and app.can_think),
+        state=_state(rows, talks, day, zone, making and app.can_think, broken, day == today and app.can_think),
         summary=_summary(_bodies(rows, "day", day), works),
         minutes=_minutes(works),
         entries=[_entry(w, zone, notes.get(w.entry["key"], [])) for w in works],
@@ -130,24 +130,20 @@ def _rows(s: Session, account: str, profile: str | None, first: date, last: date
     return {(w.profile, w.span, w.day): w for w in found}
 
 
-def _jobs(s: Session, account: str, profile: str | None, on: Iterable[tuple[store.Span, date]]) -> tuple[bool, bool]:
-    """(만드는 중인 것이 있나, 마지막으로 끝난 작업이 실패한 것이 있나). 칸과 날마다 따로 보고 하나라도 그러면 참이다."""
+def _jobs(s: Session, account: str, profile: str | None, on: Iterable[tuple[store.Span, date]]) -> tuple[bool, set[str]]:
+    """(만드는 중인 것이 있나, 마지막으로 끝난 작업이 실패한 칸)."""
     J = Job
     mine = [J.account == account, J.kind == "worklog", or_(*(J.payload.op("->>")(span) == day.isoformat() for span, day in on))]
+    name = J.payload.op("->>")("profile")
     if profile:
-        mine.append(J.payload.op("->>")("profile") == profile)
+        mine.append(name == profile)
     soon = or_(J.status == "running", and_(J.status == "queued", J.run_after <= func.now() + SOON))
     failed = func.max(J.finished_at).filter(J.status == "failed")
     # 다른 작업에 자리를 내준 done(last_error 있음)은 성공으로 치지 않는다 (shared/queue.py와 같은 규칙)
     ok = func.max(J.finished_at).filter(J.status == "done", J.last_error.is_(None))
-    each = (
-        select(func.bool_or(soon).label("soon"), func.coalesce(failed > ok, failed.is_not(None)).label("failed"))
-        .where(*mine)
-        .group_by(J.dedupe_key)
-        .subquery()
-    )
-    making, broken = s.execute(select(func.bool_or(each.c.soon), func.bool_or(each.c.failed))).one()
-    return bool(making), bool(broken)
+    broken = func.coalesce(failed > ok, failed.is_not(None))
+    each = s.execute(select(func.min(name), func.bool_or(soon), broken).where(*mine).group_by(J.dedupe_key)).all()
+    return any(making for _, making, _ in each), {p for p, _, is_failed in each if is_failed}
 
 
 def _notes(s: Session, account: str, works: list[_Work]) -> dict[str, list[WorkNote]]:
@@ -156,13 +152,19 @@ def _notes(s: Session, account: str, works: list[_Work]) -> dict[str, list[WorkN
     talks = {talk for w in works for talk in w.entry["sessions"]}
     if not talks:
         return {}
-    source = and_(L.account == E.account, L.profile == E.profile, L.session_id == E.session_id, L.line_uuid == any_(E.source_line_uuids))
+    ends = [n for w in works for runs in w.entry["sessions"].values() for run in runs for n in run]
+    # 몇 달 이어진 대화에는 노트와 줄이 수만 개다. 근거를 하나씩 풀어 같은 값으로 이어야 그날의 줄을 한 번만 읽는다
+    N = (
+        select(E.id, E.profile, E.session_id, E.body, func.unnest(E.source_line_uuids).label("source"))
+        .where(E.account == account, E.kind == "note", E.redacted_at.is_(None), E.session_id.in_(talks))
+        .subquery()
+        .c
+    )
     found: dict[tuple[str, str], list[tuple[int, int, str]]] = {}
     for profile, talk, line, note, body in s.execute(
-        select(E.profile, L.session_id, L.id, E.id, E.body)
-        .join(L, source)
-        .where(E.account == account, E.kind == "note", E.redacted_at.is_(None), E.session_id.in_(talks))
-        .order_by(E.id)
+        select(L.profile, L.session_id, L.id, N.id, N.body)
+        .where(L.account == account, L.id.between(min(ends), max(ends)))
+        .where(L.profile == N.profile, L.session_id == N.session_id, L.line_uuid == N.source)
     ):
         found.setdefault((profile, talk), []).append((line, note, body))
     out: dict[str, list[WorkNote]] = {}
@@ -232,10 +234,13 @@ def _points(works: list[_Work], name: str, closed: Collection[tuple[str, str, st
     ]
 
 
-def _state(rows: Rows, talks: Talks, day: date, zone: ZoneInfo, making: bool, failed: bool, can_be_due: bool) -> WorkState:
-    """그날의 모든 칸을 합친 상태. 하나라도 만드는 중이거나 실패했으면 화면이 저절로 다시 부르지 않는다."""
+def _state(rows: Rows, talks: Talks, day: date, zone: ZoneInfo, making: bool, broken: set[str], can_be_due: bool) -> WorkState:
+    """그날의 모든 칸을 합친 상태. 하나라도 만드는 중이거나 실패했으면 화면이 저절로 다시 부르지 않는다.
+
+    실패(broken)는 할 일이 남은 칸의 것만 센다. 지운 칸의 작업도 큐에 남는데, 다시 만들 것이 없으면 단추로도 풀 수 없다."""
     made = {p: w.generated_at for (p, span, on), w in rows.items() if span == "day" and on == day and w.body and w.generated_at}
     waits = [p for (p, _), found in talks.items() if store.has_work(found, rows.get((p, "day", day)))]
+    failed = not broken.isdisjoint(waits)
     old = datetime.now(UTC) - AGAIN
     return WorkState(
         making=making,

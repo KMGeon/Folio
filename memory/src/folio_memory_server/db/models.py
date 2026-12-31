@@ -85,6 +85,14 @@ class RawLine(Base):
         UniqueConstraint("account", "session_id", "line_uuid"),
         Index("memory_raw_lines_session", "account", "session_id", "id"),
         Index("memory_raw_lines_when", func.coalesce(column("ts"), column("received_at"))),  # 줄의 시각으로 하루를 찾는다 (0025)
+        Index(  # 대화 전체의 첫 사용자 줄을 찾는다 (0025)
+            "memory_raw_lines_first_said",
+            "account",
+            "session_id",
+            func.coalesce(column("ts"), column("received_at")),
+            "id",
+            postgresql_where=text("role = 'user'"),
+        ),
     )
     id: Mapped[int] = mapped_column(BigInteger, primary_key=True)
     account: Mapped[str]

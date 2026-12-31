@@ -19,7 +19,7 @@ from folio_memory_server.db import migrate
 from folio_memory_server.db.migrate import alembic_config, ensure_schema
 from folio_memory_server.db.models import RawLine, Worklog, WorklogSince
 from folio_memory_server.db.pool import connect_args, sqlalchemy_url
-from folio_memory_server.worklog import clock
+from folio_memory_server.worklog import clock, lines
 
 fresh_db = test_db_schema.fresh_db
 
@@ -117,7 +117,8 @@ def test_raw_lines_survive_going_up_down_and_up(fresh_db):
 
     command.downgrade(cfg, "0021")
     assert lines() == before
-    assert names("select relname::text from pg_class where relname like 'memory_worklog%' or relname = 'memory_raw_lines_when'") == []
+    new = "relname like 'memory_worklog%' or relname in ('memory_raw_lines_when', 'memory_raw_lines_first_said')"
+    assert names(f"select relname::text from pg_class where {new}") == []
     assert names("select kind from memory_jobs") == ["extract"] == names("select purpose from memory_usage")
 
     assert migrate(url, "memory")
@@ -152,12 +153,22 @@ def test_each_step_locks_one_old_table(fresh_db):
     assert locked == {"0022": set(), "0023": {"memory_jobs"}, "0024": {"memory_usage"}, "0025": {"memory_raw_lines"}}
 
 
-def test_day_query_uses_the_index(app):
-    start, end = clock.day_range(DAY, ZoneInfo("Asia/Seoul"))
-    when = clock.line_when()
-    query = select(RawLine.id).where(when >= start, when < end)
+def _plan(app, query) -> str:
     sql = query.compile(dialect=postgresql.dialect(), compile_kwargs={"literal_binds": True})
     with app.db.raw_tx() as conn:
         conn.execute("set local enable_seqscan = off")
-        plan = "\n".join(r["QUERY PLAN"] for r in conn.execute(f"explain {sql}"))
+        return "\n".join(r["QUERY PLAN"] for r in conn.execute(f"explain {sql}"))
+
+
+def test_day_query_uses_the_index(app):
+    start, end = clock.day_range(DAY, ZoneInfo("Asia/Seoul"))
+    when = clock.line_when()
+    plan = _plan(app, select(RawLine.id).where(when >= start, when < end))
     assert "memory_raw_lines_when" in plan, plan
+
+
+def test_first_words_of_a_talk_use_the_index(app):
+    """몇 달 이어진 대화에서도 첫 사용자 줄 하나만 읽는다. 이 색인이 없으면 날마다 그 대화의 사용자 줄을 다 읽는다."""
+    talks = lines._talks(*clock.day_range(DAY, ZoneInfo("Asia/Seoul")), "Asia/Seoul")
+    plan = _plan(app, select(talks.c.session_id).where(talks.c.account == "acct", lines._of_person(talks)))
+    assert "memory_raw_lines_first_said" in plan, plan

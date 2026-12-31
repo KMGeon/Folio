@@ -12,7 +12,7 @@ from sqlalchemy import event, func, select, update
 from test_worklog_make import DAY, MONDAY, _answer, at, say
 from test_worklog_worker import NEXT, _down, _use_up, jobs, queued, since
 
-from folio_memory_server.db.models import Episode, RawLine, Worklog
+from folio_memory_server.db.models import Episode, Job, RawLine, Worklog
 from folio_memory_server.ingest import episodes
 from folio_memory_server.providers.llm.schemas import ProjectLine, WorkWeek
 from folio_memory_server.providers.missing import MissingEmbedder, MissingLLM
@@ -65,10 +65,10 @@ def ask(client, h):
 def make(app, ask, get):
     """단추를 누르고 작업자를 끝까지 돌린 뒤의 하루."""
 
-    def _make(day: date = DAY) -> dict:
-        ask(day)
+    def _make(day: date = DAY, **query) -> dict:
+        ask(day, **query)
         runner.drain(app)
-        return get(day)
+        return get(day, **query)
 
     return _make
 
@@ -211,7 +211,7 @@ def test_all_profiles_are_joined(app, get, make):
 
 
 def test_joined_state(app, monkeypatch, ask, get, make):
-    """칸 하나라도 만드는 중이면 만드는 중이고, 하나라도 실패했으면 저절로 다시 부르지 않는다."""
+    """칸 하나라도 만드는 중이면 만드는 중이고, 할 일이 남은 칸이 실패했으면 저절로 다시 부르지 않는다."""
     say(app, "s1", (at(10), "user", "개인 일"))
     make()
     say(app, "s2", (at(11), "user", "회사 일"), profile="work")
@@ -227,18 +227,51 @@ def test_joined_state(app, monkeypatch, ask, get, make):
     assert both["failed"] and not both["is_due"] and not both["making"] and both["generated_at"]
 
 
+def test_an_old_failure_of_a_removed_profile_is_forgotten(app, monkeypatch, ask, get, make):
+    """지운 칸의 실패한 작업은 큐에 남는다. 다시 만들 것이 없는 칸이라 단추로도 풀 수 없으므로 세지 않는다."""
+    say(app, "s1", (at(10), "user", "개인 일"))
+    say(app, "s2", (at(11), "user", "회사 일"), profile="work")
+    make(DAY, profile="personal")
+    with monkeypatch.context() as broken:
+        broken.setattr(app.llm, "work_day", _down)
+        ask(DAY)
+        _use_up(app)
+    assert get(DAY)["state"]["failed"] and get(DAY, profile="work")["state"]["failed"]
+    assert not get(DAY, profile="personal")["state"]["failed"]
+
+    with app.db.raw_tx() as c:
+        c.execute("set local folio.purge = 'on'")
+        for table in ("memory_raw_lines", "memory_worklogs"):
+            c.execute(f"delete from {table} where profile = 'work'")
+    assert not get(DAY)["state"]["failed"] and not get(DAY, profile="work")["state"]["failed"]
+    say(app, "s1", (at(12), "user", "개인 일을 더"))
+    _made_ago(app, 31)
+    assert get(DAY)["state"]["is_due"]
+
+
 def test_other_accounts_are_not_seen(app, get, ask):
     say(app, "s1", (at(10), "user", "남의 일"), account="other")
+    say(app, "s2", (at(11), "user", "내 일"))
+    over = {"account": "other", "profile": "personal"}
     with app.db.tx() as s:
-        s.add(Worklog(account="other", profile="personal", span="day", day=DAY, body={"summary": "남의 하루", "entries": []}, stale=False))
-        s.add(
-            Worklog(account="other", profile="personal", span="week", day=MONDAY, body={"summary": "남의 주", "projects": {}, "closed": []})
-        )
+        s.add(Worklog(**over, span="day", day=DAY, body={"summary": "남의 하루", "entries": []}, stale=False))
+        s.add(Worklog(**over, span="week", day=MONDAY, body={"summary": "남의 주", "projects": {}, "closed": []}))
+        theirs = {"account": "other", "kind": "worklog", "payload": {"profile": "personal", "day": DAY.isoformat()}}
+        s.add(Job(**theirs, dedupe_key=store.day_key("other", "personal", DAY), status="failed", finished_at=func.now()))
+    state_ = get(DAY)["state"]
+    assert not state_["failed"] and state_["is_due"] and (state_["conversations"], state_["unread"]) == (1, 1)
+    with app.db.tx() as s:
+        store.enqueue(s, "other", "personal", "day", DAY, after_success=True)
+    assert not get(DAY)["state"]["making"]
+
     for got in (get(DAY), ask(DAY)):
-        assert got["entries"] == got["summary"] == [] and got["state"]["conversations"] == 0
+        assert got["entries"] == got["summary"] == [] and got["state"]["conversations"] == 1
+    assert [j.account for j in jobs(app)] == ["other", "other", "acct"]
+    with app.db.raw_tx() as c:
+        c.execute("delete from memory_jobs where account = 'acct'")
     got = get(DAY, "/week")
-    assert got["summary"] == [] and not any(d["conversations"] or d["is_made"] for d in got["days"])
-    assert jobs(app) == []
+    assert not got["making"] and got["summary"] == [] and not any(d["is_made"] for d in got["days"])
+    assert [d["conversations"] for d in got["days"]] == [0, 0, 1]
 
 
 # ── 상태 ──
@@ -398,11 +431,11 @@ def test_notes_of_an_entry(app, get, make):
     note(3, "어제 정한 것", "s1", yesterday)
     other = note(4, "다른 대화의 기억", "s2", between)
     note(5, "사건", "s1", start, kind="event")
-    hidden = note(6, "가린 기억", "s1", start)
+    hidden = note(6, "문구를 가린 기억", "s1", start)
     note(7, "회사 기억", "s1", of_work, profile="work")
     with app.db.raw_tx() as c:
         c.execute("set local folio.redact = 'on'")
-        c.execute("update memory_episodes set body = '[가림]', redacted_at = now() where id = %s", (hidden,))
+        c.execute("update memory_episodes set body = '문구를 [가림] 기억', redacted_at = now() where id = %s", (hidden,))
 
     make()
     got = get(DAY, profile="personal")["entries"]
