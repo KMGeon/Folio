@@ -34,6 +34,7 @@ def view(app) -> dict[str, Any]:
                 "label": p.label,
                 "llm": p.llm is not None,
                 "embed": p.embedder is not None,
+                "rerank": p.reranker is not None,
                 "preset": vars(p.preset) if p.preset else None,
                 "key": vars(cfg.info[pid]) if pid in cfg.info else None,
             }
@@ -41,6 +42,7 @@ def view(app) -> dict[str, Any]:
         ],
         "llm": vars(cfg.llm) if cfg.llm else None,
         "embed": vars(cfg.embed) if cfg.embed else None,
+        "rerank": vars(cfg.rerank) if cfg.rerank else None,
         "switching": switching,
         "index": {"chunks": chunks, "chars": chars},
     }

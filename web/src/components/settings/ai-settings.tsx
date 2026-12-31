@@ -1,61 +1,86 @@
 "use client";
 
+import { useState } from "react";
+
+import { CodeBlock } from "@/components/app/code-block";
 import { Section } from "@/components/app/section";
 import { ErrorState, LoadingState } from "@/components/app/states";
-import { useAiSettings, type AiSettings as Ai } from "@/lib/api/ai";
+import { Button } from "@/components/ui/button";
+import { useAiSettings, type AiSettings as Ai, type ProviderId } from "@/lib/api/ai";
+import { useUsage } from "@/lib/api/memory";
 
-import { AiAdvanced } from "./ai-advanced";
-import { AiSetupForm } from "./ai-setup-form";
+import { EditKey, RemoveKey } from "./ai-key-dialogs";
+import { ModelDialog } from "./ai-model-dialog";
+import { AiNotices } from "./ai-notices";
+import type { PickedWork } from "./ai-rows";
+import { SetupDialog } from "./ai-setup-dialog";
+import { CALL_DAYS, KeyTable, WorkTable } from "./ai-tables";
 
-/**
- * The AI companies behind the memory. One company and its key turn everything on; choosing the
- * models one by one is folded under it.
- */
+/** The AI behind the memory: which model does which work, and every company's key. */
 export function AiSettings() {
   const settings = useAiSettings();
+  if (settings.data && !settings.data.fake) return <Loaded ai={settings.data} />;
   return (
     <Section title="AI 모델">
-      <p className="text-sm text-fg-muted">
-        정리용은 대화를 읽고 기억 페이지를 쓰고, 검색용은 비슷한 기억을 찾습니다. 대화와 기억의 글이 고른 회사로 전송됩니다.
-      </p>
       {settings.isPending ? (
         <LoadingState />
       ) : settings.isError ? (
         <ErrorState error={settings.error} onRetry={() => void settings.refetch()} />
-      ) : settings.data.fake ? (
-        <p className="mt-4 text-sm text-fg-muted">시험용 가짜 모델로 도는 서버입니다 (MEMORY_FAKE_MODELS).</p>
       ) : (
-        <Editor ai={settings.data} />
+        <p className="text-sm text-fg-muted">시험용 가짜 모델로 도는 서버입니다 (MEMORY_FAKE_MODELS).</p>
       )}
     </Section>
   );
 }
 
-function Editor({ ai }: { ai: Ai }) {
+/** The one window that is open over the tables. */
+type Open = { kind: "setup" } | { kind: "model"; work: PickedWork } | { kind: "edit" | "remove"; id: ProviderId };
+
+function Loaded({ ai }: { ai: Ai }) {
+  const [open, setOpen] = useState<Open | null>(null);
+  // The numbers are only an extra: while they load or when they fail, the tables show "-".
+  const usage = useUsage(CALL_DAYS).data?.usage;
+  const close = () => setOpen(null);
+  const setup = () => setOpen({ kind: "setup" });
+  const editKey = (id: ProviderId) => setOpen({ kind: "edit", id });
+  const provider = open && "id" in open ? ai.providers.find((p) => p.id === open.id) : undefined;
   return (
     <>
-      <Missing ai={ai} />
-      {/* A saved change arrives as new props; the key starts the form over from what is saved. */}
-      <AiSetupForm key={JSON.stringify([ai.llm, ai.embed, ai.providers])} ai={ai} />
-      <AiAdvanced ai={ai} />
+      <AiNotices ai={ai} onSetup={setup} onEditKey={editKey} />
+      <Section
+        title="AI 모델"
+        note="대화와 기억의 글이 고른 회사로 전송됩니다"
+        action={
+          ai.llm && ai.embed ? (
+            <Button variant="outline" size="sm" onClick={setup}>
+              회사 한 번에 바꾸기
+            </Button>
+          ) : null
+        }
+      >
+        <WorkTable ai={ai} usage={usage} onPick={(work) => setOpen({ kind: "model", work })} onSetup={setup} />
+      </Section>
+      <Section title="API 키" note={ai.can_save_keys ? "암호화해 저장하고 끝 네 글자만 보입니다" : undefined}>
+        {ai.can_save_keys ? null : <NoSecret />}
+        <KeyTable ai={ai} usage={usage} onEdit={editKey} onRemove={(id) => setOpen({ kind: "remove", id })} />
+      </Section>
+      {open?.kind === "setup" ? <SetupDialog ai={ai} onClose={close} /> : null}
+      {open?.kind === "model" ? <ModelDialog ai={ai} work={open.work} onClose={close} /> : null}
+      {open?.kind === "edit" && provider ? <EditKey ai={ai} provider={provider} onClose={close} /> : null}
+      {open?.kind === "remove" && provider ? <RemoveKey provider={provider} onClose={close} /> : null}
     </>
   );
 }
 
-function Missing({ ai }: { ai: Ai }) {
-  const off = [
-    ai.llm ? null : "정리용 모델이 없어 새 대화가 기억으로 정리되지 않고 기다립니다.",
-    ai.embed ? null : "검색용 모델이 없어 새 기억을 저장할 수 없고, 검색은 같은 낱말만 찾습니다.",
-  ].filter((line) => line !== null);
-  if (!off.length) return null;
+/** Keys are locked with a secret only the server knows. Without it nothing can be saved here. */
+function NoSecret() {
   return (
-    <div role="status" className="mt-3 rounded-md bg-raised px-4 py-3 text-sm">
-      <p className="font-semibold">아직 설정이 끝나지 않았습니다</p>
-      {off.map((line) => (
-        <p key={line} className="mt-1 text-fg-muted">
-          {line}
-        </p>
-      ))}
+    <div className="mb-2 flex max-w-3xl flex-col gap-2 text-sm">
+      <p>
+        서버에 키를 잠글 열쇠(MEMORY_SECRET_KEY)가 없어 여기서는 키를 넣거나 바꿀 수 없습니다. 서버의 환경 변수 파일에 아래처럼 한
+        번 넣고 다시 시작하면 단추가 나옵니다. 환경 변수로 준 키는 지금도 그대로 쓰입니다.
+      </p>
+      <CodeBlock title="터미널" code={'echo "MEMORY_SECRET_KEY=$(openssl rand -hex 32)" >> .env'} />
     </div>
   );
 }

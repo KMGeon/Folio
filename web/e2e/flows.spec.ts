@@ -168,13 +168,36 @@ test("브리프: the picked scope is drawn from its markdown and stays in the ad
   await expect(own.getByRole("cell", { name: "8000" })).toBeVisible();
 });
 
-test("드림: a waiting card is approved and moves to 반영됨", async ({ page }) => {
+test("드림: what a day changed, down to the words and the notes behind them", async ({ page }) => {
   await open(page, "/dream");
-  await page.getByRole("radio", { name: "검토 대기" }).click();
-  await page.getByRole("button", { name: "승인" }).click();
-  await expect(page.getByText("검토 대기 카드가 없습니다")).toBeVisible();
-  await page.getByRole("radio", { name: "반영됨" }).click();
-  await expect(page.getByRole("button", { name: /페이지 합치기 제안/ })).toBeVisible();
+  const today = page.getByRole("list", { name: "2026-12-25에 고친 페이지" });
+  await expect(today.getByRole("listitem")).toHaveCount(10);
+  await page.getByRole("button", { name: "이날 고친 페이지 4장 더 보기" }).click();
+  await expect(today.getByRole("listitem")).toHaveCount(14);
+  await today.getByRole("button", { name: /20번 고침/ }).click();
+  await expect(page.locator("mark")).toHaveText(["화요일", "목요일"].map((d) => new RegExp(d)));
+  await page.getByRole("button", { name: "바뀐 줄 3개 더 보기" }).click();
+  await expect(page.getByText("새로 더한 줄 9")).toBeVisible();
+  await page.getByRole("button", { name: "더 앞의 날 보기" }).click();
+  await expect(page.getByRole("list", { name: "2026-12-23에 고친 페이지" })).toBeVisible();
+  await page.getByRole("link", { name: "정기 배포를 목요일로 옮겼다" }).click();
+  await expect(page).toHaveURL(/\/memories\?id=898$/);
+});
+
+test("드림: a waiting card is reached from home and approved on top of the big changes", async ({ page }) => {
+  await open(page, "/home");
+  await page.getByRole("link", { name: "검토할 드림 카드 1" }).click();
+  await expect(page).toHaveURL(/\/dream\?tab=cards$/);
+  const waiting = page.getByRole("list", { name: "승인을 기다리는 카드" });
+  await expect(waiting.getByText("페이지 합치기 제안")).toBeVisible();
+  await waiting.getByRole("button", { name: "승인" }).click();
+  await expect(waiting).toBeHidden();
+  await expect(page.getByRole("list", { name: "2026-12-24의 큰 변경" })).toBeVisible();
+  // The picked list stays in the address.
+  await page.getByRole("tab", { name: /못 넣은 노트/ }).click();
+  await expect(page).toHaveURL(/\/dream\?tab=held$/);
+  await page.reload();
+  await expect(page.getByRole("list", { name: "못 넣은 노트" }).getByRole("listitem")).toHaveCount(3);
 });
 
 test("우편함: a letter is marked read and every count follows", async ({ page }) => {
@@ -322,37 +345,40 @@ test("사용량: the numbers switch the chart", async ({ page }) => {
 });
 
 test("a new server: the install screen sends the admin to the settings, where Claude takes two keys", async ({ page, server }) => {
-  server.ai = { ...server.ai, providers: server.ai.providers.map((p) => ({ ...p, key: null })), llm: null, embed: null };
+  server.ai = { ...server.ai, providers: server.ai.providers.map((p) => ({ ...p, key: null })), llm: null, embed: null, rerank: null };
   await open(page, "/start");
   await page.getByRole("link", { name: "AI 설정하기" }).click();
-  const form = page.getByRole("form", { name: "AI 회사" });
+  await page.getByRole("button", { name: "회사 고르기", exact: true }).click();
+  const form = page.getByRole("dialog", { name: "AI 회사 고르기" });
   await form.getByRole("radio", { name: "Claude" }).click();
   await expect(form.getByRole("radio", { name: "Claude" })).toBeChecked();
   await expect(form.getByRole("radio", { name: "OpenAI" })).not.toBeChecked();
   await form.getByLabel("Claude API 키").fill("claude-key-1");
   await expect(form.getByRole("button", { name: "확인하고 저장" })).toBeDisabled();
-  await form.getByLabel("Voyage API 키").fill("voyage-key-1");
+  await form.getByLabel("Voyage AI API 키").fill("voyage-key-1");
   await form.getByRole("button", { name: "확인하고 저장" }).click();
   await expect(page.getByText("AI 설정을 저장했습니다")).toBeVisible();
-  await expect(page.getByText("아직 설정이 끝나지 않았습니다")).toHaveCount(0);
+  await expect(page.getByText("AI 회사를 골라 시작하세요")).toHaveCount(0);
+  await expect(page.getByRole("table", { name: "AI 모델" }).getByRole("row", { name: /^노트 뽑기/ })).toContainText("켜짐");
   expect(server.sent.at(-1)?.body).toEqual({ provider: "anthropic", key: "claude-key-1", voyage_key: "voyage-key-1" });
 });
 
-test("설정: another company for notes empties only its model, and a long list scrolls inside the screen", async ({ page, server }) => {
+test("설정: another company for notes changes only that row, and a long list scrolls inside the screen", async ({ page, server }) => {
   await open(page, "/settings");
-  await page.getByRole("button", { name: /^고급/ }).click();
-  const form = page.getByRole("form", { name: "정리용" });
-  await form.getByRole("combobox", { name: "노트 뽑기 회사" }).click();
-  await expect(page.getByRole("option", { name: /^Gemini/ })).toHaveAttribute("aria-disabled", "true");
-  await page.keyboard.press("Escape");
-  await pick(page, form.getByRole("combobox", { name: "노트 뽑기 회사" }), "OpenAI");
-  const extract = form.getByRole("combobox", { name: /노트 뽑기 모델/ });
-  await expect(extract).toContainText("고르세요");
-  await expect(form.getByRole("button", { name: "저장" })).toBeDisabled();
-  await pick(page, extract, "openai-model-40");
-  await expect(form.getByRole("combobox", { name: /페이지 정리 모델/ })).toContainText("claude-sonnet-5-5");
-  await form.getByRole("button", { name: "저장" }).click();
-  await expect.poll(() => server.sent.at(-1)?.body).toEqual({
+  const button = page.getByRole("button", { name: "노트 뽑기 모델 바꾸기" });
+  await button.click();
+  const dialog = page.getByRole("dialog", { name: "노트 뽑기 모델 바꾸기" });
+  await dialog.getByRole("radio", { name: "OpenAI" }).click();
+  const model = dialog.getByRole("combobox", { name: "모델" });
+  await expect(model).toContainText("openai-model-1");
+  await pick(page, model, "openai-model-40");
+  await dialog.getByRole("button", { name: "확인하고 저장" }).click();
+  await expect(dialog).toHaveCount(0);
+  await expect(button).toBeFocused();
+  const table = page.getByRole("table", { name: "AI 모델" });
+  await expect(table.getByRole("row", { name: /^노트 뽑기/ })).toContainText("openai-model-40");
+  await expect(table.getByRole("row", { name: /^페이지 정리/ })).toContainText("claude-sonnet-5-5");
+  expect(server.sent.at(-1)?.body).toEqual({
     provider: "openai",
     extract_model: "openai-model-40",
     dream_provider: "anthropic",
@@ -362,15 +388,39 @@ test("설정: another company for notes empties only its model, and a long list 
 
 test("설정: a key is replaced right where it is listed", async ({ page, server }) => {
   await open(page, "/settings");
-  const row = page.getByRole("region", { name: "API 키" }).getByRole("listitem").filter({ hasText: "Voyage AI" });
-  await expect(row).toContainText("환경 변수 키");
+  const row = page.getByRole("table", { name: "API 키" }).getByRole("row", { name: /^Voyage AI/ });
+  await expect(row).toContainText("환경 변수");
   await row.getByRole("button", { name: "Voyage AI 키 바꾸기" }).click();
   const typed = "made-up-voyage-5678";
-  await page.getByLabel("새 API 키").fill(typed);
-  await page.getByRole("button", { name: "확인하고 저장" }).last().click();
+  await page.getByLabel("Voyage AI API 키").fill(typed);
+  await page.getByRole("button", { name: "확인하고 저장" }).click();
   await expect(page.getByText("Voyage AI 키를 저장했습니다")).toBeVisible();
   await expect(row).toContainText("····5678");
   expect(server.sent.at(-1)).toMatchObject({ method: "PUT", body: { key: typed } });
+});
+
+test("설정: the two tables share their edges and columns, and on a phone every button is in sight", async ({ page }) => {
+  await open(page, "/settings");
+  const lines = (name: string) =>
+    page.getByRole("table", { name }).evaluate((t) => [...t.querySelectorAll("th")].map((th) => Math.round(th.getBoundingClientRect().left)));
+  await expect(page.getByRole("table", { name: "API 키" })).toBeVisible();
+  expect(await lines("AI 모델")).toEqual(await lines("API 키"));
+  const cards = await Promise.all(["AI 모델", "API 키", "계정 권한"].map(async (name) => (await page.getByRole("region", { name }).boundingBox())!));
+  for (const [above, card] of [cards.slice(0, 2), cards.slice(1)]) {
+    expect([card.x, card.width]).toEqual([above.x, above.width]);
+    expect(Math.round(card.y - above.y - above.height)).toBe(12);
+  }
+
+  await page.setViewportSize({ width: 390, height: 844 });
+  for (const name of ["AI 모델", "API 키"]) {
+    const buttons = page.getByRole("list", { name }).getByRole("button");
+    await expect(buttons.first()).toBeVisible();
+    for (const b of await buttons.all()) {
+      const box = (await b.boundingBox())!;
+      expect(box.x).toBeGreaterThan(0);
+      expect(box.x + box.width).toBeLessThan(390);
+    }
+  }
 });
 
 test("설정: a role is changed from its drop-down", async ({ page, server }) => {

@@ -1,7 +1,6 @@
 import { afterEach, expect, test } from "vitest";
 
-import { formatDateTime } from "./format";
-import { calendarDay } from "./inbox/thread";
+import { calendarDay, formatDateTime } from "./format";
 import { DEFAULT_TIMEZONE, setTimeZone, timeZone } from "./time-zone";
 
 afterEach(() => setTimeZone(DEFAULT_TIMEZONE));

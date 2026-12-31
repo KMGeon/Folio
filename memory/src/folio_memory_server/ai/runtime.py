@@ -32,11 +32,11 @@ def build_embedder(cfg: config.AiConfig, choice: config.EmbedChoice | None) -> E
 
 
 def build_reranker(s: Settings, cfg: config.AiConfig) -> Reranker:
-    """순위 다시 매기기: 할 수 있는 회사의 키가 있으면 쓴다. 없으면 검색이 처음 순위를 그대로 쓴다."""
-    for pid, p in PROVIDERS.items():
-        if p.reranker and pid in cfg.keys:
-            return p.reranker(cfg.keys[pid], s.rerank_model, s.rerank_timeout)
-    return NoopReranker()
+    """순위 다시 매기기. 맡을 회사가 없으면 검색이 처음 순위를 그대로 쓴다."""
+    make = PROVIDERS[cfg.rerank.provider].reranker if cfg.rerank else None
+    if cfg.rerank is None or make is None:
+        return NoopReranker()
+    return make(cfg.keys[cfg.rerank.provider], cfg.rerank.model, s.rerank_timeout)
 
 
 def build_models(s: Settings, cfg: config.AiConfig) -> tuple[Embedder, Reranker, LLM]:

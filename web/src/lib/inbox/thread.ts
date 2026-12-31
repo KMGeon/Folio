@@ -1,25 +1,5 @@
 import { ME, type InboxMessage } from "@/lib/api/inbox";
-import { formatDateTime } from "@/lib/format";
-
-/** Calendar day (`YYYY-MM-DD`) of a time. */
-export function calendarDay(iso: string | Date): string {
-  return formatDateTime(typeof iso === "string" ? iso : iso.toISOString()).slice(0, 10);
-}
-
-/** `HH:mm` in the server's time zone. */
-export function clockTime(iso: string): string {
-  return formatDateTime(iso).slice(11, 16);
-}
-
-/** "오늘", "어제", or "12월 5일" (with the year when it is not this year). */
-export function dayLabel(day: string, now: Date): string {
-  const today = calendarDay(now);
-  if (day === today) return "오늘";
-  if (day === calendarDay(new Date(now.getTime() - 86_400_000))) return "어제";
-  const [y, m, d] = day.split("-").map(Number);
-  const label = `${m}월 ${d}일`;
-  return String(y) === today.slice(0, 4) ? label : `${y}년 ${label}`;
-}
+import { calendarDay } from "@/lib/format";
 
 export type Day = { day: string; letters: InboxMessage[] };
 

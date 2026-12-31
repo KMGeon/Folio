@@ -209,7 +209,7 @@ function Numbers({
         unit="쪽"
         note={
           stats?.pending_cards ? (
-            <Link href="/dream" className="text-brand hover:underline">
+            <Link href="/dream?tab=cards" className="text-brand hover:underline">
               검토할 드림 카드 {formatNumber(stats.pending_cards)}
             </Link>
           ) : stats?.last_dream_at ? (
