@@ -65,7 +65,7 @@ def test_episodes_filters(client, app, make_key):
 
 
 def test_episodes_search_ignores_case(client, app, make_key):
-    """목록 검색(q)은 대소문자를 가리지 않는다. 이름을 어떻게 적어 찾아도 같은 메모가 나온다."""
+    """목록 검색(q)은 대소문자를 가리지 않는다. 이름을 어떻게 적어 찾아도 같은 노트가 나온다."""
     _add(app, 1, body="환경 변수 MEMORY_SERVICE_KEY 설정")
     _add(app, 2, body="재정렬은 VoyageReranker 가 맡는다")
     _add(app, 3, body="오류 코드 zz-1234 기록")
