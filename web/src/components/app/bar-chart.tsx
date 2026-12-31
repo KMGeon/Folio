@@ -6,6 +6,7 @@ import { ChartContainer, ChartTooltip, type ChartConfig } from "@/components/ui/
 import { formatNumber } from "@/lib/format";
 import { cn } from "@/lib/utils";
 
+import { AXIS_TEXT, ChartLegend, ChartNumbers, HiddenTable, NothingDrawn, axisNames, axisTicks, type ChartFormat } from "./chart-parts";
 import { useWidth } from "./use-width";
 
 export type Series = { name: string; color: string; values: number[] };
@@ -13,26 +14,7 @@ export type Series = { name: string; color: string; values: number[] };
 const sum = (values: number[]) => values.reduce((n, v) => n + v, 0);
 const COMPACT = new Intl.NumberFormat("ko-KR", { notation: "compact" });
 
-/** Round lines for the axis, from 0 to just above `max`: at most four steps of 1, 2 or 5. */
-export function axisTicks(max: number): number[] {
-  if (max <= 0) return [0, 1];
-  const size = 10 ** Math.floor(Math.log10(max / 4));
-  const step = Math.max(1, [1, 2, 5, 10].map((n) => n * size).find((s) => max / s <= 4) ?? max);
-  return Array.from({ length: Math.ceil(max / step) + 1 }, (_, i) => i * step);
-}
-
-/** Room one name needs under the axis, in px. */
-const NAME_WIDTH = 72;
-
-/** The names that fit under the axis, evenly apart and counted back from the newest bar: eight at most. */
-export function axisNames(labels: string[], width: number): string[] {
-  const room = Math.max(2, Math.min(8, Math.floor(width / NAME_WIDTH)));
-  const step = Math.ceil(labels.length / room);
-  return labels.filter((_, i) => (labels.length - 1 - i) % step === 0);
-}
-
 const AXIS_WIDTH = 36;
-const AXIS_TEXT = { fill: "var(--color-text-disabled)", fontSize: 11 };
 /** Between two parts of one bar, and the least a part is drawn with, in px. */
 const GAP = 2;
 
@@ -73,14 +55,18 @@ export function BarChart({
   title,
   labels,
   series,
-  unit,
+  unit = "",
+  format,
   hasLegend = true,
   isLow = false,
 }: {
   title: string;
   labels: string[];
   series: Series[];
-  unit: string;
+  /** What is counted ("번", "개"), written after the numbers. */
+  unit?: string;
+  /** For numbers that are not a plain count, such as money. */
+  format?: ChartFormat;
   hasLegend?: boolean;
   /** A lower plot, for charts that stand side by side. */
   isLow?: boolean;
@@ -93,7 +79,9 @@ export function BarChart({
     return row;
   });
   const totals = labels.map((_, i) => sum(series.map((s) => s.values[i] ?? 0)));
-  const ticks = axisTicks(Math.max(0, ...totals));
+  const ticks = axisTicks(Math.max(0, ...totals), format?.least);
+  const bare = format?.value ?? formatNumber;
+  const full = format?.value ?? ((n: number) => `${formatNumber(n)}${unit}`);
   const config: ChartConfig = Object.fromEntries(series.map((s, k) => [`s${k}`, { label: s.name, color: s.color }]));
 
   return (
@@ -119,7 +107,7 @@ export function BarChart({
               domain={[0, ticks[ticks.length - 1]]}
               ticks={ticks}
               interval={0}
-              tickFormatter={(v: number) => COMPACT.format(v)}
+              tickFormatter={format?.axis ?? format?.value ?? ((v: number) => COMPACT.format(v))}
               tick={AXIS_TEXT}
               tickLine={false}
               axisLine={false}
@@ -129,7 +117,15 @@ export function BarChart({
               isAnimationActive={false}
               content={({ active, label }) => {
                 const at = active ? labels.indexOf(String(label)) : -1;
-                return at < 0 ? null : <Numbers name={labels[at]} at={at} series={series} total={totals[at]} unit={unit} />;
+                if (at < 0) return null;
+                const parts = series.length > 1 ? series.filter((s) => s.values[at]) : [];
+                return (
+                  <ChartNumbers
+                    name={labels[at]}
+                    total={full(totals[at])}
+                    parts={parts.map((s) => ({ name: s.name, color: s.color, text: bare(s.values[at]) }))}
+                  />
+                );
               }}
             />
             {series.map((s, k) => (
@@ -147,78 +143,12 @@ export function BarChart({
             ))}
           </Bars>
         </ChartContainer>
-        {totals.every((n) => !n) ? (
-          <p className="pointer-events-none absolute inset-x-9 top-1/3 text-center text-[13px] text-fg-muted">이 기간에는 기록이 없습니다</p>
-        ) : null}
+        {totals.every((n) => !n) ? <NothingDrawn /> : null}
       </div>
       {series.length > 1 && hasLegend ? (
-        <ul aria-label={`${title} 범례`} className="mt-3 flex flex-wrap gap-x-5 gap-y-1.5 pl-9 text-[12px] text-fg-muted">
-          {series.map((s) => (
-            <li key={s.name} className="flex items-center gap-1.5">
-              <Dot color={s.color} />
-              {s.name} <span className="text-fg tabular-nums">{formatNumber(sum(s.values))}</span>
-            </li>
-          ))}
-        </ul>
+        <ChartLegend label={title} className="pl-9" items={series.map((s) => ({ name: s.name, color: s.color, text: bare(sum(s.values)) }))} />
       ) : null}
-      <div className="sr-only">
-        <table>
-          <caption>{title}</caption>
-          <thead>
-            <tr>
-              <th scope="col">때</th>
-              {series.map((s) => (
-                <th key={s.name} scope="col">
-                  {s.name}
-                </th>
-              ))}
-            </tr>
-          </thead>
-          <tbody>
-            {labels.map((label, i) => (
-              <tr key={label}>
-                <th scope="row">{label}</th>
-                {series.map((s) => (
-                  <td key={s.name}>
-                    {formatNumber(s.values[i] ?? 0)}
-                    {unit}
-                  </td>
-                ))}
-              </tr>
-            ))}
-          </tbody>
-        </table>
-      </div>
+      <HiddenTable title={title} labels={labels} series={series} text={full} />
     </div>
   );
-}
-
-/** The numbers of the bar pointed at. */
-function Numbers({ name, at, series, total, unit }: { name: string; at: number; series: Series[]; total: number; unit: string }) {
-  return (
-    <div className="min-w-36 rounded-md border border-line-strong bg-popover px-3 py-2 text-[12px] shadow-md">
-      <p className="flex justify-between gap-4 font-semibold text-fg">
-        {name}
-        <span className="tabular-nums">
-          {formatNumber(total)}
-          {unit}
-        </span>
-      </p>
-      {series.length > 1
-        ? series
-            .filter((s) => s.values[at])
-            .map((s) => (
-              <p key={s.name} className="mt-0.5 flex items-center gap-1.5 whitespace-nowrap text-fg-muted">
-                <Dot color={s.color} />
-                {s.name}
-                <span className="ml-auto pl-4 text-fg tabular-nums">{formatNumber(s.values[at])}</span>
-              </p>
-            ))
-        : null}
-    </div>
-  );
-}
-
-export function Dot({ color }: { color: string }) {
-  return <span aria-hidden className="size-2 shrink-0 rounded-full" style={{ background: color }} />;
 }

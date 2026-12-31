@@ -84,8 +84,8 @@ class RawLine(Base):
     __table_args__ = (
         UniqueConstraint("account", "session_id", "line_uuid"),
         Index("memory_raw_lines_session", "account", "session_id", "id"),
-        Index("memory_raw_lines_when", func.coalesce(column("ts"), column("received_at"))),  # 줄의 시각으로 하루를 찾는다 (0025)
-        Index(  # 대화 전체의 첫 사용자 줄을 찾는다 (0025)
+        Index("memory_raw_lines_when", func.coalesce(column("ts"), column("received_at"))),  # 줄의 시각으로 하루를 찾는다 (0026)
+        Index(  # 대화 전체의 첫 사용자 줄을 찾는다 (0026)
             "memory_raw_lines_first_said",
             "account",
             "session_id",
@@ -411,6 +411,22 @@ class UsageRow(Base):
     rate_limited: Mapped[bool] = mapped_column(server_default=text("false"))
     latency_ms: Mapped[int | None]
     job_id: Mapped[int | None] = mapped_column(BigInteger, ForeignKey("memory_jobs.id", ondelete="SET NULL"))
+    created_at: Mapped[datetime] = _now()
+
+
+class Recall(Base):
+    """찾기 한 번에 한 줄 (search/log.py). 찾은 말과 찾은 기억은 적지 않는다."""
+
+    __tablename__ = "memory_recalls"
+    __table_args__ = (Index("memory_recalls_account", "account", "created_at"),)
+    id: Mapped[int] = mapped_column(BigInteger, primary_key=True)
+    account: Mapped[str]
+    profile: Mapped[str] = mapped_column(PROFILE)
+    agent: Mapped[str | None]
+    tool: Mapped[str | None]
+    auto: Mapped[bool]  # 플러그인이 말마다 저절로 찾음 (요청의 min_score > 0)
+    hits: Mapped[int] = mapped_column(SmallInteger)  # 준 결과 수
+    took_ms: Mapped[int]
     created_at: Mapped[datetime] = _now()
 
 

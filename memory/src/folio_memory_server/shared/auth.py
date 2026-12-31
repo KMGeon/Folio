@@ -27,6 +27,11 @@ class Principal:
     admin: bool = False
     token_id: str | None = None  # 서비스 방식: server 토큰 id (기록용, memory_keys와 무관)
 
+    def tags(self, tool: str | None) -> tuple[str | None, str | None]:
+        """꼬리표 (agent, tool). agent는 server가 정한 에이전트 이름, tool은 본문의 agent(도구 이름). 에이전트 이름이 없으면 도구 이름이 agent도 된다."""
+        tool = (tool or "").strip() or None
+        return self.agent or tool, tool
+
 
 def hash_key(raw: str) -> str:
     return hashlib.sha256(raw.encode()).hexdigest()

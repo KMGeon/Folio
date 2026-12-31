@@ -1,6 +1,6 @@
 import { describe, expect, test } from "vitest";
 
-import { calendarDay, clockTime, dateLabel, dayLabel, formatDateTime, formatNumber, formatRelative } from "./format";
+import { calendarDay, clockTime, dateLabel, dayLabel, formatCompact, formatDateTime, formatMs, formatNumber, formatRelative, formatShare, formatUsd } from "./format";
 
 describe("formatDateTime", () => {
   test("shows Korean time", () => {
@@ -73,4 +73,12 @@ describe("days and times", () => {
     expect(dayLabel("2025-12-31", NOW)).toBe("2025년 12월 31일");
     expect(dateLabel("2026-12-06", NOW)).toBe("12월 6일");
   });
+});
+
+test("money, waits, shares and long numbers in as few characters as they need", () => {
+  expect([73.654, 1204.4, 0, 0.004, 0.0999].map(formatUsd)).toEqual(["$73.65", "$1,204", "$0", "$0.01 미만", "$0.10"]);
+  expect([formatUsd(null), formatMs(null)]).toEqual(["-", "-"]);
+  expect([221.4, 1840].map(formatMs)).toEqual(["221ms", "1.8초"]);
+  expect([formatShare(1, 3), formatShare(1, 1000), formatShare(0, 5), formatShare(0, 0)]).toEqual(["33%", "1% 미만", "0%", "0%"]);
+  expect([150_247_130, 24_844_000, 15_995, 1_500, 42].map(formatCompact)).toEqual(["1.5억", "2,484만", "1.6만", "1,500", "42"]);
 });

@@ -26,6 +26,7 @@ WEB_ANSWERS = {
     ("/api/inbox/webhooks/{agent}", "put"): "WebhookCreated",
     ("/api/inbox/webhooks/{agent}/test", "post"): "WebhookTestResult",
     ("/api/usage", "get"): "Usage",
+    ("/api/usage/agents", "get"): "AgentsUsage",
 }
 WEB_LISTS = {
     ("/api/tokens", "get"): "TokenInfo",

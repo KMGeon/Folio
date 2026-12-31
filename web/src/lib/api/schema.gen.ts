@@ -542,9 +542,29 @@ export interface paths {
         };
         /**
          * Usage
-         * @description memory `GET /api/memory/usage` as it is: AI calls per day, provider, model and purpose.
+         * @description memory `GET /api/memory/usage` as it is: AI calls per day, provider, model and purpose, and what they cost.
          */
         get: operations["usage_api_usage_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/usage/agents": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Usage Agents
+         * @description How each agent uses the memory: searches, saves, conversations and letters by day.
+         */
+        get: operations["usage_agents_api_usage_agents_get"];
         put?: never;
         post?: never;
         delete?: never;
@@ -790,12 +810,78 @@ export interface components {
             /** Retired */
             retired: boolean;
         };
+        /** AgentUsage */
+        AgentUsage: {
+            /**
+             * Agent
+             * @description Null for requests that said no name
+             */
+            agent: string | null;
+            /**
+             * Hours
+             * @description Searches and saves by hour of the day, 24 numbers
+             */
+            hours: number[];
+            /** Last Seen At */
+            last_seen_at: string | null;
+            /**
+             * Letters
+             * @description Letters it sent
+             */
+            letters: number[];
+            notes: components["schemas"]["NoteFates"];
+            /** Recalls */
+            recalls: number[];
+            /**
+             * Recalls Auto
+             * @description Searches a plugin made by itself at a question
+             */
+            recalls_auto: number;
+            /**
+             * Recalls Found
+             * @description Searches that returned at least one memory
+             */
+            recalls_found: number;
+            /** Repos */
+            repos: components["schemas"]["RepoCount"][];
+            /** Retired */
+            retired: boolean;
+            /** Saved */
+            saved: number[];
+            /** Sessions */
+            sessions: number[];
+            /** Sessions Total */
+            sessions_total: number;
+            /**
+             * Tool
+             * @description The program it last said it runs in
+             */
+            tool: string | null;
+            /**
+             * Tools
+             * @description The programs it searched and saved from, the most used first
+             */
+            tools: string[];
+        };
         /** AgentsOverview */
         AgentsOverview: {
             /** Agents */
             agents: components["schemas"]["AgentCard"][];
             /** Links */
             links: components["schemas"]["Link"][];
+        };
+        /** AgentsUsage */
+        AgentsUsage: {
+            /** Agents */
+            agents: components["schemas"]["AgentUsage"][];
+            /** Days */
+            days: string[];
+            /** Letters */
+            letters: components["schemas"]["LetterCount"][];
+            /** Recalls Since */
+            recalls_since: string | null;
+            /** Timezone */
+            timezone: string;
         };
         /** Alerts */
         Alerts: {
@@ -870,6 +956,15 @@ export interface components {
         DisabledChange: {
             /** Disabled */
             disabled: boolean;
+        };
+        /** DreamCost */
+        DreamCost: {
+            /** Calls */
+            calls: number;
+            /** Profile */
+            profile: string;
+            /** Usd */
+            usd: number | null;
         };
         /** FinishRun */
         FinishRun: {
@@ -1067,6 +1162,15 @@ export interface components {
             /** To */
             to: string;
         };
+        /** LetterCount */
+        LetterCount: {
+            /** From Agent */
+            from_agent: string;
+            /** N */
+            n: number;
+            /** To Agent */
+            to_agent: string;
+        };
         /** Link */
         Link: {
             /** Count */
@@ -1172,6 +1276,29 @@ export interface components {
             /** Name */
             name: string;
         };
+        /**
+         * NoteFates
+         * @description Where the memories an agent saved went.
+         */
+        NoteFates: {
+            /** Held */
+            held: number;
+            /**
+             * Kept
+             * @description Set aside as a one-off
+             */
+            kept: number;
+            /**
+             * Unread
+             * @description Not read by the dream yet
+             */
+            unread: number;
+            /**
+             * Used
+             * @description Into a page
+             */
+            used: number;
+        };
         /** PasswordReset */
         PasswordReset: {
             /**
@@ -1234,6 +1361,13 @@ export interface components {
             released_at: string | null;
             /** Released By */
             released_by: string | null;
+        };
+        /** RepoCount */
+        RepoCount: {
+            /** N */
+            n: number;
+            /** Repo */
+            repo: string;
         };
         /** RoleChange */
         RoleChange: {
@@ -1388,6 +1522,16 @@ export interface components {
         };
         /** Usage */
         Usage: {
+            /**
+             * Dream By Profile
+             * @description The costliest first
+             */
+            dream_by_profile: components["schemas"]["DreamCost"][];
+            /**
+             * First Day
+             * @description The day of the account's first AI call
+             */
+            first_day: string | null;
             /** Jobs */
             jobs: components["schemas"]["JobCount"][];
             /** Usage */
@@ -1406,10 +1550,17 @@ export interface components {
             day: string;
             /** Input Tokens */
             input_tokens: number | null;
+            /**
+             * Input Usd
+             * @description Estimated from the public price. Null when the price is not known
+             */
+            input_usd: number | null;
             /** Model */
             model: string;
             /** Output Tokens */
             output_tokens: number | null;
+            /** Output Usd */
+            output_usd: number | null;
             /** Provider */
             provider: string;
             /** Purpose */
@@ -2490,6 +2641,37 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["Usage"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    usage_agents_api_usage_agents_get: {
+        parameters: {
+            query?: {
+                days?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AgentsUsage"];
                 };
             };
             /** @description Validation Error */

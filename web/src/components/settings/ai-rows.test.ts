@@ -21,7 +21,7 @@ const AI: AiSettings = {
   index: { chunks: 0, chars: 0 },
 };
 const used = (provider: string, purpose: string, calls: number): UsageRow => ({
-  day: "2026-01-01", provider, model: "m", purpose, calls, input_tokens: 0, output_tokens: 0, rate_limited: 0, avg_latency_ms: 1,
+  day: "2026-01-01", provider, model: "m", purpose, calls, input_tokens: 0, output_tokens: 0, rate_limited: 0, avg_latency_ms: 1, input_usd: null, output_usd: null,
 });
 const states = (ai: AiSettings) => workRows(ai).map((r) => r.state);
 const withKey = (id: string, key: AiSettings["providers"][number]["key"]): AiSettings => ({

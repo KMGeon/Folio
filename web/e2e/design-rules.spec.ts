@@ -7,7 +7,7 @@ import { expect, open, test } from "./fake-server";
 const SCREENS = [
   "/home", "/inbox", "/memories", "/memories?id=900", "/memories?tab=recall", "/pages", "/pages/work/page-1", "/brief", "/brief?scope=claude-code",
   "/dream", "/dream?tab=cards", "/dream?tab=briefs", "/dream?tab=held",
-  "/start", "/tokens", "/usage", "/jobs", "/settings",
+  "/start", "/tokens", "/usage", "/usage?tab=agents", "/usage?tab=cost", "/jobs", "/settings",
   // Today, a row opened, a week, a day not made yet, a day nobody talked, and one whose talk held no work.
   "/done", "/done?open=personal-251", "/done?view=week", "/done?day=2026-12-23", "/done?day=2026-12-22", "/done?day=2026-12-21",
   // Long names that begin alike.

@@ -5,6 +5,7 @@ from __future__ import annotations
 from fastapi import APIRouter, Depends, HTTPException
 
 from folio_memory.redaction import redact
+from folio_memory_server.search import recalls
 from folio_memory_server.search import service as searchmod
 from folio_memory_server.search.schemas import RecallIn, RelatedIn
 from folio_memory_server.shared.auth import Principal
@@ -15,9 +16,9 @@ router = APIRouter(prefix="/api/memory")
 
 
 def _search(p: Principal, r: RecallIn):
-    prof = resolve(p, r.profile, r.repo)
+    app, prof = A(), resolve(p, r.profile, r.repo)
     out = searchmod.search(
-        A(),
+        app,
         account=p.account,
         profiles=[prof],
         include_shared=p.reads_shared,
@@ -31,6 +32,10 @@ def _search(p: Principal, r: RecallIn):
         gate=r.gate,
     )
     out["profile"] = prof
+    agent, tool = p.tags(r.agent)
+    # 저절로 찾는 플러그인만 주입 기준을 보낸다. 사람이나 에이전트가 직접 찾을 때는 기준이 없다
+    auto, took = r.min_score > 0, out["timing_ms"]["total"]
+    recalls.record(app, account=p.account, profile=prof, agent=agent, tool=tool, auto=auto, hits=len(out["results"]), took_ms=took)
     return out
 
 

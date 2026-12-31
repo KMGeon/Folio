@@ -5,7 +5,7 @@ import type { LoginMethods } from "@/lib/api/auth";
 import type { DreamBriefsDay, DreamCardsDay, DreamOverview, DreamPageEdit, DreamPagesDay, HeldNotes } from "@/lib/api/dream";
 import type { InboxAgent, InboxAgents, InboxMessage, InboxRelease } from "@/lib/api/inbox";
 import type { Me } from "@/lib/api/me";
-import type { Briefs, Card, Episode, MemoryStats, PageDetail, PageSummary, Standup, Trend, TrendSpan, Usage, WorkEntry, WorklogDay, WorklogWeek } from "@/lib/api/memory";
+import type { AgentsUsage, AgentUsage, Briefs, Card, Episode, MemoryStats, PageDetail, PageSummary, Standup, Trend, TrendSpan, Usage, WorkEntry, WorklogDay, WorklogWeek } from "@/lib/api/memory";
 import type { ApiTokenInfo, JobRun, JobsOverview } from "@/lib/api/types";
 
 /**
@@ -301,23 +301,73 @@ const JOBS: JobsOverview = {
   judging: "ok",
 };
 
+/** The last `days` days the fake server has records of, oldest first. */
+const usageDays = (days: number) =>
+  [...Array(Math.min(days, 12)).keys()].reverse().map((back) => new Date(NOW - back * 24 * HOUR).toLocaleDateString("sv-SE", { timeZone: "Asia/Seoul" }));
+
 function usage(days: number): Usage {
-  const row = (back: number, purpose: string, provider: string, model: string, calls: number) => ({
-    day: new Date(NOW - back * 24 * HOUR).toISOString().slice(0, 10), provider, model, purpose, calls,
-    input_tokens: calls * 900, output_tokens: calls * 40, rate_limited: 0, avg_latency_ms: 420,
+  const names = usageDays(days);
+  const row = (day: string, purpose: string, provider: string, model: string, calls: number, read: number, wrote: number, price: [number, number] | null, ms: number) => ({
+    day, provider, model, purpose, calls, input_tokens: calls * read, output_tokens: wrote ? calls * wrote : null, rate_limited: 0, avg_latency_ms: ms,
+    input_usd: price && (calls * read * price[0]) / 1e6, output_usd: price && wrote ? (calls * wrote * price[1]) / 1e6 : null,
   });
-  const back = [...Array(Math.min(days, 6)).keys()];
   return {
-    usage: back.flatMap((b) => [
-      row(b, "recall_embed", "voyage", "voyage-4-lite", 400 + b * 210),
-      row(b, "embed", "voyage", "voyage-4-lite", 80 + b * 40),
-      row(b, "extract", "anthropic", "claude-haiku-5-5", 30 + b * 9),
-      row(b, "standup", "anthropic", "claude-haiku-5-5", 1),
-    ]),
+    usage: names.flatMap((day, i) => {
+      const n = 1 + ((i * 5) % 7) / 3;
+      return [
+        row(day, "recall_embed", "voyage", "voyage-4-lite", Math.round(260 * n), 40, 0, [0.02, 0], 210 + i * 4),
+        row(day, "rerank", "voyage", "rerank-2.5-lite", Math.round(250 * n), 1500, 0, [0.02, 0], 460 - i * 6),
+        row(day, "embed", "voyage", "voyage-4-lite", Math.round(80 * n), 300, 0, [0.02, 0], 190),
+        row(day, "extract", "anthropic", "claude-haiku-5-5", Math.round(30 * n), 4000, 300, [0.1, 0.5], 2400),
+        row(day, "dream", "anthropic", "claude-sonnet-5-5", Math.round(8 * n), 60_000, 1500, [2, 10], 21_000),
+        row(day, "standup", "openai", "a-model-without-a-price", 1, 9000, 500, null, 6000),
+      ];
+    }),
     jobs: [
       { kind: "dream", status: "done", n: 194 },
       { kind: "extract", status: "queued", n: 2 },
       { kind: "extract", status: "failed", n: 1 },
+    ],
+    first_day: usageDays(90)[0],
+    dream_by_profile: [
+      { profile: "work", calls: 120, usd: 14.2 },
+      { profile: "personal", calls: 60, usd: 6.1 },
+    ],
+  };
+}
+
+function usageAgents(days: number): AgentsUsage {
+  const names = usageDays(days);
+  /** `size` things a day, up and down; `from`: the first day of it. */
+  const wave = (size: number, turn: number, from = 0) => names.map((_, i) => (i < from ? 0 : Math.round(size * (0.4 + ((i * turn) % 5) / 4))));
+  const total = (values: number[]) => values.reduce((n, v) => n + v, 0);
+  const row = (agent: string | null, finds: number, saves: number, sent: number, turn: number, over: Partial<AgentUsage> = {}): AgentUsage => {
+    const recalls = wave(finds, turn, Math.max(0, names.length - 6));
+    const saved = wave(saves, turn + 1);
+    return {
+      agent, recalls, saved, tools: ["claude-code"], recalls_auto: Math.round(total(recalls) * 0.7), recalls_found: Math.round(total(recalls) * 0.8),
+      sessions: wave(saves ? 3 : 1, turn), sessions_total: total(wave(saves ? 3 : 1, turn)), hours: [...Array(24).keys()].map((h) => (h < 8 ? 0 : (h * turn * (finds + saves)) % 90)),
+      notes: { used: Math.round(total(saved) * 0.5), kept: Math.round(total(saved) * 0.3), held: Math.round(total(saved) * 0.1), unread: Math.round(total(saved) * 0.1) },
+      repos: saves ? [{ repo: "Folio", n: saves * 6 }, { repo: `example-${LONG}`, n: saves * 2 }] : [],
+      letters: wave(sent, turn), tool: null, last_seen_at: ago(turn * HOUR), retired: false, ...over,
+    };
+  };
+  const agents = [
+    row("laptop", 90, 40, 4, 3),
+    row("hermes", 60, 24, 6, 2, { tools: ["hermes", "claude-code"] }),
+    row("research-bot", 30, 12, 1, 4, { tools: ["codex"], recalls_found: 20 }),
+    row("home-server", 14, 6, 0, 6, { retired: true }),
+    row("reader", 12, 0, 0, 7, { tools: ["mcp"], tool: "mcp" }),
+    row(null, 8, 0, 0, 3, { tools: [], last_seen_at: null }),
+  ];
+  return {
+    timezone: "Asia/Seoul", days: names, recalls_since: names[Math.max(0, names.length - 6)], agents,
+    letters: [
+      { from_agent: "laptop", to_agent: "hermes", n: 31 },
+      { from_agent: "hermes", to_agent: "laptop", n: 44 },
+      { from_agent: "hermes", to_agent: "research-bot", n: 12 },
+      { from_agent: "me", to_agent: "laptop", n: 5 },
+      { from_agent: "research-bot", to_agent: "me", n: 1 },
     ],
   };
 }
@@ -444,6 +494,7 @@ export class FakeServer {
         return { plugin_version: null, handoff_version: null, released_at: null, released_by: null, latest_plugin_version: "0.7.0" } satisfies InboxRelease;
       case "GET /api/jobs": return JOBS;
       case "GET /api/usage": return usage(Number(of("days")));
+      case "GET /api/usage/agents": return usageAgents(Number(of("days")));
       case "GET /api/tokens": return this.tokens;
       case "POST /api/tokens": {
         const bad = body?.agent ? this.badName("agent", body.agent) : null;

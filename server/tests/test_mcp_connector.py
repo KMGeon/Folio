@@ -78,7 +78,7 @@ async def test_search_calls_recall_as_the_token(client, token, memory):
     assert "1. [Tooling] Uses uv for Python (folio, 2026-12-01)" in text
     assert "2. Prefers Korean answers" in text
     req = route.calls.last.request
-    assert json.loads(req.content) == {"query": "python tooling", "top_k": 20, "repo": "folio"}
+    assert json.loads(req.content) == {"query": "python tooling", "top_k": 20, "repo": "folio", "agent": "claude-connector"}
     assert req.headers["x-folio-profile-lock"] == "personal"
     assert req.headers["x-folio-agent"] == "laptop"
     assert req.headers["x-folio-account"] == "owner"

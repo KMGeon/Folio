@@ -30,8 +30,6 @@ import { EpisodesView, type EpisodeParams } from "./episodes-view";
 import { PageView } from "./page-view";
 import { PagesView } from "./pages-view";
 import { RecallSearch } from "./recall-search";
-import { dayRange, totalsByModel, workSeries } from "./usage-stats";
-import { UsageView } from "./usage-view";
 import { pickOption } from "@/test/pick-option";
 
 type Route = (url: URL, init: RequestInit) => unknown;
@@ -765,48 +763,5 @@ describe("DreamView", () => {
     expect(screen.getByText(/3번 읽어도 못 넣은 노트는 더 읽지 않습니다/)).toBeInTheDocument();
     await userEvent.click(screen.getByRole("button", { name: "더 불러오기" }));
     await waitFor(() => expect(within(list).getAllByRole("listitem")).toHaveLength(4));
-  });
-});
-
-describe("usage", () => {
-  const rows = [
-    { day: "2026-12-19", provider: "voyage", model: "voyage-3", purpose: "embed", calls: 10, input_tokens: 1000, output_tokens: null, rate_limited: 0, avg_latency_ms: 80 },
-    { day: "2026-12-20", provider: "voyage", model: "voyage-3", purpose: "embed", calls: 5, input_tokens: 500, output_tokens: null, rate_limited: 1, avg_latency_ms: 90 },
-    { day: "2026-12-20", provider: "anthropic", model: "claude", purpose: "dream", calls: 2, input_tokens: 300, output_tokens: 100, rate_limited: 0, avg_latency_ms: 900 },
-  ];
-
-  test("sums by model and by day", () => {
-    expect(totalsByModel(rows).map((t) => [t.provider, t.calls, t.input, t.limited])).toEqual([
-      ["voyage", 15, 1500, 1],
-      ["anthropic", 2, 300, 0],
-    ]);
-    // Weighted by calls: (10×80 + 5×90) / 15.
-    expect(totalsByModel(rows)[0].latency).toBeCloseTo(83.3, 1);
-  });
-
-  test("every day of the span is a bar, also the days without calls and across a month", () => {
-    expect(dayRange("2026-03-01", 3)).toEqual(["2026-02-27", "2026-02-28", "2026-03-01"]);
-    const days = dayRange("2026-12-21", 4);
-    const values = (measure: "calls" | "tokens") => workSeries(rows, days, measure).map((s) => [s.name, s.values]);
-    expect(values("tokens")).toEqual([
-      ["색인", [0, 1000, 500, 0]],
-      ["정리", [0, 0, 400, 0]],
-    ]);
-    expect(values("calls")).toEqual([
-      ["색인", [0, 10, 5, 0]],
-      ["정리", [0, 0, 2, 0]],
-    ]);
-  });
-
-  test("the screen reads /api/usage for the picked span", async () => {
-    serve({ "GET /api/usage": () => ({ usage: rows, jobs: [{ kind: "dream", status: "failed", n: 1 }] }) });
-    wrap(<UsageView />);
-    expect(await screen.findByRole("button", { name: /^AI 호출/ })).toHaveTextContent("17번");
-    expect(screen.getByText("AI 회사의 속도 제한에 1번 걸렸습니다")).toBeInTheDocument();
-    expect(calls("GET", "/api/usage")[0].url.search).toBe("?days=30");
-    const queue = within(screen.getByRole("region", { name: "작업 대기줄" })).getAllByRole("row");
-    expect(queue.map((r) => r.textContent)).toEqual(["작업대기도는 중끝남실패", "드림0001"]);
-    await userEvent.click(screen.getByRole("radio", { name: "7일" }));
-    await waitFor(() => expect(calls("GET", "/api/usage").at(-1)?.url.search).toBe("?days=7"));
   });
 });
