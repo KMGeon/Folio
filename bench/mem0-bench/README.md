@@ -46,3 +46,42 @@ BEAM 시험지는 도구가 Hugging Face 에서 받는다.
 
 `run.sh` 는 시간대를 UTC 로 고정한다. BEAM 의 날짜를 도구가 컴퓨터 시간대로 읽어서, 한국에서는 하루 앞당겨지기 때문이다.
 Folio 가 재정렬을 건너뛴 검색(재정렬 회사가 늦을 때)은 3번까지 다시 한다. 그래도 안 되면 로그에 `NO_RERANK` 가 남는다.
+
+## Folio 와 mem0 오픈소스판을 나란히 재기
+
+mem0 발표 점수는 답변·채점 모델이 달라 직접 비교할 수 없다. 그래서 두 제품을 같은 컴퓨터에서 같은 모델로 돌린다.
+
+```mermaid
+flowchart LR
+  T[mem0 측정 도구] --> F[Folio 서버]
+  T --> M[mem0 오픈소스판 서버<br/>+ Qdrant]
+  T -- 답변 · 채점 --> P[중계기 proxy.py]
+  M -- 기억 추출 · 임베딩 --> P
+  P --> D[DeepSeek · Voyage]
+```
+
+```bash
+export OPENGATEWAY_API_KEY=... VOYAGE_API_KEY=...
+bench/scripts/folio_up.sh                                         # Folio
+bench/mem0-bench/compare.sh up                                    # 중계기 · Qdrant · mem0
+bench/mem0-bench/compare.sh mem0-oss locomo md-mem0-oss-locomo    # 저장하고 풀고 채점한다
+bench/mem0-bench/compare.sh recut mem0-oss locomo md-mem0-oss-locomo
+bench/mem0-bench/compare.sh latency mem0-oss locomo md-mem0-oss-locomo   # 다른 작업이 모두 끝난 뒤
+# folio 와 longmemeval · beam-1m 도 같은 방법으로 돌린 다음
+MEM0_BENCH_DIR=~/memory-benchmarks python3 bench/mem0-bench/compare.py \
+  --out bench/results/compare-<날짜> --latency bench/.state/mem0-oss/latency md
+bench/mem0-bench/compare.sh down
+```
+
+| 항목 | Folio | mem0 오픈소스판 2.2.1 |
+|---|---|---|
+| 답변·채점 | `deepseek/deepseek-v4.1-flash-eco`, 생각 강도 medium | 같다 |
+| 임베딩 | Voyage `voyage-4-lite`, 1,024차원 | 같다 |
+| 저장할 때 쓰는 AI | 없음. 대화 원문을 노트로 넣고, 추출과 드림은 하지 않는다 | 위와 같은 DeepSeek 로 사실을 뽑는다 |
+| 검색 | 뜻 + 낱말, Voyage `rerank-3-lite` 재정렬 | 뜻 + 낱말 + 이름 연결. 재정렬은 없다 (기본값) |
+| 저장소 | PostgreSQL | Qdrant |
+| 꺼내는 기억 | 20개까지 (원문 조각) | 200개까지 (한 줄 사실) |
+
+- mem0 오픈소스판의 `add()` 는 대화한 날짜를 받지 않는다. 그대로 두면 날짜를 묻는 문항을 거의 못 푼다. 그래서 추출 지시문에 대화한 날짜를 알려 주고 기억마다 날짜를 붙였다 (`mem0_server.py`). mem0 에 유리하게 맞춘 것이다.
+- 검색 시간은 다른 작업을 모두 멈추고 한 번에 하나씩, 시험마다 같은 200문항으로 잰다. Folio 도 재정렬이 늦었을 때 다시 묻지 않고 한 번만 묻는다.
+- DeepSeek 문서에는 medium 을 high 로 처리한다고 적혀 있다.
