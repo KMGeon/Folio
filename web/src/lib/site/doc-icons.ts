@@ -40,6 +40,7 @@ import {
 /** The small picture beside a doc in the side list. A page not listed here gets the plain sheet. */
 const ICONS: Record<string, LucideIcon> = {
   introduction: BookOpen,
+  "agent-install": Bot,
   quickstart: Rocket,
   integrations: Plug,
   faq: CircleHelp,

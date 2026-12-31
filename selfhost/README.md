@@ -1,6 +1,13 @@
 # 내 서버에 Folio 띄우기
 
-준비물은 Docker(compose v2), `openssl`, AI 회사 키입니다. OpenAI나 Gemini는 키 하나, Claude는 Anthropic과 Voyage 키 두 개가 필요합니다. 메모리 2GB, 디스크 5GB 이상을 권합니다. 리눅스와 macOS에서 돕니다. 윈도우는 WSL에서 쓰세요.
+설치하고, 업데이트하고, 백업하는 법입니다. 처음이라면 에이전트를 붙이는 데까지 이어지는 [빠른 시작](../docs/guide/quickstart.md)을 따라가세요. Claude Code나 Codex에게 [설치를 맡길](../docs/guide/agent-install.md) 수도 있습니다.
+
+| 준비물 | 자세히 |
+|---|---|
+| 컴퓨터 | macOS(애플 칩, 인텔)나 리눅스. 윈도우의 WSL 2는 아직 시험하지 않았습니다. 메모리 2GB, 디스크 5GB 이상 |
+| Docker | [Docker Desktop](https://docs.docker.com/get-docker/)이나 Docker Engine과 compose v2 (`docker compose version`) |
+| `bash`, `curl`, `openssl` | macOS와 대부분의 리눅스에 있다. 알파인처럼 작은 리눅스는 따로 깐다 |
+| AI 회사의 API 키 | OpenAI나 Gemini는 하나, Claude는 Anthropic과 Voyage 두 개. [받는 곳](../docs/guide/quickstart.md#준비물) |
 
 ## 설치
 
@@ -20,10 +27,12 @@ cd folio
 
 집 안 `http://` 주소는 오가는 내용이 암호화되지 않습니다. 믿는 망에서만 쓰세요.
 
-끝나면 주소와 **설치 코드**가 나옵니다.
+`http://` 주소로 설치했으면 서버가 있는 컴퓨터에서도 **그 주소 그대로** 엽니다. `http://192.168.0.10:8080`으로 설치하고 `localhost`로 열면 로그인이 거절됩니다.
 
-1. 주소를 열어 설치 코드로 첫 계정(마스터)을 만듭니다.
-2. **관리 > 설정**에서 AI 회사를 고르고 키를 넣습니다. 정리와 검색에 쓸 모델은 알아서 정해집니다.
+끝나면 주소와 **설치 코드**가 나옵니다. 다시 보려면 `./setup.sh`를 또 돌립니다. 여러 번 돌려도 기억과 설정은 그대로입니다.
+
+1. 주소 뒤에 `/login`을 붙여 엽니다 (예: http://localhost:8080/login). 설치 코드, 아이디(영문자와 숫자 2~32자), 비밀번호(12자 이상)를 넣고 **관리자 만들기**를 누릅니다. 영어 화면이면 **Create admin**입니다. 이 첫 계정이 마스터입니다.
+2. **관리 > 설정**에서 **회사 고르기**를 눌러 AI 회사를 고르고 키를 넣습니다. 정리와 검색에 쓸 모델은 알아서 정해집니다.
 3. **관리 > 시작하기**를 따라 토큰을 하나 만들고 에이전트를 붙입니다. 에이전트가 여럿이어도 같은 토큰을 쓰고, 프로그램마다 [이름만 다르게](../docs/guide/accounts.md#토큰과-에이전트) 정합니다.
 
 설정과 비밀값은 모두 이 폴더의 `.env` 하나에 있습니다. `setup.sh`가 무작위로 만듭니다.
@@ -40,7 +49,8 @@ cd folio && ./setup.sh
 - 바꾸기 전에 DB를 `backups/`에 저장합니다. 저장하지 못하면 업데이트를 멈춥니다. 오래된 백업은 직접 지웁니다.
 - 무엇이 바뀌었는지는 https://github.com/KMGeon/Folio/releases 에서 봅니다.
 - 정해진 버전을 쓰려면 주소의 `latest/download`를 `download/v<버전>`으로 바꿉니다 (예: `download/v0.15.0`).
-- 지금 버전은 **관리 > 설정** 맨 아래에 있습니다.
+- 지금 버전은 **관리 > 설정**의 오른쪽 위에 있습니다.
+- 하던 일을 마치고 바꾸므로 몇 분 걸릴 수 있습니다.
 
 ## 어떤 글이 어디로 가나
 
@@ -54,13 +64,13 @@ cd folio && ./setup.sh
 
 | 하고 싶은 것 | 명령 |
 |---|---|
-| 상태 · 기록 | `docker compose ps` · `docker compose logs -f server memory worker` |
+| 상태 · 기록 | `docker compose ps` · `docker compose logs -f server memory worker` (인증서 문제는 `proxy`) |
 | 비밀번호를 잊었을 때 | `docker compose exec server folio-server reset-password <아이디>` |
-| 멈추기 · 다시 켜기 | `docker compose stop` · `docker compose start` |
+| 멈추기 · 다시 켜기 | `docker compose stop` · `docker compose start`. 컴퓨터를 다시 켜면 Docker와 함께 저절로 켜진다. 직접 멈춘 것은 다시 켤 때까지 멈춰 있다 |
 | 백업 | `docker compose exec -T db pg_dump -U postgres -Fc folio > folio.dump` 그리고 **`.env`도 함께** 보관 |
 | 되살리기 | 아래 |
 
-`docker compose down -v`는 **기억을 모두 지웁니다**.
+`docker compose down -v`는 **기억을 모두 지웁니다**. Folio를 완전히 지울 때만 쓰고, 그다음 설치 폴더를 지웁니다.
 
 ### 백업에서 되살리기
 
@@ -87,11 +97,22 @@ DB는 새 버전에 맞게 바뀌어 있어서 이미지만 옛것으로 되돌�
 
 ### 주소 바꾸기
 
-`.env`에서 `FOLIO_PUBLIC_URL`, `FOLIO_SITE_ADDRESS`, `FOLIO_HTTP_PORT`, `COMPOSE_FILE`을 고치고 `./setup.sh`를 다시 돌립니다. https면 `FOLIO_SITE_ADDRESS`는 도메인, `FOLIO_HTTP_PORT`는 `80`, `COMPOSE_FILE`은 `compose.yaml:compose.https.yaml`입니다. 소스에서 빌드하는 설정은 `setup.sh`가 알아서 붙입니다.
+`.env`에서 네 줄을 함께 고치고 `./setup.sh`를 다시 돌립니다. 주소를 붙이지 않고 `./setup.sh`만 돌립니다.
+
+| | 이 컴퓨터에서만 (다른 포트) | 집 안 다른 기기에서도 | 인터넷에서 |
+|---|---|---|---|
+| `FOLIO_PUBLIC_URL` | `http://localhost:8090` | `http://192.168.0.10:8080` | `https://folio.example.com` |
+| `FOLIO_SITE_ADDRESS` | `:80` | `:80` | `folio.example.com` |
+| `FOLIO_HTTP_PORT` | `127.0.0.1:8090` | `8080` | `80` |
+| `COMPOSE_FILE` | `compose.yaml` | `compose.yaml` | `compose.yaml:compose.https.yaml` |
+
+- `FOLIO_HTTP_PORT`에서 `127.0.0.1:`을 빼면 같은 망의 다른 기기도 들어올 수 있습니다.
+- 에이전트를 이미 붙였다면 컴퓨터마다 `login`을 새 주소로 다시 합니다.
+- 소스에서 빌드하는 설정은 `setup.sh`가 알아서 붙입니다.
 
 ### Google로 로그인하기
 
-Google Cloud에서 OAuth 클라이언트(웹)를 만들고, 돌아올 주소에 `https://<내 주소>/api/auth/google/callback`을 넣습니다. `.env`의 `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`, `FOLIO_ALLOWED_EMAILS`를 모두 채우고 `./setup.sh`를 돌립니다. 이때부터는 Google로만 로그인합니다. 새 서버라면 처음 로그인한 허용 계정이 마스터가 됩니다.
+Google Cloud에서 OAuth 클라이언트(웹)를 만들고, 돌아올 주소에 `FOLIO_PUBLIC_URL`의 값 뒤에 `/api/auth/google/callback`을 붙여 넣습니다 (예: `https://folio.example.com/api/auth/google/callback`). `.env`의 `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`, `FOLIO_ALLOWED_EMAILS`를 모두 채우고 `./setup.sh`를 돌립니다. 이때부터는 Google로만 로그인합니다. 새 서버라면 처음 로그인한 허용 계정이 마스터가 됩니다.
 
 **이미 아이디로 쓰던 서버라면** 바꾸기 전에 계정마다 Google 이메일을 이어 둡니다. 잇지 않으면 빈 새 계정으로 들어가게 됩니다.
 

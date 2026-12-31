@@ -4,7 +4,7 @@ Google Antigravity의 명령줄(`agy`)에 붙이는 플러그인입니다. 기�
 
 ## 설치
 
-`agy`와 `git`, Python 3.10 이상이 필요합니다. [토큰](accounts.md#토큰-만들기)을 준비합니다. 웹의 **관리 > 토큰**에 **에이전트 고정**이 **안 함**인 토큰이 있으면 그것을 쓰고, 없으면 하나 만듭니다. 예시 주소를 내 Folio 주소로, `laptop`을 이 컴퓨터의 [에이전트 이름](accounts.md#에이전트-이름)으로 바꾸세요.
+`agy`와 `git`이 필요합니다. [컴퓨터를 준비합니다](integrations.md#컴퓨터-준비하기): macOS와 리눅스에서 되고 Python 3.10 이상이 필요합니다. [토큰](accounts.md#토큰-만들기)을 준비합니다. 웹의 **관리 > 토큰**에 **에이전트 고정**이 **안 함**인 토큰이 있으면 그것을 쓰고, 없으면 하나 만듭니다. 예시 주소를 내 Folio 주소로, `laptop`을 이 컴퓨터의 [에이전트 이름](accounts.md#에이전트-이름)으로 바꾸세요. 주소는 `http://`나 `https://`부터 적고, 끝에 `/memory`를 붙이지 않습니다.
 
 ```bash
 git clone https://github.com/KMGeon/Folio

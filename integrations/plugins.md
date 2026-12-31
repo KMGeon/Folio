@@ -1,5 +1,8 @@
 # 플러그인
 
+macOS와 리눅스에서 돈다. 윈도우의 WSL은 아직 시험하지 않았고, 윈도우에서 바로는 `fcntl`이 없어 돌지 않는다. Python 3.10 이상이고 `python3`라는 이름으로 부른다.
+플러그인만 설치했다면 이 문서의 `folio-memory` 자리에 [플러그인에 든 명령](../docs/guide/cli.md#플러그인만-설치했다면)을 쓴다.
+
 | 폴더 | 에이전트 | 붙는 방식 |
 |---|---|---|
 | `claude-code/` | Claude Code | 훅(SessionStart·UserPromptSubmit·Stop·PreCompact·SessionEnd) + stdio MCP. Stop에 우편함 지켜보기(asyncRewake) |
@@ -60,9 +63,9 @@ folio-memory status --agent home-server            # 설정 파일에 저장하�
 
 에이전트 이름은 "이 요청을 누가 보냈나"를 server에 알리는 이름표다. 다른 에이전트는 이 이름으로 편지를 보내고, 브리프도 이 이름의 칸을 받는다.
 
-- 영어 소문자·숫자·하이픈으로 40자까지 쓴다. `me`와 `shared`는 쓸 수 없다.
+- 영어 소문자·숫자·하이픈으로 40자까지 쓴다. 하이픈으로 시작할 수 없고, `me`와 `shared`는 쓸 수 없다.
 - 순서는 환경 변수 `FOLIO_MEMORY_AGENT`가 먼저, 그다음이 설정 파일이다.
-- 한 기기의 Claude Code · Codex · Antigravity는 설정 파일이 하나라 이름도 하나를 같이 쓴다. 도구마다 다른 이름을 쓰려면 그 도구를 여는 환경에 `FOLIO_MEMORY_AGENT`를 넣거나, `FOLIO_MEMORY_CONFIG`로 설정 파일을 나눈다.
+- 한 기기의 Claude Code · Codex · Antigravity는 설정 파일이 하나라 이름도 하나를 같이 쓴다. 도구마다 다른 이름을 쓰려면 그 도구를 여는 환경에 `FOLIO_MEMORY_AGENT`를 넣거나(Codex는 `codex --no-daemon`으로 연다), `FOLIO_MEMORY_CONFIG`로 설정 파일을 나눈다.
 - 한 컴퓨터에서 이름이 다른 Claude Code를 같이 쓰려면 `CLAUDE_CONFIG_DIR`도 나눈다. 브리프 파일이 설정 폴더마다 하나라, 나누지 않으면 나중에 연 세션의 칸으로 덮인다.
 - 이름을 바꾸면 열려 있는 세션도 다음 요청부터 새 이름을 쓴다. 전 이름으로 열어 둔 편지는 새 이름으로 답할 수 없다. 환경 변수로 정한 이름은 그 도구를 다시 열어야 바뀐다.
 - 이름을 정하지 않으면 토큰에 고정된 이름이 쓰인다. 전에 만든 토큰은 그대로 쓰면 된다. 고정된 이름도 없으면 기억은 되고 우편함은 쓸 수 없다.
@@ -113,7 +116,7 @@ folio-memory status --agent home-server            # 설정 파일에 저장하�
 | `inbox_done` | 이 세션에서 연 편지 번호까지 읽음 표시 |
 | `inbox_agents` | 주소록: 내 이름, 다른 에이전트(하는 일·받는 때), 우편함 규칙 |
 
-보내는 편지 본문은 보내기 전에 비밀값을 가린다.
+이 도구로 보내는 편지 본문은 보내기 전에 비밀값을 가린다. 명령줄, 파이썬, Hermes, HTTP로 보내는 편지는 가리지 않는다.
 
 편지를 여는 때
 

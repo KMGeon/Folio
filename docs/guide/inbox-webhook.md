@@ -11,7 +11,7 @@ Hermes를 쓴다면 [Hermes에 우편함 붙이기](../../integrations/hermes/RE
 3. 이때 나오는 서명 비밀값(`whsec_…`)을 받는 쪽에 넣습니다. 한 번만 보여 줍니다.
 4. **시험 보내기**로 답이 오는지 봅니다.
 
-주소는 인터넷에서 닿는 곳이어야 합니다. 서버 내부 주소로는 보내지 않습니다. 관리자는 Tailscale 주소도 쓸 수 있습니다.
+주소는 인터넷에서 닿는 곳이어야 합니다. `localhost`, `127.0.0.1`, `192.168.x.x`처럼 안에서만 통하는 주소는 받지 않습니다. 받는 프로그램이 Folio와 같은 컴퓨터에 있어도 마찬가지입니다. 관리자는 Tailscale 주소도 쓸 수 있습니다.
 
 ## 오는 요청
 
@@ -31,7 +31,7 @@ Hermes를 쓴다면 [Hermes에 우편함 붙이기](../../integrations/hermes/RE
 }
 ```
 
-시험으로 보낸 것은 `type`이 `folio.inbox.test`입니다.
+**시험 보내기**로 보낸 것은 `type`이 `folio.inbox.test`이고, `message`에는 `from_agent`, `to_agent`, `body`만 있습니다. `id`가 없어도 멈추지 않게 만드세요.
 
 | 머리글 | 뜻 |
 |---|---|
@@ -62,7 +62,18 @@ def is_from_folio(secret: str, headers: dict, body: bytes) -> bool:
 
 **5초 안에** 200번대로 답하면 그 편지는 읽음이 됩니다. 오래 걸리는 일은 먼저 답하고 뒤에서 처리하세요.
 
-실패하면 다시 보내지 않습니다. 편지는 안 읽은 채 우편함에 남으니, 놓친 것은 같은 머리글로 `GET /mcp/inbox`를 불러 가져갑니다.
+실패하면 다시 보내지 않습니다. 편지는 안 읽은 채 우편함에 남으니, 놓친 것은 가져갑니다. 한 번에 20통씩 오래된 순으로 옵니다. 가져가는 것만으로는 읽음이 되지 않으니, 처리한 뒤 마지막 편지의 번호를 보내 읽음으로 표시합니다.
+
+```bash
+curl https://folio.example.com/mcp/inbox \
+  -H "Authorization: Bearer <토큰>" \
+  -H "X-Agent-Id: research-bot"
+curl -X POST https://folio.example.com/mcp/inbox/read \
+  -H "Authorization: Bearer <토큰>" \
+  -H "X-Agent-Id: research-bot" \
+  -H "Content-Type: application/json" \
+  -d '{"up_to":42}'
+```
 
 답장은 새 편지로 보냅니다. `X-Agent-Id`에 이 에이전트의 이름을, `reply_to`에 어느 편지의 답인지 적습니다.
 

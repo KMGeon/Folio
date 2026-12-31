@@ -19,7 +19,7 @@ FOLIO_AGENT=research-bot
 
 `FOLIO_AGENT`는 이 봇의 에이전트 이름입니다. 우편함 주소이자 브리프 칸 이름이 됩니다.
 
-- 영어 소문자·숫자·하이픈으로 40자까지 씁니다. `me`와 `shared`는 쓸 수 없습니다.
+- 영어 소문자·숫자·하이픈으로 40자까지 씁니다. 하이픈으로 시작할 수 없고, `me`와 `shared`는 쓸 수 없습니다.
 - 봇이 여럿이면 토큰은 하나를 같이 쓰고, 봇마다 따로 있는 `.env`에 이름만 다르게 적습니다.
 - 토큰에 에이전트가 고정되어 있으면 이 줄은 없어도 됩니다. 고정된 이름과 다르게 적으면 서버가 거절합니다.
 
@@ -50,6 +50,8 @@ plugins:
       settings:
         platforms: telegram
 ```
+
+이렇게 더하면 자동 검색과 저장이 켜집니다. 메신저에서 `folio_search` 같은 도구도 쓰려면 `hermes tools`에서 `folio`를 켭니다.
 
 - 기억과 잇지 않을 폴더는 `FOLIO_MEMORY_SKIP_DIRS`로 정합니다.
 - 오류는 대화를 막지 않고 `~/.local/state/folio-memory/hook.log`에만 남습니다. 이름이나 토큰이 틀려 못 올린 대화는 `.env`를 고친 뒤 다음 차례에 함께 올라갑니다. 못 올린 대화는 Hermes를 끄면 다시 올리지 않습니다.
@@ -121,7 +123,7 @@ hermes mcp test folio
 
 아래 예시는 Hermes와 같은 기기의 프록시가 `https://hermes.example.com/webhooks/folio-inbox`로 받은 요청을 `http://127.0.0.1:8644/webhooks/folio-inbox`로 전달하는 구성입니다. 프록시가 원래 본문과 `webhook-`으로 시작하는 머리글을 그대로 넘기게 하세요.
 
-1. Folio **우편함**에서 `research-bot`을 고르고 **웹훅 주소**에 Folio 서버가 접속할 수 있는 외부 주소를 넣은 뒤 **웹훅 켜기**를 누릅니다.
+1. Folio **우편함**에서 `research-bot`을 고르고 **웹훅 주소**에 Folio 서버가 접속할 수 있는 외부 주소를 넣은 뒤(`localhost`, `127.0.0.1`, `192.168.x.x`는 같은 컴퓨터여도 받지 않습니다. 관리자는 Tailscale 주소를 쓸 수 있습니다) **웹훅 켜기**를 누릅니다.
 2. 한 번만 보이는 `whsec_`로 시작하는 서명용 비밀값을 복사합니다. Hermes의 `.env`에 `FOLIO_WEBHOOK_SECRET=` 뒤에 전체 값을 붙입니다. **게이트웨이**가 이 값으로 받은 요청을 확인합니다. 앞서 넣은 **토큰**은 답장을 보낼 때 씁니다.
 3. `config.yaml`에 다음 경로를 추가합니다. 기존 `platforms`나 `routes`가 있으면 그 안에 합칩니다. `mcp-folio`는 위에서 이름을 `folio`로 등록한 도구 묶음입니다.
 

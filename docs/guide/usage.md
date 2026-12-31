@@ -1,16 +1,18 @@
 # 파이썬
 
-파이썬에서 기억을 저장하고 찾습니다. 다른 묶음에 기대지 않아 어디에나 붙일 수 있습니다. Python 3.10 이상이면 됩니다.
+파이썬에서 기억을 저장하고 찾습니다. 다른 묶음에 기대지 않아 어디에나 붙일 수 있습니다. Python 3.10 이상이면 됩니다. 명령줄과 `login`은 [macOS와 리눅스](integrations.md#컴퓨터-준비하기)에서 됩니다.
 
 ## 설치와 연결
 
 ```bash
+python3 -m venv ~/.folio
+. ~/.folio/bin/activate
 python3 -m pip install "git+https://github.com/KMGeon/Folio#subdirectory=memory/sdk"
 folio-memory login --server https://folio.example.com --agent laptop
 folio-memory status
 ```
 
-설치하다 `externally-managed-environment` 오류가 나면 [가상 환경을 만듭니다](cli.md#설치).
+앞의 두 줄은 [가상 환경](cli.md#설치)을 만들고 켭니다. 쓰는 프로젝트에 이미 있으면 그것을 켜고 셋째 줄부터 합니다.
 
 예시 주소를 내 Folio 주소로, `laptop`을 이 프로그램의 [에이전트 이름](accounts.md#에이전트-이름)으로 바꾸세요. `MemoryClient()`와 `InboxClient()`는 `login`이 저장한 접속 정보를 씁니다. 서버에 올릴 프로그램이나, 이 컴퓨터의 다른 에이전트와 이름을 다르게 할 프로그램이라면 환경 변수로 줍니다. 변수의 목록은 [명령줄](cli.md#스크립트에서-쓰기)에 있습니다.
 
@@ -144,4 +146,4 @@ except FolioMemoryError as error:
     hits = []  # 서버가 꺼져 있어도 하던 일은 계속한다
 ```
 
-보내는 검색어에서 비밀값처럼 보이는 글은 이 컴퓨터를 떠나기 전에 가립니다. `remember`와 `upload_lines`로 보낸 글은 서버가 저장하기 전에 가립니다.
+보내는 검색어에서 비밀값처럼 보이는 글은 이 컴퓨터를 떠나기 전에 가립니다. `remember`와 `upload_lines`로 보낸 글은 서버가 저장하기 전에 가립니다. `InboxClient`로 보내는 편지는 가리지 않으니 비밀값을 넣지 마세요.

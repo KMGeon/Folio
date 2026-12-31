@@ -2,9 +2,10 @@
 
 ## 개발
 
-Docker, [uv](https://docs.astral.sh/uv/), Node 26, pnpm이 필요합니다.
+Docker, [uv](https://docs.astral.sh/uv/), Python 3.12 이상, Node 26, pnpm이 필요합니다. 시험은 진짜 PostgreSQL 컨테이너를 쓰므로 시험용 이미지를 처음에 한 번 만듭니다.
 
 ```bash
+docker build -t folio-memory-postgres:0.8.7-bigm memory/docker/postgres   # 처음 한 번
 make setup          # memory·server·web 설치 + git 훅
 make check-changed  # 바뀐 폴더와 경계·공통 검사만 실행
 make check          # 전체 검사
@@ -30,6 +31,12 @@ git 훅이 때마다 필요한 것만 봅니다. 실패하면 `--no-verify`로 �
 | `release.yml` | 태그 | 전체 시험 → 이미지 → 설치 시험 → 릴리스 |
 
 두 job이 함께 쓰는 준비는 `.github/actions/`에 둡니다. 새 검사는 `ci.yml`에 job으로 넣고 `gate`의 `needs`와 `.pre-commit-config.yaml`의 푸시 검사에 더합니다.
+
+설치 안내문([`docs/guide/agent-install.md`](docs/guide/agent-install.md))의 명령 상자는 `scripts/install_guide.py`가 적힌 그대로 돌립니다. 안내문이나 `selfhost/`를 고치면 `ci.yml`의 `guide` job이 리눅스(인텔, ARM)와 인텔 맥에서 설치부터 기억 찾기까지 해 봅니다. GitHub의 애플 칩 맥에서는 Docker가 돌지 않으니, 애플 칩은 직접 돌립니다. 윈도우의 WSL은 아직 시험하지 않습니다. Folio가 없는 컴퓨터여야 합니다.
+
+```bash
+MEMORY_FAKE_MODELS=1 python3 scripts/install_guide.py
+```
 
 전체를 띄워 보려면 `selfhost/setup.sh`를 돌립니다. 저장소 안에서는 소스로 빌드합니다. AI 키 없이 보려면 `MEMORY_FAKE_MODELS=1 ./setup.sh`입니다.
 
@@ -64,7 +71,7 @@ SDK 함수, 환경 변수, MCP 도구를 바꾸면 AI용 사용 안내인 [`LLM.
 
 1. 버전을 올리는 PR을 만들어 합칩니다. 버전 파일과 변경 기록을 스크립트가 함께 고칩니다.
    ```bash
-   python3 scripts/release.py bump folio 0.4.0
+   scripts/python.sh scripts/release.py bump folio 0.4.0
    ```
 2. 합친 `main`에 태그를 답니다.
    ```bash

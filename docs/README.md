@@ -10,6 +10,7 @@
 | 문서 | 내용 |
 |---|---|
 | [Folio 소개](guide/introduction.md) | 무엇이 달라지는지, 맞는 경우와 맞지 않는 경우 |
+| [에이전트에게 설치 맡기기](guide/agent-install.md) | Claude Code나 Codex에 붙여 넣을 글과, 에이전트가 따라 하는 설치 순서 |
 | [빠른 시작](guide/quickstart.md) | 서버 띄우기, Claude Code 붙이기, 써 보기 |
 | [에이전트 붙이기](guide/integrations.md) | 방식 고르기, 설치, 연결 확인, 문제 해결 |
 | [자주 묻는 질문](guide/faq.md) · [용어 모음](guide/glossary.md) | 비용, 기억, 에이전트, 말의 뜻 |
@@ -53,7 +54,7 @@
 |---|---|
 | [셀프호스트 안내](../selfhost/README.md) | 설치, 업데이트, 백업, 도메인 |
 | [AI 모델 고르기](guide/ai-models.md) | 회사, 키, 모델 |
-| [서버 설정값](guide/configuration.md) | `.env` 전체 |
+| [서버 설정값](guide/configuration.md) | `.env`의 값과 바꿔도 되는 것 |
 | [계정과 토큰](guide/accounts.md) | 권한, 토큰, 에이전트 이름, 비밀번호 |
 | [보안과 개인정보](guide/security.md) | 글이 가는 곳, 비밀값, 접근 권한 |
 | [문제 해결](guide/troubleshooting.md) | 증상별로 확인할 것 |

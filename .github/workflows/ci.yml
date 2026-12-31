@@ -40,6 +40,8 @@ jobs:
       db: ${{ steps.f.outputs.db == 'true' || inputs.all == true }}
       selfhost: ${{ steps.f.outputs.selfhost == 'true' || inputs.all == true }}
       plugins: ${{ steps.f.outputs.plugins == 'true' || inputs.all == true }}
+      # 바깥 설치 주소(Docker, claude, codex)에 기대므로 릴리스는 막지 않는다. 손으로 돌리면 함께 돈다.
+      guide: ${{ steps.f.outputs.guide == 'true' || github.event_name == 'workflow_dispatch' }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with: {persist-credentials: false, fetch-depth: 0}
@@ -69,6 +71,7 @@ jobs:
             db: ['memory/docker/postgres/**']
             selfhost: ['selfhost/**', 'scripts/smoke.sh', '**/Dockerfile']
             plugins: ['integrations/**', 'memory/sdk/**', '.claude-plugin/**', '.agents/plugins/**']
+            guide: ['docs/guide/agent-install.md', 'scripts/install_guide.py', 'scripts/install_agents.sh', 'selfhost/**', '.github/workflows/ci.yml']
 
   public-check:
     runs-on: ubuntu-latest
@@ -177,10 +180,57 @@ jobs:
       - if: failure()
         run: cd selfhost && docker compose logs --tail 80
 
+  # 설치 안내문(docs/guide/agent-install.md)의 명령을 컴퓨터 종류마다 적힌 그대로 돌린다.
+  # 묶음은 이 저장소의 것, 이미지는 나온 릴리스의 것이다. 애플 칩 맥은 GitHub 기계에서 Docker 가 돌지 않아, 윈도우 WSL 은 아직 시험하지 않아 빠져 있다.
+  guide:
+    needs: changes
+    if: needs.changes.outputs.guide == 'true'
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - {name: 리눅스 인텔, runner: ubuntu-24.04}
+          - {name: 리눅스 ARM, runner: ubuntu-24.04-arm}
+          - {name: 맥 인텔, runner: macos-15-intel}
+    name: guide (${{ matrix.name }})
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 45
+    env: {MEMORY_FAKE_MODELS: "1"}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: {persist-credentials: false}
+      - name: 나온 릴리스 번호
+        id: v
+        shell: bash
+        env: {GH_TOKEN: "${{ github.token }}"}
+        run: echo "version=$(gh release view --repo "$GITHUB_REPOSITORY" --json tagName --jq '.tagName | ltrimstr("v")')" >> "$GITHUB_OUTPUT"
+      - name: 묶음 만들기
+        shell: bash
+        run: bash scripts/bundle.sh "${{ steps.v.outputs.version }}" dist
+
+      - name: Docker 켜기 (맥)
+        if: runner.os == 'macOS'
+        env: {LIMA: 2.3.1, COLIMA: 0.10.3, DOCKER: 29.10.2, COMPOSE: 5.8.1}
+        run: |  # Homebrew 는 인텔 맥용 완성본을 주지 않아 소스부터 만든다 (10분 넘게). 그래서 만든 곳의 완성본을 받는다
+          mkdir -p ~/.docker/cli-plugins
+          curl -fsSL "https://github.com/lima-vm/lima/releases/download/v$LIMA/lima-$LIMA-Darwin-x86_64.tar.gz" | sudo tar xz -C /usr/local
+          sudo curl -fsSL -o /usr/local/bin/colima "https://github.com/abiosoft/colima/releases/download/v$COLIMA/colima-Darwin-x86_64"
+          curl -fsSL "https://download.docker.com/mac/static/stable/x86_64/docker-$DOCKER.tgz" | sudo tar xz -C /usr/local/bin --strip-components 1 docker/docker
+          curl -fsSL -o ~/.docker/cli-plugins/docker-compose "https://github.com/docker/compose/releases/download/v$COMPOSE/docker-compose-darwin-x86_64"
+          sudo chmod +x /usr/local/bin/colima ~/.docker/cli-plugins/docker-compose
+          colima start --vm-type vz --cpu 3 --memory 6
+      - name: claude 와 codex 설치
+        run: scripts/install_agents.sh && echo "$HOME/.local/bin" >> "$GITHUB_PATH"
+      - name: 안내문대로 설치
+        run: python3 scripts/install_guide.py --bundle dist/folio-selfhost.tar.gz --clipboard ${{ runner.os == 'macOS' && 'mac' || 'file' }}
+
+      - if: failure()
+        run: cd ~/folio && docker compose ps -a && docker compose logs --tail 60
+
   # 병합을 막는 검사는 이것 하나로 본다. 바뀌지 않아 건너뛴 검사는 통과로 치고, 실패·취소는 막는다.
   # 검사를 새로 만들면 needs 에 넣는다.
   gate:
-    needs: [changes, public-check, memory, server, web, api-types, selfhost]
+    needs: [changes, public-check, memory, server, web, api-types, selfhost, guide]
     if: always()
     runs-on: ubuntu-latest
     timeout-minutes: 5

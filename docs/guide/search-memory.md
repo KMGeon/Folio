@@ -65,7 +65,7 @@ curl -X POST https://folio.example.com/memory/api/memory/recall \
   "id": "page:3",
   "page": "playbook/shop-deploy",
   "title": "shop 배포 방법",
-  "text": "배포는 금요일에 하지 않는다 …",
+  "text": "[playbook/shop-deploy] shop 배포 방법\n배포는 금요일에 하지 않는다 …",
   "score": 0.91,
   "score_kind": "rerank",
   "date": "2026-12-20T09:00:00+09:00",

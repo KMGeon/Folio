@@ -120,5 +120,5 @@ echo
 echo "Folio $version 이 떴습니다: $url"
 if docker compose exec -T server python -c "import json,sys,urllib.request as u; sys.exit(0 if json.load(u.urlopen('http://127.0.0.1:8000/api/auth/methods'))['setup_required'] else 1)"; then
   echo "설치 코드: $(value FOLIO_SETUP_CODE)"
-  echo "주소를 열어 이 코드로 관리자 계정을 만드세요. 그다음 관리 > 설정에서 AI 키를 넣습니다."
+  echo "$url/login 을 열어 이 코드로 관리자 계정을 만드세요. 그다음 관리 > 설정에서 AI 키를 넣습니다."
 fi

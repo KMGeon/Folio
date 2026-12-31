@@ -21,15 +21,45 @@ docker compose logs --tail 50 server memory worker   # 서버의 설치 폴더�
 
 ### setup.sh가 "docker가 꺼져 있거나 권한이 없습니다"라고 합니다
 
-Docker를 켭니다. 리눅스라면 지금 사용자가 `docker` 명령을 쓸 수 있는지 `docker info`로 확인합니다.
+`docker info`를 돌려 까닭을 봅니다.
+
+| 보이는 것 | 할 일 |
+|---|---|
+| `Cannot connect to the Docker daemon` | Docker를 켠다. macOS와 윈도우는 Docker Desktop을 열고, 리눅스는 `sudo systemctl start docker` |
+| `permission denied` (리눅스) | `sudo usermod -aG docker $USER`를 돌리고 로그아웃했다가 다시 로그인한다 |
+| WSL에서 `docker`를 찾지 못함 | Docker Desktop 설정의 **Resources > WSL integration**에서 쓰는 배포판을 켠다 |
+
+`sudo ./setup.sh`로 돌리지 마세요. `.env`가 root의 것이 되어 다음부터 읽지 못합니다. 이미 그랬다면 설치 폴더에서 `sudo chown -R $USER .`를 돌립니다.
+
+### 주소를 열었는데 계정을 만드는 칸이 없습니다
+
+소개 화면입니다. 오른쪽 위의 **로그인**을 누르거나, 주소 뒤에 `/login`을 붙여 엽니다 (예: http://localhost:8080/login).
+
+### "설치 코드가 맞지 않습니다"가 나옵니다
+
+설치 폴더에서 `./setup.sh`를 다시 돌리면 설치 코드가 또 나옵니다. 앞뒤에 빈칸이 들어가지 않게 붙여 넣습니다. 이미 계정을 만든 서버에서는 설치 코드가 나오지 않습니다.
+
+### AI 회사를 고르고 저장할 때 오류가 납니다
+
+저장하기 전에 그 회사의 모델을 실제로 불러 봅니다. 하나라도 답하지 않으면 아무것도 저장하지 않습니다.
+
+1. 키를 빠짐없이 복사했는지 봅니다. ChatGPT나 Claude 구독은 API 키가 아닙니다.
+2. 그 회사에 결제 수단을 넣었고 쓸 수 있는 잔액이 있는지 봅니다. 새로 만든 계정은 잔액이 0인 경우가 많습니다.
+3. Claude는 Anthropic과 Voyage 키가 모두 있어야 합니다.
+
+### 8080 포트를 이미 쓰고 있습니다
+
+아직 설치하지 않았다면 `./setup.sh http://localhost:8090`으로 돌립니다. 한 번 돌린 뒤라면 [주소 바꾸기](../../selfhost/README.md#주소-바꾸기)를 따릅니다.
 
 ### ".env가 없습니다"라며 멈춥니다
 
 예전에 설치한 데이터베이스가 남아 있는데 그때의 `.env`가 없다는 뜻입니다. 보관해 둔 `.env`를 설치 폴더에 돌려놓으세요. 새 비밀값으로는 예전 데이터베이스를 열 수 없습니다.
 
+`.env`를 영영 잃었다면 그 데이터베이스는 다시 열 수 없습니다. 기억을 버리고 처음부터 시작하려면 `docker volume rm folio_db`를 돌린 뒤 `./setup.sh`를 다시 돌립니다. **쌓인 기억이 모두 지워지고 되돌릴 수 없습니다.**
+
 ### 로그인하면 "다른 사이트에서 온 요청은 받지 않습니다"가 나옵니다
 
-브라우저로 연 주소가 `.env`의 `FOLIO_PUBLIC_URL`과 다릅니다. 같은 주소로 열거나 [주소를 바꿉니다](../../selfhost/README.md#주소-바꾸기).
+브라우저로 연 주소가 `.env`의 `FOLIO_PUBLIC_URL`과 다릅니다. `localhost`와 `127.0.0.1`도 서로 다른 주소입니다. 같은 주소로 열거나 [주소를 바꿉니다](../../selfhost/README.md#주소-바꾸기).
 
 ## 연결
 
@@ -39,6 +69,10 @@ Docker를 켭니다. 리눅스라면 지금 사용자가 `docker` 명령을 쓸 
 | 403 | 에이전트 이름이 막혔거나, 토큰에 권한이 없음 | [아래 표](#에이전트-이름-때문에-막힐-때)를 보고, 아니면 토큰의 종류, 칸, 관리자 계정인지 본다 |
 | 422 | 보낸 값의 모양이 틀림 | 에이전트 이름을 [아래 표](#에이전트-이름-때문에-막힐-때)처럼 고친다 |
 | 502 | 서버가 기억 엔진에 닿지 못함 | `docker compose ps`에서 `memory`를 본다 |
+| HTTP 0 | 주소가 틀렸거나 서버가 꺼져 있음 | 브라우저에서 같은 주소가 열리는지 본다. 다른 기기에서 붙인다면 [서버를 그 주소로 열어야](integrations.md#다른-기기에서-붙이기) 한다 |
+| `unknown url type` | 주소에 `http://`나 `https://`가 빠짐 | 주소를 처음부터 다 적어 `login`을 다시 한다 |
+| `can't find '__main__' module` | 플러그인이 설치되지 않아 명령을 찾지 못함 | 플러그인 설치 명령을 다시 돌려 출력을 본다 |
+| `ModuleNotFoundError: No module named 'fcntl'` | 윈도우에서 바로 돌림 | [WSL 안에서](integrations.md#컴퓨터-준비하기) 설치한다 |
 | 우편함 설정 안 됨 | 서버 주소가 없음 | `folio-memory set-server <내 Folio 주소>` |
 
 ### 에이전트 이름 때문에 막힐 때
@@ -79,7 +113,7 @@ Docker를 켭니다. 리눅스라면 지금 사용자가 `docker` 명령을 쓸 
 ### 기억이 페이지로 정리되지 않습니다
 
 1. 대화가 멈추고 40분쯤 지났는지 봅니다. 노트는 5분이면 나오고, 페이지는 그로부터 30분 뒤에 정리합니다.
-2. **관리 > 설정**에 "아직 설정이 끝나지 않았습니다"가 보이는지 봅니다. AI가 없으면 실패하지 않고 기다립니다.
+2. **관리 > 설정**에 "AI 회사를 골라 시작하세요"나 "정리용 모델이 없습니다"가 보이는지 봅니다. AI가 없으면 실패하지 않고 기다립니다.
 3. 작업자의 기록을 봅니다: `docker compose logs --tail 100 worker`
 4. **관리 > 설정**의 **API 키** 표에서 상태가 **잔액 없음**이나 **키 거절**인지 봅니다. [상태마다 할 일](ai-models.md#키와-잔액-상태)이 있습니다.
 
@@ -117,14 +151,16 @@ docker compose exec memory folio-memory-server doctor
 
 `held_not_reread`는 다시 볼 때가 이틀 넘게 지난 [보류한 노트](dream.md#노트를-어떻게-나누나)의 수입니다. 드림은 보류한 노트를 하루 뒤에 다시 보므로, 이 수가 0이 아니면 드림이 돌지 않는 것입니다. 작업자(`worker`)가 떠 있는지와 AI 키를 확인하세요.
 
-세 번을 다시 봐도 보류인 노트는 드림이 더 읽지 않습니다. 그 수는 `GET /api/memory/stats`의 `closed_held_notes`에 있습니다. 지워지지 않고 검색에도 그대로 나옵니다. 페이지를 고치거나 나눈 뒤 다시 정리하게 하려면 서버에서 아래 명령을 돌립니다. 보류한 노트를 닫힌 것까지 모두 한 번 더 읽습니다 (AI를 부릅니다).
+모두 세 번 보류된 노트는 드림이 더 읽지 않습니다. 그 수는 `GET /api/memory/stats`의 `closed_held_notes`에 있습니다. 지워지지 않고 검색에도 그대로 나옵니다. 페이지를 고치거나 나눈 뒤 다시 정리하게 하려면 서버에서 아래 명령을 돌립니다. 보류한 노트를 닫힌 것까지 모두 한 번 더 읽습니다 (AI를 부릅니다).
+
+`<아이디>`는 로그인할 때 쓰는 아이디입니다.
 
 ```bash
-docker compose exec memory folio-memory-server dream personal --held
+docker compose exec -e MEMORY_DEFAULT_ACCOUNT=<아이디> memory folio-memory-server dream personal --held
 ```
 
 ## 그래도 안 되면
 
 GitHub 이슈에 남겨 주세요: https://github.com/KMGeon/Folio/issues
 
-버전(**관리 > 설정** 맨 아래)과 오류 문구를 함께 적으면 빠릅니다. 기록을 붙이기 전에 비밀값과 개인적인 대화가 없는지 확인하세요. 보안 문제라면 이슈 대신 [비공개로 알려 주세요](security.md#취약점-알리기).
+버전(**관리 > 설정** 오른쪽 위)과 오류 문구를 함께 적으면 빠릅니다. 기록을 붙이기 전에 비밀값과 개인적인 대화가 없는지 확인하세요. 보안 문제라면 이슈 대신 [비공개로 알려 주세요](security.md#취약점-알리기).

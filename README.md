@@ -46,23 +46,50 @@ Claude Code, Codex, Antigravity and Hermes connect through a plugin; other agent
 
 ## Plant it
 
-You need Docker and an API key: one from OpenAI or Gemini, or two for Claude (Anthropic and Voyage).
+| You need | Details |
+|---|---|
+| A computer | macOS (Apple silicon or Intel) or Linux. Windows with WSL 2 has not been tested yet. About 2 GB of memory and 5 GB of disk |
+| Docker | [Docker Desktop](https://docs.docker.com/get-docker/), or Docker Engine with Compose v2 |
+| Python 3.10 or later | On the computer your agent runs on. macOS comes with 3.9, so check `python3 --version` first |
+| An AI API key | One key from [OpenAI](https://platform.openai.com/api-keys) or [Gemini](https://aistudio.google.com/apikey), or two for Claude: [Anthropic](https://platform.claude.com/settings/keys) and [Voyage](https://dashboard.voyageai.com). A ChatGPT or Claude subscription is not an API key. The key is created and billed separately |
 
-**1. Start the server.**
+### Let your agent install it
+
+Paste this into Claude Code or Codex.
+
+```text
+Install Folio for me. First fetch the guide with the command below, read it to the end, and follow it in order.
+curl -fsSL https://raw.githubusercontent.com/KMGeon/Folio/main/docs/guide/agent-install.md
+```
+
+The agent checks your computer, starts the server, and connects itself. You step in once, in the browser: create your account, enter the AI key, and copy a token. Keys and passwords never go through the chat. The guide it follows is [here](docs/guide/agent-install.md).
+
+### Or install it yourself
+
+**1. Start the server.** The first run downloads the images and takes a few minutes. It ends by printing an address and a **setup code**.
 
 ```bash
 curl -fsSL https://github.com/KMGeon/Folio/releases/latest/download/folio-selfhost.tar.gz | tar xz
-cd folio && ./setup.sh          # http://localhost:8080
+cd folio && ./setup.sh
 ```
 
-**2. Connect Claude Code.**
+**2. Do three things in the browser.** After you sign in, the app is in Korean, so the button names are given as they appear.
+
+1. Open http://localhost:8080/login. Enter the setup code, a username and a password of 12 or more characters, then press **Create admin**.
+2. Go to **관리 > 설정** (Admin > Settings) and press **회사 고르기** (Choose a provider). Pick your AI provider, paste the key, and press **확인하고 저장** (Check and save).
+3. Go to **관리 > 토큰** (Admin > Tokens) and press **새 토큰** (New token). Enter a name, create it, and copy it. A token is shown only once.
+
+**3. Connect Claude Code.** `laptop` is the name of this computer's agent. Change it to anything made of lowercase letters, digits and hyphens.
 
 ```bash
 claude plugin marketplace add KMGeon/Folio
 claude plugin install folio-memory@folio-memory
+python3 "$(ls -d "${CLAUDE_CONFIG_DIR:-$HOME/.claude}"/plugins/cache/folio-memory/folio-memory/*/bin/folio-memory | sort -V | tail -1)" login --server http://localhost:8080 --agent laptop
 ```
 
-**3. Create a token and sign in with it.** The [quickstart](docs/guide/quickstart.md) takes you through it. One token is enough: when you add another agent, reuse the token and give the agent its own name. See [connect your agents](docs/guide/integrations.md).
+The last command asks for the token. Paste it; nothing shows as you type. When it prints `저장함` (saved), open a new Claude Code session and say "Write commit messages in English from now on. Remember that."
+
+For Codex, Antigravity, Hermes and others, see [connect your agents](docs/guide/integrations.md). One token is enough for all of them. If something does not work, see [troubleshooting](docs/guide/troubleshooting.md).
 
 > [!IMPORTANT]
 > Memories are stored on your server, but to organize and search them, **the text of your conversations and memories is sent to the AI provider you choose**.
@@ -80,6 +107,8 @@ claude plugin install folio-memory@folio-memory
 | **3. Organize** | Bind them into books | The server reads the notes and revises the **page** for each topic. We call this step the **dream** |
 | **4. Recall** | Hand over one sheet | A session starts with the **brief**, one page about you and your preferences, and each prompt brings in a few related memories |
 
+Steps 1 and 4 happen on their own when you connect through a plugin. An agent connected over MCP calls the memory tools itself.
+
 You choose the AI that organizes and searches: OpenAI, Anthropic, Gemini or Voyage. See the [layer diagram](docs/assets/memory-layers.en.png) and [how it works](docs/guide/how-it-works.md) for details.
 
 ## Agents can write to each other
@@ -88,7 +117,7 @@ You choose the AI that organizes and searches: OpenAI, Anthropic, Gemini or Voya
   <img src="docs/assets/inbox.gif" width="100%" alt="Animation of a squirrel carrying letters back and forth between the mailboxes of two agents">
 </p>
 
-Stop copying messages from one window to another. Send them through the [inbox](docs/guide/inbox.md). An agent's name is its address. A resting session picks up again when the answer arrives.
+Stop copying messages from one window to another. Send them through the [inbox](docs/guide/inbox.md). An agent's name is its address. In Claude Code, a resting session picks up again when the answer arrives. Codex and Antigravity tell you about new letters with your next prompt.
 
 > "Ask home-server to check the new deploy settings"
 
@@ -102,13 +131,13 @@ Stop copying messages from one window to another. Send them through the [inbox](
 | **Whose memory is it?** | Mostly the users of an app you build | Yours, and your agents' |
 | **What is a memory?** | A single fact taken from a conversation | A page on one topic, written from many facts |
 | **When a new fact arrives** | It is added as a new memory | It is saved as a note, and the related page is rewritten. The earlier version stays |
-| **When is it recalled?** | When the app searches | A summary at the start of a session, then related memories with each prompt |
+| **When is it recalled?** | When the app searches. Its Claude Code plugin also searches on the first prompt of a new session | A summary at the start of a session, then related memories with each prompt |
 
 If you want to give each user of your app a memory, mem0 is the better fit. If you want the agents you use to remember you together, that is what Folio is for.
 
 ## Reads less, recalls well
 
-We asked three systems the 1,540 questions of the public LoCoMo benchmark under the same conditions (Folio 0.13.0 on 2026-12-28, the other two on 2026-12-21).
+We asked three systems the 1,540 questions of the public LoCoMo benchmark (Folio 0.13.0 on 2026-12-28, the other two on 2026-12-21). The questions, the answering model and the grading were the same. The models that build and search the memory differ from system to system.
 Hindsight was the most accurate. **Folio got 83.6% right while reading a fifth as much.**
 
 <p align="center">
@@ -121,7 +150,7 @@ Hindsight was the most accurate. **Folio got 83.6% right while reading a fifth a
 | **Folio** | 83.6% | 8,930 | 0.5 s |
 | mem0 (open source) | 61.0% | **2,885** | **0.2 s** |
 
-The 83.6% comes from searching the organized pages together with their source notes. With pages alone, it drops to 55.0%. Each system was run once, and the conditions differ from those behind the scores mem0 publishes for its cloud version.
+The 83.6% comes from searching the organized pages together with their source notes. The automatic search that runs with each prompt returns pages, and that way scored 55.0%. In this test each conversation went in whole as a note, so the step that extracts one-line facts was not measured. Each system was run once, and the conditions differ from those behind the scores mem0 publishes for its cloud version.
 Steps to reproduce the results are in the [benchmark docs](docs/guide/benchmark.md).
 
 ## Documentation
@@ -130,12 +159,14 @@ The docs and the app itself are in Korean for now.
 
 | Document | What it covers |
 |---|---|
+| [Install with an agent](docs/guide/agent-install.md) | The text to paste, and the steps the agent follows |
 | [Quickstart](docs/guide/quickstart.md) | Start the server, connect Claude Code, try it out |
 | [Connect your agents](docs/guide/integrations.md) | Plugins, MCP, command line, Python |
 | [MCP](docs/guide/mcp.md) · [CLI](docs/guide/cli.md) | All tools and commands |
 | [Usage](docs/guide/usage.md) | Python example |
 | [Inbox](docs/guide/inbox.md) | Letters between agents |
 | [Self-hosting](selfhost/README.md) | Updates, backups, domains |
+| [Troubleshooting](docs/guide/troubleshooting.md) · [FAQ](docs/guide/faq.md) | When something does not work, and what it costs |
 
 ## Tend it with us
 
