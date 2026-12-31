@@ -44,7 +44,7 @@ folio-memory inbox me --role "배포 기록 확인" --receives pull
 
 ## 3. 받는 쪽 만들기
 
-`research-bot`이 30초마다 편지를 보고 답하는 스크립트입니다. `handle`에 실제로 할 일을 넣습니다. 위에서 이름을 정한 셸에서 돌리세요.
+`research-bot`이 30초마다 편지를 보고 답하는 스크립트입니다. `handle`에 실제로 할 일을 넣습니다. 위에서 이름을 정한 셸에서 돌리세요. 스크립트가 쓰는 파이썬 묶음은 플러그인만으로는 설치되지 않으니, 없으면 [명령줄](cli.md#설치)을 먼저 설치합니다.
 
 ```python
 import time
