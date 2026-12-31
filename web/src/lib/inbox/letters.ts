@@ -72,6 +72,11 @@ export function programOf({ name, tool }: { name: string; tool?: string | null }
   return null;
 }
 
+/** True when only the words of its name tell the program: good for a suggestion, not to be shown as a fact. */
+export function isProgramGuess(agent: { name: string; tool?: string | null }): boolean {
+  return programOf(agent) !== null && programOf({ ...agent, name: "" }) === null;
+}
+
 /** The ways a letter can reach an agent. */
 export type ReceiveStyle = "webhook" | "pull";
 

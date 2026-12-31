@@ -5,6 +5,7 @@ import type { InboxAgent, InboxMessage } from "@/lib/api/inbox";
 import {
   displayName,
   firstLine,
+  isProgramGuess,
   lastReadVia,
   orderAgents,
   statusLabel,
@@ -116,6 +117,15 @@ describe("programOf", () => {
     expect(programOf({ name: "laptop", tool: "claude-code" })).toBe("claude-code");
     expect(programOf({ name: "my-codex", tool: "mcp" })).toBe("codex");
     expect(programOf({ name: "laptop" })).toBeNull();
+  });
+});
+
+describe("isProgramGuess", () => {
+  test("true only when nothing but the name tells the program", () => {
+    expect(isProgramGuess({ name: "my-codex" })).toBe(true);
+    expect(isProgramGuess({ name: "my-codex", tool: "mcp" })).toBe(true);
+    expect(isProgramGuess({ name: "my-codex", tool: "claude-code" })).toBe(false);
+    expect(isProgramGuess({ name: "laptop" })).toBe(false);
   });
 });
 

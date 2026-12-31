@@ -5,7 +5,7 @@ import { FileText, X } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { isRegistered, type InboxAgent, type InboxMessage } from "@/lib/api/inbox";
-import { READ_VIA_LABELS, RECEIVE_HINTS, RECEIVE_LABELS, lastReadVia, lastSeen, suggestStyle } from "@/lib/inbox/letters";
+import { READ_VIA_LABELS, RECEIVE_HINTS, RECEIVE_LABELS, isProgramGuess, lastReadVia, lastSeen, suggestStyle } from "@/lib/inbox/letters";
 import { formatDateTime, formatNumber, formatRelative } from "@/lib/format";
 
 import { AgentMark } from "./agent-avatar";
@@ -122,7 +122,7 @@ export function AgentPanel({
                 </li>
                 {style ? (
                   <li>
-                    어울리는 안내문: <span className="text-fg">{RECEIVE_LABELS[style]}</span> — {RECEIVE_HINTS[style]}
+                    추천 안내문{!agent.webhook && isProgramGuess(agent) ? " (이름을 보고 짐작)" : ""}: <span className="text-fg">{RECEIVE_LABELS[style]}</span> — {RECEIVE_HINTS[style]}
                   </li>
                 ) : null}
               </ul>

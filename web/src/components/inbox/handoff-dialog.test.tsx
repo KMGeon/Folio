@@ -28,10 +28,10 @@ describe("HandoffDialog", () => {
     expect(doc()).toContain(`${window.location.origin}/mcp`);
   });
 
-  test("without a signal address the pull style is not offered and the reason is shown", () => {
+  test("without a signal address the screen does not mention the pull style", () => {
     render(<HandoffDialog open onOpenChange={vi.fn()} agents={AGENTS} initialAgent="research-bot" signalUrl={null} />);
     expect(screen.queryByRole("radio", { name: "가져가기 훅" })).not.toBeInTheDocument();
-    expect(screen.getByText(/FOLIO_INBOX_SIGNAL_URL/)).toBeInTheDocument();
+    expect(screen.queryByText(/가져가기|신호|FOLIO_INBOX_SIGNAL_URL/)).not.toBeInTheDocument();
     // An unknown agent would start from the pull hook; without it the dialog starts from the first style offered.
     expect(doc()).toContain("(research-bot · Claude Code 플러그인)");
     expect(screen.getAllByRole("radio").map((r) => r.textContent)).toEqual(["Claude Code 플러그인", "Codex 플러그인", "웹훅"]);
@@ -42,7 +42,24 @@ describe("HandoffDialog", () => {
     await userEvent.click(screen.getByRole("button", { name: "research-bot" }));
     expect(screen.getByRole("textbox", { name: "에이전트 이름" })).toHaveValue("research-bot");
     expect(doc()).toContain("(research-bot · 가져가기 훅)");
-    expect(screen.queryByRole("button", { name: "me" })).not.toBeInTheDocument();
+  });
+
+  test("with a signal address the pull style is offered", () => {
+    render(<HandoffDialog open onOpenChange={vi.fn()} agents={AGENTS} initialAgent="research-bot" signalUrl={SIGNAL} />);
+    expect(screen.getByRole("radio", { name: "가져가기 훅" })).toBeChecked();
+  });
+
+  test("a style read off the name is called a suggestion until one is picked by hand", async () => {
+    const agents = [agent({ name: "my-codex" }), agent({ name: "laptop", tool: "codex" })];
+    render(<HandoffDialog open onOpenChange={vi.fn()} agents={agents} initialAgent="my-codex" signalUrl={null} />);
+    expect(screen.getByRole("radio", { name: "Codex 플러그인" })).toBeChecked();
+    expect(screen.getByText(/이름을 보고 고른 추천/)).toBeInTheDocument();
+    await userEvent.click(screen.getByRole("radio", { name: "웹훅" }));
+    expect(screen.queryByText(/이름을 보고 고른 추천/)).not.toBeInTheDocument();
+    // This one said what it runs in.
+    await userEvent.click(screen.getByRole("button", { name: "laptop" }));
+    expect(screen.getByRole("radio", { name: "Codex 플러그인" })).toBeChecked();
+    expect(screen.queryByText(/이름을 보고 고른 추천/)).not.toBeInTheDocument();
   });
 
   test("starts from the program the server knows, not from the name", () => {

@@ -13,14 +13,14 @@ import { CopyButton } from "@/components/app/copy-button";
 import type { InboxAgent } from "@/lib/api/inbox";
 import { useSite } from "@/lib/api/me";
 import { HANDOFF_STYLES, handoffDoc, ownGuide, styleAvailable, suggestHandoffStyle, type HandoffStyle, type OwnGuide } from "@/lib/inbox/handoff";
-import { recipients } from "@/lib/inbox/letters";
+import { isProgramGuess, recipients } from "@/lib/inbox/letters";
 import { useSiteOrigin } from "@/lib/site-origin";
 
 /**
  * Makes the Markdown instructions to paste into an agent's chat. The agent may not
  * exist yet (it appears once it connects under its name), so the name is typed, with the
  * known agents one click away; the ones switched off are not among them. The pull style needs the inbox signal address,
- * which is deployment configuration (`signalUrl`); without it the style is not offered.
+ * which is deployment configuration (`signalUrl`); without it the screen does not mention the style.
  */
 export function HandoffDialog({
   open,
@@ -46,13 +46,17 @@ export function HandoffDialog({
   /** In place of a document, for a program whose steps are elsewhere, until a style is picked by hand. */
   const [guide, setGuide] = useState<OwnGuide | null>(null);
 
+  /** The style came from the name's words, not from anything the agent said. */
+  const [byName, setByName] = useState(false);
+
   const pick = (agentName: string) => {
     setName(agentName);
     const agent = known.find((a) => a.name === agentName);
     const target = agent ?? { name: agentName, webhook: null };
     const suggested = suggestHandoffStyle(target);
     setGuide(ownGuide(target));
-    // With no clear fit, or a style this deployment cannot offer (the note below says why),
+    setByName(!target.webhook && isProgramGuess(target));
+    // With no clear fit, or a style this deployment cannot offer,
     // the dialog starts from the first style it offers and the reader picks.
     setStyle(suggested && styleAvailable(suggested, targets) ? suggested : styles[0].style);
   };
@@ -114,15 +118,12 @@ export function HandoffDialog({
             if (!next) return;
             setStyle(next);
             setGuide(null);
+            setByName(false);
           }}
           options={styles.map((s) => ({ value: s.style, label: s.label }))}
         />
         {guide ? null : <span className="text-xs text-fg-muted">{HANDOFF_STYLES.find((s) => s.style === style)?.example}</span>}
-        {signalUrl === null ? (
-          <span className="text-xs text-fg-muted">
-            가져가기 훅은 이 folio에 우편함 신호 주소(FOLIO_INBOX_SIGNAL_URL)가 설정되지 않아 고를 수 없습니다.
-          </span>
-        ) : null}
+        {byName ? <span className="text-xs text-fg-muted">어느 프로그램인지 몰라 이름을 보고 고른 추천입니다. 다르면 바꾸세요.</span> : null}
       </div>
       {guide ? (
         <div className="flex flex-col items-start gap-2 rounded-md bg-raised p-3 text-sm">
