@@ -42,7 +42,7 @@ ChatGPT나 Claude 구독과 API 키는 다릅니다. 구독이 있어도 키는 
 
 이 말도 꼭 전합니다: **"연결하면 이 프로그램으로 나눈 대화가 Folio 서버에 저장되고, 정리와 검색을 위해 고른 AI 회사로도 전송됩니다."** 싫다고 하면 멈춥니다.
 
-- 서버가 이미 있으면 Docker와 2단계는 건너뜁니다. 3단계에서는 토큰만 만들게 하고, 아래의 `http://localhost:8080`을 모두 그 주소로 바꿉니다.
+- 서버가 이미 있으면 Docker 준비와 2단계, 3단계의 상자 둘을 건너뜁니다. 사용자에게는 그 서버의 웹에서 토큰만 만들어 복사하게 하고, 아래의 `http://localhost:8080`을 모두 그 주소로 바꿉니다.
 - 이름을 정했으면 아래의 `laptop`을 모두 그 이름으로 바꿉니다.
 - 올리지 않을 폴더가 있으면 4단계 **전에** 셸 설정(예: `~/.zshrc`)에 `export FOLIO_MEMORY_SKIP_DIRS=/경로1:/경로2`를 더합니다.
 
@@ -62,10 +62,10 @@ df -h ~
 
 | 나온 것 | 할 일 |
 |---|---|
-| docker 명령이 없거나 compose 버전이 안 나옴 | 설치해도 되는지 묻는다. macOS는 `brew install --cask docker-desktop` 뒤 `open -a Docker`(처음 켤 때 뜨는 약관 창은 사용자가 누른다), 리눅스는 https://docs.docker.com/engine/install/ 을 따른다 |
+| docker 명령이 없거나 compose 버전이 안 나옴 | 설치해도 되는지 묻는다. macOS는 `brew install --cask docker-desktop` 뒤 `open -a Docker`(처음 켤 때 뜨는 약관 창은 사용자가 누른다. brew가 없으면 https://docs.docker.com/get-docker/ 에서 내려받는다), 리눅스는 https://docs.docker.com/engine/install/ 을 따른다 |
 | docker가 꺼져 있음 | macOS는 `open -a Docker`, 리눅스는 `sudo systemctl start docker`로 켜고 `docker info`가 될 때까지 기다린다 |
 | docker에 `permission denied` | 리눅스에서 사용자가 docker 그룹에 없다. 물어보고 `sudo usermod -aG docker $USER`를 한 뒤 다시 로그인하게 한다. `./setup.sh`를 `sudo`로 돌리지 않는다 (`.env`가 root 것이 되어 다음부터 막힌다) |
-| python 낮음 | 플러그인은 `python3`라는 이름으로 부른다. 3.10 이상을 설치하고(macOS는 `brew install python`) `python3`가 새것을 가리키는지 다시 본다 |
+| python 낮음 | 플러그인은 `python3`라는 이름으로 부른다. 3.10 이상을 설치하고(macOS는 `brew install python`, brew가 없으면 https://www.python.org/downloads/ ) `python3`가 새것을 가리키는지 다시 본다 |
 | 8080 쓰는 중 | 2단계를 `./setup.sh http://localhost:8090`으로 하고, 아래의 8080을 모두 8090으로 바꾼다 |
 | folio 폴더나 이전 설치의 DB가 있음 | 새로 깔지 않는다. 사용자에게 알리고, 업데이트를 원하면 [셀프호스트 안내](../../selfhost/README.md#업데이트)를 따른다 |
 | 이미 연결된 설정 있음 | 이 컴퓨터는 다른 Folio에 연결되어 있다. 4단계의 `login`이 그 설정을 덮어쓰므로 바꿔도 되는지 묻는다 |

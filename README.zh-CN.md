@@ -46,23 +46,50 @@ Claude Code、Codex、Antigravity 和 Hermes 通过插件接入，其他代理�
 
 ## 种下它
 
-需要 Docker 和 AI 服务商的 API 密钥：OpenAI 或 Gemini 只需一个，Claude 需要 Anthropic 和 Voyage 两个。
+| 需要准备 | 说明 |
+|---|---|
+| 电脑 | macOS（Apple 芯片或 Intel）、Linux，或 Windows 的 WSL 2。约 2GB 内存、5GB 磁盘 |
+| Docker | [Docker Desktop](https://docs.docker.com/get-docker/)，或带 Compose v2 的 Docker Engine |
+| Python 3.10 及以上 | 装在运行代理的电脑上。macOS 自带的是 3.9，请先用 `python3 --version` 查看 |
+| AI 的 API 密钥 | [OpenAI](https://platform.openai.com/api-keys) 或 [Gemini](https://aistudio.google.com/apikey) 只需一个；Claude 需要 [Anthropic](https://platform.claude.com/settings/keys) 和 [Voyage](https://dashboard.voyageai.com) 两个。ChatGPT 或 Claude 的订阅不是 API 密钥，密钥要另外创建，费用也另外计算 |
 
-**1. 启动服务器。**
+### 让代理来安装
+
+把下面这段文字粘贴到 Claude Code 或 Codex。
+
+```text
+请帮我安装 Folio。先用下面的命令获取安装说明，从头到尾读完，再按顺序执行。
+curl -fsSL https://raw.githubusercontent.com/KMGeon/Folio/main/docs/guide/agent-install.md
+```
+
+代理会检查电脑、启动服务器，并把自己接入。你只需在浏览器里操作一次：创建账号、填入 AI 密钥、复制令牌。密钥和密码不会写进对话。代理所遵循的说明在[这里](docs/guide/agent-install.md)。
+
+### 自己动手安装
+
+**1. 启动服务器。** 第一次要下载镜像，需要几分钟。完成后会显示地址和**安装码**。
 
 ```bash
 curl -fsSL https://github.com/KMGeon/Folio/releases/latest/download/folio-selfhost.tar.gz | tar xz
-cd folio && ./setup.sh          # http://localhost:8080
+cd folio && ./setup.sh
 ```
 
-**2. 接入 Claude Code。**
+**2. 在浏览器里做三件事。** 登录后的界面是韩语，因此按钮名称按界面原样写出。
+
+1. 打开 http://localhost:8080/login ，填写安装码、用户名和至少 12 个字符的密码，然后点击 **Create admin**。
+2. 在 **관리 > 설정**（管理 > 设置）中点击 **회사 고르기**（选择服务商）。选好 AI 服务商，粘贴密钥，再点击 **확인하고 저장**（检查并保存）。
+3. 在 **관리 > 토큰**（管理 > 令牌）中点击 **새 토큰**（新建令牌）。填写名称，创建后复制。令牌只显示一次。
+
+**3. 接入 Claude Code。** `laptop` 是这台电脑上代理的名字，可以换成你喜欢的，只能用小写英文字母、数字和连字符。
 
 ```bash
 claude plugin marketplace add KMGeon/Folio
 claude plugin install folio-memory@folio-memory
+python3 "$(ls -d "${CLAUDE_CONFIG_DIR:-$HOME/.claude}"/plugins/cache/folio-memory/folio-memory/*/bin/folio-memory | sort -V | tail -1)" login --server http://localhost:8080 --agent laptop
 ```
 
-**3. 创建令牌并登录。** 后续步骤见[快速开始](docs/guide/quickstart.md)。一个令牌就够了：再接入代理时，沿用同一个令牌，只换一个名字。方法见[接入代理](docs/guide/integrations.md)。
+最后一条命令会询问令牌，粘贴即可，输入的字符不会显示。出现 `저장함`（已保存）后，重新打开 Claude Code，试着说：“以后提交信息都用中文写，记住。”
+
+Codex、Antigravity、Hermes 等其他代理见[接入代理](docs/guide/integrations.md)。代理再多，一个令牌也够用。遇到问题请看[故障排查](docs/guide/troubleshooting.md)。
 
 > [!IMPORTANT]
 > 记忆保存在你自己的服务器上，但为了整理和搜索，**对话和记忆的文字会发送给你选择的 AI 服务商**。
@@ -80,6 +107,8 @@ claude plugin install folio-memory@folio-memory
 | **3. 整理** | 装订成书 | 阅读笔记并修订各主题的**页面**。我们把这一步称为**梦境** |
 | **4. 取出** | 递上一页 | 会话开始时提供一页关于你和你的偏好的**简报**；每次提问时只提供几条相关记忆 |
 
+通过插件接入时，第 1 步和第 4 步会自动进行。通过 MCP 接入的代理需要自己调用记忆工具。
+
 用于整理和搜索的 AI 可从 OpenAI、Anthropic、Gemini 和 Voyage 中选择。详情见[层级图](docs/assets/memory-layers.zh-CN.png)和[工作原理文档](docs/guide/how-it-works.md)。
 
 ## 代理之间还能写信
@@ -88,7 +117,7 @@ claude plugin install folio-memory@folio-memory
   <img src="docs/assets/inbox.gif" width="100%" alt="松鼠带着信件在两个代理的信箱之间来回奔跑的动画">
 </p>
 
-不用再从一个窗口复制到另一个窗口，用[信箱](docs/guide/inbox.md)寄过去就好。代理的名字就是地址。收到回信后，休息中的会话会接着工作。
+不用再从一个窗口复制到另一个窗口，用[信箱](docs/guide/inbox.md)寄过去就好。代理的名字就是地址。在 Claude Code 中，收到回信后，休息中的会话会接着工作。Codex 和 Antigravity 会在你下次提问时提示有新信件。
 
 > “给 home-server 写信，请它确认一下改过的部署设置”
 
@@ -102,13 +131,13 @@ claude plugin install folio-memory@folio-memory
 | **谁的记忆** | 主要是你所开发应用的用户 | 你自己，以及你的代理 |
 | **记忆是什么** | 从对话中提取的一条条事实 | 汇总事实后写成的主题页面 |
 | **出现新事实时** | 作为新记忆添加 | 存为笔记，并改写相关页面，同时保留旧版本 |
-| **何时取出** | 应用搜索时 | 会话开始时先给摘要，每次提问时再给相关记忆 |
+| **何时取出** | 应用搜索时。Claude Code 插件还会在新会话的第一次提问时搜索 | 会话开始时先给摘要，每次提问时再给相关记忆 |
 
 如果想为应用的每个用户添加记忆，mem0 更合适。如果希望自己使用的代理们共同记住你，就选 Folio。
 
 ## 读得少，记得准
 
-我们在相同条件下，让三个系统回答了公开基准 LoCoMo 的 1,540 个问题（Folio 0.13.0 于 2026-12-28 测量，其余两个于 2026-12-21 测量）。
+我们让三个系统回答了公开基准 LoCoMo 的 1,540 个问题（Folio 0.13.0 于 2026-12-28 测量，其余两个于 2026-12-21 测量）。问题、回答模型和评分方式相同，而生成和搜索记忆所用的模型因系统而异。
 正确率最高的是 Hindsight，而 **Folio 只读了它五分之一的内容，就答对了 83.6%。**
 
 <p align="center">
@@ -121,7 +150,7 @@ claude plugin install folio-memory@folio-memory
 | **Folio** | 83.6% | 8,930 | 0.5 秒 |
 | mem0（开源版） | 61.0% | **2,885** | **0.2 秒** |
 
-83.6% 是同时搜索整理后的页面和原始笔记时的成绩。如果只搜索页面，会降到 55.0%。每个系统只运行了一次，测试条件也与 mem0 公布的云端版成绩不同。
+83.6% 是同时搜索整理后的页面和原始笔记时的成绩。每次提问时自动进行的搜索返回的是页面，这种方式的成绩是 55.0%。本次测试把对话原文整段存为笔记，因此没有测量把事实提取成一行的步骤。每个系统只运行了一次，测试条件也与 mem0 公布的云端版成绩不同。
 复现方法见[基准测试文档](docs/guide/benchmark.md)。
 
 ## 文档
@@ -130,12 +159,14 @@ claude plugin install folio-memory@folio-memory
 
 | 文档 | 内容 |
 |---|---|
+| [让代理来安装](docs/guide/agent-install.md) | 要粘贴的文字，以及代理遵循的步骤 |
 | [快速开始](docs/guide/quickstart.md) | 启动服务器、接入 Claude Code、试用 |
 | [接入代理](docs/guide/integrations.md) | 插件、MCP、命令行、Python |
 | [MCP](docs/guide/mcp.md) · [CLI](docs/guide/cli.md) | 全部工具和命令 |
 | [使用方法](docs/guide/usage.md) | Python 示例 |
 | [信箱](docs/guide/inbox.md) | 代理之间互相写信 |
 | [自托管指南](selfhost/README.md) | 更新、备份、域名 |
+| [故障排查](docs/guide/troubleshooting.md) · [常见问题](docs/guide/faq.md) | 出问题时怎么办，以及费用 |
 
 ## 一起照料
 

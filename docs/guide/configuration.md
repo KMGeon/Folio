@@ -54,5 +54,6 @@ OpenAI나 Gemini 키를 여기에 적었다면 **관리 > 설정**에서 그 회
 |---|---|
 | `POSTGRES_PASSWORD` · `SERVER_DB_PASSWORD` · `MEMORY_DB_PASSWORD` | 이미 만든 데이터베이스를 열 수 없다 |
 | `MEMORY_SECRET_KEY` | 저장한 AI 키를 모두 다시 넣어야 한다 |
+| `FOLIO_SETUP_CODE` | 첫 계정을 만들 때 한 번 쓰는 설치 코드. 계정이 생긴 뒤에는 쓰이지 않는다 |
 | `MEMORY_SERVICE_KEY` | 서버와 기억 엔진이 서로를 확인하는 값 |
 | `FOLIO_VERSION` | `setup.sh`가 적는다 |

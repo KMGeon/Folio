@@ -35,7 +35,7 @@ body:
     id: version
     attributes:
       label: 버전과 환경
-      description: 서버 버전은 **관리 > 설정** 맨 아래에 있습니다. 연동 문제면 플러그인 버전과 에이전트 이름도 적어 주세요.
+      description: 서버 버전은 **관리 > 설정** 오른쪽 위에 있습니다. 연동 문제면 플러그인 버전과 에이전트 이름도 적어 주세요.
       placeholder: 서버 0.12.1, Ubuntu 24.04, Claude Code 플러그인 0.9.0
   - type: textarea
     id: details

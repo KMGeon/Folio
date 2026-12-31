@@ -34,6 +34,8 @@ export type InstallWay = {
 const TOKEN = "<토큰>";
 /** The agent's name: each program says its own. */
 const AGENT = "<이름>";
+/** In a terminal command `<이름>` pasted as it is breaks the shell, so an example name stands there. */
+const NAME = "laptop";
 const KEY = "<겹치지 않는 키>";
 
 const terminal = (code: string) => ({ code, language: "bash", where: "터미널" });
@@ -51,37 +53,40 @@ const MAKE_TOKEN: InstallStep = {
 };
 
 const LOGIN = "토큰 넣고 이름 정하기";
-const LOGIN_HELP = `${AGENT} 자리에 이 기기의 에이전트 이름을 넣으세요 (예: laptop). 편지 주소가 됩니다. 토큰은 터미널에서 물을 때 입력합니다.`;
+const LOGIN_HELP = `${NAME}은 이 기기의 에이전트 이름입니다. 알아보기 쉬운 이름으로 바꾸세요. 편지 주소가 됩니다. 토큰은 터미널에서 물을 때 입력합니다.`;
 /** One settings file per device: a second plugin finds the token and the name already there. */
 const SHARED_SETTINGS = "이 기기의 다른 플러그인으로 이미 로그인했다면 이 단계 대신 다음 단계로 가세요.";
 /** `cli`: how this program's copy of the command is called. */
 const nameOnly = (cli: string): InstallStep => ({
   title: "이미 로그인한 기기라면 이름만 정하기",
   description: "토큰은 그대로 같이 씁니다. 이 기기의 이름을 정한 적이 없을 때만 하세요. 이름이 없으면 우편함을 쓸 수 없습니다.",
-  ...terminal(`${cli} set-agent ${AGENT}`),
+  ...terminal(`${cli} set-agent ${NAME}`),
 });
 /** `program`: what opens it, so the name goes to that program alone. */
 const ownName = (program: string): InstallStep => ({
   title: "이 도구만 다른 이름 쓰기 (선택)",
   description: "한 기기의 플러그인은 이름 하나를 같이 씁니다. 이 도구만 따로 부르려면 도구를 여는 환경에 이름을 넣으세요. 토큰은 그대로입니다.",
-  ...terminal(`FOLIO_MEMORY_AGENT=${AGENT} ${program}`),
+  ...terminal(`FOLIO_MEMORY_AGENT=research-bot ${program}`),
 });
 
 /** The plugin folder the reader has just moved into. */
 const ANTIGRAVITY_CLI = "python3 bin/folio-memory";
 
+/** Where every program here runs. macOS comes with Python 3.9, which is too old. */
+const PYTHON = "macOS, 리눅스, 윈도우의 WSL에서 됩니다. python3 --version이 3.10 이상이어야 합니다.";
+
 /** The SDK and the `folio-memory` command come in one package. */
 const PIP_INSTALL: InstallStep = {
   title: "설치하기",
-  description: "파이썬 SDK와 folio-memory 명령이 함께 설치됩니다. Python 3.10 이상이 필요합니다.",
-  ...terminal(`pip install "git+${GITHUB_URL}#subdirectory=memory/sdk"`),
+  description: `파이썬 SDK와 folio-memory 명령이 함께 설치됩니다. ${PYTHON} 앞의 두 줄은 이것만 쓰는 파이썬 폴더를 만들고 켭니다. 새 터미널에서는 둘째 줄을 먼저 실행하세요.`,
+  ...terminal(`python3 -m venv ~/.folio\n. ~/.folio/bin/activate\npython3 -m pip install "git+${GITHUB_URL}#subdirectory=memory/sdk"`),
 };
 
 /** `--server` takes the site itself; the command adds /memory. */
 const cliLogin = (origin: string): InstallStep => ({
   title: LOGIN,
-  description: `${LOGIN_HELP} 이미 로그인한 기기에서 이름을 정한 적이 없으면 login 대신 folio-memory set-agent ${AGENT}을 하세요.`,
-  ...terminal(`folio-memory login --server ${origin} --agent ${AGENT}`),
+  description: `${LOGIN_HELP} 이미 로그인한 기기에서 이름을 정한 적이 없으면 login 대신 folio-memory set-agent ${NAME}을 하세요.`,
+  ...terminal(`folio-memory login --server ${origin} --agent ${NAME}`),
 });
 
 const RESTART_FOR_MCP: InstallStep = {
@@ -105,13 +110,13 @@ export const INSTALL_WAYS: InstallWay[] = [
           MAKE_TOKEN,
           {
             title: "플러그인 설치하기",
-            description: "Python 3.10 이상이 필요합니다. 기억 도구와 우편함 도구가 함께 설치됩니다.",
+            description: `${PYTHON} 기억 도구와 우편함 도구가 함께 설치됩니다.`,
             ...terminal("claude plugin marketplace add KMGeon/Folio\nclaude plugin install folio-memory@folio-memory"),
           },
           {
             title: LOGIN,
             description: `${LOGIN_HELP} ${SHARED_SETTINGS}`,
-            ...terminal(`${pluginCli("claude-code")} login --server ${origin} --agent ${AGENT}`),
+            ...terminal(`${pluginCli("claude-code")} login --server ${origin} --agent ${NAME}`),
           },
           nameOnly(pluginCli("claude-code")),
           ownName("claude"),
@@ -131,16 +136,16 @@ export const INSTALL_WAYS: InstallWay[] = [
           MAKE_TOKEN,
           {
             title: "플러그인 설치하기",
-            description: "Python 3.10 이상이 필요합니다. 설치하면 기억과 우편함 도구를 직접 부를 수 있습니다.",
+            description: `${PYTHON} 설치하면 기억과 우편함 도구를 직접 부를 수 있습니다.`,
             ...terminal("codex plugin marketplace add KMGeon/Folio\ncodex plugin add folio-memory@folio-memory"),
           },
           {
             title: LOGIN,
             description: `${LOGIN_HELP} ${SHARED_SETTINGS}`,
-            ...terminal(`${pluginCli("codex")} login --server ${origin} --agent ${AGENT}`),
+            ...terminal(`${pluginCli("codex")} login --server ${origin} --agent ${NAME}`),
           },
           nameOnly(pluginCli("codex")),
-          ownName("codex"),
+          ownName("codex --no-daemon"),
           {
             title: "훅 허락하기",
             description: "자동 검색과 대화 업로드를 쓰려면 Codex를 새로 열고 훅을 확인해 허락하세요. 업데이트 뒤에도 다시 확인합니다.",
@@ -163,13 +168,13 @@ export const INSTALL_WAYS: InstallWay[] = [
           MAKE_TOKEN,
           {
             title: "플러그인 설치하기",
-            description: "agy, Git, Python 3.10 이상이 필요합니다. 저장소가 있으면 integrations/antigravity에서 설치 스크립트만 실행하세요.",
+            description: `agy와 Git이 필요합니다. ${PYTHON} 저장소가 있으면 integrations/antigravity에서 설치 스크립트만 실행하세요.`,
             ...terminal(`git clone ${GITHUB_URL}.git\ncd Folio/integrations/antigravity\n./install.sh`),
           },
           {
             title: LOGIN,
             description: `같은 폴더에서 이어서 실행합니다. ${LOGIN_HELP} ${SHARED_SETTINGS}`,
-            ...terminal(`${ANTIGRAVITY_CLI} login --server ${origin} --agent ${AGENT}`),
+            ...terminal(`${ANTIGRAVITY_CLI} login --server ${origin} --agent ${NAME}`),
           },
           nameOnly(ANTIGRAVITY_CLI),
           ownName("agy"),
@@ -294,7 +299,7 @@ export const INSTALL_WAYS: InstallWay[] = [
           cliLogin(origin),
           {
             title: "MCP 설정에 넣기",
-            description: "기억과 우편함 도구를 모두 씁니다. 명령을 못 찾으면 command에 folio-memory의 전체 경로를 넣으세요.",
+            description: "기억과 우편함 도구를 모두 씁니다. command에는 터미널의 which folio-memory가 알려 준 전체 경로를 넣으세요.",
             ...mcpSettings({ command: "folio-memory", args: ["mcp"] }),
           },
           RESTART_FOR_MCP,

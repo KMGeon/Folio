@@ -1,23 +1,22 @@
 # 명령줄
 
-터미널과 스크립트에서 기억을 넣고 찾는 `folio-memory` 명령입니다. Python 3.10 이상이면 됩니다.
+터미널과 스크립트에서 기억을 넣고 찾는 `folio-memory` 명령입니다. [컴퓨터를 준비합니다](integrations.md#컴퓨터-준비하기): macOS, 리눅스, 윈도우의 WSL에서 되고 Python 3.10 이상이 필요합니다.
 
 ## 설치
 
 ```bash
-pip install "git+https://github.com/KMGeon/Folio#subdirectory=memory/sdk"
+python3 -m venv ~/.folio
+. ~/.folio/bin/activate
+python3 -m pip install "git+https://github.com/KMGeon/Folio#subdirectory=memory/sdk"
 folio-memory login --server http://localhost:8080 --agent laptop
 folio-memory status
 ```
 
-`externally-managed-environment` 오류가 나면 가상 환경을 만들고 그 안에서 설치합니다. 새 터미널에서는 둘째 줄을 먼저 돌립니다.
+앞의 두 줄은 가상 환경(이 명령만 쓰는 파이썬 폴더)을 만들고 켭니다. macOS의 Homebrew 파이썬과 요즘 리눅스는 가상 환경 밖에서 `pip`로 설치하는 것을 `externally-managed-environment` 오류로 막기 때문입니다. 새 터미널에서는 둘째 줄을 먼저 돌립니다. 우분투와 데비안에서 첫 줄이 실패하면 `sudo apt install python3-venv`를 먼저 합니다.
 
-```bash
-python3 -m venv ~/.folio
-. ~/.folio/bin/activate
-```
+가상 환경을 켜지 않고 부르거나 다른 프로그램의 설정에 적을 때는 전체 경로 `~/.folio/bin/folio-memory`를 씁니다. 설정 파일에서는 `~` 대신 홈 폴더의 전체 경로를 적습니다.
 
-`login`이 토큰을 묻습니다. 토큰은 웹의 **관리 > 토큰**에서 만들고, 이 컴퓨터의 `~/.config/folio-memory/config.json`에 저장됩니다. 연결을 확인한 뒤에만 저장합니다. `--agent`에는 이 컴퓨터의 [에이전트 이름](accounts.md#에이전트-이름)을 적습니다. 빼도 기억은 쓸 수 있지만, 우편함과 에이전트 칸을 쓰려면 이름이 필요합니다.
+`login`이 토큰을 묻습니다. 주소는 `http://`나 `https://`부터 적습니다. 토큰은 웹의 **관리 > 토큰**에서 만들고, 이 컴퓨터의 `~/.config/folio-memory/config.json`에 저장됩니다. 연결을 확인한 뒤에만 저장합니다. `--agent`에는 이 컴퓨터의 [에이전트 이름](accounts.md#에이전트-이름)을 적습니다. 빼도 기억은 쓸 수 있지만, 우편함과 에이전트 칸을 쓰려면 이름이 필요합니다.
 
 잘 붙었으면 `status`가 이렇게 답합니다.
 
@@ -54,6 +53,7 @@ folio-memory inbox agents
 - Claude Code: `python3 "$(ls -d "${CLAUDE_CONFIG_DIR:-$HOME/.claude}"/plugins/cache/folio-memory/folio-memory/*/bin/folio-memory | sort -V | tail -1)"`
 - Codex: `python3 "$(ls -d "${CODEX_HOME:-$HOME/.codex}"/plugins/cache/folio-memory/folio-memory/*/bin/folio-memory | sort -V | tail -1)"`
 - Antigravity: 받아 둔 저장소의 `integrations/antigravity` 폴더에서 `python3 bin/folio-memory`
+- Kimi: 받아 둔 저장소의 `integrations/kimi` 폴더에서 `python3 bin/folio-memory`
 
 예를 들어 Claude Code 플러그인만 있는 컴퓨터에서 상태를 보려면 이렇게 돌립니다.
 

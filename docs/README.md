@@ -54,7 +54,7 @@
 |---|---|
 | [셀프호스트 안내](../selfhost/README.md) | 설치, 업데이트, 백업, 도메인 |
 | [AI 모델 고르기](guide/ai-models.md) | 회사, 키, 모델 |
-| [서버 설정값](guide/configuration.md) | `.env` 전체 |
+| [서버 설정값](guide/configuration.md) | `.env`의 값과 바꿔도 되는 것 |
 | [계정과 토큰](guide/accounts.md) | 권한, 토큰, 에이전트 이름, 비밀번호 |
 | [보안과 개인정보](guide/security.md) | 글이 가는 곳, 비밀값, 접근 권한 |
 | [문제 해결](guide/troubleshooting.md) | 증상별로 확인할 것 |

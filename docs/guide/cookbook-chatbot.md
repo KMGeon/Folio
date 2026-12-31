@@ -73,7 +73,10 @@ def chat(question: str) -> str:
     if memories:
         system += f"\n아래는 지난 기억입니다. 오래됐을 수 있으니 날짜를 보고 쓰세요.\n{memories}"
     answer = ask_model(system, question)
-    save_turn(question, answer)
+    try:
+        save_turn(question, answer)
+    except FolioMemoryError:
+        pass  # 이번 대화만 기억에 남지 않는다
     return answer
 
 

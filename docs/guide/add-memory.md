@@ -30,7 +30,7 @@ memory = MemoryClient()
 memory.remember("배포는 금요일에 하지 않는다", repo="shop")
 ```
 
-같은 저장소에 같은 글을 다시 넣으면 새로 저장하지 않습니다.
+같은 저장소에 같은 글을 파이썬으로 다시 넣으면 새로 저장하지 않습니다. 명령줄로 넣은 글을 파이썬으로 또 넣으면 둘 다 저장됩니다.
 
 ## HTTP로 넣기
 
@@ -57,7 +57,7 @@ curl -X POST https://folio.example.com/memory/api/memory/episodes \
 folio-memory upload <대화 기록 파일>
 ```
 
-이미 올린 줄은 건너뛰므로 여러 번 돌려도 됩니다.
+이미 올린 줄은 건너뛰므로 여러 번 돌려도 됩니다. Antigravity는 기록 파일의 이름이 늘 같아 대화가 섞이므로, 대화마다 다른 이름을 붙입니다: `folio-memory upload <대화 기록 파일> --session <대화마다 다른 이름>`
 
 ## 잘 남는 문장
 

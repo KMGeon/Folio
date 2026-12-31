@@ -19,12 +19,39 @@
 
 ## 먼저 준비할 것
 
-1. [빠른 시작](quickstart.md)으로 서버를 띄우고, 에이전트가 실행될 기기에서 Folio 웹 화면을 엽니다. 아래 예시의 `https://folio.example.com`을 이 주소로 바꾸세요. 같은 기기에서 처음 띄웠다면 `http://localhost:8080`입니다.
+1. [빠른 시작](quickstart.md)으로 서버를 띄웁니다. 아래 예시의 `https://folio.example.com`을 내 Folio 주소로 바꾸세요. 같은 컴퓨터에 처음 띄웠다면 `http://localhost:8080`입니다. 주소는 `http://`나 `https://`부터 적고, 끝에 `/memory`를 붙이지 않습니다. 서버가 다른 컴퓨터에 있으면 [다른 기기에서 붙이기](#다른-기기에서-붙이기)를 먼저 봅니다.
 2. **관리 > 토큰**에서 [토큰](accounts.md#토큰-만들기)을 하나 만듭니다. 붙일 프로그램이 여럿이어도 이 토큰 하나를 함께 씁니다.
 3. 프로그램마다 [에이전트 이름](accounts.md#에이전트-이름)을 정합니다. 이 이름이 우편함 주소와 [브리프](brief.md)의 내 칸이 됩니다. 서로 편지를 주고받으려면 이름이 달라야 합니다.
-4. 플러그인과 명령줄은 Python 3.10 이상이 필요합니다. `login`에는 서버 주소와 에이전트 이름을 넣고, 토큰은 터미널에서 물을 때 입력합니다. 로그인하면 이 기기의 `~/.config/folio-memory/config.json`에 저장됩니다.
+4. 아래의 [컴퓨터 준비하기](#컴퓨터-준비하기)를 봅니다. `login`에는 서버 주소와 에이전트 이름을 넣고, 토큰은 터미널에서 물을 때 입력합니다. 로그인하면 이 기기의 `~/.config/folio-memory/config.json`에 저장됩니다.
 
-> 플러그인의 자동 저장을 켜면 새 대화가 Folio 서버에 올라갑니다. 정리와 검색에는 서버에서 선택한 AI 회사가 글을 받을 수 있습니다. 자동 검색과 업로드에서 뺄 폴더는 시작 전에 이 기기의 셸 설정에 `FOLIO_MEMORY_SKIP_DIRS`로 정하세요. [어떤 글이 어디로 가나요?](security.md)
+> 플러그인의 자동 저장을 켜면 새 대화가 Folio 서버에 올라갑니다. 정리와 검색에는 서버에서 선택한 AI 회사가 글을 받을 수 있습니다. 자동 검색과 업로드에서 뺄 폴더는 시작 전에 이 기기의 셸 설정(예: `~/.zshrc`)에 `export FOLIO_MEMORY_SKIP_DIRS=~/private:~/work/secret`처럼 적고, 새 터미널에서 에이전트를 엽니다. [어떤 글이 어디로 가나요?](security.md)
+
+### 컴퓨터 준비하기
+
+| 컴퓨터 | 플러그인과 명령줄 |
+|---|---|
+| macOS (애플 칩, 인텔) | 된다. 원래 있는 Python은 3.9라서 새로 깐다: `brew install python` |
+| 리눅스 | 된다 |
+| 윈도우의 WSL | 된다. 에이전트와 플러그인을 모두 WSL 안에 설치한다 |
+| 윈도우에서 바로 (PowerShell, Git Bash) | 안 된다. `fcntl`이 없다는 오류가 난다 |
+
+플러그인은 `python3`라는 이름으로 부릅니다. 새로 깔았어도 `python3`가 옛것을 가리키면 소용없으니 꼭 확인합니다.
+
+```bash
+python3 --version   # 3.10 이상이어야 한다
+```
+
+### 다른 기기에서 붙이기
+
+`./setup.sh`만 돌린 서버는 **그 컴퓨터에서만** 열립니다. 다른 기기의 에이전트를 붙이려면 서버를 그 기기에서 닿는 주소로 설치합니다.
+
+| 어디서 붙이나 | 서버에서 |
+|---|---|
+| 집 안의 다른 기기 | `./setup.sh http://192.168.0.10:8080` (서버 컴퓨터의 주소) |
+| 인터넷 | `./setup.sh https://folio.example.com` |
+| 이미 설치한 서버 | [주소 바꾸기](../../selfhost/README.md#주소-바꾸기) |
+
+에이전트를 쓸 기기의 브라우저에서 그 주소가 열리면 준비된 것입니다.
 
 ## 프로그램마다 이름 정하기
 
@@ -49,6 +76,8 @@
 export FOLIO_MEMORY_AGENT=research-bot
 ```
 
+Codex는 뒤에서 도는 서버가 옛 이름을 쓰고 있을 수 있으니 [`codex --no-daemon`](codex.md#다른-에이전트와-우편함-나누기)으로 엽니다.
+
 이름이 다른 Claude Code 둘을 한 컴퓨터에서 함께 쓰려면 `CLAUDE_CONFIG_DIR`도 다르게 줍니다. [브리프](brief.md) 파일이 그 폴더에 하나씩 있어서, 나누지 않으면 나중에 연 세션의 칸으로 덮입니다. `CLAUDE.md`에 `@…/folio-memory/brief/claude-code.md` 줄이 있으면 그 줄은 지웁니다.
 
 ### 이름을 바꿔 쓸 때
@@ -59,7 +88,7 @@ export FOLIO_MEMORY_AGENT=research-bot
 
 ## 플러그인으로 대화 이어 가기
 
-설치할 플러그인 하나를 골라 실행하세요. 세 플러그인에는 명령줄과 MCP 도구가 들어 있습니다. 이 컴퓨터에서 이미 로그인했다면 `login` 줄은 건너뛰세요. 이름을 아직 정하지 않았다면 그 자리에 `set-agent <이름>`만 돌립니다.
+설치할 플러그인 하나를 골라 실행하세요. `can't find '__main__' module`이 나오면 바로 앞의 플러그인 설치가 안 된 것입니다. 세 플러그인에는 명령줄과 MCP 도구가 들어 있습니다. 이 컴퓨터에서 이미 로그인했다면 `login` 줄은 건너뛰세요. 이름을 아직 정하지 않았다면 그 자리에 `set-agent <이름>`만 돌립니다.
 
 ### Claude Code
 
@@ -107,7 +136,7 @@ python3 bin/folio-memory status
 
 ## Kimi에 나 프로필 전하기
 
-Kimi는 이 컴퓨터의 로그인 설정을 함께 읽습니다. [설치 방법](../../integrations/kimi/README.md#설치)대로 로그인할 때 `--agent`로 이름을 정합니다. 이미 로그인한 컴퓨터라면 플러그인만 설치합니다.
+Kimi는 이 컴퓨터의 로그인 설정을 함께 읽습니다. 받아 둔 이 저장소가 있어야 합니다. [설치 방법](../../integrations/kimi/README.md#설치)대로 로그인할 때 `--agent`로 이름을 정합니다. 이미 로그인한 컴퓨터라면 플러그인만 설치합니다.
 
 ## Hermes에 기억 붙이기
 
@@ -129,17 +158,17 @@ FOLIO_AGENT=research-bot
 
 ## 명령줄과 파이썬으로 연결하기
 
-둘은 한 번에 설치됩니다. 프로젝트 가상 환경에서 다음을 실행하세요.
+둘은 한 번에 설치됩니다. 가상 환경(이 프로그램만 쓰는 파이썬 폴더)을 만들고 그 안에 설치합니다. 새 터미널에서는 둘째 줄을 먼저 돌립니다.
 
 ```bash
+python3 -m venv ~/.folio
+. ~/.folio/bin/activate
 python3 -m pip install "git+https://github.com/KMGeon/Folio#subdirectory=memory/sdk"
 folio-memory login --server https://folio.example.com --agent laptop
 folio-memory status
 folio-memory search "이 프로젝트의 배포 순서" -k 3
 folio-memory inbox agents
 ```
-
-가상 환경 밖에서 설치하다 `externally-managed-environment` 오류가 나면 [가상 환경을 만듭니다](cli.md#설치).
 
 같은 환경의 파이썬에서 연결만 확인하려면 다음처럼 합니다. 검색 결과가 비어도 오류가 없으면 연결된 것입니다.
 
@@ -168,7 +197,8 @@ print("내 우편함", InboxClient().agents()["you"])
 
 | 증상 | 다음 확인 |
 |---|---|
-| `status`가 정상인데 검색은 401 | 키가 있다는 표시만으로 인증 성공을 알 수 없습니다. 서버 주소와 토큰을 맞춰 다시 로그인하세요. |
+| `정상=False`와 `HTTP 401` | 토큰이 틀렸거나 폐기되었습니다. 토큰을 새로 만들어 다시 로그인하세요. |
+| `정상=False`와 `HTTP 0` | 주소가 틀렸거나 서버가 꺼져 있습니다. 이 기기의 브라우저에서 그 주소가 열리는지 봅니다. |
 | 기억은 되는데 우편함이 “설정 안 됨” | `folio-memory set-server https://folio.example.com`으로 우편함 주소를 저장합니다. |
 | 403이나 422 | `status`가 서버의 글을 그대로 보여 줍니다. [뜻과 고치는 법](troubleshooting.md#에이전트-이름-때문에-막힐-때)을 봅니다. |
 | 웹의 우편함에 이름이 없음 | 그 프로그램에 에이전트 이름을 정했는지 보고, `status`를 한 번 돌린 뒤 다시 엽니다. |

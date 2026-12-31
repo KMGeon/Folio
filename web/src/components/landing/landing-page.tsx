@@ -144,7 +144,7 @@ function Install({ text }: { text: LandingText["install"] }) {
           <p className={LEAD}>{text.lead}</p>
           <dl className="mt-6 grid grid-cols-[auto_1fr] gap-x-4 gap-y-1 text-[15px]">
             <dt className="font-pixel font-bold">{text.plugin}</dt>
-            <dd>Claude Code, Codex, Antigravity</dd>
+            <dd>Claude Code, Codex, Antigravity, Hermes</dd>
             <dt className="font-pixel font-bold">{text.mcp}</dt>
             <dd>{text.mcpAgents}</dd>
           </dl>

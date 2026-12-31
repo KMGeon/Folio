@@ -43,6 +43,13 @@ Folio의 나 프로필(공용 칸)과 이 에이전트 칸을 Kimi의 전역 지
 
 ## 설치
 
+Python 3.10 이상과 이 저장소가 필요하다. 아래 명령은 모두 이 폴더에서 돌린다.
+
+```
+git clone https://github.com/KMGeon/Folio
+cd Folio/integrations/kimi
+```
+
 1. 토큰과 이 기기의 에이전트 이름(예: `laptop`)을 저장한다. 다른 플러그인에서 이미 했다면 건너뛴다.
 
    ```

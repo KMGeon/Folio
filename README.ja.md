@@ -46,23 +46,50 @@ Claude Code、Codex、Antigravity、Hermes はプラグインで、ほかのエ�
 
 ## 植える
 
-Docker と AI 提供会社の API キーが必要です。OpenAI または Gemini ならキー1つ、Claude なら Anthropic と Voyage の2つです。
+| 必要なもの | 詳細 |
+|---|---|
+| パソコン | macOS(Apple シリコン、Intel)、Linux、Windows の WSL 2。メモリ約2GB、ディスク約5GB |
+| Docker | [Docker Desktop](https://docs.docker.com/get-docker/)、または Docker Engine と Compose v2 |
+| Python 3.10 以上 | エージェントを使うパソコンに必要です。macOS に最初から入っているのは 3.9 なので、先に `python3 --version` で確認します |
+| AI の API キー | [OpenAI](https://platform.openai.com/api-keys) または [Gemini](https://aistudio.google.com/apikey) ならキー1つ、Claude なら [Anthropic](https://platform.claude.com/settings/keys) と [Voyage](https://dashboard.voyageai.com) の2つです。ChatGPT や Claude のサブスクリプションは API キーではありません。キーは別に作り、料金も別にかかります |
 
-**1. サーバーを起動します。**
+### エージェントに任せる
+
+次の文を Claude Code か Codex に貼り付けます。
+
+```text
+Folio をインストールしてください。まず次のコマンドで手順書を取得して最後まで読み、書かれた順に進めてください。
+curl -fsSL https://raw.githubusercontent.com/KMGeon/Folio/main/docs/guide/agent-install.md
+```
+
+エージェントがパソコンを確認し、サーバーを起動し、自分自身を接続します。自分でするのはブラウザで一度だけです。アカウントを作り、AI のキーを入れ、トークンをコピーします。キーやパスワードを会話に書くことはありません。エージェントが読む手順書は[こちら](docs/guide/agent-install.md)です。
+
+### 自分でインストールする
+
+**1. サーバーを起動します。** 初回はイメージの取得に数分かかります。終わると、アドレスと**セットアップコード**が表示されます。
 
 ```bash
 curl -fsSL https://github.com/KMGeon/Folio/releases/latest/download/folio-selfhost.tar.gz | tar xz
-cd folio && ./setup.sh          # http://localhost:8080
+cd folio && ./setup.sh
 ```
 
-**2. Claude Code をつなぎます。**
+**2. ブラウザで3つのことをします。** ログイン後の画面は韓国語なので、ボタン名は表示どおりに書いてあります。
+
+1. http://localhost:8080/login を開きます。セットアップコード、ユーザー名、12文字以上のパスワードを入れて **Create admin** を押します。
+2. **관리 > 설정**(管理 > 設定)で **회사 고르기**(提供会社を選ぶ)を押します。AI の提供会社を選び、キーを貼り付けて **확인하고 저장**(確認して保存)を押します。
+3. **관리 > 토큰**(管理 > トークン)で **새 토큰**(新しいトークン)を押します。名前を入れて作成し、コピーします。トークンは一度しか表示されません。
+
+**3. Claude Code をつなぎます。** `laptop` はこのパソコンのエージェント名です。好きな名前に変えてください。使えるのは英小文字、数字、ハイフンだけです。
 
 ```bash
 claude plugin marketplace add KMGeon/Folio
 claude plugin install folio-memory@folio-memory
+python3 "$(ls -d "${CLAUDE_CONFIG_DIR:-$HOME/.claude}"/plugins/cache/folio-memory/folio-memory/*/bin/folio-memory | sort -V | tail -1)" login --server http://localhost:8080 --agent laptop
 ```
 
-**3. トークンを作ってログインします。** 手順は[クイックスタート](docs/guide/quickstart.md)に続きます。トークンは1つで足ります。エージェントを増やすときは、同じトークンを使い、名前だけを変えます。やり方は[エージェントをつなぐ](docs/guide/integrations.md)をご覧ください。
+最後のコマンドがトークンを尋ねるので、貼り付けます。文字は表示されません。`저장함`(保存しました)と出たら、Claude Code を新しく開いて「これからコミットメッセージは日本語で書いて。覚えておいて」と言ってみてください。
+
+Codex、Antigravity、Hermes などは[エージェントをつなぐ](docs/guide/integrations.md)をご覧ください。エージェントが複数でも、トークンは1つで足ります。うまくいかないときは[トラブルシューティング](docs/guide/troubleshooting.md)をご覧ください。
 
 > [!IMPORTANT]
 > 記憶は自分のサーバーに保存されますが、整理と検索のために**会話と記憶の文章は、選んだ AI の提供会社へ送信されます**。
@@ -80,6 +107,8 @@ claude plugin install folio-memory@folio-memory
 | **3. 整理する** | 本に綴じる | ノートを読み、テーマ別の**ページ**を直します。この作業を**ドリーム**と呼びます |
 | **4. 取り出す** | 1枚を手渡す | セッション開始時には自分と好みをまとめた1枚の**ブリーフ**を、質問のたびに関連する記憶を数件だけ渡します |
 
+1と4は、プラグインでつないだときに自動で行われます。MCP でつないだエージェントは、記憶のツールを自分で呼び出します。
+
 整理と検索に使う AI は、OpenAI、Anthropic、Gemini、Voyage から選びます。詳しくは[階層の図](docs/assets/memory-layers.ja.png)と[仕組みの文書](docs/guide/how-it-works.md)をご覧ください。
 
 ## エージェント同士で手紙も送れます
@@ -88,7 +117,7 @@ claude plugin install folio-memory@folio-memory
   <img src="docs/assets/inbox.gif" width="100%" alt="2つのエージェントの郵便受けの間を、リスが手紙を持って行き来するアニメーション">
 </p>
 
-コピーして運んでいた内容を[受信箱](docs/guide/inbox.md)で送ります。エージェントの名前がそのまま宛先です。返事が届くと、休んでいたセッションが続きを始めます。
+コピーして運んでいた内容を[受信箱](docs/guide/inbox.md)で送ります。エージェントの名前がそのまま宛先です。Claude Code では、返事が届くと休んでいたセッションが続きを始めます。Codex と Antigravity は、次の質問のときに新しい手紙を知らせます。
 
 > 「home-server に、変わったデプロイ設定を確認してと送って」
 
@@ -102,13 +131,13 @@ claude plugin install folio-memory@folio-memory
 | **誰の記憶か** | 主に、自分が作ったアプリの利用者 | 自分と、自分のエージェントたち |
 | **記憶とは何か** | 会話から抜き出した一つひとつの事実 | 事実を集めて整理した、テーマ別のページ |
 | **新しい事実が出たら** | 新しい記憶として追加する | ノートとして残し、関連するページを書き直す。以前の版も残す |
-| **いつ取り出すか** | アプリが検索したとき | セッション開始時に要約を、質問のたびに関連する記憶を |
+| **いつ取り出すか** | アプリが検索したとき。Claude Code 用のプラグインは、新しいセッションの最初の質問でも検索する | セッション開始時に要約を、質問のたびに関連する記憶を |
 
 アプリの利用者ごとに記憶を持たせたいなら、mem0 のほうが向いています。自分が使うエージェントたちに、自分のことを一緒に覚えていてほしいなら Folio です。
 
 ## 少なく読んで、きちんと思い出す
 
-公開ベンチマーク LoCoMo の1,540問を、3つのシステムに同じ条件で解かせました(Folio 0.13.0 は2026-12-28、ほかの2つは2026-12-21)。
+公開ベンチマーク LoCoMo の1,540問を、3つのシステムに解かせました(Folio 0.13.0 は2026-12-28、ほかの2つは2026-12-21)。質問、回答モデル、採点は同じです。記憶を作るモデルと検索するモデルは、システムごとに異なります。
 正答率が最も高いのは Hindsight で、**Folio はその5分の1を読むだけで83.6%に正解しました。**
 
 <p align="center">
@@ -121,7 +150,7 @@ claude plugin install folio-memory@folio-memory
 | **Folio** | 83.6% | 8,930 | 0.5秒 |
 | mem0(オープンソース版) | 61.0% | **2,885** | **0.2秒** |
 
-83.6%は、整理したページと元のノートを合わせて検索したときの点数です。ページだけを検索すると55.0%に下がります。測定はそれぞれ1回だけで、mem0 が公開しているクラウド版の点数とは条件が異なります。
+83.6%は、整理したページと元のノートを合わせて検索したときの点数です。質問のたびに自動で行われる検索はページを返し、その方式では55.0%でした。この測定では会話の文章をそのままノートとして入れたため、事実を1行に抜き出す段階は測っていません。測定はそれぞれ1回だけで、mem0 が公開しているクラウド版の点数とは条件が異なります。
 再現方法は[ベンチマークの文書](docs/guide/benchmark.md)にあります。
 
 ## ドキュメント
@@ -130,12 +159,14 @@ claude plugin install folio-memory@folio-memory
 
 | 文書 | 内容 |
 |---|---|
+| [エージェントにインストールを任せる](docs/guide/agent-install.md) | 貼り付ける文と、エージェントが従う手順 |
 | [クイックスタート](docs/guide/quickstart.md) | サーバーの起動、Claude Code の接続、試し方 |
 | [エージェントをつなぐ](docs/guide/integrations.md) | プラグイン、MCP、コマンドライン、Python |
 | [MCP](docs/guide/mcp.md) · [CLI](docs/guide/cli.md) | すべてのツールとコマンド |
 | [使い方](docs/guide/usage.md) | Python の例 |
 | [受信箱](docs/guide/inbox.md) | エージェント同士の手紙 |
 | [セルフホスト](selfhost/README.md) | 更新、バックアップ、ドメイン |
+| [トラブルシューティング](docs/guide/troubleshooting.md) · [よくある質問](docs/guide/faq.md) | うまくいかないとき、費用 |
 
 ## 一緒に育てる
 

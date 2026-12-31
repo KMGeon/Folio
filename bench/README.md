@@ -1,7 +1,7 @@
 # 공개 벤치마크: Folio · mem0 · Hindsight (LoCoMo)
 
 > Folio 0.13.0 은 2026-12-28, mem0 · Hindsight 는 2026-12-21 측정. 숫자는 모두 시험한 노트북에서 실제로 돌린 결과다.
-> 공개 채점 도구 [OmniMemEval](https://github.com/MemTensor/OmniMemEval)(커밋 `a396a2e`)의 LoCoMo 시험을 세 기억 시스템에 같은 조건으로 돌렸다.
+> 공개 채점 도구 [OmniMemEval](https://github.com/MemTensor/OmniMemEval)(커밋 `a396a2e`)의 LoCoMo 시험을 세 기억 시스템에 돌렸다. 질문, 답변 모델, 채점은 같고, 기억을 만들고 찾는 모델은 시스템마다 다르다 ([설정](SETTINGS.md)).
 
 ## 결과
 
