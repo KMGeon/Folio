@@ -61,7 +61,6 @@ from folio_memory.config import Config
 from folio_memory.redaction import redact
 from folio_memory.transcripts import MAX_TEXT
 from folio_memory_server import config, container
-from folio_memory_server.admin.auth import create_key
 from folio_memory_server.db import migrate
 from folio_memory_server.db.models import Episode, Job, Page, RawLine
 from folio_memory_server.main import create_app
@@ -78,6 +77,7 @@ from folio_memory_server.providers.llm.schemas import (
     UsedRef,
 )
 from folio_memory_server.shared import state
+from folio_memory_server.shared.auth import create_key
 from folio_memory_server.worker import runner
 
 CASES = Path(__file__).with_name("flow_eval_cases.json")

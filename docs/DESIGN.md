@@ -62,7 +62,8 @@ Folio/
 | 설치·잠금 파일 | 폴더마다 따로 (`pyproject.toml` + `uv.lock`, `web/pnpm-lock.yaml`) | — |
 | 서로의 코드 | `server`와 `memory`는 서로 import하지 않는다. `memory/sdk`(`folio_memory`)만 공유한다 | `scripts/check_boundaries.py` (CI) |
 | SDK 의존성 | `memory/sdk`는 파이썬 표준 라이브러리만 쓴다 (`integrations/*/lib/` 복사 호환) | `scripts/check_boundaries.py` (CI) |
-| 내부 층 | `router → service → repo → db`. 하위 층은 `router`를 import하지 않는다 | `scripts/check_boundaries.py` (CI) |
+| 내부 층 | `server`는 `router → service → repo → db`, `memory`는 `router → service·기능 모듈 → db`. router는 DB를 직접 조회하지 않고, 하위 층은 router를 import하지 않는다 | `scripts/check_boundaries.py` · `scripts/check_memory_structure.sh` (CI) |
+| `memory` 기능 폴더 사이 | 폴더끼리도 파일끼리도 서로 물고 물리지 않는다. 여러 기능이 함께 쓰는 코드는 `shared/`에 둔다 | `scripts/check_memory_structure.sh` (CI) |
 | DB | 같은 PostgreSQL, 스키마(`app`·`memory`)·DB 계정은 따로. 두 스키마 사이 외래 키·조인 없음. 잇는 값은 문자열 `account` 하나 | `selfhost/db/init.sh` `GRANT` |
 | 공통 코드 | 별도 공용 백엔드 패키지를 두지 않는다. 겹치는 작은 코드(설정 읽기·로그)는 각자 둔다 | `scripts/check_boundaries.py` |
 | 테스트·검사 | `server/**`가 바뀌면 server, `memory/**`가 바뀌면 memory만 선택 실행 | `make check-changed` · CI 경로 필터 |
@@ -91,11 +92,12 @@ Folio/
 | `ingest/` | 세션 원문 줄·에피소드 받기(덧붙이기만), 색인 조각 |
 | `extract/` | 세션 원문에서 기억 노트 추출. 대화 중에도 5번 주고받을 때마다 뽑는다 |
 | `search/` | 벡터(HNSW) + 낱말(`pg_bigm`) + RRF + 재정렬, 재색인 |
-| `pages/` | 주제 페이지·브리프·드림·승인 카드·프로필 결정 |
+| `pages/` | 주제 페이지·브리프·드림·승인 카드 |
 | `standup/` | 하루 스탠드업 생성·조회·수정 |
 | `privacy/` | 가리기(`redact`) · 지우기(`purge`) 유일 경로 |
-| `worker/` | `SKIP LOCKED` 작업 큐와 임대·심장박동 작업자 |
-| `admin/` | 서비스 키·API 키 인증, 사용량 기록(`metering`), 점검(`doctor`), 상태/통계 |
+| `worker/` | `SKIP LOCKED`로 작업을 가져가는 임대·심장박동 작업자 |
+| `admin/` | 점검(`doctor`), 상태·사용량·통계(`stats`) |
+| `shared/` | 여러 기능이 함께 쓰는 것: 서비스 키·API 키 인증(`auth`), 프로필 결정(`profile`), 사용량 기록(`metering`), 작업 넣기(`queue`), 실행 묶음(`app` · `state`) |
 | `ai/` | 웹에서 고르는 AI 회사·모델·암호화 키, 무중단 런타임 교체, 임베딩 색인 전환 |
 | `mcp/` | 기억 MCP 입구 (`/mcp`) |
 | `providers/` | OpenAI · Anthropic · Gemini · Voyage · 가짜 모델 및 기본 모델 묶음(`registry.py`) |
@@ -116,7 +118,7 @@ Folio/
 |---|---|---|
 | 사람 | Google 로그인(Google 키 설정 시) 또는 아이디·비밀번호 → 쿠키 `folio_session` (`HttpOnly; SameSite=Lax`, https면 `Secure`) | `server/src/folio_server/auth/` |
 | 에이전트 · 플러그인 · MCP | `Authorization: Bearer` 또는 `X-API-Key` API 토큰 (sha256 해시 저장, 선택적 프로필 잠금). 어느 에이전트인지는 `X-Agent-Id`로 밝힌다 | `server/src/folio_server/auth/` |
-| `server` → `memory` | `X-Folio-Service-Key` + `X-Folio-Account` / `X-Folio-Profile-Lock` / `X-Folio-Agent` 등 | `memory/src/folio_memory_server/admin/` |
+| `server` → `memory` | `X-Folio-Service-Key` + `X-Folio-Account` / `X-Folio-Profile-Lock` / `X-Folio-Agent` 등 | `memory/src/folio_memory_server/shared/` |
 
 - Google 로그인 허용 이메일은 `.env`의 `FOLIO_ALLOWED_EMAILS`에 두고, 계정은 Google 고유번호(`sub`)로 잇는다.
 - `memory`는 서비스 키가 상수 시간 비교로 맞을 때만 `X-Folio-*` 헤더를 믿으며, 바깥 포트를 열지 않는다.

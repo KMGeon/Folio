@@ -12,7 +12,6 @@ from pydantic import ValidationError
 from starlette.concurrency import run_in_threadpool
 
 from folio_memory_server import __version__
-from folio_memory_server.admin.auth import Principal
 from folio_memory_server.ingest import chunks
 from folio_memory_server.ingest.router import add_episode
 from folio_memory_server.ingest.schemas import EpisodeIn
@@ -20,6 +19,7 @@ from folio_memory_server.pages.router import brief, get_page, page_history, writ
 from folio_memory_server.pages.schemas import BRIEF_LIMIT
 from folio_memory_server.search.router import _related, _search
 from folio_memory_server.search.schemas import RecallIn, RelatedIn
+from folio_memory_server.shared.auth import Principal
 from folio_memory_server.shared.deps import principal
 
 router = APIRouter()

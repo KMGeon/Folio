@@ -72,7 +72,7 @@ def test_new_notes_not_starved_by_held(app):
 
 def test_enqueue_survives_generic_plan(app):
     """같은 문장을 여러 번 실행해도(PostgreSQL 일반 실행 계획) ON CONFLICT가 부분 색인을 찾는다."""
-    from folio_memory_server.worker import queue as jobs
+    from folio_memory_server.shared import queue as jobs
 
     for i in range(12):
         with app.db.tx() as s:

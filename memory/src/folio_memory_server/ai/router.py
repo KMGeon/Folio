@@ -4,12 +4,11 @@ from __future__ import annotations
 
 from fastapi import APIRouter, Depends, HTTPException
 
-from folio_memory_server.admin.auth import Principal
 from folio_memory_server.ai import service
-from folio_memory_server.ai.config import LlmChoice
 from folio_memory_server.ai.schemas import AiOut, EmbedIn, KeyIn, LlmIn, ModelsOut, SetupIn
 from folio_memory_server.providers.http import ProviderError
-from folio_memory_server.providers.registry import ProviderId
+from folio_memory_server.providers.registry import LlmChoice, ProviderId
+from folio_memory_server.shared.auth import Principal
 from folio_memory_server.shared.deps import admin
 from folio_memory_server.shared.state import A
 

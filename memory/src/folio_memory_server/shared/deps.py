@@ -4,8 +4,8 @@ from __future__ import annotations
 
 from fastapi import Depends, Header, HTTPException, Request
 
-from folio_memory_server.admin.auth import Principal, ServiceAuthError, authenticate, authenticate_service
-from folio_memory_server.pages import profile as profmod
+from folio_memory_server.shared import profile as profmod
+from folio_memory_server.shared.auth import Principal, ServiceAuthError, authenticate, authenticate_service
 from folio_memory_server.shared.state import A
 
 

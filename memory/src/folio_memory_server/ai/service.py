@@ -9,11 +9,11 @@ from sqlalchemy import delete, exists, func, select, update
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.orm import Session, aliased
 
-from folio_memory_server.admin import metering
 from folio_memory_server.ai import config, crypto, reindex
 from folio_memory_server.db.models import AiKey, AiSettings, Chunk, Job
 from folio_memory_server.providers.base import DIM, Usage
-from folio_memory_server.providers.registry import PROVIDERS, ProviderId, build_llm
+from folio_memory_server.providers.registry import PROVIDERS, LlmChoice, ProviderId, build_llm
+from folio_memory_server.shared import metering
 
 
 class Refused(ValueError):
@@ -114,7 +114,7 @@ def setup(app, provider: ProviderId, new_keys: dict[ProviderId, str], account: s
     if cfg.llm and cfg.llm.provider == cfg.llm.dream_provider == provider:
         llm = cfg.llm  # 같은 회사에 키만 더했다. 손으로 고른 모델을 기본값으로 되돌리지 않는다
     else:
-        llm = config.LlmChoice(provider, preset.extract_model, provider, preset.dream_model)
+        llm = LlmChoice(provider, preset.extract_model, provider, preset.dream_model)
     usages = build_llm(keys, llm).check()
     if embed:
         usages.append(_check_embed(keys[embed.provider], embed))
@@ -145,7 +145,7 @@ def delete_key(app, provider: ProviderId) -> None:
         r.version += 1
 
 
-def save_llm(app, choice: config.LlmChoice, account: str) -> None:
+def save_llm(app, choice: LlmChoice, account: str) -> None:
     keys: dict[ProviderId, str] = {}
     for provider in (choice.provider, choice.dream_provider):
         if PROVIDERS[provider].llm is None:
@@ -161,7 +161,7 @@ def save_llm(app, choice: config.LlmChoice, account: str) -> None:
         _wake(s)
 
 
-def _set_llm(r: AiSettings, choice: config.LlmChoice) -> None:
+def _set_llm(r: AiSettings, choice: LlmChoice) -> None:
     r.llm_provider, r.extract_model = choice.provider, choice.extract_model
     r.dream_provider, r.dream_model = choice.dream_provider, choice.dream_model
 

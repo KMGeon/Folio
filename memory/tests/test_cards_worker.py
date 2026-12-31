@@ -9,7 +9,7 @@ from folio_memory_server.providers.base import OutputTruncated, Usage
 from folio_memory_server.providers.llm.schemas import CardProposal, DreamOutput, LineEdit, PageWrite, UsedRef
 from folio_memory_server.search import reindex as reindex_mod
 from folio_memory_server.search import service as search
-from folio_memory_server.worker import queue as jobs
+from folio_memory_server.shared import queue as jobs
 from folio_memory_server.worker import runner as worker
 
 

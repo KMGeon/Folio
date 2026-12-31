@@ -19,7 +19,6 @@ from psycopg.errors import UniqueViolation
 from sqlalchemy import and_, exists, func, insert, or_, select, update
 from sqlalchemy.exc import IntegrityError
 
-from folio_memory_server.admin import metering
 from folio_memory_server.db.models import Card, Chunk, Episode, EpisodeMark, Page, PageHistory, Run
 from folio_memory_server.ingest import chunks
 from folio_memory_server.pages import cards as card_ops
@@ -27,7 +26,8 @@ from folio_memory_server.pages import page_edits
 from folio_memory_server.pages.dream import MAX_CURRENT, Busy
 from folio_memory_server.pages.schemas import OWNER_SLUGS
 from folio_memory_server.providers.llm.schemas import PageRef, ReviewOutput
-from folio_memory_server.worker import queue as jobs
+from folio_memory_server.shared import metering
+from folio_memory_server.shared import queue as jobs
 
 NEIGHBORS = 4  # 씨앗과 함께 본문으로 보여 주는 가까운 페이지 수
 NEAR_CHUNKS = 24  # 가까운 페이지를 찾을 때 훑는 조각 수 (한 페이지가 조각 여러 개를 차지할 수 있다)

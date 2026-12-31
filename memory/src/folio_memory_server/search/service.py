@@ -13,13 +13,13 @@ from pgvector.sqlalchemy import VECTOR
 from sqlalchemy import BigInteger, ColumnElement, RowMapping, and_, any_, exists, func, literal, or_, select, text
 from sqlalchemy.dialects.postgresql import ARRAY, distinct_on
 
-from folio_memory_server.admin import metering
 from folio_memory_server.db.models import EMBED_DIM, Chunk, Episode, EpisodeMark, Page
 from folio_memory_server.providers.base import NotConfigured
 from folio_memory_server.providers.http import ProviderError
 from folio_memory_server.search import candidates
 from folio_memory_server.search.candidates import Placed, Source
 from folio_memory_server.search.gate import passes, question_of, word_hits
+from folio_memory_server.shared import metering
 
 log = logging.getLogger(__name__)
 
@@ -390,6 +390,20 @@ def search(
             "total": round((t_end - t0) * 1000, 1),
         },
     }
+
+
+def page_id(app, account: str, profile: str, include_shared: bool, type: str, slug: str) -> int | None:
+    """type+slug로 가리킨 페이지. 자기 profile의 것이 공용보다 먼저다."""
+    scope = Page.profile == profile
+    if include_shared:
+        scope = or_(scope, Page.profile.is_(None))
+    with app.db.tx() as s:
+        return s.scalar(
+            select(Page.id)
+            .where(Page.account == account, Page.type == type, Page.slug == slug, scope)
+            .order_by(Page.profile.asc().nulls_last())
+            .limit(1)
+        )
 
 
 def related(
