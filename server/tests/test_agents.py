@@ -542,9 +542,15 @@ async def test_a_new_pinned_token_is_in_the_address_book_at_once(client, web, fr
     assert (card["token_count"], card["last_seen_at"], card["last_token"]) == (1, None, None)
 
 
-async def test_a_jobs_token_adds_no_agent(client, web, sql):
-    r = await client.post("/api/tokens", json={"name": "t", "agent": "home-server", "scopes": ["jobs:report"]}, headers=web)
-    assert r.status_code == 201 and table(sql) == []
+async def test_a_token_that_only_reports_jobs_is_not_pinned(client, web, sql):
+    jobs = {"name": "t", "scopes": ["jobs:report"]}
+    r = await client.post("/api/tokens", json={**jobs, "agent": "home-server"}, headers=web)
+    assert r.status_code == 422
+    assert "작업 보고만 하는 토큰에는 에이전트를 고정할 수 없습니다" in r.json()["detail"][0]["msg"]
+    assert sql.execute("select count(*) from app.api_tokens").fetchone()[0] == 0 and table(sql) == []
+    for body in (jobs, {**jobs, "agent": "  "}, {**jobs, "agent": "home-server", "scopes": ["memory", "jobs:report"]}):
+        assert (await client.post("/api/tokens", json=body, headers=web)).status_code == 201, body
+    assert table(sql) == ["home-server"]
 
 
 async def test_a_token_is_not_pinned_to_a_retired_agent(client, web, sql):
