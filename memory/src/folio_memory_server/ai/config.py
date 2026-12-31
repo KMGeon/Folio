@@ -58,14 +58,15 @@ def row(s: Session, lock: bool = False) -> AiSettings:
 def load(s: Session, settings: Settings) -> AiConfig:
     r = row(s)
     keys: dict[ProviderId, str] = {}
+    secret = settings.secret_key.get_secret_value() if settings.secret_key else ""
     info: dict[ProviderId, KeyInfo] = {}
     for pid, p in PROVIDERS.items():
         if env := getattr(settings, p.key_setting):
-            keys[pid], info[pid] = env, KeyInfo("env", "")
+            keys[pid], info[pid] = env.get_secret_value(), KeyInfo("env", "")
     for k in s.scalars(select(AiKey)):
         pid: ProviderId = k.provider  # pyright: ignore[reportAssignmentType]  # DB 검사 규칙이 지킨다
         try:
-            keys[pid] = crypto.open_(settings.secret_key or "", pid, k.sealed)
+            keys[pid] = crypto.open_(secret, pid, k.sealed)
             info[pid] = KeyInfo("saved", k.hint)
         except crypto.CannotOpen:
             log.error("saved %s key cannot be opened: MEMORY_SECRET_KEY changed?", pid)

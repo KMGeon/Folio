@@ -9,7 +9,7 @@ from __future__ import annotations
 import re
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
-from pydantic import AliasChoices, Field, field_validator
+from pydantic import AliasChoices, Field, SecretStr, field_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 PROFILE_RE = re.compile(r"^[a-z0-9][a-z0-9-]{0,39}$")
@@ -19,17 +19,18 @@ SCHEMA_RE = re.compile(r"^[a-z_][a-z0-9_]{0,62}$")
 class Settings(BaseSettings):
     model_config = SettingsConfigDict(env_prefix="MEMORY_", hide_input_in_errors=True, frozen=True, validate_by_name=True, extra="ignore")
 
-    database_url: str
+    # 비밀값은 SecretStr: 설정이나 실행 묶음(App)을 찍어도 값이 보이지 않는다. 쓰는 자리에서만 get_secret_value()로 꺼낸다
+    database_url: SecretStr
     default_account: str  # 관리자 키·CLI가 쓰는 계정. 값은 환경 변수로
-    admin_key: str | None = None  # memory를 따로 띄울 때와 시험에 쓰는 키. server는 service_key로 부른다
-    service_key: str | None = None  # server → memory 서비스 키 (X-Folio-Service-Key)
-    voyage_api_key: str | None = Field(None, validation_alias=AliasChoices("VOYAGE_API_KEY", "voyage_api_key"))
-    anthropic_api_key: str | None = Field(None, validation_alias=AliasChoices("ANTHROPIC_API_KEY", "anthropic_api_key"))
+    admin_key: SecretStr | None = None  # memory를 따로 띄울 때와 시험에 쓰는 키. server는 service_key로 부른다
+    service_key: SecretStr | None = None  # server → memory 서비스 키 (X-Folio-Service-Key)
+    voyage_api_key: SecretStr | None = Field(None, validation_alias=AliasChoices("VOYAGE_API_KEY", "voyage_api_key"))
+    anthropic_api_key: SecretStr | None = Field(None, validation_alias=AliasChoices("ANTHROPIC_API_KEY", "anthropic_api_key"))
 
-    openai_api_key: str | None = Field(None, validation_alias=AliasChoices("OPENAI_API_KEY", "openai_api_key"))
-    gemini_api_key: str | None = Field(None, validation_alias=AliasChoices("GEMINI_API_KEY", "gemini_api_key"))
+    openai_api_key: SecretStr | None = Field(None, validation_alias=AliasChoices("OPENAI_API_KEY", "openai_api_key"))
+    gemini_api_key: SecretStr | None = Field(None, validation_alias=AliasChoices("GEMINI_API_KEY", "gemini_api_key"))
     # 웹에서 넣은 AI 회사 키를 잠그는 열쇠 (32자 이상). 없으면 웹에서 키를 저장할 수 없다. 바꾸면 저장한 키를 다시 넣어야 한다.
-    secret_key: str | None = None
+    secret_key: SecretStr | None = None
 
     timezone: str = "Asia/Seoul"  # 스탠드업·활동 시간표의 하루 경계. server의 FOLIO_TIMEZONE과 같게
     language: str = "한국어"  # 노트·페이지·스탠드업을 쓰는 말 (예: English)

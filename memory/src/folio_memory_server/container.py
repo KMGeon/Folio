@@ -15,7 +15,7 @@ from .shared.app import App
 def build(settings: config.Settings | None = None, open_db: bool = True) -> App:
     """AI 설정이 없어도 만들어진다: 대화를 받아 쌓고, 검색은 낱말로만, 정리는 설정될 때까지 기다린다."""
     s = settings or config.load()
-    db = Database(s.database_url, schema=s.db_schema)
+    db = Database(s.database_url.get_secret_value(), schema=s.db_schema)
     if open_db:
         db.open()
     if s.fake_models:
