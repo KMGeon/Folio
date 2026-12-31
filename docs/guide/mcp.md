@@ -58,6 +58,8 @@ Claude Code, Codex, Antigravity는 대화 저장까지 자동으로 하는 [플�
 | `get_brief` | `{}` | 공용 칸과 내 칸 읽기 |
 | `update_brief` | `body`와 `base_version` | 방금 읽은 내 칸의 버전으로 전체 글을 교체 |
 
+`search_memories`와 `add_memory`에는 저장소 이름을 `repo`로 함께 줄 수 있습니다. 전에 쓰던 `agent_id`도 같은 뜻으로 받습니다.
+
 이 연결에는 우편함 도구가 없습니다. 아래의 `memory_*` 이름은 명령으로 붙이거나 `/memory/mcp`에 연결했을 때 씁니다.
 
 ## 기억 도구
@@ -103,7 +105,7 @@ Claude Code, Codex, Antigravity는 대화 저장까지 자동으로 하는 [플�
 
 ### memory_brief · memory_brief_update
 
-`memory_brief`는 입력이 없습니다. 고칠 때는 받은 글을 바탕으로 **`body`** 에 고친 뒤 칸 전체를, **`base_version`** 에 받은 `agent_version`을 넣습니다. 그 사이 다른 쪽이 고쳤으면 거절되니 다시 읽고 고칩니다. 자기 칸을 읽고 고치려면 에이전트 이름을 정해 두어야 합니다.
+`memory_brief`는 입력이 없습니다. 고칠 때는 받은 글을 바탕으로 **`body`** 에 고친 뒤 칸 전체를, **`base_version`** 에 받은 `agent_version`을 넣습니다. 그 사이 다른 쪽이 고쳤으면 거절되니 다시 읽고 고칩니다. 자기 칸을 읽고 고치려면 에이전트 이름을 정해 두어야 합니다. 이름을 정하지 않으면 공용 칸만 읽습니다.
 
 ## 우편함 도구
 
