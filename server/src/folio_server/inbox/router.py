@@ -156,8 +156,8 @@ def inbox_agent(p: Principal = Depends(memory_agent)) -> Principal:
     if p.via != "token" or not p.agent or p.agent == ME:
         raise HTTPException(
             status_code=403,
-            detail="우편함은 에이전트 이름을 밝힌 요청만 쓸 수 있습니다. "
-            "설정에 에이전트 이름을 넣어 주세요 (folio-memory set-agent <이름>, 또는 머리글 X-Agent-Id)",
+            detail="에이전트 이름을 정해 주세요. 우편함은 이름을 밝힌 요청만 쓸 수 있습니다. "
+            "플러그인과 명령줄은 설정의 agent(set-agent <이름>)에, 직접 부를 때는 머리글 X-Agent-Id에 적습니다",
         )
     return p
 
