@@ -135,14 +135,16 @@ export interface paths {
          * Brief
          * @description 에이전트가 세션 시작 때 받는 브리프: 공용 + 자기 칸. agent를 안 주면 키·토큰의 에이전트.
          *
-         *     토큰의 에이전트가 받아 가면 그 이름으로 칸이 생긴다 (memory는 토큰 목록을 모른다).
+         *     토큰의 에이전트가 받아 가면 그 이름으로 칸이 생긴다 (memory는 토큰 목록을 모른다). 이름 없는 토큰이 본문 있는 칸을 받아 가면
+         *     그 칸도 받아 간 것으로 적어, 드림이 계속 고친다.
          */
         get: operations["brief_api_memory_brief_get"];
         /**
          * Put Brief
-         * @description 직접 고치기 (카드 없이 바로 반영). 사람은 모든 칸, 에이전트는 자기 칸만. 한 칸 6,000자.
+         * @description 직접 고치기 (카드 없이 바로 반영). 사람은 모든 칸, 에이전트는 자기 칸만. 한 칸 6,000자, 나 프로필이 시작된 shared는 3,000자.
          *
-         *     base_version을 주면 그사이 다른 쪽이 고쳤을 때 덮어쓰지 않고 stale을 돌려준다.
+         *     나 프로필은 줄로 다시 적는다. 다 들어가지 않으면 쓰지 않고 422로 몇 자 넘는지 알린다.
+         *     base_version을 주면 그사이 다른 쪽이 고치거나 가렸을 때 덮어쓰지 않고 stale을 돌려준다.
          */
         put: operations["put_brief_api_memory_brief_put"];
         post?: never;
@@ -163,6 +165,7 @@ export interface paths {
          * List Briefs
          * @description 브리프 화면: 공용 + 에이전트 칸 전부 (없는 칸은 빈 본문, 0판). 브리프 받기가 꺼진 키에는 본문을 비워 준다.
          *
+         *     limit: 칸마다 쓸 수 있는 글자 수. 맨 위의 limit은 칸마다의 값을 모르는 옛 화면을 위해 남긴다.
          *     edited_by: 마지막 판을 누가 썼나 ('person' · 'dream' · 에이전트 이름, 아직 없으면 null).
          */
         get: operations["list_briefs_api_memory_briefs_get"];
@@ -583,6 +586,8 @@ export interface components {
             kind?: string;
             /** Occurred At */
             occurred_at?: string | null;
+            /** Origin */
+            origin?: ("user" | "inferred") | null;
             /** Profile */
             profile?: string | null;
             /** Repo */

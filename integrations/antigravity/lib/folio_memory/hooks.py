@@ -1,11 +1,11 @@
-"""에이전트 훅 하나로 세 에이전트를 받는다: Claude Code · Codex · Antigravity.
+"""에이전트 훅 하나로 네 에이전트를 받는다: Claude Code · Codex · Antigravity · Kimi.
 
-    folio-memory hook <event> --agent claude-code|codex|antigravity   (stdin: 에이전트가 주는 JSON)
+    folio-memory hook <event> --agent claude-code|codex|antigravity|kimi   (stdin: 에이전트가 주는 JSON)
 
 이벤트
-- session-start : 1계층 브리프(공용 + 이 에이전트 칸)를 파일로 쓴다 (brief_file.py).
-                  유저 CLAUDE.md가 그 파일을 가져오면(`folio-memory brief install`) 대화에는 따로 넣지 않는다.
-                  안 가져오면(Codex·Antigravity 등) 예전처럼 대화에 넣는다.
+- session-start : 브리프(공용 칸 '나 프로필' + 이 에이전트 칸)을 이 AI가 스스로 읽는 파일에 쓴다 (brief_file.py).
+                  파일로 들어가면 대화에는 넣지 않는다. 그런 파일이 없는 Codex에는 대화에 넣는다.
+                  서버가 답하지 않으면 마지막으로 받은 글이 남는다. Kimi는 이 이벤트만 쓴다.
                   우편함의 원하는 판과 맞추고 내 판 보고 (release.py)
 - user-prompt   : 프롬프트로 검색해 관련 기억 주입 (짧은 말·슬래시 명령은 건너뜀, 세션 안에서 이미 넣은 기억은 다시 안 넣음)
 - stop          : 대화 기록 파일에서 새 줄만 서버로 올림 (노트는 서버가 5번 주고받을 때마다, 또는 5분 조용해진 뒤 뽑는다).
@@ -22,6 +22,8 @@ session-start·user-prompt 때 우편함도 본다 (server_url이 있을 때만,
 
 from __future__ import annotations
 
+import contextlib
+import hashlib
 import json
 import os
 import subprocess
@@ -32,7 +34,7 @@ from pathlib import Path
 from typing import Any
 
 from . import brief_file, inbox_watch, release, unstick
-from .client import Hit, MemoryClient
+from .client import FolioMemoryError, Hit, MemoryClient
 from .inbox import InboxClient, Unread, unread_status
 from .redaction import redact
 from .state import log, safe_name, state_dir
@@ -40,12 +42,13 @@ from .transcripts import PARSERS
 
 __all__ = ["AGENTS", "log", "main", "run", "state_dir"]
 
-AGENTS = ("claude-code", "codex", "antigravity")
+AGENTS = ("claude-code", "codex", "antigravity", "kimi")
 UNSTICK_AGENTS = ("claude-code", "codex")  # Stop 훅이 decision: block 을 받는 에이전트
 MIN_PROMPT_CHARS = 10
 MIN_SCORE = float(os.environ.get("FOLIO_MEMORY_MIN_SCORE", "0.5"))
 TOP_K = int(os.environ.get("FOLIO_MEMORY_TOP_K", "5"))
 RECALL_TIMEOUT = float(os.environ.get("FOLIO_MEMORY_HOOK_TIMEOUT", "4"))
+BRIEF_TIMEOUT = 4.0  # 세션 시작 훅 한도(5초)보다 먼저 포기해야 마지막 글이라도 넣는다
 
 
 # ── 입력 모양 맞추기 ──
@@ -94,16 +97,40 @@ def emit(agent: str, event: str, context: str | None, unread: Unread | None = No
     return out
 
 
+GIT_SECONDS = 1.0  # 훅은 대화를 기다리게 하면 안 된다. git이 이 안에 답하지 않으면 폴더 이름을 쓴다
+
+
 def repo_of(cwd: str) -> str | None:
+    """이 폴더가 속한 저장소의 이름. git 워크트리 안이면 작업 폴더가 아니라 원래 저장소의 이름이다.
+
+    워크트리 폴더의 이름을 저장소 이름으로 올리면 같은 저장소의 기억이 폴더마다 다른 프로젝트로 갈린다."""
     if not cwd:
         return None
     try:
-        top = subprocess.run(["git", "-C", cwd, "rev-parse", "--show-toplevel"], capture_output=True, text=True, timeout=1)
-        if top.returncode == 0 and top.stdout.strip():
-            return Path(top.stdout.strip()).name
-    except (OSError, subprocess.SubprocessError):
+        # 이 폴더의 저장소를 묻는다. 물려받은 GIT_DIR 같은 값이 있으면 git은 그 저장소로 답하므로 빼고 부른다
+        env = {k: v for k, v in os.environ.items() if not k.startswith("GIT_")}
+        out = subprocess.run(
+            ["git", "-C", cwd, "rev-parse", "--git-common-dir", "--show-toplevel"],
+            capture_output=True,
+            text=True,
+            timeout=GIT_SECONDS,
+            env=env,
+        )
+        if out.returncode == 0:
+            common, top = out.stdout.splitlines()[:2]
+            return _repo_name(Path(cwd, common).resolve(), Path(top)) or None
+    except (OSError, ValueError, subprocess.SubprocessError):
         pass
     return Path(cwd).name or None
+
+
+def _repo_name(common: Path, top: Path) -> str:
+    """common: 워크트리들이 함께 쓰는 git 폴더, top: 지금 작업 폴더의 뿌리."""
+    if common.name == ".git":  # 흔한 모양: <저장소>/.git. 워크트리에서도 원래 저장소의 것을 가리킨다
+        return common.parent.name
+    if common.suffix == ".git":  # 작업 폴더 없는 저장소(<이름>.git)에 워크트리를 단 모양
+        return common.stem
+    return top.name  # 서브모듈처럼 git 폴더가 다른 곳에 있으면 작업 폴더의 이름
 
 
 # ── 세션별 상태 (읽은 위치, 이미 넣은 기억) ──
@@ -129,10 +156,11 @@ def save_state(agent: str, session_id: str, st: dict) -> None:
 
 # ── 동작 ──
 def format_brief(b: dict, agent: str = "") -> str | None:
-    parts = [f"## {t}\n{body}" for t, body in brief_file.sections(b, agent)]
-    if not parts:
-        return None
-    return "<folio-memory-brief>\n" + "\n\n".join(parts) + "\n</folio-memory-brief>"
+    return _wrap_brief(brief_file.body(b, agent))
+
+
+def _wrap_brief(text: str) -> str | None:
+    return f"<folio-memory-brief>\n{text}\n</folio-memory-brief>" if text else None
 
 
 def _age(h: Hit) -> str:
@@ -160,15 +188,16 @@ INBOX_EVENTS = {
     "claude-code": ("session-start", "user-prompt"),
     "codex": ("session-start", "user-prompt"),
     "antigravity": ("user-prompt",),
+    "kimi": (),
 }
 # 세션 시작 훅 한도는 5초라 우편함은 짧게 본다 (느려도 브리프를 잃지 않게).
 INBOX_TIMEOUT = {"session-start": 2.0, "user-prompt": RECALL_TIMEOUT}
 
 
 def brief_for(client: MemoryClient, agent: str) -> dict:
-    """이 세션이 받을 브리프. 칸은 토큰의 에이전트(기기, 예: macbook)로 정해진다.
+    """이 세션이 받을 브리프. 칸은 server가 정한 에이전트(설정에서 밝힌 이름 또는 토큰에 고정된 이름)의 것이다.
 
-    토큰에 에이전트 이름이 없으면(예전 키) 플러그인 이름(claude-code 등) 칸을 받는다."""
+    에이전트가 정해지지 않으면 플러그인 이름(claude-code 등) 칸을 받는다."""
     data = client.brief()
     if isinstance(data, dict) and "shared" in data and not data.get("agent"):
         data = client.brief(agent=agent)
@@ -178,15 +207,33 @@ def brief_for(client: MemoryClient, agent: str) -> dict:
 def on_session_start(client: MemoryClient, agent: str, inp: dict) -> str | None:
     if inp["session_id"] and inp["source"] in RESET_SOURCES:
         inbox_watch.reset_told(agent, inp["session_id"])
-    data = brief_for(client, agent)
     try:
-        brief_file.write(agent, data)
-    except OSError as e:  # 파일을 못 써도 예전처럼 대화에는 넣는다
+        data = brief_for(client, agent)
+        context = format_brief(data, agent)
+    except (FolioMemoryError, OSError, ValueError) as e:  # 파일은 그대로 두고, 파일이 없는 에이전트에는 마지막 글을 넣는다
+        log(f"{agent} brief: {type(e).__name__}: {e}")
+        return None if brief_file.in_place(agent) else _once(agent, inp, _wrap_brief(brief_file.last(agent, client.config.agent)))
+    try:
+        file, _ = brief_file.deliver(agent, data, client.config.agent)
+        if file:  # 에이전트가 스스로 읽는다 → 같은 글을 두 번 넣지 않는다
+            return None
+    except (OSError, ValueError) as e:
         log(f"{agent} brief file: {type(e).__name__}: {e}")
-        return format_brief(data, agent)
-    if brief_file.imported(agent):  # CLAUDE.md가 파일을 가져온다 → 같은 글을 두 번 넣지 않는다
+        if brief_file.in_place(agent):
+            return None
+    return _once(agent, inp, context)
+
+
+def _once(agent: str, inp: dict, context: str | None) -> str | None:
+    """이어서 여는 대화에는 앞서 넣은 글이 남아 있다. 달라졌을 때만 다시 넣는다."""
+    if not context or not inp["session_id"]:
+        return context
+    st, mark = load_state(agent, inp["session_id"]), hashlib.sha256(context.encode()).hexdigest()[:16]
+    if inp["source"] == "resume" and st.get("brief") == mark:
         return None
-    return format_brief(data, agent)
+    with contextlib.suppress(OSError):  # 적어 두지 못하면 이어서 열 때 한 번 더 넣을 뿐이다
+        save_state(agent, inp["session_id"], {**st, "brief": mark})
+    return context
 
 
 def on_user_prompt(client: MemoryClient, agent: str, inp: dict) -> str | None:
@@ -259,7 +306,7 @@ def run(event: str, agent: str, stdin_text: str, client: MemoryClient | None = N
         payload = {}
     payload = payload if isinstance(payload, dict) else {}
     inp = normalize(agent, payload)
-    client = client or MemoryClient()
+    client = client or MemoryClient(timeout=BRIEF_TIMEOUT if event == "session-start" else None, tool=agent)
     if not client.config.configured:
         log("not configured: run 'folio-memory login' or set FOLIO_MEMORY_API_KEY")
         return {}

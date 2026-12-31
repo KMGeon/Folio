@@ -18,6 +18,7 @@ const state = vi.hoisted(() => ({
   total: 7366 as number | null,
   unread: undefined as number | undefined,
   password: false,
+  sharedLimit: undefined as number | undefined,
 }));
 
 const spies = vi.hoisted(() => ({
@@ -44,10 +45,10 @@ vi.mock("@/lib/api/auth", () => ({
   useLoginMethods: () => ({ isPending: false, isError: false, data: { google: !state.password, password: state.password, setup_required: false } }),
 }));
 
-vi.mock("@/lib/api/memory", () => ({
-  BRIEF_LIMIT: 6000,
+vi.mock("@/lib/api/memory", async (original) => ({
   SHARED_SCOPE: "shared",
-  useBriefs: () => ({ data: { limit: 6000, scopes: [{ scope: "shared", body: "가".repeat(3000) }] } }),
+  briefLimit: (await original<typeof import("@/lib/api/memory")>()).briefLimit,
+  useBriefs: () => ({ data: { limit: 6000, scopes: [{ scope: "shared", body: "가".repeat(1500), limit: state.sharedLimit }] } }),
   useProfiles: () => ({ data: state.profiles }),
   useMemoryStats: () => {
     spies.summary();
@@ -180,7 +181,7 @@ describe("AppShell", () => {
   });
 
   test("an admin also finds the memory tools in the panel", () => {
-    state.me = { account_id: "a1", handle: "geon", role: "admin", email: null, site: SITE };
+    state.me = { account_id: "a1", handle: "owner", role: "admin", email: null, site: SITE };
     renderShell();
     const list = panel("에이전트").getByRole("list");
     expect(names(list).map((n) => n?.replace(/[\d,\s]+개?/g, ""))).toEqual(["기억", "페이지", "브리프", "드림"]);
@@ -234,7 +235,7 @@ describe("AppShell", () => {
   });
 
   test("기억 shows the memory count from the stats", () => {
-    state.me = { account_id: "a1", handle: "geon", role: "admin", email: null, site: SITE };
+    state.me = { account_id: "a1", handle: "owner", role: "admin", email: null, site: SITE };
     renderShell();
     const agent = panel("에이전트");
     expect(agent.getByRole("link", { name: "기억, 7,366개" })).toHaveAttribute("href", "/memories");
@@ -257,7 +258,7 @@ describe("AppShell", () => {
   });
 
   test("marks the screen of the page being read and names the area in the top bar", () => {
-    state.me = { account_id: "a1", handle: "geon", role: "admin", email: null, site: SITE };
+    state.me = { account_id: "a1", handle: "owner", role: "admin", email: null, site: SITE };
     state.pathname = "/pages/topic/deploy";
     renderShell();
 
@@ -271,7 +272,7 @@ describe("AppShell", () => {
   });
 
   test("관리 sits at the foot; its panel splits connecting from running screens", () => {
-    state.me = { account_id: "a1", handle: "geon", role: "admin", email: null, site: SITE };
+    state.me = { account_id: "a1", handle: "owner", role: "admin", email: null, site: SITE };
     state.pathname = "/settings";
     renderShell();
 
@@ -324,8 +325,14 @@ describe("AppShell", () => {
   });
 
   test("the foot of the side menu says how full the shared brief is", () => {
-    renderShell();
+    state.sharedLimit = 3000;
+    const { unmount } = renderShell();
     expect(screen.getByText("공용 브리프").parentElement).toHaveTextContent("50%");
+    unmount();
+    // An older memory server sends no limit per scope: the common one is used.
+    state.sharedLimit = undefined;
+    renderShell();
+    expect(screen.getByText("공용 브리프").parentElement).toHaveTextContent("25%");
   });
 
   test("the top bar looks a word up in the memories, except on the memory screen", async () => {
@@ -385,15 +392,15 @@ describe("AppShell", () => {
   });
 
   test("the top-bar account menu names the account and logs out", async () => {
-    state.me = { account_id: "a1", handle: "geon", role: "admin", email: null, site: SITE };
+    state.me = { account_id: "a1", handle: "owner", role: "admin", email: null, site: SITE };
     spies.logout.mockResolvedValueOnce(undefined);
 
     renderShell();
     const user = userEvent.setup();
-    const account = screen.getByRole("button", { name: "계정 geon" });
+    const account = screen.getByRole("button", { name: "계정 owner" });
     expect(account).toHaveTextContent("관리자");
     await user.click(account);
-    expect(await screen.findByRole("menuitem", { name: "geon · 관리자" })).toBeInTheDocument();
+    expect(await screen.findByRole("menuitem", { name: "owner · 관리자" })).toBeInTheDocument();
     await user.click(screen.getByRole("menuitem", { name: "로그아웃" }));
 
     expect(spies.logout).toHaveBeenCalledTimes(1);
@@ -403,13 +410,13 @@ describe("AppShell", () => {
   });
 
   test("with password sign-in the account menu changes the password", async () => {
-    state.me = { account_id: "a1", handle: "geon", role: "member", email: null, site: SITE };
+    state.me = { account_id: "a1", handle: "owner", role: "member", email: null, site: SITE };
     state.password = true;
     spies.changePassword.mockRejectedValueOnce(new ApiError(400, "지금 비밀번호가 맞지 않습니다")).mockResolvedValueOnce(undefined);
     try {
       renderShell();
       const user = userEvent.setup();
-      await user.click(screen.getByRole("button", { name: "계정 geon" }));
+      await user.click(screen.getByRole("button", { name: "계정 owner" }));
       await user.click(await screen.findByRole("menuitem", { name: "비밀번호 바꾸기" }));
       await user.type(screen.getByLabelText("지금 비밀번호"), "old password");
       await user.type(screen.getByLabelText("새 비밀번호"), "new long password");
@@ -425,19 +432,19 @@ describe("AppShell", () => {
   });
 
   test("logout failure shows a message and lets the user try again", async () => {
-    state.me = { account_id: "a1", handle: "geon", role: "admin", email: null, site: SITE };
+    state.me = { account_id: "a1", handle: "owner", role: "admin", email: null, site: SITE };
     spies.logout.mockRejectedValueOnce(new ApiError(500, "x")).mockResolvedValueOnce(undefined);
 
     renderShell();
     const user = userEvent.setup();
-    await user.click(screen.getByRole("button", { name: "계정 geon" }));
+    await user.click(screen.getByRole("button", { name: "계정 owner" }));
     await user.click(await screen.findByRole("menuitem", { name: "로그아웃" }));
 
     expect(spies.notifyError).toHaveBeenCalledWith("로그아웃하지 못했습니다. 다시 시도해 주세요");
     expect(spies.replace).not.toHaveBeenCalled();
     expect(spies.clear).not.toHaveBeenCalled();
 
-    await user.click(screen.getByRole("button", { name: "계정 geon" }));
+    await user.click(screen.getByRole("button", { name: "계정 owner" }));
     await user.click(await screen.findByRole("menuitem", { name: "로그아웃" }));
     expect(spies.replace).toHaveBeenCalledWith("/login");
   });
@@ -457,11 +464,11 @@ describe("AppShell", () => {
   });
 
   test("a logout that finds the session already gone still leaves", async () => {
-    state.me = { account_id: "a1", handle: "geon", role: "admin", email: null, site: SITE };
+    state.me = { account_id: "a1", handle: "owner", role: "admin", email: null, site: SITE };
     spies.logout.mockRejectedValueOnce(new ApiError(401, "x"));
     renderShell();
     const user = userEvent.setup();
-    await user.click(screen.getByRole("button", { name: "계정 geon" }));
+    await user.click(screen.getByRole("button", { name: "계정 owner" }));
     await user.click(await screen.findByRole("menuitem", { name: "로그아웃" }));
     expect(spies.replace).toHaveBeenCalledWith("/login");
   });

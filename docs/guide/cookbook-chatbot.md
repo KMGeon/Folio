@@ -18,8 +18,12 @@ sequenceDiagram
 
 ## 준비
 
-1. 웹의 **관리 > 토큰**에서 토큰을 만듭니다. 에이전트 칸에 `my-bot`이라고 적습니다.
-2. [명령줄](cli.md#설치)을 설치하고 `folio-memory login`을 마칩니다. 파이썬 묶음이 함께 설치됩니다.
+1. [명령줄](cli.md#설치)을 설치하고 `folio-memory login`을 마칩니다. 파이썬 묶음이 함께 설치됩니다. 토큰은 쓰던 것을 그대로 넣으면 됩니다. 다만 다른 이름에 [고정한 토큰](accounts.md#토큰에-이름-고정하기)은 쓸 수 없습니다.
+2. 챗봇을 돌릴 셸에서 [에이전트 이름](accounts.md#에이전트-이름)을 정합니다. 챗봇이 남긴 기억에 이 이름이 붙습니다.
+
+```bash
+export FOLIO_MEMORY_AGENT=research-bot
+```
 
 ## 전체 코드
 
@@ -32,7 +36,7 @@ from datetime import datetime, timezone
 from folio_memory import FolioMemoryError, MemoryClient
 
 memory = MemoryClient()
-session_id = f"my-bot-{uuid.uuid4()}"  # 대화 하나에 이름 하나
+session_id = f"research-bot-{uuid.uuid4()}"  # 대화 하나에 이름 하나
 
 
 def ask_model(system: str, question: str) -> str:
@@ -60,7 +64,6 @@ def save_turn(question: str, answer: str) -> None:
             {"uuid": str(uuid.uuid4()), "role": "user", "text": question, "ts": now},
             {"uuid": str(uuid.uuid4()), "role": "assistant", "text": answer, "ts": now},
         ],
-        agent="my-bot",
     )
 
 

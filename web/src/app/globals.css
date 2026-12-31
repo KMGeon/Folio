@@ -37,7 +37,6 @@
  *   text-danger / bg-danger-muted / border-danger           red
  *   text-caution / bg-caution-muted        amber (warning)
  *   text-notice / bg-notice-muted          blue (information)
- *   text-study / bg-study-muted            violet (the 공부 domain)
  */
 @theme inline {
   --color-surface: var(--color-background-surface);
@@ -57,8 +56,6 @@
   --color-caution-muted: var(--color-warning-muted);
   --color-notice: var(--color-text-info);
   --color-notice-muted: var(--color-info-muted);
-  --color-study: var(--color-text-purple);
-  --color-study-muted: var(--color-background-purple);
   --color-olive: var(--olive);
   /* The chosen pill: near-black with white text on light, olive with ink text on dark. */
   --color-current-fill: var(--color-background-inverted);

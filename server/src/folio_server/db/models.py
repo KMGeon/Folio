@@ -1,16 +1,15 @@
 """schema app 의 표 정의 (SQLAlchemy 2.0). 쿼리는 이 클래스로 쓴다.
 
 검사 규칙(check)·부분 색인 같은 세부는 마이그레이션 SQL(db/alembic/versions/*.sql)이 맡는다. 여기는 모양만.
-옛 Supabase 표(legacy-supabase/migrations)를 옮긴 것이고, id·해시는 그대로 이어 쓴다.
 """
 
 from __future__ import annotations
 
 import uuid
-from datetime import date, datetime
+from datetime import datetime
 from typing import Any
 
-from sqlalchemy import BigInteger, Boolean, Date, DateTime, ForeignKey, Integer, MetaData, Text, func
+from sqlalchemy import BigInteger, Boolean, DateTime, ForeignKey, Integer, MetaData, Text, func
 from sqlalchemy.dialects.postgresql import ARRAY, JSONB, UUID
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column
 
@@ -24,7 +23,6 @@ class Base(DeclarativeBase):
         int: Integer(),
         bool: Boolean(),
         datetime: DateTime(timezone=True),
-        date: Date(),
         uuid.UUID: UUID(as_uuid=True),
         dict[str, Any]: JSONB(),
         list[Any]: JSONB(),
@@ -54,7 +52,7 @@ class Account(Base):
     password_hash: Mapped[str | None]
     # 정지한 계정: 로그인도 토큰도 받지 않는다.
     disabled_at: Mapped[datetime | None]
-    # 옛 Supabase auth.users id. 이전 때 짝을 맞추는 데만 쓴다.
+    # 쓰지 않는 칸. 이미 있는 설치의 자료라 남겨 둔다.
     legacy_auth_user_id: Mapped[uuid.UUID | None] = mapped_column(unique=True)
     created_at: Mapped[datetime] = _now()
 
@@ -68,13 +66,28 @@ class ApiToken(Base):
     prefix: Mapped[str]
     token_hash: Mapped[str] = mapped_column(unique=True)
     scopes: Mapped[list[str]] = mapped_column(server_default="{memory}")
-    # memory 키와 같은 뜻 (memory domain/auth.py): 잠근 profile, 공유 profile 읽기, 브리프 넣기.
+    # memory 키와 같은 뜻 (memory shared/auth.py): 잠근 profile, 공유 profile 읽기, 브리프 넣기.
     profile: Mapped[str | None]
     reads_shared: Mapped[bool] = mapped_column(server_default="true")
     inject_briefs: Mapped[bool] = mapped_column(server_default="true")
     created_at: Mapped[datetime] = _now()
     last_used_at: Mapped[datetime | None]
     revoked_at: Mapped[datetime | None]
+
+
+class Agent(Base):
+    """계정 안에서 이름으로 구별되는 일하는 이. 이름이 우편함 주소이자 브리프 칸 이름이다. 행은 지우지 않고 끄기만 한다."""
+
+    __tablename__ = "agents"
+    account_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("accounts.id", ondelete="CASCADE"), primary_key=True)
+    name: Mapped[str] = mapped_column(primary_key=True)
+    # 마지막으로 밝힌 도구 (머리글 X-Agent-Tool).
+    tool: Mapped[str | None]
+    created_at: Mapped[datetime] = _now()
+    last_seen_at: Mapped[datetime | None]
+    last_token_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("api_tokens.id", ondelete="SET NULL"))
+    # 꺼 둔 때. 비어 있으면 켜져 있다.
+    retired_at: Mapped[datetime | None]
 
 
 class LoginSession(Base):
@@ -196,25 +209,3 @@ class InboxRelease(Base):
     handoff_version: Mapped[int]
     released_at: Mapped[datetime] = _now()
     released_by: Mapped[str]
-
-
-class Mem0Event(Base):
-    """One add through the mem0 compatibility layer (mem0_compat), so its event id can be polled."""
-
-    __tablename__ = "mem0_events"
-    id: Mapped[uuid.UUID] = _uuid_pk()
-    account_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("accounts.id", ondelete="CASCADE"))
-    token_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("api_tokens.id", ondelete="SET NULL"))
-    result: Mapped[dict[str, Any]] = mapped_column(server_default="{}")
-    created_at: Mapped[datetime] = _now()
-
-
-class Mem0CompatCall(Base):
-    """How often each mem0-compatible route is still called, per day and agent."""
-
-    __tablename__ = "mem0_compat_calls"
-    day: Mapped[date] = mapped_column(primary_key=True)
-    route: Mapped[str] = mapped_column(primary_key=True)
-    agent: Mapped[str] = mapped_column(primary_key=True)
-    calls: Mapped[int] = mapped_column(server_default="0")
-    last_at: Mapped[datetime] = _now()

@@ -3,7 +3,7 @@
 stdio로 붙는 에이전트(Claude Code·Codex·Antigravity 플러그인)를 위해 쓴다. 키는 설정 파일·환경 변수에서 읽는다.
 
 - 기억 도구(memory_*)는 memory 서버의 `/mcp`로 그대로 넘긴다.
-- 우편함 도구(inbox_*)는 이 프로세스가 server `/mcp/inbox*`를 불러 처리한다. 이름과 뜻은 옛 folio 플러그인과 같다
+- 우편함 도구(inbox_*)는 이 프로세스가 server `/mcp/inbox*`를 불러 처리한다
   (inbox_send · inbox_read · inbox_reply · inbox_done) + 주소록 inbox_agents.
 """
 
@@ -15,6 +15,7 @@ from collections.abc import Callable
 from typing import Any
 
 from .client import FolioMemoryError, MemoryClient
+from .config import reload_config
 from .inbox import MAX_BODY_CHARS, InboxClient, InboxError, InboxTools
 
 
@@ -83,7 +84,6 @@ INBOX_TOOLS = [
         read_only=True,
     ),
 ]
-INBOX_TOOL_NAMES = {t["name"] for t in INBOX_TOOLS}
 
 
 class ToolInputError(ValueError):
@@ -148,7 +148,15 @@ def _text(text: str, *, is_error: bool = False) -> dict[str, Any]:
 class Bridge:
     def __init__(self, client: MemoryClient, tools: InboxTools):
         self.client = client
+        self.tools = tools
         self.calls = _calls(tools)
+
+    def follow_settings(self) -> None:
+        """세션이 열린 채 이름이나 토큰을 바꿔도 훅과 같은 설정으로 보내게, 설정을 다시 읽는다."""
+        old, now = self.client.config, reload_config(self.client.config)
+        self.client.config = self.tools.client.config = now
+        if (now.agent, now.api_key, now.server_url) != (old.agent, old.api_key, old.server_url):
+            self.tools.opened.clear()  # 다른 우편함의 번호로 답장하거나 읽음 표시하지 않게
 
     def _forward(self, msg: dict) -> dict | None:
         try:
@@ -176,7 +184,8 @@ class Bridge:
 
 
 def serve(stdin=sys.stdin, stdout=sys.stdout, client: MemoryClient | None = None, inbox: InboxClient | None = None) -> None:
-    client = client or MemoryClient()
+    follow = client is None and inbox is None
+    client = client or MemoryClient(tool="mcp")
     bridge = Bridge(client, InboxTools(inbox or InboxClient(client.config)))
     for raw in stdin:
         raw = raw.strip()
@@ -188,6 +197,8 @@ def serve(stdin=sys.stdin, stdout=sys.stdout, client: MemoryClient | None = None
             stdout.write(json.dumps({"jsonrpc": "2.0", "id": None, "error": {"code": -32700, "message": "parse error"}}) + "\n")
             stdout.flush()
             continue
+        if follow:
+            bridge.follow_settings()
         resp = bridge.handle(msg) if isinstance(msg, dict) else None
         if resp is not None and msg.get("id") is not None:
             stdout.write(json.dumps(resp, ensure_ascii=False) + "\n")

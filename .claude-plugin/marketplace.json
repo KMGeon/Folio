@@ -4,14 +4,14 @@
     "name": "KMGeon"
   },
   "metadata": {
-    "description": "folio-memory: 개인 기억 서버용 에이전트 플러그인"
+    "description": "Folio 기억 서버에 에이전트를 붙이는 플러그인"
   },
   "plugins": [
     {
       "name": "folio-memory",
       "source": "./integrations/claude-code",
-      "description": "세션 시작에 USER·MEMORY, 매 프롬프트에 관련 기억을 넣고 대화 기록을 folio-memory 서버로 올린다.",
-      "version": "0.11.0"
+      "description": "세션을 시작할 때 나 프로필과 이 에이전트의 브리프를, 질문마다 관련 기억을 넣고 대화를 Folio 서버로 올린다.",
+      "version": "0.12.0"
     }
   ]
 }

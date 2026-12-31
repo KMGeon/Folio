@@ -23,11 +23,11 @@ function sent(call = 0): RequestInit {
 
 describe("apiFetch", () => {
   test("sends the session cookie, no bearer token, and parses json", async () => {
-    fetchMock.mockResolvedValueOnce(jsonResponse(200, { handle: "geon", role: "admin" }));
+    fetchMock.mockResolvedValueOnce(jsonResponse(200, { handle: "owner", role: "admin" }));
 
     const me = await apiFetch<{ handle: string }>("/api/me");
 
-    expect(me).toEqual({ handle: "geon", role: "admin" });
+    expect(me).toEqual({ handle: "owner", role: "admin" });
     expect(fetchMock.mock.calls[0][0]).toBe("/api/me");
     expect(sent().credentials).toBe("include");
     const headers = new Headers(sent().headers);
@@ -64,6 +64,14 @@ describe("apiFetch", () => {
     expect(isSignedOut(error)).toBe(true);
     expect(assign).not.toHaveBeenCalled();
     expect(fetchMock).toHaveBeenCalledTimes(1);
+  });
+
+  test("a refused body (422): the server's own words are shown, the framework's are not", async () => {
+    const problem = (type: string, msg: string) => ({ type, loc: ["body", "name"], msg });
+    fetchMock.mockResolvedValueOnce(jsonResponse(422, { detail: [problem("missing", "Field required"), problem("value_error", "Value error, 내용을 적어 주세요")] }));
+    await expect(apiFetch("/api/x")).rejects.toMatchObject({ status: 422, detail: "내용을 적어 주세요" });
+    fetchMock.mockResolvedValueOnce(jsonResponse(422, { detail: [problem("missing", "Field required")] }));
+    await expect(apiFetch("/api/x")).rejects.toMatchObject({ status: 422, detail: "요청을 처리하지 못했습니다" });
   });
 
   test("falls back to a generic detail when the body has none", async () => {

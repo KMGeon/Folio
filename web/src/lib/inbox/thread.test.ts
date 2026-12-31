@@ -5,7 +5,7 @@ import type { InboxMessage } from "@/lib/api/inbox";
 import { FOLD_CHARS, FOLD_LINES, dayLabel, isLong, isMine, calendarDay, clockTime, threadDays } from "./thread";
 
 function letter(id: number, created_at: string, over: Partial<InboxMessage> = {}): InboxMessage {
-  return { id, from_agent: "muse", to_agent: "me", body: "편지", payload: {}, created_at, read_at: null, read_via: null, ...over };
+  return { id, from_agent: "research-bot", to_agent: "me", body: "편지", payload: {}, created_at, read_at: null, read_via: null, ...over };
 }
 
 // 14:00 on 6 December 2026 in Korea; every date below is relative to this fixed time.
@@ -59,7 +59,7 @@ describe("threadDays", () => {
 describe("letters", () => {
   test("only the user's own letters sit on the right", () => {
     expect(isMine({ from_agent: "me" })).toBe(true);
-    expect(isMine({ from_agent: "muse" })).toBe(false);
+    expect(isMine({ from_agent: "research-bot" })).toBe(false);
   });
 
   test("a letter is folded past a number of lines or characters", () => {

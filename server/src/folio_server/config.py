@@ -1,11 +1,10 @@
-import re
 from typing import Literal, Self
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 from pydantic import SecretStr, field_validator, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
-_PROFILE = re.compile(r"^[a-z0-9][a-z0-9-]{0,39}$")  # memory's profile_name rule
+DEFAULT_TIMEZONE = "Asia/Seoul"
 
 
 class Settings(BaseSettings):
@@ -29,8 +28,8 @@ class Settings(BaseSettings):
     folio_owner_name: str = "사용자님"
     # 사람의 허락이 필요한 일을 받아 주인에게 전하는 에이전트. 비면 그런 일은 편지로 보내지 않고 주인에게 직접 묻게 한다.
     folio_human_desk: str = ""
-    # 화면의 시각과 하루의 경계. memory의 MEMORY_TIMEZONE과 같게 둔다.
-    folio_timezone: str = "Asia/Seoul"
+    # 화면의 시각, 하루의 경계, 하루 정리가 도는 시각, 예약 작업의 일정 글. memory의 MEMORY_TIMEZONE과 같게 둔다.
+    folio_timezone: str = DEFAULT_TIMEZONE
     # Google 키가 둘 다 비면 아이디·비밀번호로 로그인한다. 첫 관리자를 만들 때 이 코드를 묻는다 (16자 이상).
     folio_setup_code: SecretStr = SecretStr("")
 
@@ -54,10 +53,6 @@ class Settings(BaseSettings):
     # from the X-Folio-Tailnet-Src header, which only the caddy Tailscale-only site sets and the
     # public site strips, so it cannot be forged over the internet. Empty = the signal is off.
     tailnet_signal_map: str = ""
-
-    # mem0 compatibility layer (mem0_compat, deprecated): which memory profile an add or a search
-    # of a mem0 agent_id goes to, as JSON {"hermes": "personal"}. A token's profile lock always wins.
-    mem0_compat_profiles: dict[str, str] = {}
 
     # The machines and their scheduled jobs (jobs/catalog.py, example: server/jobs.example.toml).
     # Empty = only the jobs inside folio-server.
@@ -88,14 +83,6 @@ class Settings(BaseSettings):
         if code and len(code) < 16:
             raise ValueError("FOLIO_SETUP_CODE: 16자 이상이어야 합니다")
         return SecretStr(code)
-
-    @field_validator("mem0_compat_profiles")
-    @classmethod
-    def _profiles_are_profile_names(cls, v: dict[str, str]) -> dict[str, str]:
-        bad = [p for p in v.values() if not _PROFILE.match(p)]
-        if bad:
-            raise ValueError(f"MEM0_COMPAT_PROFILES: not a profile name: {', '.join(bad)}")
-        return v
 
     @model_validator(mode="after")
     def _google_is_whole_or_absent(self) -> Self:

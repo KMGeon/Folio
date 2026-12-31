@@ -43,7 +43,6 @@ REPO_PREFIXES = (
     "docs/",
     "scripts/",
     "integrations/",
-    "plugins/",
     "selfhost/",
     "memory/sdk/",
     "web/src/content/",

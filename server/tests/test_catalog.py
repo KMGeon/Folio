@@ -5,7 +5,7 @@ from pydantic import SecretStr
 from tests.conftest import CATALOG
 
 from folio_server.config import Settings
-from folio_server.jobs.catalog import CLEANUP, CatalogError, load_catalog, parse_catalog
+from folio_server.jobs.catalog import CatalogError, internal_jobs, load_catalog, parse_catalog
 from folio_server.main import create_app
 
 HOST = {
@@ -22,16 +22,29 @@ JOB = {"key": "backup", "name": "백업", "cron": "0 3 * * *", "tz": "Asia/Seoul
 
 
 def test_the_example_file_holds_together():
-    assert [h.key for h in CATALOG.hosts] == ["oracle", "macmini"]
-    assert [j.key for j in CATALOG.jobs] == ["mem0-backup", "mem0-consolidate", "mem0-offsite-backup", "daily-cleanup"]
-    backup = CATALOG.jobs_by_key["mem0-backup"]
+    assert [h.key for h in CATALOG.hosts] == ["server1", "mac1"]
+    assert [j.key for j in CATALOG.jobs] == ["folio-backup", "disk-check", "offsite-backup", "daily-cleanup"]
+    backup = CATALOG.jobs_by_key["folio-backup"]
     assert (backup.timeout.total_seconds(), backup.retries, backup.retry_delay.total_seconds()) == (1800, 2, 300)
-    assert CATALOG.jobs_on("macmini")[0].command == ("/Users/example/mem0-backup/backup.sh",)
+    assert CATALOG.jobs_on("mac1")[0].command == ("/Users/example/offsite-backup/backup.sh",)
 
 
 def test_without_a_jobs_file_only_the_jobs_inside_folio_run():
     empty = load_catalog("")
-    assert empty.hosts == () and empty.jobs == (CLEANUP,)
+    assert empty.hosts == () and empty.jobs == internal_jobs("Asia/Seoul")
+
+
+def test_the_servers_zone_moves_the_jobs_inside_folio_and_not_the_machines():
+    catalog = parse_catalog({"hosts": [HOST], "jobs": [JOB]}, "America/New_York")
+    assert catalog.timezone == "America/New_York"
+    assert {j.key: j.tz for j in catalog.jobs} == {"backup": "Asia/Seoul", "daily-cleanup": "America/New_York"}
+
+
+def test_the_app_reads_its_jobs_in_the_zone_of_its_settings():
+    settings = Settings(server_database_url=SecretStr("postgresql://unused"), folio_timezone="America/New_York")
+    catalog = create_app(settings, run_scheduler=False).state.catalog
+    assert catalog.timezone == "America/New_York"
+    assert catalog.jobs_by_key["daily-cleanup"].tz == "America/New_York"
 
 
 def test_defaults_apply_when_left_out():

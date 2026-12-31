@@ -22,7 +22,7 @@ function run(id: string, started: string, extra: Partial<JobRun> = {}): JobRun {
 
 function job(key: string, extra: Partial<ScheduledJob> = {}): ScheduledJob {
   return {
-    key, name: `이름-${key}`, host: "oracle", host_name: "오라클", schedule: "", state: "ok",
+    key, name: `이름-${key}`, host: "server1", host_name: "서버 1", schedule: "", state: "ok",
     state_since: null, detail: null, running: false, next_run_at: "2026-11-19T12:00:00Z", last_ok_at: null,
     runs: [run("r", "2026-11-19T09:00:00Z")], ...extra,
   };
@@ -30,7 +30,7 @@ function job(key: string, extra: Partial<ScheduledJob> = {}): ScheduledJob {
 
 function host(extra: Partial<JobHost> = {}): JobHost {
   return {
-    key: "oracle", name: "오라클", state: "ok", state_since: null, last_seen_at: "2026-11-19T09:00:00Z",
+    key: "server1", name: "서버 1", state: "ok", state_since: null, last_seen_at: "2026-11-19T09:00:00Z",
     version: 2, outdated: false, drift: false, ...extra,
   };
 }

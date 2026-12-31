@@ -7,7 +7,7 @@ import { SelectField } from "./select-field";
 
 const KINDS = [
   { value: "", label: "모든 종류" },
-  { value: "note", label: "메모" },
+  { value: "note", label: "뽑은 기억" },
 ];
 
 test('"" is an option like the others when the list has one', async () => {
@@ -15,7 +15,7 @@ test('"" is an option like the others when the list has one', async () => {
   const { rerender } = render(<SelectField label="종류" value="" options={KINDS} onChange={onChange} />);
   const select = screen.getByRole("combobox", { name: "종류" });
   expect(select).toHaveTextContent("모든 종류");
-  await pickOption(select, "메모");
+  await pickOption(select, "뽑은 기억");
   expect(onChange).toHaveBeenLastCalledWith("note");
   rerender(<SelectField label="종류" value="note" options={KINDS} onChange={onChange} />);
   await pickOption(select, "모든 종류");

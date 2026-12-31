@@ -15,7 +15,6 @@ from zoneinfo import ZoneInfo
 
 from cronsim import CronSim
 
-KST = ZoneInfo("Asia/Seoul")
 API = "api"  # the "machine" of jobs that run inside folio-server
 # A run that starts a little before its slot (clock drift) still belongs to that slot.
 EARLY = timedelta(minutes=2)
@@ -128,11 +127,21 @@ def _daily(times: list[tuple[int, int]]) -> str:
     return f"하루 {len(times)}번"
 
 
-def describe(job: Job) -> str:
-    """The schedule in words, in Korean time: "매일 12:00, 18:00", "매주 월요일 04:00"."""
+def _minutes_ahead(zone: str, of: str, at: datetime) -> int:
+    offset, other = (at.astimezone(ZoneInfo(name)).utcoffset() or timedelta(0) for name in (zone, of))
+    return int((offset - other).total_seconds() // 60)
+
+
+def describe(job: Job, zone: str, at: datetime) -> str:
+    """The schedule in words, on the clock of `zone`: "매일 12:00, 18:00", "매주 월요일 04:00".
+
+    `at` decides how far apart the two zones are: summer time moves one of them.
+    """
+    shift = _minutes_ahead(zone, job.tz, at)
+    week = sorted((day * 1440 + hour * 60 + minute + shift) % (7 * 1440) for day, hour, minute in week_pattern(job, job.tz))
     by_day: dict[int, list[tuple[int, int]]] = {}
-    for day, hour, minute in week_pattern(job, "Asia/Seoul"):
-        by_day.setdefault(day, []).append((hour, minute))
+    for minutes in week:
+        by_day.setdefault(minutes // 1440, []).append((minutes // 60 % 24, minutes % 60))
     if not by_day:
         return f"{job.cron} ({job.tz})"
     shapes = {tuple(times) for times in by_day.values()}

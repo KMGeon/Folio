@@ -74,7 +74,7 @@ folio-memory page playbook shop-deploy
 folio-memory history playbook shop-deploy
 ```
 
-에이전트는 `memory_page`와 `memory_history` 도구를 씁니다. 웹에서는 **페이지** 화면에서 지금 내용, 버전, 근거 메모를 함께 봅니다.
+에이전트는 `memory_page`와 `memory_history` 도구를 씁니다. 웹에서는 **페이지** 화면에서 지금 내용, 버전, 근거 노트를 함께 봅니다.
 
 ## 원하는 기억이 안 나올 때
 

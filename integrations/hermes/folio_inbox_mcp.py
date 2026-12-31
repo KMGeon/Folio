@@ -3,7 +3,7 @@
 
 Hermes runs webhook-triggered work without a terminal, so it cannot `curl` a reply. Its MCP
 tools stay available there, and this server is the narrowest one that lets it answer a letter:
-it can post letters as its own token's agent name and read the address book, nothing else.
+it can post letters under its own agent name (`FOLIO_AGENT`, else the name its token is pinned to) and read the address book, nothing else.
 
 No dependencies beyond the standard library. The token comes from `FOLIO_INBOX_TOKEN`, or from
 that line in `~/.hermes/.env` when the gateway does not pass its environment on. It is never
@@ -21,6 +21,7 @@ import urllib.request
 ENV_FILE = pathlib.Path(os.environ.get("HERMES_HOME", pathlib.Path.home() / ".hermes")) / ".env"
 TIMEOUT = 15
 SERVER = {"name": "folio-inbox", "version": "1.1.1"}
+TOOL = "hermes"
 MAX_NAME = 60
 MAX_BODY = 16_000
 
@@ -88,6 +89,9 @@ def _request(method: str, path: str, body: dict | None = None) -> tuple[bool, ob
     base = _setting("FOLIO_BASE_URL").rstrip("/")
     if not base.startswith(("https://", "http://")):
         return False, "FOLIO_BASE_URL 이 없습니다. ~/.hermes/.env 에 folio 주소를 넣어 주세요 (예: https://folio.example.com)"
+    agent = _setting("FOLIO_AGENT")
+    if not (agent.isascii() and agent.isprintable()):
+        return False, "FOLIO_AGENT에는 영어 소문자·숫자·하이픈만 40자까지 쓸 수 있습니다 (예: research-bot)"
     req = urllib.request.Request(
         f"{base}{path}",
         method=method,
@@ -96,6 +100,8 @@ def _request(method: str, path: str, body: dict | None = None) -> tuple[bool, ob
             "Authorization": f"Bearer {key}",
             "Content-Type": "application/json",
             "User-Agent": "folio-inbox-mcp/1",
+            "X-Agent-Tool": TOOL,
+            **({"X-Agent-Id": agent} if agent else {}),
         },
     )
     try:

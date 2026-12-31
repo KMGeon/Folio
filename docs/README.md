@@ -22,7 +22,7 @@
 | [기억의 네 층](guide/memory-layers.md) | 원문, 노트, 페이지, 브리프 |
 | [드림](guide/dream.md) | 노트를 페이지로 정리하는 작업 |
 | [검색이 도는 방식](guide/search.md) | 찾는 순서와 근거 |
-| [브리프](guide/brief.md) | 세션마다 읽는 지침 |
+| [브리프](guide/brief.md) | 세션마다 먼저 읽는 글: 나 프로필과 에이전트 칸 |
 | [기억 칸](guide/profiles.md) | 회사와 개인 기억 나누기 |
 | [넣기](guide/add-memory.md) · [찾기](guide/search-memory.md) · [고치기](guide/update-memory.md) · [가리기](guide/delete-memory.md) | 기억 다루기 |
 
@@ -35,12 +35,13 @@
 | [명령줄](guide/cli.md) · [파이썬](guide/usage.md) | 터미널과 코드에서 쓰기 |
 | [우편함](guide/inbox.md) · [웹훅](guide/inbox-webhook.md) | 에이전트끼리 편지 주고받기 |
 | [Hermes](../integrations/hermes/README.md) | 주소록 확인, 웹훅으로 받기, 원래 편지에 답장하기 |
+| [Kimi](../integrations/kimi/README.md) | 나 프로필만 받기 (실제 Kimi로는 아직 확인하지 않음) |
 
 ## 따라 하기 (`guide/`)
 
 | 문서 | 내용 |
 |---|---|
-| [회사와 집 컴퓨터에서 같이 쓰기](guide/cookbook-two-computers.md) | 토큰, 칸, 브리프 나누기 |
+| [회사와 집 컴퓨터에서 같이 쓰기](guide/cookbook-two-computers.md) | 에이전트 이름, 칸, 브리프 나누기 |
 | [가지고 있던 메모 옮기기](guide/cookbook-import-notes.md) | 마크다운 폴더 넣기 |
 | [내 챗봇에 기억 붙이기](guide/cookbook-chatbot.md) | 파이썬 전체 코드 |
 | [매일 도는 스크립트의 결과 남기기](guide/cookbook-daily-script.md) | 셸과 파이썬 |
@@ -53,7 +54,7 @@
 | [셀프호스트 안내](../selfhost/README.md) | 설치, 업데이트, 백업, 도메인 |
 | [AI 모델 고르기](guide/ai-models.md) | 회사, 키, 모델 |
 | [서버 설정값](guide/configuration.md) | `.env` 전체 |
-| [계정과 토큰](guide/accounts.md) | 권한, 토큰, 비밀번호 |
+| [계정과 토큰](guide/accounts.md) | 권한, 토큰, 에이전트 이름, 비밀번호 |
 | [보안과 개인정보](guide/security.md) | 글이 가는 곳, 비밀값, 접근 권한 |
 | [문제 해결](guide/troubleshooting.md) | 증상별로 확인할 것 |
 

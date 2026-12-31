@@ -62,9 +62,9 @@ def test_full_flow(client, app, admin_h):
         "/api/sessions/s1/lines",
         headers=admin_h,
         json={
-            "repo": "folio-ai",
+            "repo": "shop",
             "lines": lines(
-                "[work/folio-deploy] folio 배포는 oracle 서버에서 docker compose로 한다",
+                "[work/folio-deploy] folio 배포는 main 서버에서 docker compose로 한다",
                 "[entity/me] 사용자님은 한국어 답변을 선호한다",
                 "이거 어떻게 하지?",
                 "일회성: 어제 빌드 캐시 오류는 재시도로 해결",
@@ -78,7 +78,7 @@ def test_full_flow(client, app, admin_h):
         client.post(
             "/api/sessions/s1/lines",
             headers=admin_h,
-            json={"repo": "folio-ai", "lines": lines("[work/folio-deploy] folio 배포는 oracle 서버에서 docker compose로 한다")},
+            json={"repo": "shop", "lines": lines("[work/folio-deploy] folio 배포는 main 서버에서 docker compose로 한다")},
         ).json()["inserted"]
         == 0
     )
@@ -99,11 +99,11 @@ def test_full_flow(client, app, admin_h):
     assert {m["outcome"]: m["n"] for m in marks} == {"held": 1, "kept": 1, "used": 2}
 
     # 기본 검색: 페이지가 나오고, used 노트는 숨김, kept·held 노트는 나옴
-    res = q(app, "folio 배포 oracle docker compose")
+    res = q(app, "folio 배포 main docker compose")
     assert res[0]["source_type"] == "page" and res[0]["page"] == "work/folio-deploy"
     assert not any(r["source_type"] == "episode" and "docker compose" in r["text"] for r in res)
     assert any(r["include"] for r in [{"include": "근거" not in x["text"]} for x in res])
-    evid = q(app, "folio 배포 oracle docker compose", include_evidence=True, top_k=10)
+    evid = q(app, "folio 배포 main docker compose", include_evidence=True, top_k=10)
     assert any(r["source_type"] == "episode" and "docker compose" in r["text"] for r in evid)
     kept = q(app, "빌드 캐시 오류 재시도", top_k=10)
     assert any(r["kept"] for r in kept)
@@ -112,7 +112,7 @@ def test_full_flow(client, app, admin_h):
     client.post(
         "/api/sessions/s2/lines",
         headers=admin_h,
-        json={"repo": "folio-ai", "lines": lines("[work/folio-deploy] folio 배포 전에 alembic upgrade를 먼저 돌린다", start=10)},
+        json={"repo": "shop", "lines": lines("[work/folio-deploy] folio 배포 전에 alembic upgrade를 먼저 돌린다", start=10)},
     )
     worker.drain(app)
     page = client.get("/api/memory/pages/work/folio-deploy", headers=admin_h).json()
@@ -123,9 +123,10 @@ def test_full_flow(client, app, admin_h):
     assert hist[0]["previous_current"] and "alembic" not in hist[0]["previous_current"]
     assert len(page["evidence"]) == 2
 
-    # held 노트는 다음 드림이 다시 읽는다 (재표시), 확정되면 used로 전환
+    # 확신이 없어 보류한 노트는 하루 뒤에 다시 읽는다. 그 전의 드림은 읽지 않는다
+    assert dream.run(app, "acct", "personal")["notes_read"] == 0
     with app.db.raw_tx() as conn:
-        conn.execute("select episode_id from memory_episode_marks where outcome='held'").fetchone()["episode_id"]
+        conn.execute("update memory_episode_marks set marked_at = now() - interval '2 days' where outcome='held'")
     r2 = dream.run(app, "acct", "personal")
     assert r2["notes_read"] == 1 and r2["held"] == 1
 
@@ -456,6 +457,57 @@ def test_agreement_is_read_with_the_proposal_before_it(client, app, admin_h, mon
     assert r["skipped"] == 1  # 새 줄에 근거가 없는 노트
 
 
+@pytest.mark.parametrize(
+    "said, cited, origin",
+    [
+        (True, ["u0"], "user"),
+        (True, ["u1", "u0"], "user"),  # 제안과 받아들인 말이 함께 근거다
+        (False, ["u0"], "inferred"),  # 사용자 줄에서 모델이 짐작했다
+        (True, ["u1"], "inferred"),  # 모델이 직접 말했다고 해도 근거가 AI의 답뿐이다
+        (True, ["u2"], "automation"),
+        (True, ["u2", "u1"], "automation"),
+        (True, ["u0", "u2"], "user"),
+    ],
+)
+def test_note_keeps_who_said_it(client, app, admin_h, monkeypatch, said, cited, origin):
+    talk(client, admin_h, "보고는 표로 해 줘", "표로 할까요?")
+    order = {"uuid": "u2", "role": "automation", "text": "표로 보고한다"}
+    client.post("/api/sessions/s1/lines", headers=admin_h, json={"lines": [order]})
+    note = ExtractedNote(body="보고는 표로 한다", line_uuids=cited, said_by_user=said)
+    monkeypatch.setattr(app.llm, "extract", lambda *a, **_: (Extraction(notes=[note]), Usage("fake", "fake-extract", "extract")))
+    extract.run(app, "acct", "s1")
+    with app.db.raw_tx() as conn:
+        assert [r["origin"] for r in conn.execute("select origin from memory_episodes").fetchall()] == [origin]
+
+
+@pytest.mark.parametrize("said, hour", [(True, 15), (False, 9)])
+def test_the_users_words_carry_the_time_they_were_said(client, app, admin_h, monkeypatch, said, hour):
+    """9시의 제안을 15시에 고쳐 줬으면 15시의 말이다. 그사이 다른 곳에서 고친 말보다 나중이어야 한다."""
+    talk = [("u0", "assistant", 9), ("u1", "user", 12), ("u2", "user", 15), ("u3", "assistant", 16)]
+    sent = [{"uuid": u, "role": role, "text": "보고 이야기", "ts": f"2026-12-30T{h:02d}:00:00Z"} for u, role, h in talk]
+    client.post("/api/sessions/s1/lines", headers=admin_h, json={"lines": sent})
+    note = ExtractedNote(body="보고는 글로 한다", line_uuids=["u0", "u1", "u2", "u3"], said_by_user=said)
+    monkeypatch.setattr(app.llm, "extract", lambda *a, **_: (Extraction(notes=[note]), Usage("fake", "fake-extract", "extract")))
+    extract.run(app, "acct", "s1")
+    with app.db.raw_tx() as conn:
+        got = conn.execute("select extract(hour from occurred_at at time zone 'UTC') as h, idempotency_key from memory_episodes").fetchone()
+    assert (got["h"], got["idempotency_key"]) == (hour, "note:s1:u0")
+
+
+def test_old_proposal_alone_does_not_make_a_note_the_users_words(client, app, admin_h, monkeypatch):
+    """앞선 대화의 사용자 줄은 이미 센 말이다. 새 줄이 AI의 답뿐이면 직접 말한 것이 아니다."""
+    talk(client, admin_h, "보고를 어떻게 할까")
+    monkeypatch.setattr(app.llm, "extract", lambda *a, **_: answer())
+    extract.run(app, "acct", "s1")
+    note = ExtractedNote(body="보고는 표로 한다", line_uuids=["u0", "a1"], said_by_user=True)
+    monkeypatch.setattr(app.llm, "extract", lambda *a, **_: (Extraction(notes=[note]), Usage("fake", "fake-extract", "extract")))
+    reply = {"uuid": "a1", "role": "assistant", "text": "표로 하겠습니다"}
+    client.post("/api/sessions/s1/lines", headers=admin_h, json={"lines": [reply]})
+    extract.run(app, "acct", "s1")
+    with app.db.raw_tx() as conn:
+        assert [r["origin"] for r in conn.execute("select origin from memory_episodes").fetchall()] == ["inferred"]
+
+
 def test_context_stays_inside_its_profile_and_skips_redacted_lines(client, app, admin_h, monkeypatch):
     talk(client, admin_h, "회사 이야기", repo="acme-api")
     talk(client, admin_h, "가려진 이야기", "개인 이야기", start=1)
@@ -515,7 +567,7 @@ def test_dream_skips_changed_page(app):
     episodes.add_episode(app, account="acct", profile="personal", kind="event", body="[work/a-b] 사실 둘 입니다", idempotency_key="e2")
     orig = app.llm.dream
 
-    def racing(profile, episodes, pages, today, briefs=None):
+    def racing(profile, episodes, pages, today, briefs=None, profile_lines=None):
         out = orig(profile, episodes, pages, today, briefs=briefs)
         with app.db.raw_tx() as conn:
             conn.execute("update memory_pages set version = version + 1")
@@ -552,3 +604,22 @@ def test_embedding_failure_writes_nothing(app):
         assert conn.execute("select count(*) as n from memory_episode_marks").fetchone()["n"] == 0
         assert conn.execute("select status from memory_runs").fetchone()["status"] == "failed"
     assert dream.run(app, "acct", "personal")["pages_changed"] == 1  # 다음 실행에서 정상 반영
+
+
+def test_note_takes_both_tags_from_its_first_line(client, app, admin_h, monkeypatch):
+    """노트의 에이전트 이름과 도구는 근거 첫 줄의 것이다. 조각의 agent도 노트를 따른다."""
+    said = [("laptop", "claude-code"), ("home-server", "codex")]
+    for (name, tool), line in zip(said, lines("포트는 8080", "확인했습니다"), strict=True):
+        h = {"X-Folio-Service-Key": "service-test-key", "X-Folio-Account": "acct", "X-Folio-Agent": name}  # allow-secret
+        client.post("/api/sessions/s1/lines", headers=h, json={"agent": tool, "lines": [line]})
+    found = answer(("포트는 8080", ["u1", "u0"]), ("확인을 마쳤다", ["u1"]))
+    monkeypatch.setattr(app.llm, "extract", lambda *a, **_: found)
+    extract.run(app, "acct", "s1")
+    with app.db.raw_tx() as conn:
+        notes = conn.execute("select body, agent, tool from memory_episodes order by id").fetchall()
+        pieces = conn.execute("select agent from memory_chunks order by source_id").fetchall()
+    assert [(n["body"], n["agent"], n["tool"]) for n in notes] == [
+        ("포트는 8080", "laptop", "claude-code"),
+        ("확인을 마쳤다", "home-server", "codex"),
+    ]
+    assert [c["agent"] for c in pieces] == ["laptop", "home-server"]

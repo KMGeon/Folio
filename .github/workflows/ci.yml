@@ -68,7 +68,7 @@ jobs:
             web: ['web/**', '.github/actions/setup-web/**', '.github/workflows/ci.yml']
             db: ['memory/docker/postgres/**']
             selfhost: ['selfhost/**', 'scripts/smoke.sh', '**/Dockerfile']
-            plugins: ['integrations/**', 'plugins/**', 'memory/sdk/**', '.claude-plugin/**', '.agents/plugins/**']
+            plugins: ['integrations/**', 'memory/sdk/**', '.claude-plugin/**', '.agents/plugins/**']
 
   public-check:
     runs-on: ubuntu-latest

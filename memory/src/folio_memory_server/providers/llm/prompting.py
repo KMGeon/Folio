@@ -10,8 +10,8 @@ import anthropic
 from pydantic import BaseModel
 
 from ..base import Usage
-from .prompts import DREAM_SYSTEM, EXTRACT_SYSTEM, STANDUP_SYSTEM, in_language
-from .schemas import DreamOutput, Extraction, StandupOutput, standup_prompt
+from .prompts import DREAM_SYSTEM, EXTRACT_SYSTEM, REVIEW_SYSTEM, SEED_SYSTEM, STANDUP_SYSTEM, in_language
+from .schemas import PROFILE_LIMIT, DreamOutput, Extraction, ProfileSeed, ReviewOutput, StandupOutput, standup_prompt
 
 EXTRACT_TOKENS = 8000
 DREAM_TOKENS = 32000
@@ -31,6 +31,16 @@ def context_line(ln: dict) -> str:
     """앞선 대화 한 줄. 길면 뒤쪽만 준다: 답변의 제안과 되묻는 말은 끝에 있다."""
     text = ln["text"]
     return f"[{ln['line_uuid']}] {ln['role']}: {text if len(text) <= CONTEXT_LINE_CHARS else '…' + text[-CONTEXT_LINE_CHARS:]}"
+
+
+def _held_before(e: dict) -> str:
+    """지난 드림이 이 노트를 보류한 까닭 (pages/dream.py의 WHY_HELD). 처음 읽는 노트는 빈 글."""
+    return f", 지난번에 보류함: {e['held_why']}" if e.get("held_why") else ""
+
+
+def _body_note(p: dict) -> str:
+    """페이지 제목 옆에 적는 말: 본문이 붙었으면 그 글자 수(모델은 6,000자 한도를 이 수로 셈한다), 아니면 안 보인다는 표시."""
+    return f"본문 {len(p['current']):,}자" if p.get("full") else "본문 안 보임"
 
 
 class PromptLLM(ABC):
@@ -55,15 +65,24 @@ class PromptLLM(ABC):
         user += f"\n\n세션 기록:\n{body}"
         return self._parse(self.extract_model, in_language(EXTRACT_SYSTEM, self.language), user, Extraction, "extract", EXTRACT_TOKENS)
 
-    def dream(self, profile: str, episodes: list[dict], pages: list[dict], today: str, briefs: dict[str, str] | None = None):
+    def dream(
+        self,
+        profile: str,
+        episodes: list[dict],
+        pages: list[dict],
+        today: str,
+        briefs: dict[str, str] | None = None,
+        profile_lines: list[dict] | None = None,
+    ):
+        """profile_lines: 나 프로필의 지금 줄 (id, section, status, origin, body). None이면 이 드림은 프로필을 고칠 수 없다."""
         ep = "\n".join(
             f"- id={e['id']} ({(e['occurred_at'] or e['received_at']).date()}, {e['kind']}, "
-            f"repo={e['repo'] or '-'}, agent={e.get('agent') or '-'}): {e['body']}"
+            f"repo={e['repo'] or '-'}, agent={e.get('agent') or '-'}{_held_before(e)}): {e['body']}"
             for e in episodes
         )
         pg = (
             "\n\n".join(
-                f"### {p['type']}/{p['slug']} v{p['version']} — {p['title']}\n요약: {p['summary']}"
+                f"### {p['type']}/{p['slug']} v{p['version']} — {p['title']} ({_body_note(p)})\n요약: {p['summary']}"
                 + (f"\n{p['current']}" if p.get("full") else "")
                 + (f"\n근거 노트 id: {', '.join(map(str, p['evidence']))}" if p.get("evidence") else "")
                 for p in pages
@@ -74,8 +93,31 @@ class PromptLLM(ABC):
             br = "(이 프로필 드림은 브리프를 고칠 수 없다)"
         else:
             br = "\n\n".join(f"### {k}\n{(v or '').strip() or '(비어 있음)'}" for k, v in briefs.items())
-        user = f"오늘: {today}\nprofile: {profile}\n\n## 지금 브리프 (1계층)\n{br}\n\n## 지금 페이지\n{pg}\n\n## 새 노트\n{ep}"
+        if profile_lines is None:
+            me = "(이 드림은 프로필을 고칠 수 없다. profile_ops는 빈 배열)"
+        else:
+            used = sum(len(x["body"]) + 3 for x in profile_lines if x["status"] == "active")
+            me = f"(올라간 줄 약 {used:,}자 / 한도 {PROFILE_LIMIT:,}자)\n" + "\n".join(
+                f"- 줄 id={x['id']} ({x['section']}, {x['status']}, {x['origin']}): {x['body']}" for x in profile_lines
+            )
+        user = (
+            f"오늘: {today}\nprofile: {profile}\n\n## 지금 브리프 (1계층)\n{br}\n\n## 지금 프로필 줄\n{me}\n\n"
+            f"## 지금 페이지\n{pg}\n\n## 새 노트\n{ep}"
+        )
         return self._parse(self.dream_model, in_language(DREAM_SYSTEM, self.language), user, DreamOutput, "dream", DREAM_TOKENS)
+
+    def review(self, profile: str, pages: list[dict], today: str):
+        """pages: 돌아볼 페이지(첫 장)와 그와 가까운 페이지. 모두 본문까지 준다 (type, slug, version, title, summary, current)."""
+        pg = "\n\n".join(
+            f"### {p['type']}/{p['slug']} v{p['version']} — {p['title']} (본문 {len(p['current']):,}자)\n요약: {p['summary']}\n{p['current']}"
+            for p in pages
+        )
+        user = f"오늘: {today}\nprofile: {profile}\n\n## 페이지\n{pg}"
+        return self._parse(self.dream_model, in_language(REVIEW_SYSTEM, self.language), user, ReviewOutput, "dream", DREAM_TOKENS)
+
+    def seed_profile(self, source: str):
+        """사람이 쓴 공용 브리프를 나 프로필로 옮길 때 줄마다 갈 곳. source: 줄 번호를 붙인 원본."""
+        return self._parse(self.dream_model, in_language(SEED_SYSTEM, self.language), source, ProfileSeed, "dream", DREAM_TOKENS)
 
     def standup(self, day: str, yesterday: list[dict], today: list[dict], previous: dict | None):
         user = standup_prompt(day, yesterday, today, previous)

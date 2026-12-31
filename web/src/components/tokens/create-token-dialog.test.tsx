@@ -42,7 +42,7 @@ beforeEach(() => {
   api.createToken.mockReset();
   api.createToken.mockResolvedValue({
     id: "1",
-    name: "맥북",
+    name: "노트북",
     agent: null,
     prefix: "folio_aaaa",
     scopes: ["memory"],
@@ -69,8 +69,8 @@ describe("CreateTokenDialog", () => {
 
   test("shows the raw token once, then it is gone after close and reopen", async () => {
     setup();
-    await userEvent.type(screen.getByLabelText(/이름/), "맥북");
-    await userEvent.type(screen.getByLabelText(/에이전트/), " claude-code ");
+    await userEvent.type(screen.getByLabelText(/이름/), "노트북");
+    await userEvent.type(screen.getByLabelText(/에이전트/), " laptop ");
     await userEvent.click(screen.getByRole("button", { name: "만들기" }));
 
     expect(await screen.findByText(RAW)).toBeInTheDocument();
@@ -78,7 +78,16 @@ describe("CreateTokenDialog", () => {
     expect(screen.getByText(/Authorization: Bearer/)).toBeInTheDocument();
     expect(screen.getByText(`주소: ${window.location.origin}/memory`)).toBeInTheDocument();
     expect(api.createToken).toHaveBeenCalledTimes(1);
-    expect(api.createToken).toHaveBeenCalledWith("맥북", "claude-code", ["memory"]);
+    expect(api.createToken).toHaveBeenCalledWith("노트북", "laptop", ["memory"]);
+
+    // Not pinned: it says that every program brings its own name.
+    expect(screen.getByText(`folio-memory login --server ${window.location.origin} --agent <이름>`)).toBeInTheDocument();
+    // A plugin's command is not on the PATH: those are sent to their own steps, in a new tab so the token stays.
+    const start = screen.getByRole("link", { name: "시작하기 열기" });
+    expect(start).toHaveAttribute("href", "/start");
+    expect(start).toHaveAttribute("target", "_blank");
+    expect(screen.getByText("명령줄 (pip으로 설치했을 때)")).toBeInTheDocument();
+    expect(screen.getByText("X-Agent-Id: <이름>")).toBeInTheDocument();
 
     // Only the footer button closes the dialog once the token is shown.
     expect(screen.getAllByRole("button", { name: "닫기" })).toHaveLength(1);
@@ -95,7 +104,7 @@ describe("CreateTokenDialog", () => {
   test("Escape and an outside click do not discard a just-created token", async () => {
     const user = userEvent.setup();
     setup();
-    await user.type(screen.getByLabelText(/이름/), "맥북");
+    await user.type(screen.getByLabelText(/이름/), "노트북");
     await user.click(screen.getByRole("button", { name: "만들기" }));
     await screen.findByText(RAW);
 
@@ -109,16 +118,29 @@ describe("CreateTokenDialog", () => {
     await waitFor(() => expect(screen.queryByRole("alertdialog")).not.toBeInTheDocument());
   });
 
+  test("a pinned token puts its name in every command: a device may have another one saved", async () => {
+    api.createToken.mockResolvedValue({ id: "1", name: "노트북", agent: "laptop", token: RAW });
+    setup();
+    await userEvent.type(screen.getByLabelText(/이름/), "노트북");
+    await userEvent.type(screen.getByLabelText(/에이전트/), "laptop");
+    await userEvent.click(screen.getByRole("button", { name: "만들기" }));
+    await screen.findByText(RAW);
+    expect(screen.getByText(/이름으로만 쓸 수 있습니다/)).toHaveTextContent("laptop");
+    expect(screen.getByText(`folio-memory login --server ${window.location.origin} --agent laptop`)).toBeInTheDocument();
+    expect(screen.getByText("X-Agent-Id: laptop")).toBeInTheDocument();
+    expect(screen.queryByText(/<이름>/)).not.toBeInTheDocument();
+  });
+
   test("two submits in the same tick create one token", async () => {
     let resolve!: (v: unknown) => void;
     api.createToken.mockReturnValue(new Promise((r) => (resolve = r)));
     setup();
-    await userEvent.type(screen.getByLabelText(/이름/), "맥북");
+    await userEvent.type(screen.getByLabelText(/이름/), "노트북");
     const form = screen.getByRole("button", { name: "만들기" }).closest("form")!;
     fireEvent.submit(form);
     fireEvent.submit(form);
     expect(api.createToken).toHaveBeenCalledTimes(1);
-    await act(async () => resolve({ id: "1", name: "맥북", agent: null, prefix: "folio_aaaa", created_at: "", last_used_at: null, token: RAW }));
+    await act(async () => resolve({ id: "1", name: "노트북", agent: null, prefix: "folio_aaaa", created_at: "", last_used_at: null, token: RAW }));
   });
 
   test("clears the raw token when the parent closes the dialog", async () => {
@@ -129,7 +151,7 @@ describe("CreateTokenDialog", () => {
       </QueryClientProvider>
     );
     const { rerender } = render(view(true));
-    await userEvent.type(screen.getByLabelText(/이름/), "맥북");
+    await userEvent.type(screen.getByLabelText(/이름/), "노트북");
     await userEvent.click(screen.getByRole("button", { name: "만들기" }));
     await screen.findByText(RAW);
 
@@ -141,11 +163,11 @@ describe("CreateTokenDialog", () => {
 
   test("sends null when the agent is left empty and keeps the raw token out of the query cache", async () => {
     const client = setup();
-    await userEvent.type(screen.getByLabelText(/이름/), "맥미니");
+    await userEvent.type(screen.getByLabelText(/이름/), "집 서버");
     await userEvent.click(screen.getByRole("button", { name: "만들기" }));
     await screen.findByText(RAW);
 
-    expect(api.createToken).toHaveBeenCalledWith("맥미니", null, ["memory"]);
+    expect(api.createToken).toHaveBeenCalledWith("집 서버", null, ["memory"]);
     expect(JSON.stringify(client.getQueryCache().getAll().map((q) => q.state.data))).not.toContain(
       RAW,
     );
@@ -168,12 +190,12 @@ describe("CreateTokenDialog", () => {
   test("an admin can make a token that only reports scheduled jobs", async () => {
     me.role = "master";
     setup();
-    await userEvent.type(screen.getByLabelText(/이름/), "예약 작업 (oracle)");
+    await userEvent.type(screen.getByLabelText(/이름/), "예약 작업 (집 서버)");
     await userEvent.click(screen.getByRole("checkbox", { name: "예약 작업 보고 전용" }));
     await userEvent.click(screen.getByRole("button", { name: "만들기" }));
     await screen.findByText(RAW);
 
-    expect(api.createToken).toHaveBeenCalledWith("예약 작업 (oracle)", null, ["jobs:report"]);
+    expect(api.createToken).toHaveBeenCalledWith("예약 작업 (집 서버)", null, ["jobs:report"]);
     expect(screen.getByText("~/.config/folio/jobs-token")).toBeInTheDocument();
   });
 
@@ -181,7 +203,7 @@ describe("CreateTokenDialog", () => {
     const writeText = vi.fn().mockResolvedValue(undefined);
     Object.defineProperty(navigator, "clipboard", { value: { writeText }, configurable: true });
     setup();
-    await userEvent.type(screen.getByLabelText(/이름/), "맥북");
+    await userEvent.type(screen.getByLabelText(/이름/), "노트북");
     await userEvent.click(screen.getByRole("button", { name: "만들기" }));
     await screen.findByText(RAW);
 
@@ -194,7 +216,7 @@ describe("CreateTokenDialog", () => {
   test("falls back to selectable text when the clipboard is unavailable", async () => {
     Object.defineProperty(navigator, "clipboard", { value: undefined, configurable: true });
     setup();
-    await userEvent.type(screen.getByLabelText(/이름/), "맥북");
+    await userEvent.type(screen.getByLabelText(/이름/), "노트북");
     await userEvent.click(screen.getByRole("button", { name: "만들기" }));
     await screen.findByText(RAW);
 
@@ -208,7 +230,7 @@ describe("CreateTokenDialog", () => {
     const { ApiError } = await import("@/lib/api/client");
     api.createToken.mockRejectedValue(new ApiError(409, "같은 이름의 토큰이 있습니다"));
     setup();
-    await userEvent.type(screen.getByLabelText(/이름/), "맥북");
+    await userEvent.type(screen.getByLabelText(/이름/), "노트북");
     await userEvent.click(screen.getByRole("button", { name: "만들기" }));
 
     // Astryx keeps empty role="alert" regions on <body>; look inside the dialog.

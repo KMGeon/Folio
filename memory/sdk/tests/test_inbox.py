@@ -19,7 +19,9 @@ from folio_memory.inbox_watch import WatchSettings
 def _isolated(tmp_path, monkeypatch):
     monkeypatch.setenv("FOLIO_MEMORY_STATE_DIR", str(tmp_path / "state"))
     monkeypatch.setenv("FOLIO_MEMORY_CONFIG", str(tmp_path / "config.json"))
-    for name in ("FOLIO_MEMORY_URL", "FOLIO_MEMORY_API_KEY", "FOLIO_MEMORY_SERVER_URL", "CLAUDE_CODE_ENTRYPOINT"):
+    monkeypatch.setenv("HOME", str(tmp_path / "home"))  # 세션 시작 훅이 진짜 ~/.claude/rules에 쓰지 않게
+    monkeypatch.delenv("CLAUDE_CONFIG_DIR", raising=False)
+    for name in ("FOLIO_MEMORY_URL", "FOLIO_MEMORY_API_KEY", "FOLIO_MEMORY_SERVER_URL", "FOLIO_MEMORY_AGENT", "CLAUDE_CODE_ENTRYPOINT"):
         monkeypatch.delenv(name, raising=False)
 
 
@@ -54,8 +56,8 @@ def test_login_url_only_is_memory_direct(capsys, monkeypatch):
     assert (c.url, c.server_url, c.inbox_configured) == ("http://127.0.0.1:8890", None, False)
 
 
-def test_old_config_keeps_memory_and_set_server_adds_inbox(folio, capsys):
-    # 옛 설정 파일: url·api_key만 있다. 기억은 그대로, 우편함은 꺼져 있다 (url에서 짐작하지 않는다).
+def test_config_without_inbox_keeps_memory_and_set_server_adds_it(folio, capsys):
+    # 우편함 주소가 없는 설정: url·api_key만 있다. 기억은 되고, 우편함은 꺼져 있다 (url에서 짐작하지 않는다).
     save_config(folio.url + MEMORY_MOUNT, KEY)
     old = load_config()
     assert old.configured and not old.inbox_configured and old.server_url is None
@@ -87,13 +89,13 @@ def test_server_url_env_and_update_keeps_key(tmp_path, monkeypatch):
 # ── 클라이언트 ──
 def test_client_speaks_server_shapes(folio, cfg):
     box = InboxClient(cfg)
-    folio.deliver("muse", "첫 편지")
-    folio.deliver("hermes", "둘째")
+    folio.deliver("research-bot", "첫 편지")
+    folio.deliver("home-server", "둘째")
     u = box.unread(limit=1)
     assert [m["body"] for m in u.messages] == ["첫 편지"] and u.has_more and u.count_label() == "1+"
     assert box.mark_read(1) == 1 and [m["id"] for m in box.unread().messages] == [2]
-    assert box.send("muse", "부탁", {"reply_to": 2})["to_agent"] == "muse"
-    assert folio.sent[-1] == {"to": "muse", "body": "부탁", "payload": {"reply_to": 2}}
+    assert box.send("research-bot", "부탁", {"reply_to": 2})["to_agent"] == "research-bot"
+    assert folio.sent[-1] == {"to": "research-bot", "body": "부탁", "payload": {"reply_to": 2}}
     assert box.agents()["you"] == "claude-code"
     assert box.introduce(role="코딩 도우미", receives="pull")["receives"] == "pull"
     assert folio.calls[-1] == ("PUT", "/mcp/inbox/me")
@@ -109,19 +111,21 @@ def test_client_wrong_key_is_401(folio, cfg):
     assert e.value.status == 401
 
 
-# ── MCP 도구 (옛 folio 플러그인과 같은 규칙) ──
+# ── MCP 도구 ──
 def test_tools_read_reply_done(folio, cfg):
     tools = InboxTools(InboxClient(cfg))
     with pytest.raises(InboxError, match="연 편지가 아닙니다"):
         tools.done(1)
-    first = folio.deliver("muse", "배포 확인 부탁")
-    folio.deliver("hermes", "이건 답장", payload={"reply_to": 7})
+    first = folio.deliver("research-bot", "배포 확인 부탁")
+    folio.deliver("home-server", "이건 답장", payload={"reply_to": 7})
     opened = json.loads(tools.read())
-    assert [x["id"] for x in opened["letters"]] == [1, 2] and "직접 쓴 말은 아닙니다" in opened["caution"] and "is_reply" in opened["caution"]
+    assert (
+        [x["id"] for x in opened["letters"]] == [1, 2] and "직접 쓴 말은 아닙니다" in opened["caution"] and "is_reply" in opened["caution"]
+    )
     assert opened["letters"][1]["is_reply"] is True and "inbox_done(up_to=2)" in opened["next"]
     assert first["read_at"] is None  # 열기만 해서는 읽음이 아니다
     assert "답장을 보냈습니다" in tools.reply(1, "확인했어요")
-    assert folio.sent[-1] == {"to": "muse", "body": "확인했어요", "payload": {"reply_to": 1}}
+    assert folio.sent[-1] == {"to": "research-bot", "body": "확인했어요", "payload": {"reply_to": 1}}
     with pytest.raises(InboxError, match="다시 답장하지 않습니다"):
         tools.reply(2, "또")
     assert "2통을 읽음" in tools.done(2)
@@ -132,8 +136,8 @@ def test_tools_send_checks_address_book(folio, cfg):
     tools = InboxTools(InboxClient(cfg))
     with pytest.raises(InboxError) as e:
         tools.send("nobody", "안녕")
-    assert "muse: 비서" in str(e.value) and "claude-code" not in str(e.value)  # 자기 자신은 목록에 없다
-    assert "받는 때: 몇 초 안에" in tools.send("muse", "안녕")
+    assert "research-bot: 비서" in str(e.value) and "claude-code" not in str(e.value)  # 자기 자신은 목록에 없다
+    assert "받는 때: 몇 초 안에" in tools.send("research-bot", "안녕")
 
 
 def test_tools_not_configured_tell_how_to_fix():
@@ -150,7 +154,7 @@ def _bridge(folio, cfg, *msgs) -> list[dict]:
 
 
 def test_mcp_bridge_adds_inbox_tools(folio, cfg):
-    folio.deliver("muse", "편지 본문")
+    folio.deliver("research-bot", "편지 본문")
     got = _bridge(
         folio,
         cfg,
@@ -197,9 +201,9 @@ def _agy_notice(cfg, sid="s1") -> str:
 def test_prompt_status_shows_while_unread(folio, cfg):
     assert _run_prompt(cfg) == {}  # 편지 없음: 아무것도 안 냄
     folio.deliver()
-    folio.deliver(sender="hermes")
+    folio.deliver(sender="home-server")
     out = _run_prompt(cfg)
-    assert "안 읽은 편지 2통" in out["systemMessage"] and "muse, hermes" in out["systemMessage"]
+    assert "안 읽은 편지 2통" in out["systemMessage"] and "research-bot, home-server" in out["systemMessage"]
     assert "hookSpecificOutput" not in out  # 대화(모델)에는 넣지 않는다
     assert "2통" in _status(cfg)  # 남아 있는 동안 질문마다 보인다
     InboxClient(cfg).mark_read(1)
@@ -267,7 +271,7 @@ class Clock:
         self.now += s
 
 
-SETTINGS = WatchSettings(interval=30, lifetime=300, desktop=True, skip_dirs=inbox_watch.DEFAULT_SKIP_DIRS)
+SETTINGS = WatchSettings(interval=30, lifetime=300, desktop=True, skip_dirs=("~/auto",))
 
 
 def _watch(cfg, clock, notified, hook_input=None, settings=SETTINGS, on_sleep=None):
@@ -289,9 +293,9 @@ def _watch(cfg, clock, notified, hook_input=None, settings=SETTINGS, on_sleep=No
 
 def test_watch_wakes_once_per_letter(folio, cfg):
     clock, notified = Clock(), []
-    folio.deliver("muse")  # 지켜보기 전부터 있던 편지도 처음 보는 번호면 알린다
+    folio.deliver("research-bot")  # 지켜보기 전부터 있던 편지도 처음 보는 번호면 알린다
     code, msg = _watch(cfg, clock, notified)
-    assert code == 2 and "새 편지 1통" in msg and "muse" in msg and "모두 1통" in msg and len(notified) == 1
+    assert code == 2 and "새 편지 1통" in msg and "research-bot" in msg and "모두 1통" in msg and len(notified) == 1
     assert clock.slept == []
     # 깨어난 대화가 답을 마치면 다시 돈다: 같은 편지로는 또 깨우지 않고, 수명이 다하면 끝난다
     code, _ = _watch(cfg, clock, notified)
@@ -303,8 +307,8 @@ def test_watch_wakes_once_per_letter(folio, cfg):
 
 def test_watch_sees_letter_arriving_later(folio, cfg):
     clock, notified = Clock(), []
-    code, msg = _watch(cfg, clock, notified, on_sleep=lambda: clock.now >= 60 and not folio.letters and folio.deliver("hermes"))
-    assert code == 2 and "hermes" in msg and clock.slept == [30, 30]
+    code, msg = _watch(cfg, clock, notified, on_sleep=lambda: clock.now >= 60 and not folio.letters and folio.deliver("home-server"))
+    assert code == 2 and "home-server" in msg and clock.slept == [30, 30]
 
 
 def test_watch_backs_off_then_gives_up_on_forbidden(folio, cfg):
@@ -331,7 +335,7 @@ def test_watch_newer_session_takes_over(folio, cfg):
     [
         ({"session_id": "s1", "agent_id": "sub"}, {}),
         ({"session_id": "s1"}, {"CLAUDE_CODE_ENTRYPOINT": "sdk-py"}),
-        ({"session_id": "s1", "cwd": "~/.orca/bots/x"}, {}),
+        ({"session_id": "s1", "cwd": "~/auto/x"}, {}),
         ({}, {}),
     ],
 )
@@ -350,7 +354,9 @@ def test_watch_settings_from_env(monkeypatch):
     monkeypatch.setenv("FOLIO_MEMORY_INBOX_WATCH_SKIP", "/a: /b")
     s = WatchSettings.from_env()
     assert (s.interval, s.lifetime, s.desktop) == (5, inbox_watch.MAX_LIFETIME_SECONDS, False)
-    assert s.skip_dirs == (*inbox_watch.DEFAULT_SKIP_DIRS, "/a", "/b")
+    assert s.skip_dirs == ("/a", "/b")
+    monkeypatch.delenv("FOLIO_MEMORY_INBOX_WATCH_SKIP")
+    assert WatchSettings.from_env().skip_dirs == ()
 
 
 def test_watch_hook_never_raises(monkeypatch):

@@ -12,7 +12,8 @@ from sqlalchemy.orm import Session
 
 from folio_memory_server.db.models import Brief, Card, Chunk, Page, PageHistory, to_dict
 from folio_memory_server.ingest import chunks
-from folio_memory_server.pages.schemas import OWNER_SLUGS
+from folio_memory_server.pages import briefs, profile_store
+from folio_memory_server.pages.schemas import OWNER_SLUGS, SHARED
 from folio_memory_server.providers.llm.schemas import CARD_PAYLOADS, MAX_CURRENT, card_pages
 from folio_memory_server.shared import metering
 
@@ -88,6 +89,11 @@ def mark(s: Session, card_id, status: str) -> bool:
     )
 
 
+def discard(s: Session, card_id) -> None:
+    """받지 않은 직접 고치기의 카드를 지운다. 두면 승인을 기다리는 카드가 되거나, 그 글이 가리기가 닿지 않는 곳에 남는다."""
+    s.execute(delete(Card).where(Card.id == card_id, Card.status != "applied"))
+
+
 def _stale(s: Session, card_id) -> dict:
     _set_status(s, card_id, "stale")
     return {"status": "stale"}
@@ -133,13 +139,18 @@ def decide(app, account: str, card_id: str, approve: bool) -> dict:
 def _brief_edit(app, account: str, card: Card, p: dict) -> dict:
     scope, body = p["scope"], p.get("body", "")
     with app.db.tx() as s:
-        # 같은 칸을 동시에 고치면(승인 둘, 승인 + 직접 저장) 차례로 → 뒤의 것은 stale (판 번호 충돌로 500이 나지 않게)
-        s.execute(select(func.pg_advisory_xact_lock(func.hashtextextended(f"brief:{account}:{scope}", 0))))
-        now = s.scalar(select(func.coalesce(func.max(Brief.version), 0)).where(Brief.account == account, Brief.scope == scope))
+        briefs.lock(s, account, scope)  # 승인 둘, 승인 + 직접 저장이 겹치면 뒤의 것은 stale
+        last = briefs.current(s, account, scope)
+        now = last.version if last else 0
         if card.base_version is not None and now != card.base_version:  # 카드를 만든 뒤 브리프가 바뀜 → 덮어쓰지 않는다
             _set_status(s, card.id, "stale")
             return {"status": "stale"}
         version = now + 1
+        if scope == SHARED:
+            try:
+                body = profile_store.person_edit(s, account, body)
+            except profile_store.TooLong as e:
+                raise CardError(str(e)) from None
         s.execute(insert(Brief).values(account=account, scope=scope, body=body, version=version, card_id=card.id))
         _set_status(s, card.id, "applied")
     return {"status": "applied", "brief_version": version}
@@ -266,7 +277,7 @@ def _promote_shared(app, account: str, card: Card, p: dict) -> dict:
         if src is None:
             raise CardError("page not found")
         if src.type == "entity" and src.slug in OWNER_SLUGS:
-            raise CardError("entity/me cannot be shared (R1)")
+            raise CardError("entity/me cannot be shared")
         texts = chunks.page_chunk_texts(src)
     vecs = metering.embed(app, texts, "document", account, None)
     with app.db.tx() as s:

@@ -9,6 +9,7 @@ from sqlalchemy import Integer, cast, exists, func, or_, select
 from sqlalchemy.orm import Session
 
 from folio_memory_server.db.models import Card, Chunk, Episode, EpisodeMark, Job, Page, RawLine, Run, UsageRow
+from folio_memory_server.pages import marks
 
 SKIPPED_DAYS = 7  # 추출이 버린 노트를 이 기간만큼 거슬러 센다 (응답 칸 이름 skipped_notes_7d)
 
@@ -72,6 +73,7 @@ def _left_behind(s: Session, acct: str, lock: str | None, lease_seconds: int) ->
     """뒤 작업(추출·드림)이 조용히 남긴 것. 숫자가 늘면 사실이 빠지고 있거나 정리가 멈춘 것이다."""
     mine = [Episode.profile == lock] if lock else []
     held = exists().where(EpisodeMark.episode_id == Episode.id, EpisodeMark.outcome == "held")
+    closed = exists().where(EpisodeMark.episode_id == Episode.id, marks.closed())
     job_where = _job_scope(acct, lock)
     this_week = Job.finished_at > func.now() - timedelta(days=SKIPPED_DAYS)
     # 드림 실행 표시에는 심장박동이 없다. 임대 시간보다 오래 실행 중이면 작업자가 죽어 표시만 남은 것으로 본다
@@ -81,6 +83,8 @@ def _left_behind(s: Session, acct: str, lock: str | None, lease_seconds: int) ->
     skipped = select(func.sum(Job.result["skipped"].as_integer())).where(*job_where, Job.kind == "extract", this_week)
     return {
         "held_notes": s.scalar(select(func.count()).select_from(Episode).where(Episode.account == acct, *mine, held)) or 0,
+        # 보류 가운데 닫힌 것: 드림이 더는 다시 읽지 않아 사람이 봐야 한다
+        "closed_held_notes": s.scalar(select(func.count()).select_from(Episode).where(Episode.account == acct, *mine, closed)) or 0,
         "skipped_notes_7d": s.scalar(skipped) or 0,
         "failed_jobs": s.scalar(select(func.count()).select_from(Job).where(*job_where, Job.status == "failed")) or 0,
         "stale_dream_runs": s.scalar(select(func.count()).select_from(Run).where(*stale)) or 0,
@@ -93,12 +97,15 @@ def stats(app, acct: str, lock: str | None) -> dict:
     page_where = [Page.account == acct, Page.status != "merged"] + ([Page.profile == lock] if lock else [])
     card_where = [Card.account == acct, Card.status == "pending"] + ([Card.profile == lock] if lock else [])
     run_where = [Run.account == acct, Run.status == "done"] + ([Run.profile == lock] if lock else [])
+    to_review = [*page_where, ~Page.pinned, or_(Page.reviewed_at.is_(None), Page.updated_at > Page.reviewed_at)]
     with app.db.tx() as s:
         by_profile = {k: n for k, n in s.execute(select(Episode.profile, func.count()).where(*ep_where).group_by(Episode.profile))}
         by_kind = {k: n for k, n in s.execute(select(Episode.kind, func.count()).where(*ep_where).group_by(Episode.kind))}
         pages = s.scalar(select(func.count()).select_from(Page).where(*page_where)) or 0
         pending = s.scalar(select(func.count()).select_from(Card).where(*card_where)) or 0
-        last_dream = s.scalar(select(func.max(Run.finished_at)).where(*run_where))
+        last_dream = s.scalar(select(func.max(Run.finished_at)).where(*run_where, Run.kind == "dream"))
+        last_review = s.scalar(select(func.max(Run.finished_at)).where(*run_where, Run.kind == "review"))
+        waiting = s.scalar(select(func.count()).select_from(Page).where(*to_review)) or 0
         left = _left_behind(s, acct, lock, app.settings.job_lease_seconds)
     return {
         "episodes": sum(by_profile.values()),
@@ -107,6 +114,8 @@ def stats(app, acct: str, lock: str | None) -> dict:
         "by_kind": by_kind,
         "pending_cards": pending,
         "last_dream_at": last_dream,
+        "last_review_at": last_review,
+        "pages_to_review": waiting,  # 고쳤거나 한 번도 보지 않아 돌아보기를 기다리는 페이지
         **left,
     }
 

@@ -1,4 +1,4 @@
-"""3계층 에피소드 쓰기 (덧붙이기만)와 읽기 (웹 화면)."""
+"""에피소드 쓰기 (덧붙이기만)와 읽기 (웹 화면)."""
 
 from __future__ import annotations
 
@@ -25,10 +25,12 @@ class NewEpisode:
     idempotency_key: str
     key_id: str | None = None
     agent: str | None = None
+    tool: str | None = None  # 에이전트가 돈 프로그램
     repo: str | None = None
     session_id: str | None = None
     line_uuids: list[str] = field(default_factory=list)
     occurred_at: datetime | None = None
+    origin: str | None = None  # user · inferred · automation. 모르면 비운다
 
 
 # 임베딩까지 받아 둔 에피소드: (에피소드, 조각 글, 조각 벡터)
@@ -48,8 +50,10 @@ def _insert(s: Session, account: str, e: NewEpisode, texts: list[str], vectors: 
             profile=e.profile,
             key_id=e.key_id,
             agent=e.agent,
+            tool=e.tool,
             repo=e.repo,
             kind=e.kind,
+            origin=e.origin,
             body=e.body,
             session_id=e.session_id,
             source_line_uuids=e.line_uuids,
@@ -87,10 +91,12 @@ def add_episode(
     idempotency_key: str,
     key_id: str | None = None,
     agent: str | None = None,
+    tool: str | None = None,
     repo: str | None = None,
     session_id: str | None = None,
     line_uuids: list[str] | None = None,
     occurred_at: datetime | None = None,
+    origin: str | None = None,
     job_id=None,
 ) -> tuple[int, bool]:
     """임베딩을 먼저 받고, 에피소드와 조각을 한 트랜잭션에 쓴다. (id, 새로 만듦?)"""
@@ -108,10 +114,12 @@ def add_episode(
         idempotency_key=idempotency_key,
         key_id=key_id,
         agent=agent,
+        tool=tool,
         repo=repo,
         session_id=session_id,
         line_uuids=line_uuids or [],
         occurred_at=occurred_at,
+        origin=origin,
     )
     texts = chunks.chunk_text(body)
     vecs = metering.embed(app, texts, "document", account, profile, job_id)
@@ -160,7 +168,7 @@ def reserve_dream(app, account: str, profile: str) -> None:
 
 # ── 읽기 (웹 화면) ──
 
-LIST_COLS = (Episode.id, Episode.profile, Episode.kind, Episode.body, Episode.repo, Episode.agent, Episode.session_id)
+LIST_COLS = (Episode.id, Episode.profile, Episode.kind, Episode.body, Episode.repo, Episode.agent, Episode.tool, Episode.session_id)
 
 
 def _row(r) -> dict:
@@ -171,6 +179,7 @@ def _row(r) -> dict:
         "body": r.body,
         "repo": r.repo,
         "agent": r.agent,
+        "tool": r.tool,
         "source": r.session_id,
         "created_at": r.received_at,
     }

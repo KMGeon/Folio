@@ -1,9 +1,12 @@
-import type { ReceiveStyle } from "./letters";
+import { GITHUB_URL } from "@/lib/site/menu";
+import { pluginCli } from "@/lib/plugin-cli";
+
+import { programOf, type ReceiveStyle } from "./letters";
 
 /**
  * Ready-made instructions for an agent, one per way of receiving letters. Each is
  * complete enough to paste straight into that agent's chat: what the inbox is, the
- * token it needs (never pasted into the chat), how letters reach it, how it answers,
+ * token it signs in with (never pasted into the chat), the name it goes by, how letters reach it, how it answers,
  * and how to test. Pure text: the screen only fills in the agent and the address.
  */
 
@@ -31,7 +34,7 @@ const ASK_OWNER = "{{ask_owner}}";
  * set up: the inbox's [모두 업데이트] makes it the target, and each agent reports the version it
  * set itself up from (`PUT /mcp/inbox/me {"handoff_version": …}`), so the status table shows who is behind.
  */
-export const HANDOFF_VERSION = 1;
+export const HANDOFF_VERSION = 2;
 
 /** The line under every document's title. */
 function versionLine(): string {
@@ -39,7 +42,7 @@ function versionLine(): string {
 }
 
 /** The last step of a document an agent follows by hand: tell folio which version it now runs. */
-function reportStep(n: number): string {
+function reportStep(n: number, agent: string): string {
   return `## ${n}단계. 버전 보고
 
 설치와 시험이 끝나면 folio에 **이 안내문의 판**과 점검 결과를 알립니다. ${OWNER}은 folio 우편함의 현황표에서 누가 최신인지 봅니다.
@@ -47,6 +50,7 @@ function reportStep(n: number): string {
 ${FENCE}http
 PUT /mcp/inbox/me
 Authorization: Bearer <토큰>
+X-Agent-Id: ${agent}
 Content-Type: application/json
 
 { "handoff_version": ${HANDOFF_VERSION}, "check_ok": true, "check_detail": "신호 확인·편지 읽기 정상" }
@@ -60,34 +64,42 @@ ${FENCE}
 export type HandoffStyle = "plugin" | "codex" | ReceiveStyle;
 
 export const HANDOFF_STYLES: { style: HandoffStyle; label: string; example: string }[] = [
-  { style: "plugin", label: "Claude Code 플러그인", example: "맥북·맥미니처럼 folio 플러그인을 쓰는 Claude Code (30초마다 지켜보다 대화를 깨움)" },
+  { style: "plugin", label: "Claude Code 플러그인", example: "노트북의 Claude Code처럼 folio 플러그인을 쓰는 에이전트 (30초마다 지켜보다 대화를 깨움)" },
   { style: "codex", label: "Codex 플러그인", example: "folio 플러그인을 쓰는 Codex (세션을 열 때와 질문할 때 새 편지를 알림)" },
-  { style: "pull", label: "가져가기 훅", example: "Muse처럼 토큰 없이 Tailscale 신호를 5초마다 확인하는 에이전트" },
+  { style: "pull", label: "가져가기 훅", example: "토큰 없이 Tailscale 신호를 5초마다 확인하는 에이전트" },
   { style: "webhook", label: "웹훅", example: "Hermes처럼 주소로 편지를 받는 에이전트" },
 ];
 
-/** The style the handoff screen suggests for an agent: a webhook wins, then the name, and pull for the rest. */
-export function suggestHandoffStyle(agent: { name: string; webhook?: unknown }): HandoffStyle {
-  if (agent.webhook) return "webhook";
-  const name = agent.name.toLowerCase();
-  if (name.includes("muse")) return "pull";
-  if (name.includes("hermes")) return "webhook";
-  if (name.includes("codex")) return "codex";
-  if (name.includes("macbook") || name.includes("macmini") || name.includes("claude")) return "plugin";
-  // An agent we know nothing about (pickle) most likely runs in a closed VM like Muse: start from pull.
-  return "pull";
+/** The style written for each program. */
+const STYLE_OF_PROGRAM = new Map<string, HandoffStyle>([
+  ["claude-code", "plugin"],
+  ["codex", "codex"],
+  ["hermes", "webhook"],
+]);
+
+/** Programs with a folio plugin but no document here: where their own steps are. */
+export type OwnGuide = { program: string; place: string; href: string };
+const GUIDE_OF_PROGRAM = new Map<string, OwnGuide>([
+  ["antigravity", { program: "Antigravity", place: "시작하기의 Antigravity 순서", href: "/start?tool=antigravity" }],
+  ["kimi", { program: "Kimi Code", place: "저장소의 Kimi 안내", href: `${GITHUB_URL}/blob/main/integrations/kimi/README.md` }],
+]);
+
+type Known = { name: string; tool?: string | null; webhook?: unknown };
+
+/** Set when the agent's program has steps of its own and no letter is pushed to it: no document here fits. */
+export function ownGuide(agent: Known): OwnGuide | null {
+  return agent.webhook ? null : (GUIDE_OF_PROGRAM.get(programOf(agent) ?? "") ?? null);
 }
 
-/** Which Mac an agent name means, for the plugin document. */
-function deviceOf(agent: string): string {
-  const name = agent.toLowerCase();
-  if (name.includes("macbook")) return "맥북";
-  if (name.includes("macmini")) return "맥미니";
-  return "이 컴퓨터";
+/** The style the handoff screen suggests for an agent: a webhook it already has, then the program it runs in, and pull for the rest. */
+export function suggestHandoffStyle(agent: Known): HandoffStyle {
+  if (agent.webhook) return "webhook";
+  // An agent we know nothing about may run where no letter can reach it from outside: start from pull.
+  return STYLE_OF_PROGRAM.get(programOf(agent) ?? "") ?? "pull";
 }
 
 /**
- * The hook Muse runs every 5 seconds. It asks only the Tailscale signal, so it holds no token:
+ * The hook a pulling agent runs every 5 seconds. It asks only the Tailscale signal, so it holds no token:
  * the letters themselves are read later through the connector, which keeps the token.
  */
 export function pullHookScript(signal: string): string {
@@ -114,7 +126,7 @@ const FENCE = "```";
 function messageExample(agent: string): string {
   return `{
   "id": 42,
-  "from_agent": "muse",
+  "from_agent": "research-bot",
   "to_agent": "${agent}",
   "body": "내일 아침 회의 자료를 정리해 줘",
   "payload": {},
@@ -125,19 +137,19 @@ function messageExample(agent: string): string {
 }
 
 function tokenStep(n: number, agent: string, base: string): string {
-  return `## ${n}단계. 전용 토큰 받기
+  return `## ${n}단계. 토큰과 이름 준비하기
 
-우편함 주소는 토큰에 적힌 에이전트 이름입니다. 이 에이전트의 이름은 \`${agent}\`입니다.
+토큰은 folio에 들어오는 **열쇠**이고, 에이전트는 요청마다 **스스로 밝히는 이름**으로 구별됩니다. 이 에이전트의 이름은 \`${agent}\`이고, 이 이름이 곧 우편함 주소입니다.
 
-1. ${OWNER}이 ${base} 에 로그인해 **관리 › 토큰 › 새 토큰**을 엽니다.
-2. 이름은 알아보기 쉽게(예: \`${agent} 우편함\`), **에이전트** 칸에 \`${agent}\`를 넣고, 권한은 기본값 \`memory\` 그대로 만듭니다.
+1. 토큰은 하나를 여러 프로그램이 같이 씁니다. ${OWNER}이 이미 가진 토큰 가운데 **에이전트 고정**이 없는 것이 있으면 그것을 쓰고, \`${agent}\`만의 토큰을 새로 만들지 않습니다.
+2. 그런 토큰이 없으면 ${OWNER}이 ${base} 에 로그인해 **관리 › 토큰 › 새 토큰**에서 하나 만듭니다. **에이전트 고정** 칸은 비워 둡니다. 다른 이름에 고정된 토큰으로는 \`${agent}\`가 될 수 없습니다(403).
 3. 토큰은 **보안 입력 칸이나 비밀번호 관리자로만** 받으세요. 채팅창에 토큰을 붙여 넣어 달라고 하지 말고, 받은 토큰을 답장에 다시 적지도 마세요.`;
 }
 
 function apiReference(agent: string, base: string): string {
   return `## API 참고
 
-모든 요청에 \`Authorization: Bearer <토큰>\` 머리글을 붙입니다. 주소는 \`${base}/mcp\` 아래입니다.
+모든 요청에 머리글 \`Authorization: Bearer <토큰>\`과 \`X-Agent-Id: ${agent}\`를 붙입니다. 이름을 밝히지 않으면 우편함은 403입니다. 주소는 \`${base}/mcp\` 아래입니다.
 
 ### 주소록 — \`GET /mcp/inbox/agents\`
 
@@ -149,8 +161,8 @@ ${FENCE}json
   "you": "${agent}",
   "rules": ["답장에는 payload에 reply_to(받은 편지 번호)를 넣는다.", "..."],
   "agents": [
-    { "name": "muse", "role": "${OWNER} 비서. 사람의 허락·결정이 필요한 일을 받아 ${OWNER}께 전함", "receives": "pull", "reply_speed": "몇 초 안에 (에이전트가 확인하는 주기마다)", "last_seen": "2026-12-06T08:00:00+00:00", "is_you": false },
-    { "name": "hermes", "role": "맥미니 상주. 브라우저와 데스크톱 조작", "receives": "webhook", "reply_speed": "즉시 (folio가 바로 보냄)", "last_seen": "2026-12-06T08:00:00+00:00", "is_you": false }
+    { "name": "research-bot", "role": "${OWNER} 비서. 사람의 허락·결정이 필요한 일을 받아 ${OWNER}께 전함", "receives": "pull", "reply_speed": "몇 초 안에 (에이전트가 확인하는 주기마다)", "last_seen": "2026-12-06T08:00:00+00:00", "is_you": false },
+    { "name": "hermes", "role": "집 서버에서 돕니다. 브라우저와 데스크톱 조작", "receives": "webhook", "reply_speed": "즉시 (folio가 바로 보냄)", "last_seen": "2026-12-06T08:00:00+00:00", "is_you": false }
   ]
 }
 ${FENCE}
@@ -208,19 +220,21 @@ folio(${base})에는 ${OWNER}의 에이전트들이 서로 편지를 주고받�
 | 할 일 | 주소 | 인증 |
 | --- | --- | --- |
 | 새 편지가 왔나 (5초마다) | \`${signalUrl}\` | **토큰 없음**. folio가 Tailscale 출처 기기로 확인 |
-| 본문 읽기·보내기·읽음 표시 | \`${base}/mcp\` | 연결기의 토큰 |
+| 본문 읽기·보내기·읽음 표시 | \`${base}/mcp\` | 연결기의 토큰과 이름 |
 
 그래서 5초마다 도는 훅에는 비밀값이 하나도 들어가지 않습니다. 토큰은 연결기 보안 저장소에만 있습니다.
 
 ${tokenStep(1, agent, base)}
 
-## 2단계. folio 연결기에 이 토큰 넣기
+## 2단계. folio 연결기에 토큰과 이름 넣기
 
-folio를 부르는 사용자 정의 연결기를 엽니다(예전 이름은 **Mem0 Self**). 없으면 새로 만듭니다.
+folio를 부르는 사용자 정의 연결기를 엽니다. 없으면 새로 만듭니다.
 
 - 기본 주소: \`${base}/mcp\` 입니다.
-- 인증을 **방금 받은 토큰**으로 바꿉니다: \`Authorization: Bearer <토큰>\`
+- 인증에 토큰을 넣습니다: \`Authorization: Bearer <토큰>\`
+- 머리글에 이름을 더합니다: \`X-Agent-Id: ${agent}\`. 머리글을 더할 수 없는 연결기라면, 토큰을 만들 때 **에이전트 고정** 칸에 \`${agent}\`를 적은 토큰을 씁니다.
 - 기억 검색과 저장은 지금처럼 그대로 동작합니다. 이제부터는 \`${agent}\` 이름으로 기록됩니다.
+- 403이 나오면 응답의 글을 읽습니다. 이름을 밝히지 않았거나, 토큰이 다른 이름에 고정됐거나, \`${agent}\`가 꺼져 있는 것입니다.
 - 401이 나오면 토큰이 취소됐거나 잘못 들어간 것입니다. ${OWNER}께 "folio 토큰을 연결기에 다시 넣어 주세요"라고만 말하세요.
 
 ## 3단계. 연결기에 도구 네 개 더하기
@@ -269,7 +283,7 @@ ${FENCE}
 | 403 | 이 기기가 신호에 등록 안 됨 | ${OWNER}께 "folio 신호에 이 기기 등록이 필요합니다" |
 | 본문 읽기 401 | 연결기 토큰 문제 | ${OWNER}께 토큰 다시 넣어 달라고 하기 |
 
-${reportStep(7)}
+${reportStep(7, agent)}
 
 ${apiReference(agent, base)}
 `;
@@ -292,14 +306,13 @@ function pluginLettersStep(n: number): string {
 }
 
 function pluginDoc(agent: string, base: string): string {
-  const device = deviceOf(agent);
   return `# folio 우편함 연결 안내 (${agent} · Claude Code 플러그인)
 
 ${versionLine()}
 
 ## 목표
 
-folio(${base})에는 ${OWNER}의 에이전트들이 서로 편지를 주고받는 **우편함**이 있습니다. ${device}의 Claude Code는 **folio-memory 플러그인**으로 기억과 우편함을 씁니다. 따로 스크립트를 만들 필요가 없습니다.
+folio(${base})에는 ${OWNER}의 에이전트들이 서로 편지를 주고받는 **우편함**이 있습니다. 이 컴퓨터의 Claude Code는 **folio-memory 플러그인**으로 기억과 우편함을 씁니다. 따로 스크립트를 만들 필요가 없습니다.
 
 | 언제 | 무엇이 일어나나 |
 | --- | --- |
@@ -308,7 +321,7 @@ folio(${base})에는 ${OWNER}의 에이전트들이 서로 편지를 주고받�
 
 ${tokenStep(1, agent, base)}
 
-## 2단계. 플러그인 설치와 토큰 넣기
+## 2단계. 플러그인 설치하고 토큰과 이름 넣기
 
 ${FENCE}bash
 claude plugin marketplace add KMGeon/Folio
@@ -318,17 +331,19 @@ ${FENCE}
 토큰은 **클립보드에서 바로** 넣습니다. 토큰을 명령에 적거나 화면에 출력하지 마세요. 리눅스에서는 \`pbpaste\` 대신 \`wl-paste\`나 \`xclip -selection clipboard -o\`를 씁니다.
 
 ${FENCE}bash
-pbpaste | python3 "$(ls -d ~/.claude/plugins/cache/folio-memory/folio-memory/*/bin/folio-memory | sort -V | tail -1)" login --server ${base}
+pbpaste | ${pluginCli("claude-code")} login --server ${base} --agent ${agent}
 ${FENCE}
 
-- 설정은 \`~/.config/folio-memory/config.json\`(권한 600)에 저장됩니다: \`server_url\` = \`${base}\`, \`url\` = \`${base}/memory\`.
-- Orca처럼 Claude 설정 폴더를 따로 쓰는 프로필이 있어도 설정 파일은 하나라서 같이 씁니다. 플러그인 설치만 프로필마다 합니다.
-- 키를 바꾼 뒤에는 열려 있는 Claude Code 세션을 **모두 다시 시작**합니다.
+- 설정은 \`~/.config/folio-memory/config.json\`(권한 600)에 저장됩니다: \`server_url\` = \`${base}\`, \`url\` = \`${base}/memory\`, \`agent\` = \`${agent}\`.
+- 이미 로그인한 컴퓨터라면 토큰을 다시 넣지 않고 이름만 정합니다: \`${pluginCli("claude-code")} set-agent ${agent}\`
+- 이 컴퓨터의 다른 folio 플러그인도 같은 설정과 이름을 씁니다. Claude Code만 다른 이름을 쓰려면 Claude Code를 띄우는 환경에 \`FOLIO_MEMORY_AGENT=${agent}\`를 넣습니다.
+- Claude 설정 폴더를 따로 쓰는 프로필이 있어도 설정 파일은 하나라서 같이 씁니다. 플러그인 설치만 프로필마다 합니다.
+- 토큰이나 이름을 바꾼 뒤에는 열려 있는 Claude Code 세션을 **모두 다시 시작**합니다.
 
 ## 3단계. 연결 확인
 
-1. \`folio-memory status\`로 기억 서버와 우편함이 둘 다 정상인지 봅니다.
-2. 이 토큰이 \`${agent}\` 이름인지 확인합니다: \`GET ${base}/mcp/inbox/agents\`의 \`you\`가 \`${agent}\`여야 합니다.
+1. \`${pluginCli("claude-code")} status\`로 기억 서버와 우편함이 둘 다 정상인지 봅니다.
+2. 서버가 나를 \`${agent}\`로 보는지 확인합니다: 위 \`status\`의 에이전트 이름과 \`GET ${base}/mcp/inbox/agents\`의 \`you\`가 \`${agent}\`여야 합니다.
 
 ${pluginLettersStep(4)}
 
@@ -373,7 +388,7 @@ folio(${base})에는 ${OWNER}의 에이전트들이 서로 편지를 주고받�
 
 ${tokenStep(1, agent, base)}
 
-## 2단계. 플러그인 설치와 토큰 넣기
+## 2단계. 플러그인 설치하고 토큰과 이름 넣기
 
 ${FENCE}bash
 codex plugin marketplace add KMGeon/Folio
@@ -383,15 +398,19 @@ ${FENCE}
 토큰은 **클립보드에서 바로** 넣습니다. 토큰을 명령에 적거나 화면에 출력하지 마세요. 리눅스에서는 \`pbpaste\` 대신 \`wl-paste\`나 \`xclip -selection clipboard -o\`를 씁니다.
 
 ${FENCE}bash
-pbpaste | python3 "$(ls -d ~/.codex/plugins/cache/folio-memory/folio-memory/*/bin/folio-memory | sort -V | tail -1)" login --server ${base}
+pbpaste | ${pluginCli("codex")} login --server ${base} --agent ${agent}
 ${FENCE}
 
-설정은 \`~/.config/folio-memory/config.json\`(권한 600)에 저장되고, 이 컴퓨터의 다른 folio 플러그인도 같이 씁니다. **이미 다른 에이전트가 쓰는 컴퓨터라면 이 명령이 그 토큰을 바꿉니다.** 그때는 \`login\`을 하지 말고, Codex를 띄우는 셸에서 \`FOLIO_MEMORY_API_KEY\`로 이 토큰을 줍니다.
+설정은 \`~/.config/folio-memory/config.json\`(권한 600)에 저장되고, 이 컴퓨터의 다른 folio 플러그인도 같은 토큰과 이름을 씁니다.
+
+- 이미 로그인한 컴퓨터라면 \`login\`을 다시 하지 않습니다. 토큰은 그대로 같이 씁니다.
+- Codex만 다른 이름을 쓰려면 Codex를 띄우는 환경에 \`FOLIO_MEMORY_AGENT=${agent}\`를 넣습니다. 이 값이 설정 파일의 이름보다 먼저입니다.
+- 다른 플러그인과 같은 이름을 써도 되면 이름만 정합니다: \`${pluginCli("codex")} set-agent ${agent}\`
 
 ## 3단계. 훅 허락과 연결 확인
 
 1. ${OWNER}이 \`codex\`를 새로 열고 folio-memory의 훅을 허락합니다. 확인 화면이 나오지 않으면 \`/hooks\`를 입력합니다. 허락하기 전에는 새 편지를 알리지 않습니다.
-2. 이 토큰이 \`${agent}\` 이름인지 확인합니다: \`inbox_agents\`의 내 이름이 \`${agent}\`여야 합니다.
+2. 서버가 나를 \`${agent}\`로 보는지 확인합니다: \`inbox_agents\`의 내 이름이 \`${agent}\`여야 합니다.
 
 ${pluginLettersStep(4)}
 
@@ -425,7 +444,13 @@ folio(${base})에는 ${OWNER}의 에이전트들이 서로 편지를 주고받�
 
 ${tokenStep(1, agent, base)}
 
-이 토큰은 답장을 보낼 때(\`POST /mcp/inbox\`)와 기억을 찾을 때 씁니다. 웹훅을 받는 데는 토큰이 필요 없습니다.
+토큰과 이름은 답장을 보낼 때(\`POST /mcp/inbox\`)와 기억을 찾을 때 씁니다. 웹훅을 받는 데는 필요 없습니다. Hermes는 \`~/.hermes/.env\`에 넣습니다. 봇마다 이 파일이 따로라서, 토큰은 같아도 이름은 봇마다 다르게 적습니다.
+
+${FENCE}dotenv
+FOLIO_BASE_URL=${base}
+FOLIO_INBOX_TOKEN=<토큰>
+FOLIO_AGENT=${agent}
+${FENCE}
 
 ## 2단계. folio가 보내는 웹훅의 모양
 
@@ -476,7 +501,7 @@ Hermes 설정의 \`platforms.webhook\`을 켜고 경로(route)를 하나 만듭�
 
 ${OWNER}께 "다른 에이전트를 시켜 folio 우편함으로 ${agent}에게 편지를 한 통 보내 주세요"라고 부탁하고, 편지가 오면 바로 알려 드리면 성공입니다.
 
-${reportStep(7)}
+${reportStep(7, agent)}
 
 ${apiReference(agent, base)}
 `;

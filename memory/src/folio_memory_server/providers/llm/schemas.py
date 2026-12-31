@@ -16,6 +16,7 @@ PageType = Literal["work", "entity", "playbook", "reference"]
 class ExtractedNote(BaseModel):
     body: str = Field(description="한 가지 사실·결정·방법을 담은 독립된 노트 (한국어, 기술 용어는 원문)")
     line_uuids: list[str] = Field(description="근거가 된 줄 uuid, 첫 줄이 맨 앞")
+    said_by_user: bool = Field(default=False, description="사용자가 직접 말했거나, 받아들였거나, 고쳐 준 것인가. 짐작이면 false")
 
 
 class Extraction(BaseModel):
@@ -25,12 +26,22 @@ class Extraction(BaseModel):
 # ── 드림 결과 ──
 
 
+class LineEdit(BaseModel):
+    """있는 페이지에서 고칠 곳 하나. 반영은 pages/page_edits.py가 한다."""
+
+    op: Literal["add", "replace", "remove"]
+    old: str | None = Field(default=None, description="replace·remove: 바꾸거나 뺄 줄을 본문에서 글자 그대로 (한 줄 전체). add는 null")
+    new: str | None = Field(default=None, description="add·replace: 새 줄. remove는 null")
+    under: str | None = Field(default=None, description="add만: 이 줄을 넣을 소제목 줄을 그대로 (예: '## 결제'). 본문 끝에 넣으면 null")
+
+
 class PageWrite(BaseModel):
     type: PageType
     slug: str
     title: str
     summary: str = Field(description="200자 이하 한 줄 요약")
-    current: str = Field(description="페이지 Current 전체 본문 (고친 뒤 전체)")
+    current: str | None = Field(default=None, description="새 페이지를 만들 때만: 전체 본문. 있는 페이지를 고칠 때는 null")
+    edits: list[LineEdit] = Field(default_factory=list, description="있는 페이지를 고칠 때만: 고칠 곳. 새 페이지는 빈 배열")
     repo: str | None = None
     change: str = Field(description="무엇이 바뀌었나: 'A → B (언제, 근거)' 또는 '추가: ...'")
     episode_ids: list[int] = Field(description="이 변경의 근거 노트 id")
@@ -49,13 +60,43 @@ class CardProposal(BaseModel):
     payload_json: str = Field(description="카드 내용 JSON 문자열. 모양은 kind마다 정해져 있다 (지시문 참고)")
 
 
+PROFILE_LIMIT = 3000  # 나 프로필(공용 브리프) 본문 글자 수
+PROFILE_LINE_MAX = 300  # 드림이 쓰는 한 줄. 한 줄이 다른 줄을 다 밀어내지 못하게 한다
+ProfileSection = Literal["me", "preference", "correction"]
+
+
+class ProfileOp(BaseModel):
+    """나 프로필에 할 일 하나. 받을지는 pages/profile_lines.py가 노트의 출처와 세션으로 정한다."""
+
+    op: Literal["add", "revise", "support", "merge"]
+    section: ProfileSection | None = Field(default=None, description="add만: me(나) · preference(선호) · correction(교정받은 것)")
+    line_ids: list[int] = Field(default_factory=list, description="revise·support는 줄 id 하나, merge는 둘 이상. add는 빈 배열")
+    body: str | None = Field(default=None, description="add·revise·merge의 새 한 줄 (300자 이하). support는 null")
+    episode_ids: list[int] = Field(default_factory=list, description="그 말이 담긴 새 노트 id. merge는 빈 배열")
+
+
 class DreamOutput(BaseModel):
     writes: list[PageWrite]
     already_known: list[UsedRef] = Field(description="이미 페이지에 있는 사실이라 근거로만 연결할 노트")
+    need_body: list[UsedRef] = Field(default_factory=list, description="알맞은 페이지가 있는데 본문이 안 보여 정하지 못한 노트와 그 페이지")
     kept: list[int] = Field(description="일회성 기록이라 페이지에 넣지 않을 노트 id")
     held: list[int] = Field(description="확신이 없어 보류할 노트 id")
     cards: list[CardProposal]
+    profile_ops: list[ProfileOp] = Field(default_factory=list, description="나 프로필에서 고칠 줄. 없으면 빈 배열")
     summary: str
+
+
+class SeedItem(BaseModel):
+    to: Literal["profile", "rule", "drop"] = Field(description="profile(프로필 줄) · rule(지침 파일로 옮길 규칙) · drop(뺄 것)")
+    section: ProfileSection | None = Field(default=None, description="profile만: me(나) · preference(선호) · correction(교정받은 것)")
+    body: str = Field(description="profile이면 프로필에 넣을 한 줄 (300자 이하), 아니면 까닭")
+    source_ids: list[str] = Field(description="이 항목이 나온 원본 줄 번호 (예: S3, M12)")
+
+
+class ProfileSeed(BaseModel):
+    """사람이 쓴 공용 브리프를 나 프로필로 옮길 때 줄마다 갈 곳."""
+
+    items: list[SeedItem]
 
 
 def card_payload(card: CardProposal) -> dict:
@@ -105,7 +146,66 @@ class PageSplitPayload(BaseModel):
     hub_current: str | None = Field(None, max_length=MAX_CURRENT)
 
 
-BRIEF_MIN_EVIDENCE = 5  # 브리프는 서로 다른 노트 5개 이상에서 되풀이된 것만 (드림 카드)
+# ── 드림이 내는 합치기 · 나누기 카드의 모양. 본문은 적지 않는다: 옮기는 일은 pages/page_edits.py가 하고, 그 결과를 위의 모양으로 저장한다 ──
+
+
+class MergeProposal(BaseModel):
+    source: PageRef
+    target: PageRef
+
+
+class SplitPart(BaseModel):
+    type: PageType
+    slug: str = Field(pattern=r"^[a-z0-9][a-z0-9-]{0,79}$")
+    title: str = Field(max_length=200)
+    summary: str = Field("", max_length=200)
+    sections: list[str] = Field(default_factory=list)  # 옮길 소제목 줄 (그 아래 줄이 함께 간다)
+    lines: list[str] = Field(default_factory=list)  # 소제목 없이 옮길 줄 (본문의 줄 그대로)
+
+
+class SplitProposal(BaseModel):
+    page: PageRef
+    new_pages: list[SplitPart] = Field(min_length=1)
+
+
+# ── 돌아보기 결과 (pages/review.py). 본문은 받지 않는다: 고칠 줄과, 무엇을 어디로 옮길지만 ──
+
+
+class PageFix(BaseModel):
+    page: PageRef
+    edits: list[LineEdit] = Field(description="바꿀 줄(replace)과 뺄 줄(remove). 새 사실을 더하지 않는다")
+    change: str = Field(description="무엇을 왜 고쳤나")
+
+
+class MergeOp(BaseModel):
+    source: PageRef = Field(description="없어질 페이지")
+    target: PageRef = Field(description="남을 페이지")
+    reason: str
+
+
+class SplitOp(BaseModel):
+    page: PageRef
+    new_pages: list[SplitPart]
+    reason: str
+
+
+class RenameOp(BaseModel):
+    page: PageRef
+    new_type: PageType | None = None
+    new_slug: str | None = None
+    title: str | None = None
+    reason: str
+
+
+class ReviewOutput(BaseModel):
+    fixes: list[PageFix] = Field(description="어긋나거나 겹친 줄 고치기. 없으면 빈 배열")
+    merges: list[MergeOp] = Field(description="같은 주제의 두 페이지 합치기. 없으면 빈 배열")
+    splits: list[SplitOp] = Field(description="여러 주제가 섞여 긴 페이지 나누기. 없으면 빈 배열")
+    renames: list[RenameOp] = Field(description="내용과 맞지 않는 이름·종류 바꾸기. 없으면 빈 배열")
+    summary: str
+
+
+BRIEF_MIN_EVIDENCE = 5  # 에이전트 칸은 서로 다른 노트 5개 이상에서 되풀이된 것만 (드림 카드)
 
 
 class BriefEditPayload(BaseModel):

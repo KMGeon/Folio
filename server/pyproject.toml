@@ -1,10 +1,12 @@
 [project]
 name = "folio-server"
-version = "0.14.0"
+version = "0.15.0"
 description = "Folio 바깥 문: 로그인·토큰·우편함·작업, /memory/* 를 memory 서비스로 넘긴다"
 requires-python = ">=3.12"
 dependencies = [
     "fastapi",
+    "starlette>=0.40",
+    "pydantic>=2",
     "uvicorn[standard]",
     "httpx",
     "pydantic-settings",
@@ -42,7 +44,7 @@ testpaths = ["tests"]
 pythonpath = ["."]
 
 [tool.pyright]
-include = ["src", "scripts"]
+include = ["src"]
 pythonVersion = "3.12"
 venvPath = "."
 venv = ".venv"

@@ -1,4 +1,6 @@
-"""API 키 확인. 원문은 저장하지 않고 sha256만 둔다."""
+"""누가 불렀나. server는 서비스 키로 부른다.
+
+memory 키(memory_keys)와 관리자 키(MEMORY_ADMIN_KEY)는 memory를 따로 띄울 때와 시험에 쓴다. 키 원문은 저장하지 않고 sha256만 둔다."""
 
 from __future__ import annotations
 

@@ -4,6 +4,7 @@ import { BookOpen, Bot, Braces, Link2, Mail, Orbit, SquareTerminal } from "lucid
 import { useState, type ReactNode } from "react";
 
 import Link from "next/link";
+import { useSearchParams } from "next/navigation";
 import { Button } from "@/components/ui/button";
 import { CodeBlock } from "@/components/app/code-block";
 import { PageHeader } from "@/components/app/page-header";
@@ -41,8 +42,10 @@ export function StartView() {
 }
 
 function Install({ origin }: { origin: string }) {
-  const [way, setWay] = useState(INSTALL_WAYS[0]);
-  const [option, setOption] = useState(way.options[0]);
+  // `/start?tool=antigravity` (the inbox sends people here) opens that tab.
+  const tool = useSearchParams().get("tool");
+  const [way, setWay] = useState(() => INSTALL_WAYS.find((w) => w.options.some((o) => o.id === tool)) ?? INSTALL_WAYS[0]);
+  const [option, setOption] = useState(() => way.options.find((o) => o.id === tool) ?? way.options[0]);
 
   const pickWay = (next: InstallWay) => {
     if (next.id === way.id) return;
@@ -54,7 +57,7 @@ function Install({ origin }: { origin: string }) {
     <>
       <PageHeader
         title="folio 설치"
-        description="붙일 곳을 고르고 순서대로 복사해 넣으세요."
+        description="토큰 하나를 여러 프로그램이 같이 쓰고, 에이전트 이름은 프로그램마다 정합니다. 붙일 곳을 고르고 순서대로 따라 하세요."
         actions={
           <Button asChild variant="outline" size="sm">
             <Link href={`/docs/${option.guide}`}>

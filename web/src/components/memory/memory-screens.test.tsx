@@ -20,7 +20,7 @@ vi.mock("next/navigation", () => ({
   usePathname: () => "/memories",
   useSearchParams: () => mocks.search,
 }));
-vi.mock("@/lib/api/me", () => ({ useMe: () => ({ account_id: "a1", handle: "geon", role: mocks.role, email: null }) }));
+vi.mock("@/lib/api/me", () => ({ useMe: () => ({ account_id: "a1", handle: "owner", role: mocks.role, email: null }) }));
 vi.mock("@/components/app/notify", () => ({ notify: mocks.notify }));
 
 import { BriefView } from "./brief-view";
@@ -69,7 +69,7 @@ function episode(id: number, over: Partial<Episode> = {}): Episode {
     id,
     profile: "personal",
     kind: "note",
-    body: `메모 ${id}`,
+    body: `노트 ${id}`,
     repo: null,
     agent: "claude-code",
     source: null,
@@ -88,6 +88,9 @@ function stats(over: Partial<MemoryStats> = {}): MemoryStats {
     pending_cards: 0,
     last_dream_at: null,
     held_notes: 0,
+    last_review_at: null,
+    pages_to_review: 0,
+    closed_held_notes: 0,
     skipped_notes_7d: 0,
     failed_jobs: 0,
     stale_dream_runs: 0,
@@ -126,13 +129,13 @@ describe("EpisodesView", () => {
     show({ profile: "work", kind: "note", q: "배포" });
 
     const list = await screen.findByRole("region", { name: "기억 목록" });
-    expect(await within(list).findByText("메모 4")).toBeInTheDocument();
+    expect(await within(list).findByText("노트 4")).toBeInTheDocument();
     const first = calls("GET", "/memory/api/memory/episodes")[0].url.searchParams;
     expect(Object.fromEntries(first)).toEqual({ profile: "work", kind: "note", q: "배포", limit: "50" });
     expect(calls("GET", "/memory/api/memory/episodes")[0].init.credentials).toBe("include");
 
     await userEvent.click(within(list).getByRole("button", { name: "더 보기" }));
-    expect(await within(list).findByText("메모 1")).toBeInTheDocument();
+    expect(await within(list).findByText("노트 1")).toBeInTheDocument();
     expect(calls("GET", "/memory/api/memory/episodes")[1].url.searchParams.get("before_id")).toBe("3");
     expect(within(list).getByText("마지막 기억입니다")).toBeInTheDocument();
     expect(within(list).queryByRole("button", { name: "더 보기" })).not.toBeInTheDocument();
@@ -143,7 +146,7 @@ describe("EpisodesView", () => {
     const onChange = show({ profile: "work", id: 9 });
     expect(await screen.findByText("맞는 기억이 없습니다")).toBeInTheDocument();
 
-    await pickOption(screen.getByRole("combobox", { name: "종류" }), "사건");
+    await pickOption(screen.getByRole("combobox", { name: "종류" }), "직접 남긴 기억");
     expect(onChange).toHaveBeenLastCalledWith({ profile: "work", kind: "event", q: undefined, id: undefined });
 
     onChange.mockClear();
@@ -156,11 +159,11 @@ describe("EpisodesView", () => {
   test("picking one opens it beside the list, with whether it was redacted", async () => {
     serve({
       "GET /memory/api/memory/profiles": () => PROFILES,
-      "GET /memory/api/memory/episodes": () => ({ episodes: [episode(7, { body: "비밀 메모" })], next_before_id: null }),
+      "GET /memory/api/memory/episodes": () => ({ episodes: [episode(7, { body: "비밀 노트" })], next_before_id: null }),
       "GET /memory/api/memory/episodes/7": () => ({ ...episode(7, { body: "비밀 [가림]", repo: "folio" }), redacted: true }),
     });
     const onChange = show();
-    await userEvent.click(await screen.findByRole("button", { name: /비밀 메모/ }));
+    await userEvent.click(await screen.findByRole("button", { name: /비밀 노트/ }));
     expect(onChange).toHaveBeenLastCalledWith({ id: 7 });
 
     wrap(<EpisodesView params={{ id: 7 }} onChange={vi.fn()} />);
@@ -190,7 +193,7 @@ describe("RecallSearch", () => {
         timing_ms: { embed: 10, db: 5, total: 42.4 },
         results: [
           { id: "page:1", source_type: "page", source_id: 1, text: "main에 머지하면 배포", page: "topic/deploy", title: "배포", episode_kind: null, kept: null, profile: "personal", repo: null, agent: null, date: null, age_days: null, score: 0.91 },
-          { id: "episode:5", source_type: "episode", source_id: 5, text: "배포 키는 1Password", page: null, title: null, episode_kind: "note", kept: true, profile: "personal", repo: "folio", agent: "claude-code", date: null, age_days: null, score: 0.5 },
+          { id: "episode:5", source_type: "episode", source_id: 5, text: "배포 키는 금고 앱에 둔다", page: null, title: null, episode_kind: "note", kept: true, profile: "personal", repo: "folio", agent: "claude-code", date: null, age_days: null, score: 0.5 },
         ],
       }),
     });
@@ -237,13 +240,13 @@ describe("RecallSearch", () => {
     const found = await screen.findByRole("region", { name: "찾은 기억" });
     const rows = within(found).getAllByRole("listitem").filter((li) => li.parentElement?.tagName === "OL");
     expect(rows).toHaveLength(3);
-    const notes = within(within(rows[0]).getByRole("list", { name: "근거 메모" })).getAllByRole("listitem");
+    const notes = within(within(rows[0]).getByRole("list", { name: "근거 노트" })).getAllByRole("listitem");
     expect(notes.map((n) => n.textContent)).toEqual([
-      "근거 메모 · 2026-03-08결제 타임아웃은 3월 7일 장애 때문에 30초에서 47초로 바꿨다",
-      "근거 메모결제 재시도는 3번까지",
+      "근거 노트 · 2026-03-08결제 타임아웃은 3월 7일 장애 때문에 30초에서 47초로 바꿨다",
+      "근거 노트결제 재시도는 3번까지",
     ]);
-    expect(within(rows[1]).queryByRole("list", { name: "근거 메모" })).toBeNull();
-    expect(within(rows[2]).queryByRole("list", { name: "근거 메모" })).toBeNull();
+    expect(within(rows[1]).queryByRole("list", { name: "근거 노트" })).toBeNull();
+    expect(within(rows[2]).queryByRole("list", { name: "근거 노트" })).toBeNull();
   });
 
   test("a score made from the rank alone is not shown as a percentage", async () => {
@@ -316,10 +319,10 @@ describe("pages", () => {
       "GET /memory/api/memory/profiles": () => PROFILES,
       "GET /memory/api/memory/pages": () => ({ profile: "personal", pages: [] }),
       "GET /memory/api/memory/briefs": () => ({
-        limit: 6000,
+        limit: 7000,
         scopes: [
-          { scope: "shared", body: "한국어로 답한다", version: 1, approved_at: null, edited_by: "person" },
-          { scope: "macbook", body: "", version: 0, approved_at: null, edited_by: null },
+          { scope: "shared", body: "한국어로 답한다", version: 1, approved_at: null, edited_by: "person", limit: 3000 },
+          { scope: "laptop", body: "", version: 0, approved_at: null, edited_by: null },
         ],
       }),
       "GET /memory/api/memory/stats": () => stats({ episodes: 1234, by_profile: { personal: 1000, work: 234 }, by_kind: { note: 1000, legacy: 234 } }),
@@ -327,11 +330,11 @@ describe("pages", () => {
     });
     wrap(<PagesView />);
     // The pages answer names the profile; the notes tile and table follow it.
-    const notesTab = await screen.findByRole("tab", { name: /1층 · 메모\s*1,000/ });
+    const notesTab = await screen.findByRole("tab", { name: /1층 · 노트\s*1,000/ });
     expect(screen.getByRole("tab", { name: /3층 · 브리프\s*8/ })).toBeInTheDocument();
 
     await userEvent.click(notesTab);
-    const notes = await screen.findByRole("table", { name: "메모 목록" });
+    const notes = await screen.findByRole("table", { name: "노트 목록" });
     expect(within(notes).getByRole("link", { name: /배포는 Actions로 바꿈/ })).toHaveAttribute("href", "/memories?id=7");
     expect(new URLSearchParams(calls("GET", "/memory/api/memory/episodes").at(-1)!.url.search).get("profile")).toBe("personal");
 
@@ -339,6 +342,10 @@ describe("pages", () => {
     const brief = await screen.findByRole("table", { name: "브리프 목록" });
     expect(within(brief).getByText("한국어로 답한다")).toBeInTheDocument();
     expect(within(brief).getByText("비어 있습니다")).toBeInTheDocument();
+    expect(screen.getByRole("tab", { name: /3층 · 브리프/ })).toHaveTextContent("/ 3,000자");
+    expect(within(brief).getByText("8 / 3,000자")).toBeInTheDocument();
+    // An older memory server sends no limit per scope: the common one is used.
+    expect(within(brief).getByText("0 / 7,000자")).toBeInTheDocument();
   });
 
   test("one page shows its text, versions and evidence, and loads the full history on demand", async () => {
@@ -361,7 +368,7 @@ describe("pages", () => {
     expect(await screen.findByRole("heading", { level: 1, name: "배포" })).toBeInTheDocument();
     expect(calls("GET", "/memory/api/memory/pages/topic/deploy")[0].url.search).toBe("?profile=personal");
     expect(screen.getByText("main에 머지하면 Actions가 배포한다")).toBeInTheDocument();
-    expect(within(screen.getByRole("region", { name: "근거 메모" })).getByRole("link")).toHaveAttribute("href", "/memories?id=5");
+    expect(within(screen.getByRole("region", { name: "근거 노트" })).getByRole("link")).toHaveAttribute("href", "/memories?id=5");
 
     await userEvent.click(screen.getByRole("button", { name: "모든 버전" }));
     const all = await screen.findByRole("list", { name: "모든 버전" });
@@ -384,8 +391,8 @@ describe("BriefView", () => {
     limit: 6000,
     scopes: [
       { scope: "shared", body: shared, version: 1, approved_at: "2026-12-21T08:40:00Z", edited_by: "person" },
-      { scope: "macmini", body: "", version: 0, approved_at: null, edited_by: null },
-      { scope: "macbook", body: claude, version: claude ? 4 : 0, approved_at: claude ? "2026-12-21T09:10:00Z" : null, edited_by: claude ? "macbook" : null },
+      { scope: "home-server", body: "", version: 0, approved_at: null, edited_by: null },
+      { scope: "laptop", body: claude, version: claude ? 4 : 0, approved_at: claude ? "2026-12-21T09:10:00Z" : null, edited_by: claude ? "laptop" : null },
     ],
   });
 
@@ -397,24 +404,56 @@ describe("BriefView", () => {
     wrap(<BriefView />);
     const shared = await screen.findByRole("region", { name: "공용 · 모든 에이전트" });
     expect(within(shared).getByText("한국어로 답한다")).toBeInTheDocument();
-    const claude = screen.getByRole("region", { name: "macbook 전용" });
+    expect(within(shared).getByText(/드림이 대화를 보고/)).toBeInTheDocument();
+    const claude = screen.getByRole("region", { name: "laptop 전용" });
     expect(within(claude).getByText("context7로 문서를 찾는다")).toBeInTheDocument();
-    expect(within(screen.getByRole("region", { name: "macmini 전용" })).getByText("비어 있습니다")).toBeInTheDocument();
+    expect(within(screen.getByRole("region", { name: "home-server 전용" })).getByText("비어 있습니다")).toBeInTheDocument();
     // Each agent keeps its own scope like its CLAUDE.md; the screen says who wrote the latest version.
     expect(within(claude).getByText(/자기 CLAUDE.md처럼 직접 관리합니다/)).toBeInTheDocument();
-    expect(within(claude).getByText(/^마지막 수정: macbook 에이전트 · .* · 4판$/)).toBeInTheDocument();
+    expect(within(claude).getByText(/^마지막 수정: laptop 에이전트 · .* · 4판$/)).toBeInTheDocument();
     expect(within(shared).getByText(/^마지막 수정: 나 · /)).toBeInTheDocument();
 
     await userEvent.click(within(claude).getByRole("button", { name: "고치기" }));
-    const box = within(claude).getByRole("textbox", { name: "macbook 전용 내용" });
+    const box = within(claude).getByRole("textbox", { name: "laptop 전용 내용" });
     await userEvent.clear(box);
     await userEvent.type(box, "표로 보여 준다");
     expect(within(claude).getByText(`${"표로 보여 준다".length} / 6,000자`)).toBeInTheDocument();
     await userEvent.click(within(claude).getByRole("button", { name: "저장" }));
 
     await waitFor(() => expect(calls("PUT", "/memory/api/memory/brief")).toHaveLength(1));
-    expect(JSON.parse(String(calls("PUT", "/memory/api/memory/brief")[0].init.body))).toEqual({ scope: "macbook", body: "표로 보여 준다" });
-    expect(mocks.notify.success).toHaveBeenCalledWith("macbook 전용을 저장했습니다");
+    expect(JSON.parse(String(calls("PUT", "/memory/api/memory/brief")[0].init.body))).toEqual({ scope: "laptop", body: "표로 보여 준다", base_version: 4 });
+    expect(mocks.notify.success).toHaveBeenCalledWith("laptop 전용을 저장했습니다");
+  });
+
+  test("an edit does not overwrite what the dream wrote meanwhile", async () => {
+    let version = 1;
+    serve({
+      "GET /memory/api/memory/briefs": () => {
+        const answer = scopes(version === 1 ? "표를 좋아한다" : "드림이 더한 줄");
+        answer.scopes[0].version = version;
+        return answer;
+      },
+      "PUT /memory/api/memory/brief": () => {
+        version = 2;
+        return { status: "stale" };
+      },
+    });
+    wrap(<BriefView />);
+    const shared = await screen.findByRole("region", { name: "공용 · 모든 에이전트" });
+    await userEvent.click(within(shared).getByRole("button", { name: "고치기" }));
+    const box = within(shared).getByRole("textbox", { name: "공용 · 모든 에이전트 내용" });
+    await userEvent.type(box, "!");
+    await userEvent.click(within(shared).getByRole("button", { name: "저장" }));
+    expect(await within(shared).findByRole("alert")).toHaveTextContent("저장하지 않았습니다");
+    expect(box).toHaveValue("표를 좋아한다!");
+    // The screen now holds version 2, but this text still started from version 1.
+    await waitFor(() => expect(within(shared).getByText(/· 2판$/)).toBeInTheDocument());
+    await userEvent.click(within(shared).getByRole("button", { name: "저장" }));
+    await waitFor(() => expect(calls("PUT", "/memory/api/memory/brief")).toHaveLength(2));
+    expect(JSON.parse(String(calls("PUT", "/memory/api/memory/brief")[1].init.body)).base_version).toBe(1);
+    await waitFor(() => expect(within(shared).getByRole("button", { name: "취소" })).toBeEnabled());
+    await userEvent.click(within(shared).getByRole("button", { name: "취소" }));
+    expect(await within(shared).findByText("드림이 더한 줄")).toBeInTheDocument();
   });
 
   test("too long cannot be saved", async () => {
@@ -425,6 +464,33 @@ describe("BriefView", () => {
     await userEvent.type(within(shared).getByRole("textbox", { name: "공용 · 모든 에이전트 내용" }), "123456");
     expect(within(shared).getByText("6,001 / 6,000자")).toBeInTheDocument();
     expect(within(shared).getByRole("button", { name: "저장" })).toBeDisabled();
+  });
+
+  test("the profile has its own limit, and the server's reason is shown when the text does not fit", async () => {
+    const detail = "나 프로필은 3,000자까지라 120자 넘습니다";
+    const answer = scopes("x".repeat(2999), "표로");
+    serve({
+      "GET /memory/api/memory/briefs": () => ({
+        ...answer,
+        scopes: answer.scopes.map((s) => ({ ...s, limit: s.scope === "shared" ? 3000 : 6000 })),
+      }),
+      "PUT /memory/api/memory/brief": () => new Response(JSON.stringify({ detail }), { status: 422 }),
+    });
+    wrap(<BriefView />);
+    const shared = await screen.findByRole("region", { name: "공용 · 모든 에이전트" });
+    await userEvent.click(within(shared).getByRole("button", { name: "고치기" }));
+    const box = within(shared).getByRole("textbox", { name: "공용 · 모든 에이전트 내용" });
+    await userEvent.type(box, "12");
+    expect(within(shared).getByText("3,001 / 3,000자")).toBeInTheDocument();
+    expect(within(shared).getByRole("button", { name: "저장" })).toBeDisabled();
+    await userEvent.type(box, "{Backspace}");
+    await userEvent.click(within(shared).getByRole("button", { name: "저장" }));
+    expect(await within(shared).findByRole("alert")).toHaveTextContent(detail);
+    expect(box).toHaveValue(`${"x".repeat(2999)}1`);
+
+    const own = screen.getByRole("region", { name: "laptop 전용" });
+    await userEvent.click(within(own).getByRole("button", { name: "고치기" }));
+    expect(within(own).getByText("2 / 6,000자")).toBeInTheDocument();
   });
 
   test("a member reads but has no edit button", async () => {

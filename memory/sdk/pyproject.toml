@@ -1,6 +1,6 @@
 [project]
 name = "folio-memory"
-version = "0.11.0"
+version = "0.12.0"
 description = "folio-memory 파이썬 SDK + CLI + stdio MCP 다리. 표준 라이브러리만 쓴다 (플러그인에 그대로 넣기 위해)."
 requires-python = ">=3.10"
 dependencies = []
@@ -11,6 +11,10 @@ folio-memory = "folio_memory.cli:main"
 [build-system]
 requires = ["hatchling"]
 build-backend = "hatchling.build"
+
+[tool.uv]
+# server는 이 묶음을 복사해 설치한다. 코드가 바뀌면 판 번호가 같아도 다시 설치하게 한다
+cache-keys = [{ file = "pyproject.toml" }, { file = "src/**/*.py" }]
 
 [tool.hatch.build.targets.wheel]
 packages = ["src/folio_memory"]

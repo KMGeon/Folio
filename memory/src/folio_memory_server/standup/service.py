@@ -36,7 +36,7 @@ def _when():
 
 
 def _kept(account: str, profile: str | None) -> list[Any]:
-    """가리지 않은 모든 기억 (예전 기억을 가져온 것도)."""
+    """가리지 않은 모든 기억 (옮겨 온 기억도)."""
     return [Episode.account == account, Episode.redacted_at.is_(None)] + ([Episode.profile == profile] if profile else [])
 
 

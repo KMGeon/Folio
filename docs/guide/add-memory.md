@@ -17,7 +17,7 @@
 folio-memory remember "배포는 금요일에 하지 않는다" --repo shop
 ```
 
-`--repo`를 적으면 그 저장소에서 일할 때 먼저 나옵니다.
+`--repo`를 적으면 그 저장소에서 일할 때 먼저 나옵니다. 명령으로 넣은 것은 내가 직접 한 말로 남습니다. AI가 정리한 내용이면 `--inferred`를 붙이세요. [나 프로필](brief.md#나-프로필이-바뀌는-방식)이 둘을 다르게 다룹니다.
 
 ## 파이썬으로 넣기
 
@@ -44,6 +44,8 @@ curl -X POST https://folio.example.com/memory/api/memory/episodes \
 ```
 
 `idempotency_key`는 중복을 막는 이름입니다. 같은 키로 다시 보내면 `created`가 `false`로 옵니다.
+
+누가 남긴 기억인지 적으려면 머리글 `X-Agent-Id: <에이전트 이름>`을 더합니다. 꼭 필요하지는 않습니다.
 
 ## 지난 대화 올리기
 

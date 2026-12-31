@@ -23,7 +23,6 @@ class TokenRow:
     handle: str
     role: str
     memory_account: str
-    email: str | None = None
     scopes: tuple[str, ...] = DEFAULT_SCOPES
     agent: str | None = None
     profile: str | None = None
@@ -93,7 +92,6 @@ async def find_token(s: AsyncSession, token_hash: str) -> TokenRow | None:
         handle=a.handle,
         role=a.role,
         memory_account=a.memory_account,
-        email=a.email,
         scopes=normalize_scopes(t.scopes),
         agent=(t.agent or "").strip() or None,
         profile=t.profile,
@@ -157,7 +155,7 @@ async def touch_token(s: AsyncSession, token_id: str) -> None:
 
 
 async def agent_tokens(s: AsyncSession, account_id: str) -> list[TokenInfo]:
-    """Live tokens of the account that carry an agent name (the inbox address book)."""
+    """Live tokens of the account that are pinned to an agent name."""
     rows = await s.scalars(
         select(ApiToken).where(
             ApiToken.account_id == uuid.UUID(account_id),
@@ -166,6 +164,11 @@ async def agent_tokens(s: AsyncSession, account_id: str) -> list[TokenInfo]:
         )
     )
     return [_info(t) for t in rows]
+
+
+async def token_names(s: AsyncSession, account_id: str, ids: list[uuid.UUID]) -> dict[str, str]:
+    rows = await s.execute(select(ApiToken.id, ApiToken.name).where(ApiToken.account_id == uuid.UUID(account_id), ApiToken.id.in_(ids)))
+    return {str(i): name for i, name in rows}
 
 
 # ---------- browser sessions ----------

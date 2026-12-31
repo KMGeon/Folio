@@ -42,7 +42,7 @@ Folio 像捡橡果一样拾起对话中掉落的事实，收进树中的图书�
   <img src="docs/assets/agents.png" width="100%" alt="Claude Code、Codex、Antigravity 和 MCP 代理共用一座树中图书馆。一只松鼠搬进橡果，另一只送出简报">
 </p>
 
-Claude Code、Codex 和 Antigravity 通过插件接入，其他代理通过 MCP 接入。
+Claude Code、Codex、Antigravity 和 Hermes 通过插件接入，其他代理通过 MCP 接入。
 
 ## 种下它
 
@@ -62,7 +62,7 @@ claude plugin marketplace add KMGeon/Folio
 claude plugin install folio-memory@folio-memory
 ```
 
-**3. 创建令牌并登录。** 后续步骤见[快速开始](docs/guide/quickstart.md)。其他代理请看[接入代理](docs/guide/integrations.md)。
+**3. 创建令牌并登录。** 后续步骤见[快速开始](docs/guide/quickstart.md)。一个令牌就够了：再接入代理时，沿用同一个令牌，只换一个名字。方法见[接入代理](docs/guide/integrations.md)。
 
 > [!IMPORTANT]
 > 记忆保存在你自己的服务器上，但为了整理和搜索，**对话和记忆的文字会发送给你选择的 AI 服务商**。
@@ -76,9 +76,9 @@ claude plugin install folio-memory@folio-memory
 | | 在森林里 | 在 Folio 里 |
 |---|---|---|
 | **1. 收集** | 倾听对话 | 代理每次回复结束后，把新的对话发送到服务器 |
-| **2. 提取** | 捡起橡果 | 对话停下来后，把事实、决定和问题提取成一行一条的**笔记** |
+| **2. 提取** | 捡起橡果 | 每隔几轮对话，以及对话停下来后，把事实、决定和问题提取成一行一条的**笔记** |
 | **3. 整理** | 装订成书 | 阅读笔记并修订各主题的**页面**。我们把这一步称为**梦境** |
-| **4. 取出** | 递上一页 | 会话开始时提供一页摘要，即**简报**；每次提问时只提供几条相关记忆 |
+| **4. 取出** | 递上一页 | 会话开始时提供一页关于你和你的偏好的**简报**；每次提问时只提供几条相关记忆 |
 
 用于整理和搜索的 AI 可从 OpenAI、Anthropic、Gemini 和 Voyage 中选择。详情见[层级图](docs/assets/memory-layers.zh-CN.png)和[工作原理文档](docs/guide/how-it-works.md)。
 
@@ -88,9 +88,9 @@ claude plugin install folio-memory@folio-memory
   <img src="docs/assets/inbox.gif" width="100%" alt="松鼠带着信件在两个代理的信箱之间来回奔跑的动画">
 </p>
 
-不用再从一个窗口复制到另一个窗口，用[信箱](docs/guide/inbox.md)寄过去就好。收到回信后，休息中的会话会接着工作。
+不用再从一个窗口复制到另一个窗口，用[信箱](docs/guide/inbox.md)寄过去就好。代理的名字就是地址。收到回信后，休息中的会话会接着工作。
 
-> “给 hermes 写信，请它确认一下改过的部署设置”
+> “给 home-server 写信，请它确认一下改过的部署设置”
 
 ## 与 mem0 有什么不同
 

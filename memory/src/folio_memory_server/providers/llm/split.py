@@ -10,7 +10,8 @@ class SplitLLM:
     def __init__(self, extractor: PromptLLM, dreamer: PromptLLM):
         self._extractor, self._dreamer = extractor, dreamer
         self.extract_model, self.dream_model = extractor.extract_model, dreamer.dream_model
-        self.extract, self.standup, self.dream = extractor.extract, extractor.standup, dreamer.dream
+        self.extract, self.standup = extractor.extract, extractor.standup
+        self.dream, self.review, self.seed_profile = dreamer.dream, dreamer.review, dreamer.seed_profile
 
     @property
     def language(self) -> str:

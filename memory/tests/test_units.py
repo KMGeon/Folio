@@ -7,10 +7,10 @@ PAT = ("acme-*", "globex*")
 
 def test_profile_rules():
     assert profile.resolve("work", "personal", None, PAT) == "work"  # 잠금 우선
-    assert profile.resolve(None, "hermes-botsmith", None, PAT) == "hermes-botsmith"
+    assert profile.resolve(None, "research-bot", None, PAT) == "research-bot"
     assert profile.resolve(None, None, "acme-admin-back", PAT) == "work"
     assert profile.resolve(None, None, "github.com/x/globex-poc.git", PAT) == "work"
-    assert profile.resolve(None, None, "folio-ai", PAT) == "personal"
+    assert profile.resolve(None, None, "shop", PAT) == "personal"
     assert profile.resolve(None, None, None, PAT) == "personal"
     for bad in ("Work", "-x", "a" * 41, "한글", "a b"):
         try:
@@ -33,11 +33,11 @@ def test_chunking():
 
 def test_fake_embedder_is_deterministic_and_similar():
     e = FakeEmbedder()
-    (a, b, c), _ = e.embed(["oracle 서버 배포 방법", "oracle 서버 배포 절차", "고양이 사료 추천"], "document")
+    (a, b, c), _ = e.embed(["main 서버 배포 방법", "main 서버 배포 절차", "고양이 사료 추천"], "document")
 
     def dot(x, y):
         return sum(i * j for i, j in zip(x, y, strict=False))
 
     assert len(a) == 1024
     assert dot(a, b) > dot(a, c)
-    assert e.embed(["oracle 서버 배포 방법"], "query")[0][0] == a
+    assert e.embed(["main 서버 배포 방법"], "query")[0][0] == a

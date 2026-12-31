@@ -18,6 +18,7 @@ def mcp(monkeypatch, tmp_path):
     spec.loader.exec_module(module)
     monkeypatch.delenv("FOLIO_INBOX_TOKEN", raising=False)
     monkeypatch.delenv("FOLIO_BASE_URL", raising=False)
+    monkeypatch.delenv("FOLIO_AGENT", raising=False)
     monkeypatch.setattr(module, "ENV_FILE", tmp_path / ".env")
     return module
 
@@ -64,7 +65,7 @@ def test_sends_reply_with_token_from_env_file(mcp, monkeypatch):
         seen["url"] = req.full_url
         seen["auth"] = req.get_header("Authorization")
         seen["body"] = json.loads(req.data)
-        return _Resp(json.dumps({"id": 5, "from_agent": "hermes", "to_agent": "claude-code"}).encode())
+        return _Resp(json.dumps({"id": 5, "from_agent": "home-server", "to_agent": "claude-code"}).encode())
 
     monkeypatch.setattr(mcp.urllib.request, "urlopen", fake_urlopen)
     out = _call(mcp, {"to": "claude-code", "body": "받았습니다", "reply_to": 4})["result"]
@@ -74,6 +75,28 @@ def test_sends_reply_with_token_from_env_file(mcp, monkeypatch):
     assert seen["auth"] == "Bearer folio_abc"
     assert seen["body"] == {"to": "claude-code", "body": "받았습니다", "payload": {"reply_to": 4}}
     assert "folio_abc" not in json.dumps(out)
+
+
+@pytest.mark.parametrize("name", ["research-bot", None])
+def test_both_tools_say_which_agent_they_are(mcp, monkeypatch, name):
+    line = f"FOLIO_AGENT={name}\n" if name else ""
+    mcp.ENV_FILE.write_text(f"FOLIO_BASE_URL=https://folio.test\nFOLIO_INBOX_TOKEN=folio_abc\n{line}")
+    sent = []
+
+    def fake_urlopen(req, timeout):
+        sent.append((req.get_header("X-agent-id"), req.get_header("X-agent-tool")))
+        return _Resp(json.dumps({"you": name, "rules": [], "agents": [], "id": 1, "from_agent": name, "to_agent": "x"}).encode())
+
+    monkeypatch.setattr(mcp.urllib.request, "urlopen", fake_urlopen)
+    assert mcp.send({"to": "x", "body": "hi"})[0] and mcp.agents({})[0]
+    assert sent == [(name, "hermes")] * 2
+
+
+def test_agent_name_that_cannot_be_a_header_is_explained(mcp, monkeypatch):
+    mcp.ENV_FILE.write_text("FOLIO_BASE_URL=https://folio.test\nFOLIO_INBOX_TOKEN=folio_abc\nFOLIO_AGENT=조사봇\n")
+    monkeypatch.setattr(mcp.urllib.request, "urlopen", lambda *a, **k: pytest.fail("a request went out"))
+    ok, text = mcp.agents({})
+    assert not ok and "FOLIO_AGENT" in text
 
 
 def test_folio_error_is_reported_not_raised(mcp, monkeypatch):
@@ -96,12 +119,12 @@ def test_address_book_tool_returns_the_directory(mcp, monkeypatch):
 
     def fake_urlopen(req, timeout):
         seen["method"], seen["url"], seen["data"] = req.get_method(), req.full_url, req.data
-        return _Resp(json.dumps({"you": "hermes", "rules": [], "agents": [{"name": "me"}]}).encode())
+        return _Resp(json.dumps({"you": "home-server", "rules": [], "agents": [{"name": "me"}]}).encode())
 
     monkeypatch.setattr(mcp.urllib.request, "urlopen", fake_urlopen)
     out = mcp.handle({"jsonrpc": "2.0", "id": 9, "method": "tools/call", "params": {"name": "inbox_agents", "arguments": {}}})["result"]
     assert out["isError"] is False
-    assert json.loads(out["content"][0]["text"])["you"] == "hermes"
+    assert json.loads(out["content"][0]["text"])["you"] == "home-server"
     assert (seen["method"], seen["url"], seen["data"]) == ("GET", "https://folio.test/mcp/inbox/agents", None)
 
 
@@ -143,7 +166,7 @@ def test_schema_and_valid_limits(mcp, monkeypatch):
 
     def accept(method, path, data):
         assert data == {"to": "codex", "body": "가" * 16_000, "payload": {}}
-        return True, {"id": 1, "from_agent": "hermes", "to_agent": "codex"}
+        return True, {"id": 1, "from_agent": "home-server", "to_agent": "codex"}
 
     monkeypatch.setattr(mcp, "_request", accept)
     assert not _call(mcp, {"to": " codex ", "body": "가" * 16_000})["result"]["isError"]
@@ -152,7 +175,7 @@ def test_schema_and_valid_limits(mcp, monkeypatch):
 def test_stdio_stays_available_after_bad_input_and_unexpected_responses(mcp, monkeypatch):
     monkeypatch.setenv("FOLIO_BASE_URL", "https://folio.example.com")
     monkeypatch.setenv("FOLIO_INBOX_TOKEN", "example-token")
-    replies = iter([b"<html>", b"{}", b'{"you":"hermes","agents":[],"rules":[]}'])
+    replies = iter([b"<html>", b"{}", b'{"you":"home-server","agents":[],"rules":[]}'])
     monkeypatch.setattr(mcp.urllib.request, "urlopen", lambda *a, **kw: _Resp(next(replies)))
     send = {"name": "inbox_send", "arguments": {"to": "codex", "body": "한글"}}
     params = [["invalid"], {"name": []}, {"name": "inbox_agents", "arguments": ["extra"]}, send, send, {"name": "inbox_agents"}]

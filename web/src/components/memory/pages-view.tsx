@@ -14,9 +14,9 @@ import { Pager } from "@/components/app/pager";
 import { PageHeader } from "@/components/app/page-header";
 import { EmptyState, ErrorState, LoadingState } from "@/components/app/states";
 import {
-  BRIEF_LIMIT,
   episodeKindFrom,
   useBriefs,
+  briefLimit,
   briefTitle,
   useEpisodes,
   useMemoryStats,
@@ -43,7 +43,7 @@ function changedWithin(pages: PageSummary[], ms: number): number {
 
 /**
  * The three layers of memory on one admin screen. Tiles on top count each layer and pick
- * which one the table below shows: 1층 메모 (raw notes), 2층 페이지 (topic pages the
+ * which one the table below shows: 1층 노트 (raw notes), 2층 페이지 (topic pages the
  * dream keeps) and 3층 브리프 (shared + per-agent briefs every session starts with).
  */
 export function PagesView() {
@@ -69,21 +69,22 @@ function Floors() {
   const singleProfile = Object.keys(byProfile).length <= 1;
   const noteCount = stats.data ? (shownProfile && !singleProfile ? (byProfile[shownProfile] ?? 0) : stats.data.episodes) : null;
   const briefScopes = brief.data?.scopes ?? [];
-  const briefChars = brief.data ? (briefScopes.find((s) => s.scope === "shared")?.body ?? "").length : null;
+  const sharedBrief = briefScopes.find((s) => s.scope === "shared");
+  const briefChars = brief.data ? (sharedBrief?.body ?? "").length : null;
   const agentBriefs = briefScopes.filter((s) => s.scope !== "shared" && s.body.trim()).length;
 
   return (
     <>
       <PageHeader
         title="페이지"
-        description="메모(1층)를 드림이 페이지(2층)로 정리하고, 그중 꼭 필요한 것만 브리프(3층)에 올립니다."
+        description="노트(1층)를 드림이 페이지(2층)로 정리하고, 나와 내 선호는 브리프(3층)에 올립니다."
       />
 
       <div role="tablist" aria-label="기억 층" className="mb-3 grid gap-3 sm:grid-cols-3">
         <FloorTile
           active={floor === "notes"}
           onClick={() => setFloor("notes")}
-          level="1층 · 메모"
+          level="1층 · 노트"
           value={noteCount == null ? "…" : formatNumber(noteCount)}
           unit="장"
           note={
@@ -107,12 +108,12 @@ function Floors() {
           onClick={() => setFloor("brief")}
           level="3층 · 브리프"
           value={briefChars == null ? "…" : formatNumber(briefChars)}
-          unit={`/ ${formatNumber(BRIEF_LIMIT)}자`}
-          note={`공용 + 에이전트 ${formatNumber(agentBriefs)}칸, CLAUDE.md처럼 읽음`}
+          unit={`/ ${formatNumber(briefLimit(brief.data, sharedBrief))}자`}
+          note={`공용 + 에이전트 ${formatNumber(agentBriefs)}칸, 세션마다 읽음`}
         />
       </div>
 
-      <div role="tabpanel" aria-label={floor === "notes" ? "1층 메모" : floor === "pages" ? "2층 페이지" : "3층 브리프"}>
+      <div role="tabpanel" aria-label={floor === "notes" ? "1층 노트" : floor === "pages" ? "2층 페이지" : "3층 브리프"}>
         {floor === "pages" ? (
           <PagesTable key={profile} pages={pages} all={all} />
         ) : floor === "notes" ? (
@@ -314,7 +315,7 @@ function PagesTable({ pages, all }: { pages: ReturnType<typeof usePages>; all: P
       ) : pages.isError ? (
         <ErrorState error={pages.error} onRetry={() => void pages.refetch()} />
       ) : all.length === 0 ? (
-        <EmptyState title="아직 페이지가 없습니다" description="메모가 쌓이면 드림이 몇 분 뒤 페이지를 만듭니다." />
+        <EmptyState title="아직 페이지가 없습니다" description="노트가 쌓이면 드림이 몇 분 뒤 페이지를 만듭니다." />
       ) : rows.length === 0 ? (
         <EmptyState title="맞는 페이지가 없습니다" description="검색어나 거르기를 바꿔 보세요." />
       ) : (
@@ -329,7 +330,7 @@ function PagesTable({ pages, all }: { pages: ReturnType<typeof usePages>; all: P
   );
 }
 
-// ---------- 1층 메모 ----------
+// ---------- 1층 노트 ----------
 
 type NoteRow = { id: number; body: string; kind: string; repo: string | null; agent: string | null; created_at: string };
 
@@ -374,7 +375,7 @@ function NotesTable({
     {
       key: "kind",
       header: <ColumnLabel icon={Layers} label="종류" />,
-      width: 96,
+      width: 128,
       renderCell: (row) => <span className="text-fg-muted">{episodeKindLabel(row.kind)}</span>,
     },
     {
@@ -409,11 +410,11 @@ function NotesTable({
         >
           <TextField
             type="search"
-            label="메모 내용에서 찾기"
+            label="노트 내용에서 찾기"
             hideLabel
             icon={Search}
             value={draft}
-            placeholder="메모 내용으로 찾기 (Enter)"
+            placeholder="노트 내용으로 찾기 (Enter)"
             onChange={setDraft}
           />
         </form>
@@ -438,11 +439,11 @@ function NotesTable({
       ) : episodes.isError ? (
         <ErrorState error={episodes.error} onRetry={() => void episodes.refetch()} />
       ) : rows.length === 0 ? (
-        <EmptyState title={q || kind ? "맞는 메모가 없습니다" : "아직 메모가 없습니다"} description="대화가 끝나면 메모가 여기에 쌓입니다." />
+        <EmptyState title={q || kind ? "맞는 노트가 없습니다" : "아직 노트가 없습니다"} description="대화가 끝나면 노트가 여기에 쌓입니다." />
       ) : (
         <>
           <DataTable
-            label="메모 목록"
+            label="노트 목록"
             rows={rows}
             columns={columns}
             rowKey={(row) => row.id}
@@ -474,16 +475,20 @@ function NotesTable({
 
 // ---------- 3층 브리프 ----------
 
-type BriefRow = { id: string; title: string; body: string; chars: number };
+type BriefRow = { id: string; title: string; body: string; chars: number; limit: number };
 
 function BriefTable({ brief }: { brief: ReturnType<typeof useBriefs> }) {
   const router = useRouter();
   if (brief.isPending) return <LoadingState />;
   if (brief.isError) return <ErrorState error={brief.error} onRetry={() => void brief.refetch()} />;
 
-  const limit = brief.data.limit || BRIEF_LIMIT;
-  const rows: BriefRow[] = brief.data.scopes.map((s) => ({ id: s.scope, title: briefTitle(s.scope), body: s.body.trim(), chars: s.body.length }));
-  const overLimit = rows.some((r) => r.chars > limit);
+  const rows: BriefRow[] = brief.data.scopes.map((s) => ({
+    id: s.scope,
+    title: briefTitle(s.scope),
+    body: s.body.trim(),
+    chars: s.body.length,
+    limit: briefLimit(brief.data, s),
+  }));
   const columns: TableColumn<BriefRow>[] = [
     {
       key: "title",
@@ -505,16 +510,20 @@ function BriefTable({ brief }: { brief: ReturnType<typeof useBriefs> }) {
     {
       key: "chars",
       header: <ColumnLabel icon={Hash} label="글자 수" />,
-      width: 104,
-      renderCell: (row) => <span className="text-fg-muted tabular-nums">{formatNumber(row.chars)}자</span>,
+      width: 136,
+      renderCell: (row) => (
+        <span className={cn("tabular-nums", row.chars > row.limit ? "text-danger" : "text-fg-muted")}>
+          {formatNumber(row.chars)} / {formatNumber(row.limit)}자
+        </span>
+      ),
     },
   ];
 
   return (
     <>
       <DataTable label="브리프 목록" rows={rows} columns={columns} rowKey={(row) => row.id} onRowClick={() => router.push("/brief")} />
-      <p className={cn("mt-3 text-[13px] tabular-nums", overLimit ? "text-danger" : "text-fg-muted")}>
-        에이전트는 공용 + 자기 칸을 받습니다. 칸마다 {formatNumber(limit)}자 ·{" "}
+      <p className="mt-3 text-[13px] text-fg-muted">
+        에이전트는 공용 + 자기 칸을 받습니다 ·{" "}
         <Link href="/brief" className="hover:text-fg hover:underline">
           브리프 화면에서 고치기 →
         </Link>

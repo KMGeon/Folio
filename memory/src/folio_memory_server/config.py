@@ -21,7 +21,7 @@ class Settings(BaseSettings):
 
     database_url: str
     default_account: str  # 관리자 키·CLI가 쓰는 계정. 값은 환경 변수로
-    admin_key: str | None = None
+    admin_key: str | None = None  # memory를 따로 띄울 때와 시험에 쓰는 키. server는 service_key로 부른다
     service_key: str | None = None  # server → memory 서비스 키 (X-Folio-Service-Key)
     voyage_api_key: str | None = Field(None, validation_alias=AliasChoices("VOYAGE_API_KEY", "voyage_api_key"))
     anthropic_api_key: str | None = Field(None, validation_alias=AliasChoices("ANTHROPIC_API_KEY", "anthropic_api_key"))
@@ -34,7 +34,7 @@ class Settings(BaseSettings):
     timezone: str = "Asia/Seoul"  # 스탠드업·활동 시간표의 하루 경계. server의 FOLIO_TIMEZONE과 같게
     language: str = "한국어"  # 노트·페이지·스탠드업을 쓰는 말 (예: English)
 
-    db_schema: str | None = "memory"  # "public"이면 예전 배치 (스키마 없이)
+    db_schema: str | None = "memory"  # "public"이면 스키마를 따로 만들지 않고 public에 둔다
 
     embed_model: str = "voyage-4-lite"
     rerank_model: str = "rerank-3-lite"
@@ -58,7 +58,9 @@ class Settings(BaseSettings):
     dream_delay_seconds: int = 300  # "기억해"로 남긴 기억 → 드림
     # 대화에서 뽑은 노트 → 드림. 노트는 대화 중에도 자주 나오므로 모아서 한 번에 정리한다 (dream_delay_seconds보다 짧게는 못 한다)
     dream_notes_delay_seconds: int = 1800
-    dream_auto_apply: bool = True  # 드림이 낸 카드를 승인 없이 바로 반영 (끄면 웹에서 손으로 승인)
+    # 페이지 돌아보기를 하루에 몇 번까지 하나 (칸마다. 한 번에 AI를 한 번 부르고 가까운 페이지 다섯 장쯤을 본다). 0이면 하지 않는다
+    review_daily_runs: int = Field(20, ge=0)
+    dream_auto_apply: bool = True  # 드림이 낸 카드를 바로 반영하고 나 프로필도 고친다 (끄면 카드는 웹에서 손으로 승인, 프로필은 그대로)
     job_lease_seconds: int = Field(900, gt=0)  # 작업자가 죽으면 이만큼 뒤 다른 작업자가 다시 가져간다
     worker_idle_seconds: float = Field(2.0, gt=0)  # 할 일이 없을 때 쉬는 시간
     worker_schedule_seconds: float = Field(60.0, gt=0)  # 추출·드림 예약 주기
@@ -113,7 +115,7 @@ class Settings(BaseSettings):
 
 
 def schema_name(value: str | None) -> str | None:
-    """DB 스키마 이름 확인. "public"(또는 None)이면 None = 스키마 없이 예전 배치."""
+    """DB 스키마 이름 확인. "public"(또는 None)이면 None = 스키마를 따로 만들지 않는다."""
     if value is None or value == "public":
         return None
     if not SCHEMA_RE.match(value):

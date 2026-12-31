@@ -2,7 +2,7 @@
 
 import { keepPreviousData, useInfiniteQuery, useQuery } from "@tanstack/react-query";
 
-import { apiFetch, buildQuery, json, pathSegment } from "./client";
+import { ApiError, apiFetch, buildQuery, json, pathSegment } from "./client";
 import type { components, paths } from "./memory-schema.gen";
 
 /**
@@ -23,7 +23,7 @@ type MemorySchemas = components["schemas"];
 type QueryOf<P extends keyof paths> = paths[P] extends { get: { parameters: { query?: infer Q } } } ? NonNullable<Q> : never;
 
 type EpisodesQuery = QueryOf<"/api/memory/episodes">;
-/** `note` written by a person or agent, `event` from a session, `legacy` imported from mem0. */
+/** `event` left on purpose by a person or agent, `note` drawn from a conversation, `legacy` brought in from another memory server. */
 export type EpisodeKind = NonNullable<EpisodesQuery["kind"]>;
 /** In filter order. The `Record` in the labels keeps it complete. */
 export const EPISODE_KINDS = ["note", "event", "legacy"] as const satisfies readonly EpisodeKind[];
@@ -63,8 +63,14 @@ export interface MemoryStats {
   by_kind: Record<string, number>;
   pending_cards: number;
   last_dream_at: string | null;
+  /** When the last review of existing pages started. */
+  last_review_at: string | null;
+  /** Pages changed or never looked at, waiting for a review. */
+  pages_to_review: number;
   /** Notes the dream put on hold. */
   held_notes: number;
+  /** Held notes the dream no longer rereads (held three times). */
+  closed_held_notes: number;
   /** Notes that extraction made in the last 7 days but did not keep. */
   skipped_notes_7d: number;
   /** Background jobs that ended as failed. */
@@ -189,8 +195,8 @@ export type PageFilter = { [K in "profile" | "type" | "status"]?: NonNullable<Qu
 
 /**
  * One brief: `shared` goes to every agent, any other scope only to the agent of that name. An agent's
- * session starts with `shared` + its own scope, loaded like the user's CLAUDE.md. The user edits
- * `shared`; each agent edits its own scope (and the dream applies its proposals there without approval).
+ * session starts with `shared` + its own scope. The dream keeps `shared` (the user may edit it too); each
+ * agent edits its own scope (and the dream applies its proposals there without approval).
  */
 export interface BriefScope {
   scope: string;
@@ -199,16 +205,20 @@ export interface BriefScope {
   approved_at: string | null;
   /** Who wrote the latest version: "person", "dream", or the agent's name. null before the first. */
   edited_by: string | null;
+  /** Characters this scope holds: fewer for the profile than for an agent's scope. An older memory server sends none. */
+  limit?: number;
 }
 export interface Briefs {
+  /** The most any scope holds. */
   limit: number;
   scopes: BriefScope[];
 }
 export const SHARED_SCOPE = "shared";
 /** How a brief scope is named on screen. */
 export const briefTitle = (scope: string) => (scope === SHARED_SCOPE ? "공용 · 모든 에이전트" : `${scope} 전용`);
-/** Characters per scope (the memory server checks it too). */
-export const BRIEF_LIMIT = 6000;
+/** Characters one scope holds (the memory server checks it too): its own limit, or the common one from an older server. */
+export const briefLimit = (briefs?: Pick<Briefs, "limit">, scope?: Pick<BriefScope, "limit">) =>
+  scope?.limit || briefs?.limit || 6000;
 
 export type CardKind = "brief_edit" | "page_split" | "page_merge";
 export type CardStatus = "pending" | "applied" | "rejected" | "stale" | "invalid";
@@ -421,9 +431,14 @@ export function recall(body: RecallBody, signal?: AbortSignal) {
   return apiFetch<RecallResponse>(`${BASE}/recall`, { ...json("POST", body), signal });
 }
 
-export function saveBrief(scope: string, body: string) {
-  const request: MemorySchemas["BriefIn"] = { scope, body };
-  return apiFetch<{ status: string; brief_version?: number }>(`${BASE}/brief`, json("PUT", request));
+/** `version` is the one the edit started from: the dream may have written a newer one meanwhile, and that one stays. */
+export async function saveBrief(scope: string, body: string, version: number) {
+  const request: MemorySchemas["BriefIn"] = { scope, body, base_version: version };
+  const saved = await apiFetch<{ status: string; brief_version?: number }>(`${BASE}/brief`, json("PUT", request));
+  if (saved.status === "stale") {
+    throw new ApiError(409, "고치는 사이에 이 칸이 바뀌어 저장하지 않았습니다. 쓴 글을 복사해 두고, 취소한 뒤 새 내용에 다시 고쳐 주세요.");
+  }
+  return saved;
 }
 
 export function setPagePinned(id: number, pinned: boolean) {

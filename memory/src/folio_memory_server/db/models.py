@@ -1,7 +1,7 @@
 """DB 표의 타입 있는 정의 (SQLAlchemy 2.0). 쿼리는 이 클래스로 쓴다: select(Episode).where(Episode.profile == p).
 
 - 열 이름·타입을 틀리면 pyright가 실행 전에 잡는다.
-- 트리거·도메인·검사 규칙(덧붙이기만, R1 등)은 마이그레이션 SQL이 맡는다. 여기는 모양만.
+- 트리거·도메인·검사 규칙(덧붙이기만, 본인 페이지는 공용으로 올리지 않기 등)은 마이그레이션 SQL이 맡는다. 여기는 모양만.
 - 표를 바꾸면 alembic 마이그레이션을 만들고, tests/test_models.py가 모델과 DB가 같은지 확인한다.
 """
 
@@ -90,6 +90,7 @@ class RawLine(Base):
     profile: Mapped[str] = mapped_column(PROFILE)
     key_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("memory_keys.id", ondelete="SET NULL"))
     agent: Mapped[str | None]
+    tool: Mapped[str | None]  # 그 에이전트가 돈 프로그램 (claude-code·codex·mcp …). 비면 모름 (0014)
     repo: Mapped[str | None]
     session_id: Mapped[str]
     line_uuid: Mapped[str]
@@ -106,6 +107,7 @@ class Episode(Base):
     __table_args__ = (
         UniqueConstraint("account", "idempotency_key"),
         CheckConstraint("kind in ('note','event','legacy')"),
+        CheckConstraint("origin in ('user','inferred','automation')"),
         Index("memory_episodes_scope", "account", "profile", "id"),
         Index("memory_episodes_session", "account", "session_id"),
         Index("memory_episodes_account_id", "account", "id"),
@@ -117,8 +119,10 @@ class Episode(Base):
     profile: Mapped[str] = mapped_column(PROFILE)
     key_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("memory_keys.id", ondelete="SET NULL"))
     agent: Mapped[str | None]
+    tool: Mapped[str | None]  # 원문 줄의 tool과 같다 (0014)
     repo: Mapped[str | None]
     kind: Mapped[str]
+    origin: Mapped[str | None]  # 누구 말에서 나왔나: user(직접 말함)·inferred(짐작)·automation(자동 지시). 비면 모름 (0012)
     body: Mapped[str]
     session_id: Mapped[str | None]
     source_line_uuids: Mapped[list[str]] = mapped_column(ARRAY(Text), server_default=text("'{}'"))
@@ -137,6 +141,9 @@ class Run(Base):
     account: Mapped[str]
     profile: Mapped[str] = mapped_column(PROFILE)
     status: Mapped[str] = mapped_column(server_default=text("'running'"))
+    kind: Mapped[str] = mapped_column(
+        server_default=text("'dream'")
+    )  # dream(노트 → 페이지) · review(페이지 돌아보기). 같은 칸에서 함께 돌지 않는다
     started_at: Mapped[datetime] = _now()
     finished_at: Mapped[datetime | None]
     notes_read: Mapped[int] = mapped_column(server_default=text("0"))
@@ -180,7 +187,8 @@ class Page(Base):
     status: Mapped[str] = mapped_column(server_default=text("'active'"))
     merged_into: Mapped[int | None] = mapped_column(BigInteger, ForeignKey("memory_pages.id"))
     version: Mapped[int] = mapped_column(server_default=text("1"))
-    pinned: Mapped[bool] = mapped_column(server_default=text("false"))  # 고정: 드림·카드가 건드리지 않는다 (mem0 immutable)
+    pinned: Mapped[bool] = mapped_column(server_default=text("false"))  # 고정: 드림·카드가 건드리지 않는다
+    reviewed_at: Mapped[datetime | None]  # 마지막으로 돌아본 때 (pages/review.py). 비었거나 updated_at보다 앞이면 돌아볼 페이지다
     created_at: Mapped[datetime] = _now()
     updated_at: Mapped[datetime] = _now()
 
@@ -214,6 +222,9 @@ class EpisodeMark(Base):
     page_version: Mapped[int | None]
     run_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("memory_runs.id", ondelete="SET NULL"))
     marked_at: Mapped[datetime] = _now()
+    tries: Mapped[int] = mapped_column(server_default=text("1"))  # 보류한 횟수 (pages/dream.py의 HELD_LIMIT까지)
+    reason: Mapped[str | None]  # 보류한 까닭 (pages/dream.py의 WHY_HELD), 일회성으로 둔 까닭 (pinned)
+    about_page_id: Mapped[int | None] = mapped_column(BigInteger, ForeignKey("memory_pages.id", ondelete="SET NULL"))  # 그 까닭이 된 페이지
 
 
 class SessionExtract(Base):
@@ -235,6 +246,32 @@ class Brief(Base):
     version: Mapped[int]
     card_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("memory_cards.id", ondelete="SET NULL"))
     approved_at: Mapped[datetime] = _now()
+
+
+class ProfileLine(Base):
+    """나 프로필(공용 브리프)의 줄 하나. 본문은 active 줄로 만들고, 나머지는 이력이다 (pages/profile_lines.py)."""
+
+    __tablename__ = "memory_profile_lines"
+    __table_args__ = (Index("memory_profile_lines_account", "account", "id"),)
+    id: Mapped[int] = mapped_column(BigInteger, primary_key=True)
+    account: Mapped[str]
+    section: Mapped[str]  # me · preference · correction
+    body: Mapped[str]
+    origin: Mapped[str]  # user(직접 말함) · inferred(짐작)
+    status: Mapped[str]  # candidate(후보) · active(올라감) · demoted(내려감) · replaced(바뀜) · removed(사람이 지움)
+    # 이 줄을 대신한 줄. 이 줄이 아직 active면 대신하려고 기다리는 후보다
+    replaced_by: Mapped[int | None] = mapped_column(BigInteger, ForeignKey("memory_profile_lines.id", ondelete="SET NULL"))
+    created_at: Mapped[datetime] = _now()
+    evidence_at: Mapped[datetime] = _now()  # 마지막 근거 때. 사람이 고치거나 지웠으면 그때
+
+
+class ProfileEvidence(Base):
+    """프로필 줄의 근거 노트."""
+
+    __tablename__ = "memory_profile_evidence"
+    __table_args__ = (Index("memory_profile_evidence_episode", "episode_id"),)
+    line_id: Mapped[int] = mapped_column(BigInteger, ForeignKey("memory_profile_lines.id", ondelete="CASCADE"), primary_key=True)
+    episode_id: Mapped[int] = mapped_column(BigInteger, ForeignKey("memory_episodes.id", ondelete="CASCADE"), primary_key=True)
 
 
 class BriefAgent(Base):

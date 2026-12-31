@@ -2,7 +2,7 @@
 
 import type { EpisodeKind } from "@/lib/api/memory";
 
-const KIND: Record<EpisodeKind, string> = { note: "메모", event: "사건", legacy: "옛 기억" };
+const KIND: Record<EpisodeKind, string> = { note: "뽑은 기억", event: "직접 남긴 기억", legacy: "옮긴 기억" };
 const CARD_KIND: Record<string, string> = {
   brief_edit: "브리프 고치기",
   page_split: "페이지 나누기",
@@ -17,7 +17,7 @@ const CARD_STATUS: Record<string, string> = {
   stale: "지난 제안",
   invalid: "반영 못 함",
 };
-const SOURCE: Record<string, string> = { page: "페이지", episode: "메모" };
+const SOURCE: Record<string, string> = { page: "페이지", episode: "노트" };
 
 const pick = (table: Record<string, string>, code: string | null | undefined) =>
   code ? (Object.hasOwn(table, code) ? table[code] : code) : "-";

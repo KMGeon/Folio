@@ -1,6 +1,6 @@
 {
   "name": "folio-memory",
-  "version": "0.11.0",
+  "version": "0.12.0",
   "description": "내 Folio 서버에서 프로젝트의 지난 결정과 작업 방법을 찾고, 새 기억을 남기고, 다른 에이전트와 편지를 주고받습니다.",
   "author": {
     "name": "KMGeon"
@@ -23,7 +23,7 @@
   "interface": {
     "displayName": "Folio Memory",
     "shortDescription": "지난 결정을 찾아 일을 이어 가고 에이전트끼리 편지를 주고받습니다",
-    "longDescription": "직접 운영하는 Folio 서버에 연결합니다. 지난 결정을 출처와 함께 찾고, 바뀐 사실을 기록하고, 우편함에서 동료 에이전트의 편지를 확인할 수 있습니다. Python 3.10 이상과 Folio 토큰이 필요합니다. 훅을 허락하면 세션을 시작할 때 공용 지침과 내 지침을 읽고, 질문에 맞는 기억을 찾아 넣고, 새 대화 내용을 서버에 올립니다.",
+    "longDescription": "직접 운영하는 Folio 서버에 연결합니다. 지난 결정을 출처와 함께 찾고, 바뀐 사실을 기록하고, 우편함에서 동료 에이전트의 편지를 확인할 수 있습니다. Python 3.10 이상과 Folio 토큰이 필요합니다. 훅을 허락하면 세션을 시작할 때 나 프로필과 이 에이전트의 지침을 읽고, 질문에 맞는 기억을 찾아 넣고, 새 대화 내용을 서버에 올립니다.",
     "developerName": "KMGeon",
     "category": "Productivity",
     "capabilities": [

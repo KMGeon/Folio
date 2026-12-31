@@ -9,6 +9,8 @@ from dataclasses import dataclass
 
 from sqlalchemy import text
 
+from folio_memory_server.pages.marks import HELD_LIMIT
+
 CHECKS: list[tuple[str, str, str]] = [
     (
         "episode_without_chunks",
@@ -96,11 +98,10 @@ CHECKS: list[tuple[str, str, str]] = [
         """select count(*) from memory_runs where status='running' and started_at < now() - interval '1 hour'""",
     ),
     (
-        "held_over_limit",
-        "보류 노트가 150개를 넘는 칸 (드림은 한 번에 150개까지만 읽어, 넘는 만큼은 다시 읽히지 않는다)",
-        """select count(*) from (
-          select 1 from memory_episode_marks m join memory_episodes e on e.id = m.episode_id
-          where m.outcome='held' group by e.account, e.profile having count(*) > 150) t""",
+        "held_not_reread",
+        "다시 읽을 때가 이틀 넘게 지난 보류 노트 (드림은 하루 뒤에 다시 읽는다. 남아 있으면 드림이 돌지 않는 것이다)",
+        f"""select count(*) from memory_episode_marks m join memory_episodes e on e.id = m.episode_id
+        where m.outcome='held' and m.tries < {HELD_LIMIT} and e.kind <> 'legacy' and m.marked_at < now() - interval '2 days'""",
     ),
 ]
 

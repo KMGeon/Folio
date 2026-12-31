@@ -2,11 +2,22 @@ from folio_memory_server.ingest import episodes
 from folio_memory_server.pages import dream
 
 
-def test_legacy_not_auto_dreamed(app):
-    episodes.add_episode(app, account="acct", profile="personal", kind="legacy", body="[work/x] mem0 옛 기억", idempotency_key="mem0:1")
+def test_legacy_not_dreamed(app):
+    episodes.add_episode(app, account="acct", profile="personal", kind="legacy", body="[work/x] 옮겨 온 기억", idempotency_key="old:1")
     assert dream.enqueue_due(app) == 0
     assert dream.run(app, "acct", "personal")["notes_read"] == 0
-    assert dream.run(app, "acct", "personal", include_legacy=True)["notes_read"] == 1
+    with app.db.raw_tx() as conn:  # 안 읽은 노트로 세어 드림을 다시 걸지도 않는다
+        assert conn.execute("select count(*) as n from memory_jobs where kind='dream'").fetchone()["n"] == 0
+
+
+def test_rereading_held_notes_leaves_legacy_alone(app):
+    """dream --held는 닫힌 보류까지 모두 다시 읽지만, 옮겨 온 기억은 보류 표시가 있어도 읽지 않는다."""
+    for kind in ("event", "legacy"):
+        eid = episodes.add_episode(app, account="acct", profile="personal", kind=kind, body=f"아마 {kind}", idempotency_key=kind)[0]
+        with app.db.raw_tx() as conn:
+            conn.execute("insert into memory_episode_marks (episode_id, outcome, tries) values (%s, 'held', 3)", (eid,))
+    assert dream.run(app, "acct", "personal")["notes_read"] == 0  # 닫힌 보류는 저절로 읽지 않는다
+    assert dream.run(app, "acct", "personal", reread_held=True)["notes_read"] == 1
 
 
 def test_dream_continues_when_batch_full(app):

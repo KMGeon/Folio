@@ -110,9 +110,9 @@ function Loaded({ detail }: { detail: PageDetail }) {
             )}
           </Section>
 
-          <Section title="근거 메모">
+          <Section title="근거 노트">
             {evidence.length === 0 ? (
-              <p className="text-[13px] text-fg-muted">연결된 메모가 없습니다</p>
+              <p className="text-[13px] text-fg-muted">연결된 노트가 없습니다</p>
             ) : (
               <ul className="flex flex-col divide-y divide-line">
                 {evidence.map((e) => (
@@ -134,7 +134,7 @@ function Loaded({ detail }: { detail: PageDetail }) {
   );
 }
 
-/** Pin keeps the dream and its cards off this page (like mem0's immutable). Admin only on the server. */
+/** Pin keeps the dream and its cards off this page. Admin only on the server. */
 function PinButton({ page }: { page: Page }) {
   const queryClient = useQueryClient();
   const toggle = useMutation({

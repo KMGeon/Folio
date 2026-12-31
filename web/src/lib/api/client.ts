@@ -107,8 +107,22 @@ async function toApiError(response: Response): Promise<ApiError> {
   } catch {
     detail = undefined;
   }
-  return new ApiError(
-    response.status,
-    typeof detail === "string" && detail ? detail : FALLBACK_DETAIL,
-  );
+  return new ApiError(response.status, sentence(detail) ?? FALLBACK_DETAIL);
+}
+
+/** What FastAPI puts before the text of a check the server wrote itself. */
+const OWN_CHECK = "Value error, ";
+
+/**
+ * The sentence in `detail`. A refused body (422) carries a list of what is wrong instead: the
+ * server's own checks are written for people, the framework's ("Field required") are not.
+ */
+function sentence(detail: unknown): string | null {
+  if (typeof detail === "string") return detail || null;
+  if (!Array.isArray(detail)) return null;
+  for (const problem of detail as ({ msg?: unknown } | null)[]) {
+    const msg = problem?.msg;
+    if (typeof msg === "string" && msg.startsWith(OWN_CHECK)) return msg.slice(OWN_CHECK.length);
+  }
+  return null;
 }

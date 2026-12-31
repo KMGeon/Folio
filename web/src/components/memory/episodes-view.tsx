@@ -24,7 +24,7 @@ import { episodeKindLabel } from "./labels";
 export type EpisodeParams = EpisodeFilter & { id?: number };
 
 /**
- * Notes and events, newest first, 50 at a time; the next 50 load when the end of the
+ * Every note, newest first, 50 at a time; the next 50 load when the end of the
  * list comes into view (or from the "더 보기" button). Picking one shows it beside the list.
  * Filters live in the caller (the address), so going back keeps them.
  */
@@ -52,7 +52,7 @@ export function EpisodesView({
           ) : rows.length === 0 ? (
             <EmptyState
               title={filter.q || filter.kind || filter.profile ? "맞는 기억이 없습니다" : "아직 기억이 없습니다"}
-              description="에이전트가 메모를 남기거나 세션을 올리면 여기에 쌓입니다."
+              description="에이전트가 노트를 남기거나 세션을 올리면 여기에 쌓입니다."
             />
           ) : (
             <>
@@ -100,7 +100,7 @@ function Filters({ params, onChange }: { params: EpisodeParams; onChange: (f: Ep
         value={params.kind ?? ""}
         options={[{ value: "", label: "모든 종류" }, ...EPISODE_KINDS.map((k) => ({ value: k, label: episodeKindLabel(k) }))]}
         onChange={(kind) => onChange({ ...params, kind: episodeKindFrom(kind) })}
-        className="w-28"
+        className="w-36"
       />
       <div className="min-w-48 flex-1">
         <TextField
@@ -126,7 +126,7 @@ function Filters({ params, onChange }: { params: EpisodeParams; onChange: (f: Ep
  * second line under the memory.
  */
 const COLUMN = {
-  kind: "@2xl:hidden @5xl:block @5xl:w-14",
+  kind: "@2xl:hidden @5xl:block @5xl:w-20",
   profile: "@2xl:hidden @5xl:block @5xl:w-20",
   agent: "@2xl:w-28",
   repo: "@2xl:hidden @5xl:block @5xl:w-36",

@@ -29,7 +29,7 @@ from sqlalchemy.exc import IntegrityError
 from folio_memory_server.ai import reindex as ai_reindex
 from folio_memory_server.db.models import Job
 from folio_memory_server.extract import service as extract
-from folio_memory_server.pages import dream
+from folio_memory_server.pages import dream, review
 from folio_memory_server.privacy import service as redact
 from folio_memory_server.search import reindex
 
@@ -46,8 +46,8 @@ def _lease(app) -> timedelta:
 def _waiting(app) -> list[str]:
     """AI가 설정되지 않아 아직 할 수 없는 작업. 실패시키지 않고 대기열에 그대로 둔다."""
     if not app.can_embed:
-        return ["extract", "dream", "reindex", "redact"]
-    return [] if app.can_think else ["extract", "dream"]
+        return ["extract", "dream", "review", "reindex", "redact"]
+    return [] if app.can_think else ["extract", "dream", "review"]
 
 
 def claim(app, worker_id: str = WORKER_ID) -> dict[str, Any] | None:
@@ -119,7 +119,9 @@ def run_job(app, job) -> dict:
     if job["kind"] == "extract":
         return extract.run(app, acct, p["session_id"], job["id"])
     if job["kind"] == "dream":
-        return dream.run(app, acct, p["profile"], job["id"], bool(p.get("include_legacy")))
+        return dream.run(app, acct, p["profile"], job["id"])
+    if job["kind"] == "review":
+        return review.run(app, acct, p["profile"], job["id"])
     if job["kind"] == "reindex":
         return reindex.reindex(app, acct)
     if job["kind"] == ai_reindex.KIND:
@@ -179,16 +181,6 @@ def finish(app, job, error: str | None, retry_in: float | None = None, result: A
     return n == 1
 
 
-def recover_stale(app, minutes: int = 15) -> int:
-    """오래 running인 작업을 대기로 되돌린다 (수동 점검용. 평소에는 claim이 끝난 임대를 바로 가져간다)."""
-    with app.db.tx() as s:
-        return s.execute(
-            update(Job)
-            .where(Job.status == "running", Job.locked_at < func.now() - timedelta(minutes=minutes))
-            .values(status="queued", run_after=func.now())
-        ).rowcount
-
-
 class Current:
     """지금 실행 중인 작업 (종료 감시가 본다)."""
 
@@ -244,7 +236,12 @@ def _execute(app, job) -> dict:
 
 
 def schedule(app) -> dict:
-    return {"extract": extract.enqueue_due(app), "dream": dream.enqueue_due(app), "switch_index": ai_reindex.enqueue_due(app)}
+    return {
+        "extract": extract.enqueue_due(app),
+        "dream": dream.enqueue_due(app),
+        "review": review.enqueue_due(app),
+        "switch_index": ai_reindex.enqueue_due(app),
+    }
 
 
 def drain(app, max_jobs: int = 1000) -> list[dict]:

@@ -1,4 +1,4 @@
-"""REST 클라이언트 (urllib). 서버 주소 규격은 server/src/folio_memory_server/api/routes 와 같다."""
+"""REST 클라이언트 (urllib). 주소의 약속은 docs/CONTRACTS.md 3장에 있다."""
 
 from __future__ import annotations
 
@@ -76,8 +76,11 @@ class MemoryClient:
         profile: str | None = None,
         timeout: float | None = None,
         config: Config | None = None,
+        agent: str | None = None,
+        tool: str | None = None,
     ):
-        self.config = config or load_config(url, api_key, profile, timeout)
+        """agent: 요청에 밝힐 에이전트 이름. tool: 그 에이전트가 도는 프로그램 (기록용). config를 주면 나머지는 보지 않는다."""
+        self.config = config or load_config(url, api_key, profile, timeout, agent=agent, tool=tool)
 
     # ── 낮은 층 ──
     def request(self, method: str, path: str, body: dict | None = None, query: dict | None = None, timeout: float | None = None) -> Any:
@@ -85,7 +88,7 @@ class MemoryClient:
             self.config.url,
             method,
             path,
-            api_key=self.config.api_key,
+            config=self.config,
             timeout=timeout or self.config.timeout,
             body=body,
             query=query,
@@ -98,7 +101,7 @@ class MemoryClient:
     def health(self) -> dict:
         return self.request("GET", "/health")
 
-    # ── 1계층 ──
+    # ── 브리프 ──
     def brief(self, agent: str | None = None) -> dict:
         """공용 + 이 에이전트 칸: {"shared", "agent", "agent_body"}."""
         return self.request("GET", "/api/memory/brief", query={"agent": agent} if agent else None)
@@ -107,9 +110,12 @@ class MemoryClient:
         """관리자: 모든 칸 {"limit", "scopes": [{scope, body, version, approved_at}]}."""
         return self.request("GET", "/api/memory/briefs")
 
-    def set_brief(self, scope: str, body: str) -> dict:
-        """관리자: 칸 하나('shared' 또는 에이전트 이름)를 고친다."""
-        return self.request("PUT", "/api/memory/brief", {"scope": scope, "body": body})
+    def set_brief(self, scope: str, body: str, base_version: int | None = None) -> dict:
+        """칸 하나('shared' 또는 에이전트 이름)를 고친다. 에이전트 토큰은 자기 칸만.
+
+        base_version: 읽은 판. 그사이 바뀌었으면 쓰지 않고 {"status": "stale"}을 돌려준다."""
+        sent = {"scope": scope, "body": body, "base_version": base_version}
+        return self.request("PUT", "/api/memory/brief", {k: v for k, v in sent.items() if v is not None})
 
     # ── 검색 ──
     def recall(
@@ -152,12 +158,18 @@ class MemoryClient:
         agent: str | None = None,
         session_id: str | None = None,
         occurred_at: str | None = None,
+        origin: str | None = None,
     ) -> dict:
-        key = idempotency_key or "sdk:" + hashlib.sha256(f"{repo}|{text}".encode()).hexdigest()[:40]
+        """기억 하나를 남긴다. origin: "user"(사용자가 직접 말함) · "inferred"(AI가 정리하거나 짐작함). 모르면 비운다.
+
+        옛 서버는 origin을 무시한다."""
+        same = f"{repo}|{text}" + (f"|{origin}" if origin else "")  # 짐작으로 남긴 글도 직접 말하면 새로 저장한다
+        key = idempotency_key or "sdk:" + hashlib.sha256(same.encode()).hexdigest()[:40]
         body = {
             "body": text,
             "idempotency_key": key,
             "kind": kind,
+            "origin": origin,
             "session_id": session_id,
             "occurred_at": occurred_at,
             **self._scope(profile, repo, agent),
@@ -193,7 +205,7 @@ class MemoryClient:
             total["profile"] = r["profile"]
         return total
 
-    # ── 2계층 ──
+    # ── 주제 페이지 ──
     def pages(
         self, *, profile: str | None = None, repo: str | None = None, type: str | None = None, status: str | None = None
     ) -> list[dict]:

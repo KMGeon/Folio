@@ -1,7 +1,7 @@
 """가리기와 지우기. DB 가드는 folio.redact / folio.purge 안에서만 연다.
 
 가리기는 메모 하나에서 시작해 그 글이 옮겨 적힌 곳을 끝까지 따라간다: 메모 → 페이지(합치기·나누기·공용 승격으로
-이어진 페이지까지)와 그 이력 → 드림 실행 요약·카드 → 그 뒤에 쓰인 브리프·스탠드업, 그리고 메모가 나온 대화 원문.
+이어진 페이지까지)와 그 이력 → 드림 실행 요약·카드 → 그 뒤에 쓰인 프로필 줄·브리프·스탠드업, 그리고 메모가 나온 대화 원문.
 """
 
 from __future__ import annotations
@@ -20,13 +20,16 @@ from folio_memory_server.db.models import (
     EpisodeMark,
     Page,
     PageHistory,
+    ProfileEvidence,
+    ProfileLine,
     RawLine,
     Run,
     SessionExtract,
     Standup,
 )
 from folio_memory_server.ingest import chunks
-from folio_memory_server.pages.schemas import BRIEF_LIMIT
+from folio_memory_server.pages import briefs, profile_lines, profile_store
+from folio_memory_server.pages.schemas import BRIEF_LIMIT, SHARED
 from folio_memory_server.providers.llm.schemas import MAX_CURRENT
 from folio_memory_server.shared import metering
 
@@ -78,18 +81,61 @@ def _mask_copies(s: Session, e: Episode, page_ids: list[int], mask: Callable[[st
     run_ids = {*marked, *(h.run_id for h in history if h.run_id)}
     card_ids = {h.card_id for h in history if h.card_id}
     _mask_rows(s, s.scalars(select(Run).where(Run.id.in_(run_ids))), {"summary": None, "error": None}, mask)
+    # 브리프와 스탠드업에는 어느 메모에서 왔는지가 다 남지 않는다. 메모가 들어온 뒤에 쓴 것을 모두 본다
+    written = select(Brief).where(Brief.account == e.account, Brief.approved_at >= e.received_at)
+    bodies = list(s.scalars(written))
+    _mask_rows(s, bodies, {"body": BRIEF_LIMIT}, mask)
+    card_ids |= {b.card_id for b in bodies if b.card_id}  # 브리프를 쓴 카드에도 같은 본문이 있다
     # 아직 반영하지 않은 카드는 모두 본다: 승인하면 가린 문구가 페이지로 되돌아온다
     cards = select(Card).where(Card.account == e.account, or_(Card.id.in_(card_ids), Card.run_id.in_(run_ids), Card.status == "pending"))
     _mask_rows(s, s.scalars(cards), {"title": None, "reason": None, "payload": None}, mask)
-    # 브리프와 스탠드업에는 어느 메모에서 왔는지가 다 남지 않는다. 메모가 들어온 뒤에 쓴 것을 모두 본다
-    briefs = select(Brief).where(Brief.account == e.account, Brief.approved_at >= e.received_at)
-    _mask_rows(s, s.scalars(briefs), {"body": BRIEF_LIMIT}, mask)
     standups = select(Standup).where(Standup.account == e.account, func.greatest(Standup.generated_at, Standup.edited_at) >= e.received_at)
     _mask_rows(s, s.scalars(standups), {"body": None}, mask)
 
 
+def _mask_profile(s: Session, e: Episode, mask: Callable[[str], str] | None) -> None:
+    """프로필 줄을 가리고, 지금 공용 본문을 남은 줄로 다시 만든다. 브리프(_mask_copies)와 같은 만큼 가려야 다시 만든 본문에 되살아나지 않는다.
+
+    mask가 없으면(메모를 통째로 가림) 이 메모를 근거로 둔 줄을 통째로 가려 내리고, 그 줄이 실린 판과 카드에서도 가린다."""
+    linked = ProfileLine.id.in_(select(ProfileEvidence.line_id).where(ProfileEvidence.episode_id == e.id))
+    mine = select(ProfileLine).where(ProfileLine.account == e.account)
+    if mask:
+        # 이 메모가 근거인 줄, 메모 뒤에 만든 줄, 아직 올라올 수 있는 줄(대기 중인 카드처럼 때와 상관없이)
+        may_return = ProfileLine.status.in_(("candidate", "demoted", "removed"))
+        rows = list(s.scalars(mine.where(or_(linked, ProfileLine.created_at >= e.received_at, may_return))))
+        # 그리고 메모 뒤에 쓴 공용 판에 실린 줄. 그 판은 _mask_copies가 이미 가렸다
+        bodies = s.scalars(select(Brief.body).where(Brief.account == e.account, Brief.scope == SHARED, Brief.approved_at >= e.received_at))
+        written = {ln for body in bodies for ln in body.split("\n")}
+        rows += [r for r in s.scalars(mine) if f"- {mask(r.body)}" in written]
+        _mask_rows(s, rows, {"body": BRIEF_LIMIT}, mask)
+    else:
+        rows = list(s.scalars(mine.where(linked)))
+        if not rows:
+            return
+        gone = {f"- {r.body}" for r in rows}
+
+        def hide(t: str) -> str:
+            return "\n".join(f"- {MASK}" if ln in gone else ln for ln in t.split("\n"))
+
+        since = min(r.created_at for r in rows)
+        bodies = list(s.scalars(select(Brief).where(Brief.account == e.account, Brief.scope == SHARED, Brief.approved_at >= since)))
+        _mask_rows(s, bodies, {"body": BRIEF_LIMIT}, hide)
+        cards = select(Card).where(Card.id.in_([b.card_id for b in bodies if b.card_id]))
+        _mask_rows(s, s.scalars(cards), {"payload": None}, hide)
+        for r in rows:
+            r.body = MASK
+            if r.status != "replaced":
+                r.status = "removed"
+    s.flush()
+    lines, now = profile_store.load(s, e.account), briefs.current(s, e.account, SHARED)
+    if lines and now is not None:
+        profile_lines.fit(lines)  # 짧은 문구를 가리면 글이 길어진다
+        profile_store.save(s, e.account, lines)
+        now.body = profile_lines.render(lines)
+
+
 def redact_episode(app, account: str, episode_id: int, phrases: list[str], reason: str) -> dict:
-    """문구를 주면 이 메모에서 옮겨 간 글에서 모두 가린다. 안 주면 메모만 통째로 가린다."""
+    """문구를 주면 이 메모에서 옮겨 간 글에서 모두 가린다. 안 주면 메모와, 이 메모를 근거로 둔 프로필 줄만 통째로 가린다."""
     phrases = sorted({p for p in phrases if p}, key=len, reverse=True)  # 긴 것부터: 짧은 문구가 긴 문구를 쪼개지 않게
 
     def mask(t: str) -> str:
@@ -142,8 +188,16 @@ def redact_episode(app, account: str, episode_id: int, phrases: list[str], reaso
                     model=app.embedder.model,
                     repo=p.repo,
                 )
+        # 드림이나 사람이 같은 때에 가리기 전 글로 새 판을 쓰지 않게 칸을 모두 잠근다 (페이지 다음, 카드 앞)
+        for scope in sorted({SHARED, *s.scalars(select(Brief.scope).where(Brief.account == account).distinct())}):
+            briefs.lock(s, account, scope)
+        now = {b: b.body for b in briefs.latest(s, account).values()}
         if phrases:
             _mask_copies(s, e, [p.id for p in pages], mask)
+        _mask_profile(s, e, mask if phrases else None)
+        for b, before in now.items():
+            if b.body != before:  # 가리기 전에 열어 둔 글로 저장하면 stale이 되게 판 번호를 올린다 (새 판은 만들지 않는다)
+                b.version += 1
         if phrases and e.session_id:
             for lid, line_text in s.execute(
                 select(RawLine.id, RawLine.text).where(RawLine.account == account, RawLine.session_id == e.session_id)
@@ -155,7 +209,7 @@ def redact_episode(app, account: str, episode_id: int, phrases: list[str], reaso
 
 
 def purge_profile(app, account: str, profile: str) -> dict:
-    """계정·프로필 통째 지우기. 덧붙이기만 가드를 folio.purge 로만 연다."""
+    """계정·프로필 통째 지우기. 덧붙이기만 가드를 folio.purge 로만 연다. personal이면 거기서 나온 나 프로필도 지운다."""
 
     def gone(s, model) -> int:
         return s.execute(delete(model).where(model.account == account, model.profile == profile)).rowcount
@@ -164,4 +218,19 @@ def purge_profile(app, account: str, profile: str) -> dict:
         s.execute(text("set local folio.purge = 'on'"))
         result = {"chunks": gone(s, Chunk), "pages": gone(s, Page), "episodes": gone(s, Episode), "lines": gone(s, RawLine)}
         gone(s, SessionExtract)
+        if profile == profile_store.PROFILE:
+            briefs.lock(s, account, SHARED)
+            _purge_lines(s, account)
     return result
+
+
+def _purge_lines(s: Session, account: str) -> None:
+    """프로필 줄과, 첫 줄이 생긴 뒤에 쓴 공용 판·카드를 지운다. 그 전에 사람이 쓴 판은 남는다."""
+    first = s.scalar(select(func.min(ProfileLine.created_at)).where(ProfileLine.account == account))
+    if first is None:
+        return
+    since = [Brief.account == account, Brief.scope == SHARED, Brief.approved_at >= first]
+    card_ids = [i for i in s.scalars(select(Brief.card_id).where(*since)) if i is not None]
+    s.execute(delete(Brief).where(*since))
+    s.execute(delete(Card).where(Card.id.in_(card_ids)))
+    s.execute(delete(ProfileLine).where(ProfileLine.account == account))

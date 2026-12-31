@@ -34,7 +34,7 @@ def test_episodes_keyset_pagination(client, app, make_key):
     h = make_key()
     r = client.get("/api/memory/episodes?limit=3", headers=h).json()
     assert [e["id"] for e in r["episodes"]] == ids[::-1][:3]
-    assert set(r["episodes"][0]) == {"id", "profile", "kind", "body", "repo", "agent", "source", "created_at"}
+    assert set(r["episodes"][0]) == {"id", "profile", "kind", "body", "repo", "agent", "tool", "source", "created_at"}
     seen = [e["id"] for e in r["episodes"]]
     while r["next_before_id"]:
         r = client.get(f"/api/memory/episodes?limit=3&before_id={r['next_before_id']}", headers=h).json()
@@ -133,8 +133,11 @@ def test_stats_and_profiles(client, app, make_key):
 
 
 def test_stats_show_what_background_work_left_behind(client, app, make_key, monkeypatch):
-    """보류한 노트, 추출이 버린 노트, 실패한 작업, 멈춘 드림이 통계에 보인다. 잠긴 키에는 그 칸 것만."""
-    _hold(app, _add(app, 1), _add(app, 2), _add(app, 3, profile="work"), _add(app, 4, account="other"))
+    """보류한 노트(그 가운데 닫힌 것), 추출이 버린 노트, 실패한 작업, 멈춘 드림이 통계에 보인다. 잠긴 키에는 그 칸 것만."""
+    closed = _add(app, 1)
+    _hold(app, closed, _add(app, 2), _add(app, 3, profile="work"), _add(app, 4, account="other"))
+    with app.db.raw_tx() as c:  # 세 번 보류되어 닫힌 노트: 드림이 더는 다시 읽지 않는다
+        c.execute("update memory_episode_marks set tries = 3 where episode_id = %s", (closed,))
     _add(app, 5)  # 표시가 없는 노트는 보류가 아니다
     with app.db.raw_tx() as c:
         for session, profile in (("s-personal", "personal"), ("s-work", "work")):
@@ -163,11 +166,20 @@ def test_stats_show_what_background_work_left_behind(client, app, make_key, monk
 
     def left_behind(headers):
         s = client.get("/api/memory/stats", headers=headers).json()
-        return {k: s[k] for k in ("held_notes", "skipped_notes_7d", "failed_jobs", "stale_dream_runs")}
+        return {k: s[k] for k in ("held_notes", "closed_held_notes", "skipped_notes_7d", "failed_jobs", "stale_dream_runs")}
 
-    assert left_behind(make_key()) == {"held_notes": 3, "skipped_notes_7d": 6, "failed_jobs": 3, "stale_dream_runs": 1}
-    assert left_behind(make_key(profile="personal")) == {"held_notes": 2, "skipped_notes_7d": 2, "failed_jobs": 1, "stale_dream_runs": 1}
-    assert left_behind(make_key(profile="work")) == {"held_notes": 1, "skipped_notes_7d": 4, "failed_jobs": 1, "stale_dream_runs": 0}
+    def want(held, closed, skipped, failed, stale):
+        return {
+            "held_notes": held,
+            "closed_held_notes": closed,
+            "skipped_notes_7d": skipped,
+            "failed_jobs": failed,
+            "stale_dream_runs": stale,
+        }
+
+    assert left_behind(make_key()) == want(3, 1, 6, 3, 1)
+    assert left_behind(make_key(profile="personal")) == want(2, 1, 2, 1, 1)
+    assert left_behind(make_key(profile="work")) == want(1, 0, 4, 1, 0)
     # 임대를 1시간으로 늘리면 20분 된 드림은 아직 멈춘 것이 아니다
     patient = dataclasses.replace(app, settings=app.settings.model_copy(update={"job_lease_seconds": 3600}))
     monkeypatch.setitem(state.STATE, "app", patient)
@@ -185,17 +197,19 @@ def _held_notes(app, profile, n):
         )
 
 
-def test_doctor_counts_profiles_with_more_held_notes_than_a_dream_reads(app):
-    """드림은 한 번에 150개까지만 읽는다. 보류가 그보다 많은 칸은 뒤의 노트가 다시 읽히지 않는다."""
+def test_doctor_counts_held_notes_left_past_their_reread_time(app):
+    """보류한 노트는 하루 뒤에 다시 읽는다. 이틀 넘게 그대로면 드림이 돌지 않는 것이다. 닫힌 보류와 옛 기억은 다시 읽지 않으니 세지 않는다."""
 
-    def over_limit():
-        return {c["name"]: c["bad"] for c in doctor.run(app.db)["checks"]}["held_over_limit"]
+    def not_reread():
+        return {c["name"]: c["bad"] for c in doctor.run(app.db)["checks"]}["held_not_reread"]
 
-    _held_notes(app, "personal", 150)
-    _held_notes(app, "work", 150)
-    assert over_limit() == 0
-    _held_notes(app, "work", 1)  # work만 151개
-    assert over_limit() == 1
+    _held_notes(app, "personal", 4)
+    assert not_reread() == 0  # 방금 보류했다
+    with app.db.raw_tx() as c:
+        ids = [r["episode_id"] for r in c.execute("select episode_id from memory_episode_marks order by episode_id").fetchall()]
+        c.execute("update memory_episode_marks set marked_at = now() - interval '3 days'")
+        c.execute("update memory_episode_marks set tries = 3 where episode_id = %s", (ids[0],))
+    assert not_reread() == 3
 
 
 def test_read_endpoints_need_auth(client):

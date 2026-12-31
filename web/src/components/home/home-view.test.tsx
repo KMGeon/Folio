@@ -86,7 +86,7 @@ import { HomeView } from "./home-view";
 
 function agent(over: Partial<InboxAgent>): InboxAgent {
   return {
-    name: "hermes",
+    name: "research-bot",
     is_me: false,
     role: "",
     receives: "webhook",
@@ -104,7 +104,7 @@ function agent(over: Partial<InboxAgent>): InboxAgent {
 function letter(over: Partial<InboxMessage>): InboxMessage {
   return {
     id: 1,
-    from_agent: "hermes",
+    from_agent: "research-bot",
     to_agent: "claude",
     body: "배포 끝났어요\n확인 부탁",
     payload: {},
@@ -156,6 +156,9 @@ beforeEach(() => {
     pending_cards: 4,
     last_dream_at: new Date(Date.now() - 2 * 3_600_000).toISOString(),
     held_notes: 0,
+    last_review_at: null,
+    pages_to_review: 0,
+    closed_held_notes: 0,
     skipped_notes_7d: 0,
     failed_jobs: 0,
     stale_dream_runs: 0,
@@ -175,14 +178,14 @@ beforeEach(() => {
   mocks.agents = {
     agents: [
       agent({ name: "me", is_me: true, token_count: 0, unread: 1 }),
-      agent({ name: "hermes", unread: 2 }),
+      agent({ name: "research-bot", unread: 2 }),
       agent({ name: "claude", token_count: 0 }),
     ],
     links: [],
   };
   mocks.letters = [
     letter({ id: 4, body: "내일 게시 예약 확인", to_agent: "me" }),
-    letter({ id: 3, from_agent: "claude", to_agent: "hermes", body: "확인했습니다", read_at: "2026-12-07T01:05:00Z", read_via: "webhook" }),
+    letter({ id: 3, from_agent: "claude", to_agent: "research-bot", body: "확인했습니다", read_at: "2026-12-07T01:05:00Z", read_via: "webhook" }),
     letter({ id: 2 }),
     letter({ id: 1, body: "네 번째 편지" }),
   ];
@@ -299,7 +302,7 @@ describe("HomeView", () => {
     const items = within(region("최근 편지").getByRole("list", { name: "최근 편지" })).getAllByRole("listitem");
     expect(items).toHaveLength(4);
     expect(items[0]).toHaveTextContent("내일 게시 예약 확인");
-    expect(items[0]).toHaveTextContent(/안 읽음.*hermes → 나/);
+    expect(items[0]).toHaveTextContent(/안 읽음.*research-bot → 나/);
     expect(items[1]).toHaveTextContent("확인했습니다");
     expect(items[1]).not.toHaveTextContent("안 읽음");
     // Only the first line of a letter.

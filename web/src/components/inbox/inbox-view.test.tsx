@@ -23,7 +23,7 @@ const state = vi.hoisted(() => ({
   list: {} as List,
   listAgent: [] as (string | null)[],
 }));
-const api = vi.hoisted(() => ({ markLetterRead: vi.fn() }));
+const api = vi.hoisted(() => ({ markLetterRead: vi.fn(), retireAgent: vi.fn(), createAgent: vi.fn() }));
 const spies = vi.hoisted(() => ({ success: vi.fn(), error: vi.fn() }));
 
 vi.mock("@/lib/api/inbox", async (importActual) => ({
@@ -38,10 +38,10 @@ vi.mock("@/lib/api/inbox", async (importActual) => ({
 }));
 vi.mock("@/components/app/notify", () => ({ notify: spies }));
 import { InboxView } from "./inbox-view";
-import { AGENTS, letter } from "./test-fixtures";
+import { AGENTS, agent, letter } from "./test-fixtures";
 
 const LETTERS: InboxMessage[] = [
-  letter({ id: 3, from_agent: "muse", to_agent: "me", body: "자료 정리 끝났습니다" }),
+  letter({ id: 3, from_agent: "research-bot", to_agent: "me", body: "자료 정리 끝났습니다" }),
   letter({ id: 2, from_agent: "me", to_agent: "hermes", body: "배포 부탁해요", read_at: "2026-12-06T02:00:00Z", read_via: "webhook" }),
 ];
 
@@ -75,7 +75,7 @@ function setup() {
 }
 
 beforeEach(() => {
-  state.agents = query({ agents: AGENTS, links: [{ from: "me", to: "muse", count: 2, last_at: "" }] });
+  state.agents = query({ agents: AGENTS, links: [{ from: "me", to: "research-bot", count: 2, last_at: "" }] });
   state.recent = query({ messages: LETTERS, has_more: false });
   state.list = list(LETTERS);
   state.listAgent = [];
@@ -92,7 +92,7 @@ describe("InboxView", () => {
     expect(screen.getByRole("heading", { level: 1, name: "우편함" })).toBeInTheDocument();
     expect(within(book()).getByText(/안 읽은 편지 3 · 연결된 에이전트 2/)).toBeInTheDocument();
     const rows = within(book()).getAllByRole("button", { pressed: false }).map((b) => b.getAttribute("aria-label"));
-    expect(rows).toEqual(["나, 안 읽은 편지 1통", "hermes", "muse, 안 읽은 편지 2통"]);
+    expect(rows).toEqual(["나, 안 읽은 편지 1통", "hermes", "research-bot, 안 읽은 편지 2통"]);
     expect(within(book()).getByRole("button", { name: "모든 편지, 안 읽은 편지 3통" })).toHaveAttribute("aria-pressed", "true");
 
     const all = talk("모든 편지");
@@ -109,18 +109,18 @@ describe("InboxView", () => {
   test("picking an agent opens the conversation with it, and its details on request", async () => {
     setup();
     expect(state.listAgent.at(-1)).toBeNull();
-    await userEvent.click(within(book()).getByRole("button", { name: "muse, 안 읽은 편지 2통" }));
-    expect(state.listAgent.at(-1)).toBe("muse");
-    expect(within(book()).getByRole("button", { name: "muse, 안 읽은 편지 2통" })).toHaveAttribute("aria-pressed", "true");
-    const muse = talk("muse");
-    expect(within(muse).getByText("웹훅 꺼짐")).toBeInTheDocument();
-    expect(screen.queryByRole("region", { name: "muse 자세히" })).not.toBeInTheDocument();
+    await userEvent.click(within(book()).getByRole("button", { name: "research-bot, 안 읽은 편지 2통" }));
+    expect(state.listAgent.at(-1)).toBe("research-bot");
+    expect(within(book()).getByRole("button", { name: "research-bot, 안 읽은 편지 2통" })).toHaveAttribute("aria-pressed", "true");
+    const talkTo = talk("research-bot");
+    expect(within(talkTo).getByText("웹훅 꺼짐")).toBeInTheDocument();
+    expect(screen.queryByRole("region", { name: "research-bot 자세히" })).not.toBeInTheDocument();
 
-    await userEvent.click(within(muse).getByRole("button", { name: "자세히" }));
-    expect(within(muse).getByRole("button", { name: "자세히" })).toHaveAttribute("aria-expanded", "true");
-    expect(screen.getByRole("region", { name: "muse 자세히" })).toBeInTheDocument();
+    await userEvent.click(within(talkTo).getByRole("button", { name: "자세히" }));
+    expect(within(talkTo).getByRole("button", { name: "자세히" })).toHaveAttribute("aria-expanded", "true");
+    expect(screen.getByRole("region", { name: "research-bot 자세히" })).toBeInTheDocument();
     await userEvent.click(screen.getByRole("button", { name: "자세히 닫기" }));
-    expect(screen.queryByRole("region", { name: "muse 자세히" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("region", { name: "research-bot 자세히" })).not.toBeInTheDocument();
 
     await userEvent.click(within(book()).getByRole("button", { name: /^모든 편지/ }));
     expect(state.listAgent.at(-1)).toBeNull();
@@ -162,7 +162,7 @@ describe("InboxView", () => {
   test("a letter that arrives while the screen is open makes the conversation read again", () => {
     const { invalidate, rerender } = setup();
     expect(invalidate).not.toHaveBeenCalledWith({ queryKey: ["inbox", "messages"] });
-    const arrived = letter({ id: 4, from_agent: "hermes", to_agent: "muse", body: "새 편지" });
+    const arrived = letter({ id: 4, from_agent: "hermes", to_agent: "research-bot", body: "새 편지" });
     state.recent = query({ messages: [arrived, ...LETTERS], has_more: false });
     rerender();
     expect(invalidate).toHaveBeenCalledWith({ queryKey: ["inbox", "messages"] });
@@ -187,6 +187,53 @@ describe("InboxView", () => {
     setup();
     await userEvent.click(within(book()).getByRole("button", { name: "에이전트에 붙일 안내문" }));
     expect(await screen.findByTestId("handoff-doc")).toBeInTheDocument();
+  });
+
+  test("an agent that is off and a name left only in letters stand last, marked, and their letters are not counted as waiting", async () => {
+    const off = agent({ name: "claude-code", retired: true, unread: 7, last_seen_at: "2026-12-01T00:00:00Z" });
+    const left = agent({ name: "codex", registered: false, token_count: 0, unread: 5 });
+    state.agents = query({ agents: [left, off, ...AGENTS], links: [] });
+    setup();
+    expect(within(book()).getByText(/안 읽은 편지 3 · 연결된 에이전트 2/)).toBeInTheDocument();
+    const rows = within(book()).getAllByRole("button", { pressed: false }).map((b) => b.getAttribute("aria-label"));
+    expect(rows).toEqual(["나, 안 읽은 편지 1통", "hermes", "research-bot, 안 읽은 편지 2통", "claude-code, 꺼짐", "codex, 편지에만 남은 이름"]);
+    expect(screen.getByText("에이전트 2명 · 안 읽은 편지 3통")).toBeInTheDocument();
+
+    await userEvent.click(within(book()).getByRole("button", { name: "claude-code, 꺼짐" }));
+    expect(within(talk("claude-code")).getByText(/꺼 둔 에이전트입니다/)).toBeInTheDocument();
+  });
+
+  test("the address book tells when each agent was last here and what it runs in", () => {
+    const seen = new Date(Date.now() - 2 * 3_600_000).toISOString();
+    state.agents = query({
+      agents: [agent({ name: "laptop", token_count: 0, last_seen_at: seen, tool: "claude-code" }), agent({ name: "home-server", token_count: 0 })],
+      links: [],
+    });
+    setup();
+    expect(within(book()).getByRole("button", { name: "laptop" })).toHaveTextContent("2시간 전 · claude-code");
+    expect(within(book()).getByRole("button", { name: "home-server" })).toHaveTextContent("접속 기록 없음");
+  });
+
+  test("switching an agent off reads the inbox again", async () => {
+    api.retireAgent.mockResolvedValue({ name: "research-bot", retired: true });
+    const { invalidate } = setup();
+    await userEvent.click(within(book()).getByRole("button", { name: /^research-bot/ }));
+    await userEvent.click(screen.getByRole("button", { name: "자세히" }));
+    await userEvent.click(screen.getByRole("button", { name: "에이전트 끄기" }));
+    expect(api.retireAgent).not.toHaveBeenCalled();
+    await userEvent.click(screen.getByRole("button", { name: "끄기" }));
+    await waitFor(() => expect(invalidate).toHaveBeenCalledWith({ queryKey: ["inbox"] }));
+    expect(api.retireAgent).toHaveBeenCalledWith("research-bot");
+  });
+
+  test("a new agent opens once the address book has been read again", async () => {
+    api.createAgent.mockResolvedValue({ name: "home-server", retired: false });
+    const { invalidate } = setup();
+    await userEvent.click(within(book()).getByRole("button", { name: "새 에이전트" }));
+    await userEvent.type(screen.getByRole("textbox", { name: "에이전트 이름" }), "home-server");
+    await userEvent.click(screen.getByRole("button", { name: "만들기" }));
+    await waitFor(() => expect(state.listAgent.at(-1)).toBe("home-server"));
+    expect(invalidate).toHaveBeenCalledWith({ queryKey: ["inbox", "agents"] });
   });
 
   test("a failed first load can be retried", async () => {

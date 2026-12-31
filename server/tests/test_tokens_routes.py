@@ -211,9 +211,9 @@ async def test_create_clears_negative_cache_entry(client, h, monkeypatch):
     assert seen == [hash_token(body["token"])]
 
 
-@pytest.mark.parametrize("scopes", [[], ["admin"], "memory", ["sessions:write"]])
+@pytest.mark.parametrize("scopes", [[], ["admin"], "memory", ["unknown:scope"]])
 async def test_create_rejects_bad_scopes(client, h, sql, scopes):
-    """The old session upload scope is gone: new tokens cannot ask for it."""
+    """A new token asks for at least one scope, and only for scopes this server knows."""
     assert (await create(client, h, scopes=scopes)).status_code == 422
     assert sql.execute("select count(*) from app.api_tokens").fetchone()[0] == 0
 

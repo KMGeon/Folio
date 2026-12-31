@@ -1,10 +1,46 @@
 # 플러그인 변경 기록
 
-에이전트 플러그인(Claude Code · Codex · Antigravity)과 그 안의 SDK 버전별 변경입니다. 서버는 [`CHANGELOG.md`](../CHANGELOG.md)에 따로 적습니다.
+에이전트 플러그인(Claude Code · Codex · Antigravity · Kimi · Hermes)과 그 안의 SDK 버전별 변경입니다. 서버는 [`CHANGELOG.md`](../CHANGELOG.md)에 따로 적습니다.
 
 ## [다음 버전]
 
+- 에이전트 이름을 토큰이 아니라 설정에서 정할 수 있습니다. 토큰 하나를 여러 기기와 봇이 같이 쓰고, 이름만 다르게 적으면 우편함 주소와 브리프 칸이 나뉩니다. 이 이름을 받는 서버(다음 서버 버전)와 함께 써야 합니다. 옛 서버는 이름을 무시하고 토큰에 적힌 이름을 씁니다.
+  - `folio-memory login --server <주소> --agent laptop` 또는 `folio-memory set-agent laptop`으로 정합니다. 환경 변수 `FOLIO_MEMORY_AGENT`가 있으면 그것이 먼저입니다.
+  - 이름을 바꾸면 열려 있는 세션의 도구와 편지 알림도 다음 요청부터 새 이름을 씁니다.
+  - 한 컴퓨터에서 이름이 다른 Claude Code를 함께 써도 편지 알림이 서로를 끄지 않습니다. 이때는 `CLAUDE_CONFIG_DIR`도 나눠 주세요. 이름을 처음 정하면 아직 안 읽은 편지를 한 번 더 알릴 수 있습니다.
+  - Hermes는 `~/.hermes/.env`의 `FOLIO_AGENT`로 정합니다.
+  - 이름을 정하지 않으면 전과 같이 토큰에 고정된 이름이 쓰입니다. 업데이트하면서 꼭 할 일은 없습니다.
+- `folio-memory status`가 에이전트 이름과 그 이름이 온 곳을 보여 줍니다. 서버가 이름을 거절하면 그 이유도 나옵니다. 저장하기 전에 `status --agent <이름>`으로 확인해 볼 수 있습니다.
+- 설정 파일이 깨져 있으면(남은 쉼표, 맨 앞의 BOM 등) `login`·`set-server`·`set-agent`가 덮어쓰지 않고 어디가 틀렸는지 알려 줍니다.
+- Hermes: 이름이나 토큰이 틀려 못 올린 대화가, 설정을 고치면 다시 켜지 않아도 올라갑니다.
+- `folio-memory login`을 다시 해도 새로 주지 않은 `profile`과 나머지 칸이 지워지지 않습니다.
+- 한 컴퓨터에서 같은 도구를 다른 이름으로 쓸 때, 서버가 답하지 않으면 다른 이름의 지침이 들어갈 수 있던 것을 고쳤습니다. 마지막으로 받은 글을 이름마다 따로 둡니다.
+- 새 편지를 지켜보지 않을 폴더의 처음 값이 비었습니다. 필요한 폴더는 `FOLIO_MEMORY_INBOX_WATCH_SKIP`에 적습니다.
+- **없앰**: `folio-memory brief install`. 세션을 시작할 때 `~/.claude/rules/folio-profile.md`에 저절로 씁니다. 이미 `CLAUDE.md`에 넣은 줄은 그대로 됩니다.
+- **없앰**: 저장소의 `plugins/` 폴더. 플러그인은 `integrations/`에 있습니다.
+- git 워크트리에서 일해도 저장소 이름을 바르게 올립니다. 전에는 워크트리 폴더의 이름을 저장소 이름으로 올려서, 같은 저장소의 기억이 폴더마다 다른 프로젝트의 페이지로 갈렸습니다. 이제 원래 저장소의 이름을 씁니다. 저장소 이름으로 칸(profile)을 정하는 규칙(`MEMORY_WORK_REPO_PATTERNS`)과 같은 저장소 기억을 앞에 두는 검색도 워크트리에서 맞게 동작합니다. 이미 폴더 이름으로 쌓인 기억은 그대로 남습니다.
+
+### 업데이트할 때 할 일
+
+- 저장소를 받아 `plugins/antigravity/install.sh`로 설치했다면 새 경로 `integrations/antigravity/install.sh`로 다시 설치합니다.
+- 사람이 보지 않는 자동 실행(봇 등)이 도는 폴더가 있으면 플러그인을 올리기 **전에** `FOLIO_MEMORY_INBOX_WATCH_SKIP=/폴더1:/폴더2`를 에이전트를 여는 셸에 넣습니다. 전에는 `~/.orca/bots`가 저절로 빠졌습니다. 넣지 않으면 그 실행이 편지 알림을 대신 받을 수 있습니다.
+- `brief install`을 부르는 스크립트가 있으면 그 줄을 지웁니다.
+
+## [0.12.0] - 2026-12-30
+
+- 공용 칸이 드림이 자동으로 고치는 '나 프로필'이 되면서, 여러 AI가 각자 읽는 자리에서 같은 글을 받습니다. 공용 칸 앞에는 참고 정보이며 지침 파일과 지금 요청이 우선한다는 안내가 붙습니다. 꼭 지킬 규칙을 공용 칸에 두었다면 지침 파일로 옮기세요.
+  - Claude Code는 `~/.claude/rules/folio-profile.md`로 읽습니다. `CLAUDE.md`에 `@브리프 파일` 줄을 넣어 쓰던 분은 그대로 쓰면 되고, 같은 글이 두 번 들어가지 않습니다.
+  - Antigravity는 대화에 넣는 대신 `~/.gemini/config/rules/folio-profile.md`로 읽습니다.
+  - Kimi Code CLI 플러그인이 생겼습니다. 전역 `AGENTS.md` 안의 Folio 구역만 고칩니다. 대화 저장과 검색은 아직 없습니다.
+  - Codex는 서버가 답하지 않으면 마지막으로 받은 글을 넣고, 이어서 여는 대화에는 내용이 바뀌었을 때만 다시 넣습니다.
+  - 사용자가 만든 파일과 지침은 고치지 않습니다. 못 쓴 이유는 `hook.log`에 남습니다.
+- 기억을 남길 때 누가 한 말인지 함께 적습니다. `folio-memory remember`는 사용자가 직접 한 말로 남기고, AI가 정리한 것은 `--inferred`를 붙입니다. SDK의 `remember`에는 `origin`이 생겼습니다. 옛 서버는 이 표시를 무시합니다.
+- `folio-memory brief set`에 읽은 판 번호를 주는 `--base-version`이 생겼습니다(SDK는 `set_brief(..., base_version=)`). 그사이 드림이 고쳤으면 덮어쓰지 않습니다.
+- 상태 폴더에 쓸 수 없어도(읽기 전용, 디스크 가득 참) 브리프를 전합니다.
+- `folio-memory profile sync --agent claude-code|antigravity|kimi`로 프로필 파일을 바로 다시 쓸 수 있습니다.
+- `CLAUDE.md`의 문장이나 목록 안에 있는 `@브리프 파일`도 알아보고, 코드 블록과 주석 안의 것은 세지 않습니다.
 - Hermes 플러그인이 생겼습니다. 질문에 관련 기억을 붙이고, 대화를 저장하고, 기억을 찾고 남기는 도구 세 개를 더합니다. 다른 기억 플러그인과 함께 켤 수 있고, 메신저 대화에서는 설정으로 켤 때만 동작합니다.
+- 자동으로 들어온 지시를 사용자가 한 말로 저장하지 않습니다. Claude Code의 작업 알림과 Orca의 예약 실행 지시는 자동 지시로 표시하고, Hermes 칸반이 작업자에게 준 지시는 올리지 않습니다.
 
 ## [0.11.0] - 2026-12-30
 

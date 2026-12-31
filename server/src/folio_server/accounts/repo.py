@@ -99,7 +99,7 @@ async def create(
 
 
 async def lock(s: AsyncSession) -> None:
-    """Role changes serialize on the table, as the old change_account_role function did."""
+    """Role changes serialize on the table."""
     await s.execute(text("lock table app.accounts in share row exclusive mode"))
 
 

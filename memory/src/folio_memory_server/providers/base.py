@@ -49,6 +49,3 @@ class Embedder(Protocol):
 
 class Reranker(Protocol):
     def rerank(self, query: str, docs: list[str], top_k: int) -> tuple[list[tuple[int, float]] | None, Usage | None]: ...
-
-
-# ── 가짜: 글자 2개 조각을 해시해 1024차원에 뿌린다 (결정적, 비슷한 글은 비슷한 벡터) ──

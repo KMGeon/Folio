@@ -46,14 +46,25 @@ flowchart TB
 
 | 패키지 | 맡는 일 | 진입점 | 잠금·실행 | 고치기 전에 읽을 문서 |
 |---|---|---|---|---|
-| `server/` | 바깥 문: 로그인·쿠키 세션·API 토큰·권한, 계정, 우편함, 예약 작업, `/memory/*` 전달, 클라우드 MCP | `server/src/folio_server/main.py`, `cli.py` | `server/pyproject.toml` · `uv.lock` | [`server/AGENTS.md`](../server/AGENTS.md) |
+| `server/` | 바깥 문: 로그인·쿠키 세션·API 토큰·권한, 계정, 에이전트 표와 우편함, 예약 작업, `/memory/*` 전달, 클라우드 MCP | `server/src/folio_server/main.py`, `cli.py` | `server/pyproject.toml` · `uv.lock` | [`server/AGENTS.md`](../server/AGENTS.md) |
 | `memory/` | 기억 엔진: 원문 받기(덧붙이기만), 노트 추출, 벡터+낱말 검색·재정렬, 주제 페이지·드림·브리프, 가리기·지우기, 작업자 큐, AI 회사·키 관리 | `memory/src/folio_memory_server/main.py`, `worker/runner.py`, `cli.py` | `memory/pyproject.toml` · `uv.lock` | [`memory/AGENTS.md`](../memory/AGENTS.md), [`memory/docs/ARCHITECTURE.md`](../memory/docs/ARCHITECTURE.md) |
 | `memory/sdk/` | `folio-memory` 파이썬 클라이언트·CLI·stdio MCP 다리·훅 공통 로직·비밀값 가리기. **표준 라이브러리만 사용** | `memory/sdk/src/folio_memory/__init__.py`, `cli.py`, `hooks.py` | `memory/sdk/pyproject.toml` (의존성 0) | [`memory/sdk/AGENTS.md`](../memory/sdk/AGENTS.md) |
 | `web/` | 공개 화면(`/`, `/docs`, `/use-cases`, `/pricing`, `/status`)과 로그인한 관리 화면. DB 직접 연결 금지 | `web/src/app/`, `web/src/proxy.ts` | `web/package.json` · `pnpm-lock.yaml` | [`web/AGENTS.md`](../web/AGENTS.md), [`design-system.md`](design-system.md) |
-| `integrations/` | 에이전트별 얇은 껍데기: Claude Code · Codex · Antigravity · Hermes 플러그인(`lib/`는 `memory/sdk` 복사본), Hermes 우편함 MCP | `integrations/*/hooks/`, `integrations/hermes/folio_inbox_mcp.py` | `integrations/sync.py`로 동기화 | [`integrations/AGENTS.md`](../integrations/AGENTS.md) |
-| `selfhost/` | 셀프호스트 배포 묶음: `docker-compose.yml`, Caddy, DB 초기화(`db/init.sh`), `setup.sh` | `selfhost/setup.sh`, `selfhost/docker-compose.yml` | 릴리스 때 `folio-selfhost.tar.gz` | [`selfhost/README.md`](../selfhost/README.md) |
+| `integrations/` | 에이전트별 얇은 껍데기: Claude Code · Codex · Antigravity · Hermes · Kimi(나 프로필만) 플러그인(`lib/`는 `memory/sdk` 복사본), Hermes 우편함 MCP | `integrations/*/hooks/`, `integrations/hermes/folio_inbox_mcp.py` | `integrations/sync.py`로 동기화 | [`integrations/AGENTS.md`](../integrations/AGENTS.md) |
+| `selfhost/` | 셀프호스트 배포 묶음: `compose.yaml`, Caddy, DB 초기화(`db/init.sh`), `setup.sh` | `selfhost/setup.sh`, `selfhost/compose.yaml` | 릴리스 때 `folio-selfhost.tar.gz` | [`selfhost/README.md`](../selfhost/README.md) |
 | `bench/` | LoCoMo 정확도·토큰·지연 측정 및 차트 생성 | `bench/scripts/` | 별도 실행 (`bench/.env` git 제외) | [`bench/README.md`](../bench/README.md), [`bench/SETTINGS.md`](../bench/SETTINGS.md) |
 | `scripts/` | 저장소 공통 검사·생성·릴리스: 공개 검사, 경계 검사, 변경 검사, OpenAPI 타입, 공개 문서 동기화, 버전·스모크 | `scripts/check_*.py`, `sync_site_docs.py`, `release.py` | 파이썬 표준 라이브러리 | [`CONTRIBUTING.md`](../CONTRIBUTING.md) |
+
+### 토큰과 에이전트
+
+토큰은 어느 계정인지와 무엇을 할 수 있는지만 정한다. 누가 하는 일인지는 요청이 `X-Agent-Id`로 밝히는 **에이전트 이름**이 정한다. 토큰 하나를 여러 에이전트가 함께 쓸 수 있다.
+
+| 무엇 | 기준이 되는 곳 | 가리키는 것 |
+|---|---|---|
+| 토큰 | `app.api_tokens` | 계정, 권한, 프로필 잠금, (선택) 고정된 에이전트 이름 |
+| 에이전트 | `app.agents` (계정 + 이름) | 우편함 주소, 브리프 칸(`memory_briefs`), 기억의 `agent` 꼬리표 |
+
+`memory`에는 에이전트 표가 없다. `server`가 정해 `X-Folio-Agent`로 넘긴 이름을 그대로 쓴다. 정하는 규칙은 [`CONTRACTS.md`](CONTRACTS.md) 4장, 까닭은 [`DESIGN.md`](DESIGN.md) 4.1에 있다.
 
 ---
 
@@ -111,7 +122,7 @@ flowchart TB
 ### 새 에이전트 연동·SDK 기능 추가
 
 1. 공통 로직은 `memory/sdk/src/folio_memory/`에 **표준 라이브러리만**으로 작성한다. 에이전트별 입출력 차이만 `hooks.py`(`normalize`/`emit`)와 `transcripts.py`에 둔다.
-2. 기능 변경이면 `memory/sdk/src/folio_memory/_version.py`, `memory/sdk/pyproject.toml`, 세 플러그인의 `plugin.json`과 `integrations/hermes/plugin.yaml` 버전을 함께 올린다 (`integrations/tests/test_sync_versions.py`가 검사).
+2. 기능 변경이면 `memory/sdk/src/folio_memory/_version.py`, `memory/sdk/pyproject.toml`, 세 플러그인의 `plugin.json`과 `integrations/hermes/plugin.yaml` 버전을 함께 올린다. `kimi.plugin.json`의 버전은 `make sync`가 맞춘다 (`integrations/tests/test_sync_versions.py`가 검사).
 3. 루트에서 `make sync`로 `integrations/*/lib/` 복사본을 갱신한다.
 4. SDK 함수·환경 변수·MCP 도구가 바뀌면 [`LLM.md`](../LLM.md)와 해당 [`docs/guide/`](guide/) 문서를 고치고 `make site-docs`를 돌린다.
 
@@ -131,8 +142,8 @@ flowchart TB
 
 1. **에이전트 훅**: Claude Code가 `integrations/claude-code/hooks/hooks.json`에 따라 `bin/folio-memory`를 실행한다.
 2. **SDK 훅·클라이언트**: `memory/sdk/src/folio_memory/hooks.py`가 에이전트 입력을 표준 모양으로 바꾼 뒤(`normalize`), `client.py`(`recall`)와 `transport.py`가 `POST https://<도메인>/memory/api/memory/recall`을 호출한다.
-3. **server 바깥 문**: `server/src/folio_server/memory_gateway/router.py`가 `/memory/{path}`를 받는다. `auth/deps.py`와 `auth/token_auth.py`가 `Authorization: Bearer` 또는 `X-API-Key` 토큰을 sha256 해시로 확인해 `Principal`을 만든다.
-4. **헤더 교체·전달**: `memory_gateway/service.py`가 바깥에서 들어온 `X-Folio-*`·인증·쿠키 헤더를 모두 지우고, 검증된 `Principal`로 새 `X-Folio-Account`·`X-Folio-Profile-Lock`·`X-Folio-Service-Key` 헤더를 붙여 내부망 `memory`로 보낸다.
+3. **server 바깥 문**: `server/src/folio_server/memory_gateway/router.py`가 `/memory/{path}`를 받는다. `auth/deps.py`와 `auth/token_auth.py`가 `Authorization: Bearer` 또는 `X-API-Key` 토큰을 sha256 해시로 확인해 계정과 권한을 알아내고, 머리글 `X-Agent-Id`로 밝힌 이름과 토큰에 고정된 이름으로 에이전트를 정해 `Principal`을 만든다. 처음 보는 이름은 에이전트 표(`app.agents`)에 올리고, 꺼 둔 이름은 403으로 막는다.
+4. **헤더 교체·전달**: `memory_gateway/service.py`가 바깥에서 들어온 `X-Folio-*`·인증·쿠키 헤더를 모두 지우고, 검증된 `Principal`로 새 `X-Folio-Account`·`X-Folio-Profile-Lock`·`X-Folio-Agent`·`X-Folio-Service-Key` 헤더를 붙여 내부망 `memory`로 보낸다.
 5. **memory 인증·프로필 결정**: `memory/src/folio_memory_server/search/router.py`가 `shared/deps.py` → `shared/auth.py`로 서비스 키를 상수 시간 비교하고, `shared/profile.py`가 잠금 프로필 → 요청 프로필 → 저장소 규칙 순으로 프로필을 정한다.
 6. **검색·재정렬**: `search/service.py`가 `db/models.py`(`memory_chunks`, `memory_pages`, `memory_episodes`)에서 벡터(HNSW)와 낱말(`pg_bigm`) 후보를 뽑아 RRF로 합치고 재정렬해 응답한다.
 7. **출력**: `hooks.py`(`emit`)가 에이전트 규격에 맞춰 맥락을 돌려준다.
@@ -140,7 +151,8 @@ flowchart TB
 ### 흐름 B: 대화가 기억 페이지와 브리프로 자랄 때 (`Stop` → 추출 → 드림)
 
 1. **원문 올리기**: `Stop` 훅이 대화 기록의 새 줄만 골라 비밀값을 가린 뒤(`memory/sdk/src/folio_memory/redaction.py`) `POST /memory/api/sessions/{id}/lines`로 보낸다.
-2. **덧붙이기·예약**: `memory/src/folio_memory_server/ingest/router.py` → `ingest/lines.py`가 `memory_raw_lines`에 중복 없이 덧붙이고 같은 파일의 `reserve`가 `extract` 작업을 건다. 안 뽑은 사용자 말이 5개 쌓였거나 글이 4만 자를 넘었거나 세션이 끝났으면 지금, 아니면 5분 뒤다(줄이 더 오면 미룬다).
+2. **덧붙이기·예약**: `memory/src/folio_memory_server/ingest/router.py` → `ingest/lines.py`가 `memory_raw_lines`에 에이전트 이름(`agent`)과 도구(`tool`)를 붙여 중복 없이 덧붙이고, 같은 파일의 `reserve`가 `extract` 작업을 건다. 안 뽑은 사용자 말이 5개 쌓였거나 글이 4만 자를 넘었거나 세션이 끝났으면 지금, 아니면 5분 뒤다(줄이 더 오면 미룬다).
 3. **노트 추출**: `worker/runner.py`가 `SKIP LOCKED`로 작업을 임대해 `extract/service.py`를 돌린다. 새 줄과 함께 앞선 대화 10줄과 이 세션에서 이미 뽑은 노트를 모델에 준다. 노트를 `memory_episodes`에 저장하고 `dream` 작업을 30분 뒤로 예약한다("기억해"가 오면 5분 뒤로 앞당긴다).
-4. **드림 반영**: `worker/runner.py`가 `pages/dream.py`를 돌린다. 안 읽은 노트와 보류 노트를 모아 페이지를 갱신하고, 임베딩을 먼저 받은 뒤 **한 트랜잭션** 안에서 `memory_pages`(version+1), `memory_page_history`, `memory_chunks`, `memory_episode_marks`를 저장한다.
-5. **카드 반영**: `pages/cards.py`가 `page_split`·`page_merge`·`page_edit`·`promote_shared`·에이전트 브리프 카드를 자동 반영한다(공용 브리프 카드만 웹 `/dream`에서 사람이 승인). 고정(`pinned`) 페이지는 건드리지 않는다.
+4. **드림 반영**: `worker/runner.py`가 `pages/dream.py`를 돌린다. 안 읽은 노트와 다시 읽을 때가 된 보류 노트(`pages/marks.py`)를 모아 페이지를 갱신하고, 임베딩을 먼저 받은 뒤 **한 트랜잭션** 안에서 `memory_pages`(version+1), `memory_page_history`, `memory_chunks`, `memory_episode_marks`를 저장한다.
+5. **카드 반영**: `pages/cards.py`가 `page_split`·`page_merge`·`page_edit`·`promote_shared`·에이전트 브리프 카드를 자동 반영한다. 공용 브리프(나 프로필)는 드림이 승인 카드 없이 고친다. 고정(`pinned`) 페이지는 건드리지 않는다.
+6. **돌아보기**: 안 읽은 노트가 없는 칸에서는 `pages/review.py`가 페이지 몇 장을 함께 보고 겹친 페이지를 합치고 어긋난 줄을 바로잡는다 (노트 없이, 하루에 정해진 횟수까지).

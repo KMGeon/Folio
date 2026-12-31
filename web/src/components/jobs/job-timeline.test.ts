@@ -1,6 +1,7 @@
-import { describe, expect, test } from "vitest";
+import { afterEach, describe, expect, test } from "vitest";
 
 import type { JobMark, JobMarkStatus, JobRun } from "@/lib/api/types";
+import { DEFAULT_TIMEZONE, setTimeZone } from "@/lib/time-zone";
 
 import {
   across,
@@ -31,7 +32,7 @@ function mark(hoursFromNow: number, status: JobMarkStatus, extra: Partial<JobMar
 function run(extra: Partial<JobRun> = {}): JobRun {
   return {
     id: "r", job: "j", status: "ok", overdue: false, scheduled_for: null, started_at: iso(NOW - HOUR),
-    finished_at: iso(NOW - HOUR + 19_000), duration_seconds: 19, host: "oracle", attempts: 1, exit_code: 0,
+    finished_at: iso(NOW - HOUR + 19_000), duration_seconds: 19, host: "server1", attempts: 1, exit_code: 0,
     summary: null, error: null, ...extra,
   };
 }
@@ -99,6 +100,90 @@ describe("ticks", () => {
     ]);
     expect(wide.every((tick) => tick.midnight)).toBe(true);
     expect(ticks(WEEK_VIEW, "week", 330)).toHaveLength(4);
+  });
+});
+
+describe("the server's zone", () => {
+  afterEach(() => setTimeZone(DEFAULT_TIMEZONE));
+  const at = (text: string) => Date.parse(text);
+  const view = (from: string, until: string, now = from) => ({ from: at(from), until: at(until), now: at(now) });
+  const read = (win: ReturnType<typeof view>, span: "day" | "week", width = 1200) =>
+    ticks(win, span, width).map((tick) => [iso(tick.at).slice(0, 16), tick.label]);
+
+  test("a week with the clocks going back: every mark sits on midnight, one day is 25 hours long", () => {
+    setTimeZone("America/New_York"); // 02:00 becomes 01:00 on Sunday, November 1
+    const win = view("2026-10-29T16:00:00Z", "2026-11-03T17:00:00Z", "2026-11-02T17:00:00Z");
+    expect(read(win, "week")).toEqual([
+      ["2026-10-30T04:00", "10/30 (금)"],
+      ["2026-10-31T04:00", "10/31 (토)"],
+      ["2026-11-01T04:00", "11/1 (일)"],
+      ["2026-11-02T05:00", "11/2 (월)"],
+      ["2026-11-03T05:00", "11/3 (화)"],
+    ]);
+    expect(ticks(win, "week", 1200).every((tick) => tick.midnight)).toBe(true);
+  });
+
+  test("a week with the clocks going forward: one day is 23 hours long, also where every other day is marked", () => {
+    setTimeZone("America/New_York"); // 02:00 becomes 03:00 on Sunday, March 8
+    const win = view("2026-03-05T17:00:00Z", "2026-03-11T16:00:00Z", "2026-03-10T16:00:00Z");
+    expect(read(win, "week")).toEqual([
+      ["2026-03-06T05:00", "3/6 (금)"],
+      ["2026-03-07T05:00", "3/7 (토)"],
+      ["2026-03-08T05:00", "3/8 (일)"],
+      ["2026-03-09T04:00", "3/9 (월)"],
+      ["2026-03-10T04:00", "3/10 (화)"],
+      ["2026-03-11T04:00", "3/11 (수)"],
+    ]);
+    const narrow = read(win, "week", 330);
+    expect(narrow).toHaveLength(3);
+    for (const tick of narrow) expect(read(win, "week")).toContainEqual(tick);
+  });
+
+  test("the hours of a day keep to the clock across the change", () => {
+    setTimeZone("America/New_York");
+    expect(read(view("2026-11-01T03:00:00Z", "2026-11-01T15:00:00Z"), "day")).toEqual([
+      ["2026-11-01T04:00", "11/1 (일)"],
+      ["2026-11-01T08:00", "3시"],
+      ["2026-11-01T11:00", "6시"],
+      ["2026-11-01T14:00", "9시"],
+    ]);
+  });
+
+  test("today, tomorrow and yesterday are days of that clock, not stretches of 24 hours", () => {
+    setTimeZone("America/New_York");
+    const now = at("2026-11-02T04:30:00Z"); // Sunday 23:30, the 25-hour day
+    expect(formatSlot("2026-11-01T04:00:00Z", now)).toBe("오늘 00:00"); // 24.5 hours ago
+    expect(formatSlot("2026-11-01T03:59:00Z", now)).toBe("어제 23:59");
+    expect(formatSlot("2026-11-02T05:00:00Z", now)).toBe("내일 00:00");
+    expect(formatSlot("2026-11-03T05:00:00Z", now)).toBe("11/3 (화) 00:00");
+    // 01:30 comes twice that night.
+    expect(formatSlot("2026-11-01T05:30:00Z", now)).toBe("오늘 01:30");
+    expect(formatSlot("2026-11-01T06:30:00Z", now)).toBe("오늘 01:30");
+  });
+
+  test("a day that starts at 01:00 is marked where it starts", () => {
+    setTimeZone("America/Santiago"); // 00:00 becomes 01:00 on Sunday, September 6
+    expect(read(view("2026-09-05T20:00:00Z", "2026-09-07T04:00:00Z"), "week")).toEqual([
+      ["2026-09-06T04:00", "9/6 (일)"],
+      ["2026-09-07T03:00", "9/7 (월)"],
+    ]);
+  });
+
+  test.each([
+    ["Asia/Kolkata", ["2026-11-19T18:30", "2026-11-19T21:30", "2026-11-20T00:30"]], // +05:30
+    ["Asia/Kathmandu", ["2026-11-19T18:15", "2026-11-19T21:15", "2026-11-20T00:15"]], // +05:45
+  ])("%s: the marks sit on the hour of a clock that is not whole hours from UTC", (zone, moments) => {
+    setTimeZone(zone);
+    expect(read(view("2026-11-19T18:00:00Z", "2026-11-20T01:00:00Z"), "day")).toEqual(
+      moments.map((moment, i) => [moment, ["11/20 (금)", "3시", "6시"][i]]),
+    );
+    expect(formatSlot(`${moments[1]}:00Z`, at("2026-11-20T00:00:00Z"))).toBe("오늘 03:00");
+  });
+
+  test.each([undefined, null, "", "Mars/Olympus"])("a zone of %s draws the default clock", (zone) => {
+    setTimeZone(zone);
+    expect(ticks(DAY_VIEW, "day", 1200)[0].label).toBe("12시");
+    expect(formatSlot("2026-11-20T06:15:00Z", NOW)).toBe("오늘 15:15");
   });
 });
 

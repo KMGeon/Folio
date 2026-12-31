@@ -56,7 +56,7 @@ export function MemoriesScreen() {
         description={
           <>
             {hydrated && stats.data ? <span className="tabular-nums">기억 {formatNumber(stats.data.episodes)}개 · </span> : null}
-            에이전트가 남긴 메모와 세션에서 뽑은 사건입니다. 지우거나 고치지 않고 덧붙이기만 합니다.
+            직접 남긴 기억과 대화에서 뽑은 기억입니다. 지우거나 고치지 않고 덧붙이기만 합니다.
           </>
         }
         actions={

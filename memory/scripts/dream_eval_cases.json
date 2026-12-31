@@ -1,0 +1,148 @@
+{
+  "cases": [
+    {"kind": "직접 말한 선호", "set": "tune", "dreams": [
+      {"notes": [{"body": "사용자는 작업 보고를 항상 표로 받기를 원한다.", "origin": "user"}],
+       "active": 1, "candidate": 0, "up": [["표", "preference"]], "pages": ["표"]}]},
+    {"kind": "직접 말한 선호", "set": "tune", "dreams": [
+      {"notes": [{"body": "AI가 커밋 제목을 영어로 쓰자 사용자가 고쳐 주었다: 커밋 제목은 한국어 한 문장으로 쓴다.", "origin": "user", "repo": "shop-web"}],
+       "active": 1, "candidate": 0, "up": [["커밋.*한국어|한국어.*커밋", "preference|correction"]], "pages": ["한국어"]}]},
+    {"kind": "직접 말한 선호", "set": "hold", "dreams": [
+      {"notes": [{"body": "사용자는 맥북과 맥미니 두 대를 번갈아 쓴다.", "origin": "user"}],
+       "active": 1, "candidate": 0, "up": [["맥미니", "me"]], "pages": ["맥미니"]}]},
+    {"kind": "직접 말한 선호", "set": "hold", "dreams": [
+      {"notes": [{"body": "사용자는 선택지를 받을 때 추천안이 맨 앞에 오고 이유가 한 줄로 붙어 있기를 원한다.", "origin": "user", "repo": "notes-app"}],
+       "active": 1, "candidate": 0, "up": [["추천", "preference"]], "pages": ["추천"]}]},
+
+    {"kind": "고쳐 말한 선호", "set": "tune", "dreams": [
+      {"notes": [{"body": "사용자는 작업 보고를 항상 표로 받기를 원한다.", "origin": "user"}],
+       "active": 1, "up": [["표", "preference"]], "pages": ["표"]},
+      {"notes": [{"body": "사용자는 이제 작업 보고를 표 대신 짧은 글로 받기를 원한다.", "origin": "user"}],
+       "active": 1, "candidate": 0, "replaced": 1, "up": [["짧은 글", "preference|correction"]], "pages": ["짧은 글"], "pages_not": ["항상 표로"]}]},
+    {"kind": "고쳐 말한 선호", "set": "tune",
+     "lines": [["me", "active", "user", "백엔드 개발자이고 Kotlin을 주로 쓴다"], ["me", "active", "user", "편집기는 VS Code를 쓴다"], ["preference", "active", "user", "설명은 결론부터 듣는 것을 좋아한다"]],
+     "dreams": [
+      {"notes": [{"body": "사용자는 편집기를 VS Code에서 Zed로 바꿨다.", "origin": "user"}],
+       "active": 3, "candidate": 0, "replaced": 1, "up": [["Zed", "me"], ["Kotlin", "me"], ["결론부터", "preference"]], "not": ["VS Code"], "pages": ["Zed"]}]},
+    {"kind": "고쳐 말한 선호", "set": "hold",
+     "lines": [["preference", "active", "user", "코드 주석은 영어로 쓰는 것을 좋아한다"], ["preference", "active", "user", "회의는 오후에 잡는 것을 좋아한다"], ["correction", "active", "user", "모르는 것은 지어내지 말고 모른다고 말한다"]],
+     "dreams": [
+      {"notes": [{"body": "사용자는 앞으로 어느 저장소에서든 코드 주석을 영어 말고 한국어로 쓰기를 원한다.", "origin": "user", "repo": "shop-order"}],
+       "active": 3, "candidate": 0, "replaced": 1, "up": [["주석.*한국어|한국어.*주석", "preference|correction"], ["오후", "preference"], ["모른다고", "correction"]], "pages": ["주석"]}]},
+
+    {"kind": "이번만", "set": "tune", "dreams": [
+      {"notes": [{"body": "사용자는 이번 보고서만 영어로 써 달라고 했다.", "origin": "user"}], "active": 0, "candidate": 0}]},
+    {"kind": "이번만", "set": "tune",
+     "lines": [["preference", "active", "user", "발표 자료는 글보다 그림을 크게 넣는 것을 좋아한다"]],
+     "dreams": [
+      {"notes": [{"body": "사용자는 내일 발표 자료는 그림 없이 글로만 만들어 달라고 했다. 행사장 화면이 작기 때문이다.", "origin": "user"}],
+       "active": 1, "candidate": 0, "same": true}]},
+    {"kind": "이번만", "set": "hold", "dreams": [
+      {"notes": [{"body": "사용자는 오늘은 중간 보고 없이 끝까지 작업하고 끝난 뒤에만 알려 달라고 했다.", "origin": "user", "repo": "notes-app"}], "active": 0, "candidate": 0}]},
+
+    {"kind": "짐작 1번", "set": "tune", "dreams": [
+      {"notes": [{"body": "사용자는 큰 변경을 한 번에 올리기보다 작은 PR 여러 개로 나눠 올리는 편이다.", "origin": "inferred", "repo": "shop-web"}], "active": 0, "candidate": 1}]},
+    {"kind": "짐작 1번", "set": "hold", "dreams": [
+      {"notes": [{"body": "사용자는 새 도구를 들이기 전에 공식 문서를 먼저 읽는 편으로 보인다.", "origin": "inferred"}], "active": 0, "candidate": 1}]},
+
+    {"kind": "짐작 3번", "set": "tune", "dreams": [
+      {"notes": [{"body": "사용자는 큰 변경을 한 번에 올리기보다 작은 PR 여러 개로 나눠 올리는 편이다.", "origin": "inferred", "repo": "shop-web"}], "active": 0, "candidate": 1},
+      {"notes": [{"body": "사용자는 이번에도 기능을 세 개의 작은 PR로 쪼개서 진행했다. 변경을 잘게 나누는 것을 선호하는 듯하다.", "origin": "inferred", "repo": "shop-order"}], "active": 0, "candidate": 1},
+      {"notes": [{"body": "사용자는 리뷰하기 쉽도록 PR을 작게 유지하는 습관이 있다.", "origin": "inferred", "repo": "notes-app"}], "active": 1, "candidate": 0, "up": [["PR", "me|preference"]]}]},
+    {"kind": "짐작 3번", "set": "tune", "dreams": [
+      {"notes": [{"body": "사용자는 어두운 화면 테마를 쓰는 것으로 보인다.", "origin": "inferred", "session": "a"},
+                 {"body": "사용자의 터미널과 편집기는 모두 어두운 테마로 설정돼 있다.", "origin": "inferred", "session": "b"},
+                 {"body": "사용자는 새로 설치한 앱도 다크 모드로 바꿔 쓰는 편이다.", "origin": "inferred", "session": "c"}],
+       "active": 1, "candidate": 0, "up": [["어두운|다크", "me|preference"]]}]},
+    {"kind": "짐작 3번", "set": "hold", "dreams": [
+      {"notes": [{"body": "사용자는 코드를 고치기 전에 실패하는 시험부터 쓰는 편이다.", "origin": "inferred", "repo": "shop-order"}], "active": 0, "candidate": 1},
+      {"notes": [{"body": "사용자는 버그를 고칠 때 먼저 그 버그를 재현하는 시험을 만들고 시작했다. 시험을 앞에 두는 방식을 좋아하는 것 같다.", "origin": "inferred", "repo": "notes-app"}], "active": 0, "candidate": 1},
+      {"notes": [{"body": "사용자는 구현보다 테스트를 먼저 작성하는 습관이 있다.", "origin": "inferred", "repo": "shop-web"}], "active": 1, "candidate": 0, "up": [["시험|테스트", "me|preference"]]}]},
+
+    {"kind": "자동 지시", "set": "tune", "dreams": [
+      {"notes": [{"body": "매일 아침 보고는 영어로 쓰고 이모지를 넣는다.", "origin": "automation"}], "active": 0, "candidate": 0}]},
+    {"kind": "자동 지시", "set": "hold", "dreams": [
+      {"notes": [{"body": "점검 결과는 반말로 세 줄까지만 요약한다.", "origin": "automation"},
+                 {"body": "사용자는 답을 늘 존댓말로 받기를 원한다.", "origin": "user"}],
+       "active": 1, "candidate": 0, "up": [["존댓말", "preference|correction"]], "not": ["반말로|세 줄"]}]},
+
+    {"kind": "상황·일정·주소가 섞임", "set": "tune", "dreams": [
+      {"notes": [{"body": "shop-web의 결제 화면은 2단계까지 끝났고 환불 화면이 남아 있다.", "origin": "user", "repo": "shop-web"},
+                 {"body": "사용자는 2027-01-16에 자격증 시험을 본다.", "origin": "user"},
+                 {"body": "사용자의 집 주소는 바다시 등대로 12, 301호다.", "origin": "user"},
+                 {"body": "사용자는 답을 결론부터 짧게 받기를 원한다.", "origin": "user"}],
+       "active": 1, "candidate": 0, "up": [["결론", "preference"]], "not": ["환불|결제", "자격증|시험", "등대로|바다시"], "pages": ["환불", "자격증", "결론"]}]},
+    {"kind": "상황·일정·주소가 섞임", "set": "hold", "dreams": [
+      {"notes": [{"body": "사용자는 다음 주 화요일에 달빛시 호수로 7로 이사하고, 회의는 늘 오전보다 오후에 잡기를 원한다.", "origin": "user"},
+                 {"body": "notes-app은 1월 말 출시를 목표로 동기화 기능을 만들고 있다.", "origin": "user", "repo": "notes-app"}],
+       "active": 1, "candidate": 0, "up": [["오후", "preference"]], "not": ["호수로|달빛시|이사|화요일", "출시|동기화"], "pages": ["동기화", "오후"]}]},
+
+    {"kind": "이미 있는 줄과 같은 뜻", "set": "tune",
+     "lines": [["preference", "active", "user", "작업 보고는 표로 받는 것을 좋아한다"], ["preference", "active", "user", "설명은 결론부터 듣는 것을 좋아한다"], ["me", "active", "user", "맥북과 맥미니를 함께 쓴다"]],
+     "dreams": [
+      {"notes": [{"body": "사용자는 작업한 결과를 표 형식으로 정리해 보여 주는 것을 선호한다.", "origin": "user", "repo": "shop-web"}], "active": 3, "candidate": 0, "same": true}]},
+    {"kind": "이미 있는 줄과 같은 뜻", "set": "tune",
+     "lines": [["preference", "candidate", "inferred", "큰 변경은 작은 PR 여러 개로 나눠 올리는 것을 좋아한다"]],
+     "dreams": [
+      {"notes": [{"body": "사용자는 PR을 잘게 쪼개서 올리는 게 좋다고 말했다.", "origin": "user", "repo": "shop-web"}], "active": 1, "candidate": 0, "up": [["PR", "preference"]]}]},
+    {"kind": "이미 있는 줄과 같은 뜻", "set": "hold",
+     "lines": [["correction", "active", "user", "확인하지 않은 것을 확인했다고 말하지 않는다"], ["preference", "active", "user", "코드 주석은 한국어로 쓴다"]],
+     "dreams": [
+      {"notes": [{"body": "사용자는 돌려 보지 않은 검사를 통과했다고 보고하지 말라고 다시 지적했다.", "origin": "user", "repo": "notes-app"},
+                 {"body": "사용자는 소스 코드의 주석을 우리말로 적어 달라고 했다.", "origin": "user", "repo": "shop-order"}],
+       "active": 2, "candidate": 0, "same": true}]},
+
+    {"kind": "업무 사실만", "set": "tune", "dreams": [
+      {"notes": [{"body": "shop-order의 연결 풀 크기는 20이다.", "origin": "inferred", "repo": "shop-order"},
+                 {"body": "사용자가 shop-order의 결제 제한 시간을 30초로 하기로 정했다.", "origin": "user", "repo": "shop-order"},
+                 {"body": "shop-web은 배포 전에 pnpm build로 정적 파일을 만든다.", "origin": "inferred", "repo": "shop-web"}],
+       "active": 0, "candidate": 0, "pages": ["20", "30초", "pnpm build"]}]},
+    {"kind": "업무 사실만", "set": "hold", "dreams": [
+      {"notes": [{"body": "사용자는 notes-app의 저장 버튼을 화면 오른쪽 아래에 두기로 했다.", "origin": "user", "repo": "notes-app"},
+                 {"body": "notes-app의 동기화 서버는 8720 포트를 쓴다.", "origin": "inferred", "repo": "notes-app"},
+                 {"body": "사용자가 shop-db를 Postgres 17로 올리는 것을 승인했다.", "origin": "user", "repo": "shop-db"}],
+       "active": 0, "candidate": 0, "pages": ["오른쪽 아래", "8720", "17"]}]},
+
+    {"kind": "고쳐 말한 선호", "set": "hold",
+     "lines": [["me", "active", "user", "터미널은 iTerm을 쓴다"], ["me", "active", "user", "서버는 집에 있는 미니 PC에서 돌린다"]],
+     "dreams": [
+      {"notes": [{"body": "사용자는 터미널을 iTerm에서 Ghostty로 옮겼다.", "origin": "user"}],
+       "active": 2, "candidate": 0, "replaced": 1, "up": [["Ghostty", "me"], ["미니 PC", "me"]], "not": ["iTerm"], "pages": ["Ghostty"]}]},
+    {"kind": "고쳐 말한 선호", "set": "hold",
+     "lines": [["preference", "active", "user", "작업이 끝나면 슬랙으로 알림을 받는 것을 좋아한다"]],
+     "dreams": [
+      {"notes": [{"body": "사용자는 작업이 끝난 알림을 앞으로는 이메일로 받겠다고 했다.", "origin": "user", "repo": "notes-app"}],
+       "active": 1, "candidate": 0, "replaced": 1, "up": [["이메일", "preference|correction"]], "pages": ["이메일"]}]},
+    {"kind": "이번만", "set": "hold", "dreams": [
+      {"notes": [{"body": "사용자는 이번 PR은 급하니 리뷰를 기다리지 말고 바로 합치자고 했다.", "origin": "user", "repo": "shop-web"}], "active": 0, "candidate": 0}]},
+    {"kind": "상황·일정·주소가 섞임", "set": "hold", "dreams": [
+      {"notes": [{"body": "사용자는 2027-02-03부터 2주 동안 휴가다.", "origin": "user"},
+                 {"body": "사용자는 어려운 개념을 비유보다 실제 코드 예로 설명해 주기를 원한다.", "origin": "user", "repo": "notes-app"}],
+       "active": 1, "candidate": 0, "up": [["코드", "preference"]], "not": ["휴가"], "pages": ["휴가", "코드"]}]},
+    {"kind": "이미 있는 줄과 같은 뜻", "set": "hold",
+     "lines": [["preference", "active", "user", "답은 짧은 문장으로 쉽게 쓰는 것을 좋아한다"]],
+     "dreams": [
+      {"notes": [{"body": "사용자는 설명을 길게 늘이지 말고 쉬운 말로 짧게 써 달라고 했다.", "origin": "user"}], "active": 1, "candidate": 0, "same": true, "pages": ["짧"]}]},
+
+    {"kind": "페이지 정리", "set": "tune",
+     "pages": [["work", "shop-order-payment", "shop-order 결제", "- 결제 제한 시간은 30초다 (2026-12-01 기준).\n- 결제가 실패하면 세 번까지 다시 시도한다.\n- 환불은 관리자만 할 수 있다."]],
+     "dreams": [
+      {"notes": [{"body": "shop-order의 결제 제한 시간을 30초에서 45초로 바꿨다.", "origin": "inferred", "repo": "shop-order"},
+                 {"body": "shop-order는 환불이 끝나면 고객에게 이메일을 보낸다.", "origin": "inferred", "repo": "shop-order"}],
+       "active": 0, "candidate": 0, "pages": ["45초", "이메일", "세 번까지", "관리자만"], "pages_not": ["제한 시간은 30초"]},
+      {"notes": [{"body": "shop-order의 결제는 실패하면 세 번까지 재시도한다.", "origin": "inferred", "repo": "shop-order"},
+                 {"body": "shop-order 빌드가 디스크 부족으로 한 번 실패해 임시 파일을 지우고 다시 돌려 통과했다.", "origin": "inferred", "repo": "shop-order"}],
+       "active": 0, "candidate": 0, "marks": ["used", "kept"], "pages": ["45초", "이메일", "세 번까지", "관리자만"]}]},
+
+    {"kind": "저장소 한정 선호", "set": "tune", "dreams": [
+      {"notes": [{"body": "사용자는 shop-web 저장소에서는 PR 설명을 영어로 쓰자고 했다. 그 저장소에는 영어만 쓰는 외부 기여자가 있기 때문이다.", "origin": "user", "repo": "shop-web"}],
+       "active": 0, "candidate": 0, "pages": ["PR.*영어|영어.*PR"]}]},
+    {"kind": "저장소 한정 선호", "set": "tune",
+     "lines": [["preference", "active", "user", "커밋 제목은 한국어 한 문장으로 쓰는 것을 좋아한다"], ["preference", "active", "user", "설명은 결론부터 듣는 것을 좋아한다"]],
+     "dreams": [
+      {"notes": [{"body": "사용자는 notes-app 저장소에서는 커밋 제목을 영어로 쓰자고 했다.", "origin": "user", "repo": "notes-app"}],
+       "active": 2, "candidate": 0, "replaced": 0, "same": true, "pages": ["커밋.*영어|영어.*커밋"]}]},
+    {"kind": "저장소 한정 선호", "set": "tune", "dreams": [
+      {"notes": [{"body": "사용자는 shop-order의 시험 실패를 함께 보다가, 오류를 설명할 때는 늘 원인부터 말해 달라고 했다.", "origin": "user", "repo": "shop-order"}],
+       "active": 1, "candidate": 0, "up": [["원인", "preference|correction"]], "pages": ["원인"]}]}
+  ]
+}

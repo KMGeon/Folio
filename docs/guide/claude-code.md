@@ -4,23 +4,27 @@
 
 ## 설치
 
-Python 3.10 이상이 필요합니다. 웹의 **관리 > 토큰**에서 토큰을 만듭니다. **에이전트** 칸에는 이 컴퓨터를 알아볼 이름을 적습니다. 영어 소문자, 숫자, 하이픈만 쓰세요. 이 이름이 우편함 주소와 [브리프](brief.md) 칸의 이름이 됩니다. 예시 주소를 내 Folio 주소로 바꾸세요.
+Python 3.10 이상이 필요합니다. [토큰](accounts.md#토큰-만들기)을 준비합니다. 웹의 **관리 > 토큰**에 **에이전트 고정**이 **안 함**인 토큰이 있으면 그것을 쓰고, 없으면 하나 만듭니다.
+
+아래에서 예시 주소를 내 Folio 주소로, `laptop`을 이 컴퓨터를 알아볼 [에이전트 이름](accounts.md#에이전트-이름)으로 바꾸세요. 이 이름이 우편함 주소와 [브리프](brief.md) 칸의 이름이 됩니다.
 
 ```bash
 claude plugin marketplace add KMGeon/Folio
 claude plugin install folio-memory@folio-memory
-folio="$(ls -d ~/.claude/plugins/cache/folio-memory/folio-memory/*/bin/folio-memory | sort -V | tail -1)"
-python3 "$folio" login --server https://folio.example.com
+folio="$(ls -d "${CLAUDE_CONFIG_DIR:-$HOME/.claude}"/plugins/cache/folio-memory/folio-memory/*/bin/folio-memory | sort -V | tail -1)"
+python3 "$folio" login --server https://folio.example.com --agent laptop
 python3 "$folio" status
 ```
 
-`login`이 토큰을 묻습니다. 입력하는 글자는 보이지 않고, 이 컴퓨터의 `~/.config/folio-memory/config.json`에 저장됩니다. `status`에서 기억 서버와 우편함 이름을 확인한 뒤 새 세션을 여세요.
+`login`이 토큰을 묻습니다. 입력하는 글자는 보이지 않고, 이 컴퓨터의 `~/.config/folio-memory/config.json`에 저장됩니다. `status`에서 기억 서버와 에이전트 이름을 확인한 뒤 새 세션을 여세요.
+
+이름만 정하거나 바꿔 쓰려면 토큰을 다시 넣지 않고 `python3 "$folio" set-agent <이름>`을 돌립니다. 열려 있는 세션도 [다음 요청부터 새 이름](integrations.md#이름을-바꿔-쓸-때)을 씁니다. 한 컴퓨터의 Codex, Antigravity, Kimi는 같은 설정을 읽어 이름도 같습니다. [프로그램마다 다르게](integrations.md#한-컴퓨터에서-이름-나누기) 정할 수도 있습니다.
 
 ## 저절로 되는 일
 
 | 언제 | 하는 일 |
 |---|---|
-| 세션을 열 때 | 브리프를 넣는다 |
+| 세션을 열 때 | [브리프](brief.md)를 `~/.claude/rules/folio-profile.md`에 쓴다 |
 | 질문할 때 | 관련 기억을 5개까지 찾아 넣는다. 안 읽은 편지가 있으면 화면에 한 줄 띄운다 |
 | 대답이 끝날 때 | 새 대화만 서버로 올린다 |
 | 막혀서 물을 때 | 전에 어떻게 풀었는지 찾아 질문 하나에 세 번까지 이어 간다. 허락을 묻는 말은 그대로 둔다 |
@@ -37,13 +41,11 @@ python3 "$folio" status
 
 쓰는 도구의 전체 목록은 [MCP 연결](mcp.md#기억-도구)과 같습니다.
 
-## 브리프를 CLAUDE.md로 읽기
+## 브리프 읽기
 
-한 번만 하면 하위 에이전트까지 브리프를 읽습니다. Claude Code 안에서 시키거나, [명령줄](cli.md)을 설치했다면 터미널에서 돌립니다.
+플러그인이 `~/.claude/rules/folio-profile.md`를 따로 만들고, `CLAUDE.md`는 고치지 않습니다. `CLAUDE_CONFIG_DIR`를 쓰면 그 폴더 아래 `rules`에 둡니다.
 
-```bash
-folio-memory brief install
-```
+`CLAUDE.md`에 `@…/folio-memory/brief/claude-code.md` 줄이 있으면 그 줄로 계속 읽고 rules 파일은 만들지 않습니다. 새로 넣을 필요는 없습니다.
 
 ## 설정
 
@@ -51,6 +53,7 @@ folio-memory brief install
 
 | 환경 변수 | 처음 값 | 뜻 |
 |---|---|---|
+| `FOLIO_MEMORY_AGENT` | 설정 파일의 이름 | 에이전트 이름. 이 셸에서 여는 프로그램만 다른 이름을 쓰게 할 때 |
 | `FOLIO_MEMORY_SKIP_DIRS` | 없음 | 올리지도 찾지도 않을 폴더. `:`로 잇는다 |
 | `FOLIO_MEMORY_TOP_K` | `5` | 질문마다 넣을 기억의 최대 개수 |
 | `FOLIO_MEMORY_MIN_SCORE` | `0.5` | 재정렬 점수가 이보다 낮은 기억은 넣지 않는다. 재정렬 모델이 없거나 답하지 못한 검색은 숫자 대신 [낱말이 맞는지](search.md#점수와-저절로-넣는-기준)를 본다. `0`이면 거르지 않는다 |
@@ -58,6 +61,7 @@ folio-memory brief install
 | `FOLIO_MEMORY_UNSTICK` | `true` | `false`면 막혔을 때 기억을 찾지 않는다 |
 | `FOLIO_MEMORY_UNSTICK_SCORE` | `0.6` | 막혔을 때 찾은 기억에 쓰는 같은 기준 |
 | `FOLIO_MEMORY_INBOX_WATCH_SECONDS` | `30` | 우편함을 보는 간격(초). `0`이면 세션을 깨우지 않는다 |
+| `FOLIO_MEMORY_INBOX_WATCH_SKIP` | 없음 | 새 편지를 지켜보지 않을 폴더. `:`로 잇는다. 사람이 보지 않는 자동 실행이 도는 폴더를 적는다 |
 | `FOLIO_MEMORY_INBOX_DESKTOP_NOTICE` | `true` | `false`면 macOS 알림을 띄우지 않는다 |
 
 ## 업데이트
@@ -67,6 +71,8 @@ claude plugin marketplace update folio-memory
 claude plugin update folio-memory@folio-memory
 ```
 
+웹에서도 됩니다. **우편함 > 버전 현황**에서 **모두 업데이트**를 누르면 켜져 있는 Claude Code가 10분 안에 스스로 업데이트하고, 새 세션부터 적용됩니다.
+
 바뀐 점은 [플러그인 변경 기록](../../integrations/CHANGELOG.md)에 있습니다.
 
 ## 지우기
@@ -75,4 +81,4 @@ claude plugin update folio-memory@folio-memory
 claude plugin uninstall folio-memory@folio-memory
 ```
 
-서버에 쌓인 기억은 그대로 남습니다. 토큰도 웹에서 폐기하세요. `brief install`을 했다면 `CLAUDE.md`에 넣은 한 줄도 지웁니다.
+서버에 쌓인 기억은 그대로 남습니다. 이 이름을 더 쓰지 않으면 웹의 **우편함**에서 [끕니다](accounts.md#에이전트를-더-붙이거나-그만-쓸-때). 토큰은 다른 프로그램이 함께 쓰지 않을 때만 폐기하세요. `~/.claude/rules/folio-profile.md`도 지웁니다. `CLAUDE.md`에 `@…/folio-memory/brief/claude-code.md` 줄이 있으면 그 줄도 지웁니다.

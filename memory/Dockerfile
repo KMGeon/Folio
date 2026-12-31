@@ -10,4 +10,4 @@ RUN uv pip install --system --no-cache ./sdk . \
  && useradd --system --uid 10002 folio
 USER folio
 EXPOSE 8000
-CMD ["uvicorn", "folio_memory_server.api.app:app", "--host", "0.0.0.0", "--port", "8000"]
+CMD ["uvicorn", "folio_memory_server.main:app", "--host", "0.0.0.0", "--port", "8000"]

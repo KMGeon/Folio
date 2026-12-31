@@ -66,7 +66,16 @@ from folio_memory_server.db.models import Episode, Job, Page, RawLine
 from folio_memory_server.main import create_app
 from folio_memory_server.providers.base import Embedder, NotConfigured, Usage
 from folio_memory_server.providers.llm.prompting import PromptLLM
-from folio_memory_server.providers.llm.schemas import DreamOutput, Extraction, PageType, PageWrite, StandupOutput, UsedRef
+from folio_memory_server.providers.llm.schemas import (
+    DreamOutput,
+    Extraction,
+    LineEdit,
+    PageType,
+    PageWrite,
+    ReviewOutput,
+    StandupOutput,
+    UsedRef,
+)
 from folio_memory_server.shared import state
 from folio_memory_server.shared.auth import create_key
 from folio_memory_server.worker import runner
@@ -222,8 +231,8 @@ class ScriptedLLM(PromptLLM):
     """대본(사례)대로 답하는 대역 모델.
 
     추출은 실제 지시문 조립(PromptLLM.extract)이 만든 요청 글에서 줄마다 모델에 간 글을 보고, 그 안에 근거 문구가 있는 사실만 낸다.
-    드림은 노트 본문으로 사례의 사실을 찾아 그 사실의 페이지에 한 줄을 더한다. 본문이 보이지 않은 페이지는 이어 쓰지 못하고 새 줄만 쓴다
-    (모델은 보지 못한 글을 지어낼 수 없다). 사례에 없는 노트는 보류한다."""
+    드림은 노트 본문으로 사례의 사실을 찾아 그 사실의 페이지에 한 줄을 더한다. 새 페이지는 본문을 쓰고, 있는 페이지는 더할 줄만 낸다.
+    본문이 보이지 않은 페이지는 가리키기만 한다 (모델은 보지 못한 글을 고칠 수 없다). 사례에 없는 노트는 보류한다."""
 
     def __init__(self, cases: Cases):
         super().__init__("scripted-extract", "scripted-dream")
@@ -238,6 +247,8 @@ class ScriptedLLM(PromptLLM):
             return schema.model_validate({"notes": self._notes(user)}), usage
         if schema is StandupOutput:  # 평가에 쓰지 않는다
             return schema.model_validate({"yesterday": [], "today": [], "blockers": []}), usage
+        if schema is ReviewOutput:  # 대본에는 겹치거나 어긋난 페이지가 없다. 돌아보기는 돌되 고칠 것을 내지 않는다
+            return schema.model_validate({"fixes": [], "merges": [], "splits": [], "renames": [], "summary": ""}), usage
         raise NotImplementedError(f"대역 모델은 {purpose} 요청에 답하지 않는다")
 
     def _notes(self, user: str) -> list[dict]:
@@ -251,10 +262,19 @@ class ScriptedLLM(PromptLLM):
         ends = [at for at, _ in marks[1:]] + [len(user)]
         return [(uuid, user[at:end]) for (at, uuid), end in zip(marks, ends, strict=True)]
 
-    def dream(self, profile: str, episodes: list[dict], pages: list[dict], today: str, briefs: dict[str, str] | None = None):
-        shown = {f"{p['type']}/{p['slug']}": p["current"] for p in pages if p.get("full")}
+    def dream(
+        self,
+        profile: str,
+        episodes: list[dict],
+        pages: list[dict],
+        today: str,
+        briefs: dict[str, str] | None = None,
+        profile_lines: list[dict] | None = None,
+    ):
+        there = {f"{p['type']}/{p['slug']}": p for p in pages}
         writes: dict[str, PageWrite] = {}
         known: list[UsedRef] = []
+        need: list[UsedRef] = []
         held: list[int] = []
         for e in episodes:
             fact = self._by_body.get(e["body"].strip())
@@ -262,23 +282,34 @@ class ScriptedLLM(PromptLLM):
                 held.append(e["id"])
                 continue
             kind, _, slug = fact.page.partition("/")
-            earlier = writes.get(fact.page)
-            before = earlier.current if earlier else shown.get(fact.page, "")
-            if page_line(fact) in before.splitlines():
-                known.append(UsedRef(episode_id=e["id"], type=cast(PageType, kind), slug=slug))
+            ref = UsedRef(episode_id=e["id"], type=cast(PageType, kind), slug=slug)
+            page, w, line = there.get(fact.page), writes.get(fact.page), page_line(fact)
+            if page is not None and not page.get("full"):
+                need.append(ref)
                 continue
-            writes[fact.page] = PageWrite(
-                type=cast(PageType, kind),
-                slug=slug,
-                title=slug.replace("-", " "),
-                summary=fact.gist[:150],
-                current=f"{before}\n{page_line(fact)}" if before else page_line(fact),
-                repo=e.get("repo"),
-                change=f"추가: {fact.gist[:80]}",
-                episode_ids=[*(earlier.episode_ids if earlier else []), e["id"]],
-            )
+            written = [*(page["current"] if page else "").splitlines(), *((w.current or "") if w else "").splitlines()]
+            written += [x.new for x in (w.edits if w else [])]
+            if line in written:
+                known.append(ref)
+                continue
+            if w is None:
+                w = writes[fact.page] = PageWrite(
+                    type=ref.type, slug=slug, title=slug.replace("-", " "), summary="", repo=e.get("repo"), change="", episode_ids=[]
+                )
+            if page is None:
+                w.current = f"{w.current}\n{line}" if w.current else line
+            else:
+                w.edits.append(LineEdit(op="add", new=line))
+            w.summary, w.change = fact.gist[:150], f"추가: {fact.gist[:80]}"
+            w.episode_ids.append(e["id"])
         out = DreamOutput(
-            writes=list(writes.values()), already_known=known, kept=[], held=held, cards=[], summary=f"페이지 {len(writes)}장"
+            writes=list(writes.values()),
+            already_known=known,
+            need_body=need,
+            kept=[],
+            held=held,
+            cards=[],
+            summary=f"페이지 {len(writes)}장",
         )
         return out, Usage("fake", self.dream_model, "dream", input_tokens=sum(len(e["body"]) for e in episodes) // 3)
 

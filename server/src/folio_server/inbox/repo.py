@@ -1,5 +1,6 @@
 """app.inbox_* tables behind the agent inbox: letters, each agent's webhook and its directory line."""
 
+import asyncio
 import uuid
 from dataclasses import dataclass, field
 
@@ -7,13 +8,13 @@ from sqlalchemy import and_, delete, func, or_, select, update
 from sqlalchemy.dialects.postgresql import distinct_on
 from sqlalchemy.dialects.postgresql import insert as pg_insert
 
+from folio_server.agents import service as agents
 from folio_server.auth import service as auth
 from folio_server.auth.tokens import SCOPE_MEMORY
 from folio_server.db.engine import Database
 from folio_server.db.models import InboxAgentProfile, InboxMessage, InboxRelease, InboxWebhook
 from folio_server.shared.rows import obj_dict
 
-ME = "me"  # the account's owner, writing from the web
 UNREAD_CAP = 100  # the search badge counts up to here; more reads as "100+"
 
 
@@ -41,7 +42,13 @@ class Webhook:
 
 @dataclass(frozen=True)
 class AgentName:
+    """A row of the account's agent table, with the live tokens pinned to its name."""
+
     name: str
+    retired: bool
+    tool: str | None
+    last_seen_at: str | None
+    last_token: str | None
     token_count: int
     last_used_at: str | None
 
@@ -130,21 +137,33 @@ class InboxStore:
 
     # ---------- who can be written to ----------
 
+    async def agents(self, account_id: str) -> list[AgentName]:
+        """Every agent of the account by name, switched off ones too."""
+        rows, tokens = await asyncio.gather(agents.list_agents(self._db, account_id), auth.agent_tokens(self._db, account_id))
+        names = await auth.token_names(self._db, account_id, {a.last_token_id for a in rows if a.last_token_id})
+        pinned: dict[str, list[str | None]] = {}
+        for t in tokens:
+            if SCOPE_MEMORY in t.scopes:
+                pinned.setdefault((t.agent or "").strip(), []).append(t.last_used_at)
+        return sorted(
+            (
+                AgentName(
+                    name=a.name,
+                    retired=a.retired,
+                    tool=a.tool,
+                    last_seen_at=a.last_seen_at,
+                    last_token=names.get(a.last_token_id or ""),
+                    token_count=len(pinned.get(a.name, [])),
+                    last_used_at=a.last_seen_at or max(filter(None, pinned.get(a.name, [])), default=None),
+                )
+                for a in rows
+            ),
+            key=lambda a: a.name,
+        )
+
     async def agent_names(self, account_id: str) -> list[AgentName]:
-        """Agents of the account's live memory tokens, by name. A name on several tokens is one agent."""
-        found: dict[str, AgentName] = {}
-        for t in await auth.agent_tokens(self._db, account_id):
-            name = (t.agent or "").strip()
-            if not name or name == ME or SCOPE_MEMORY not in t.scopes:
-                continue
-            seen = found.get(name)
-            last = t.last_used_at
-            if seen is None:
-                found[name] = AgentName(name, 1, last)
-            else:
-                newest = max(filter(None, (seen.last_used_at, last)), default=None)
-                found[name] = AgentName(name, seen.token_count + 1, newest)
-        return sorted(found.values(), key=lambda a: a.name)
+        """The address book: the agents that can be written to."""
+        return [a for a in await self.agents(account_id) if not a.retired]
 
     # ---------- letters ----------
 
@@ -225,7 +244,7 @@ class InboxStore:
             return [_message(m) for m in rows]
 
     async def links(self, account_id: str) -> list[dict]:
-        """Who wrote to whom, how often, and when last (the old inbox_links function)."""
+        """Who wrote to whom, how often, and when last."""
         async with self._db.tx() as s:
             rows = await s.execute(
                 select(

@@ -8,17 +8,18 @@ from datetime import UTC, datetime, timedelta
 
 import pytest
 from tests import job_fakes
-from tests.conftest import CATALOG
+from tests.conftest import CATALOG, EXAMPLE_JOBS
 from tests.job_fakes import FakeMailer
 
 from folio_server.jobs import watch
+from folio_server.jobs.catalog import load_catalog
 from folio_server.jobs.table import previous_slot
 from folio_server.jobs.watch import HOST_SILENCE, STUCK_MARGIN, evaluate, health_of, span
 from folio_server.shared.errors import StoreUnavailable
 
 UTC = UTC
-BACKUP = CATALOG.jobs_by_key["mem0-backup"]  # on the oracle machine: 03:15, 09:15, 15:15, 21:15 in Korea
-OFFSITE = CATALOG.jobs_by_key["mem0-offsite-backup"]  # hourly on the mac mini
+BACKUP = CATALOG.jobs_by_key["folio-backup"]  # on server1: 03:15, 09:15, 15:15, 21:15 in Korea
+OFFSITE = CATALOG.jobs_by_key["offsite-backup"]  # hourly on mac1
 CLEANUP = CATALOG.jobs_by_key["daily-cleanup"]  # inside folio-api: 04:30 in Korea
 MIN = timedelta(minutes=1)
 HOUR = timedelta(hours=1)
@@ -48,7 +49,7 @@ class World:
             self.now += MIN
 
     async def ran(self, job, started, status="ok", **fields):
-        row = await self.store.open_run(job, started, "oracle")
+        row = await self.store.open_run(job, started, "server1")
         if status != "running":
             await self.store.finish_run(job.key, row["id"], status, started + timedelta(seconds=20), **fields)
         return row
@@ -74,15 +75,15 @@ def mail(app):
 @pytest.fixture
 def world(app):
     w = World(app)
-    w.online.add("oracle")
+    w.online.add("server1")
     return w
 
 
-def state(store, key="mem0-backup"):
+def state(store, key="folio-backup"):
     return store.job_states[key]["state"]
 
 
-def missed_slots(store, key="mem0-backup"):
+def missed_slots(store, key="folio-backup"):
     return [r["scheduled_for"] for r in store.runs if r["job"] == key and r["status"] == "missed"]
 
 
@@ -110,7 +111,7 @@ async def test_a_slot_nobody_showed_up_for_is_missed_once_and_mailed_once(world,
 
     await world.until(DEADLINE)
     assert state(store) == "missed" and missed_slots(store) == [SLOT.isoformat()]
-    assert mail.subjects() == ["[folio] mem0 백업 놓침"]
+    assert mail.subjects() == ["[folio] DB 백업 놓침"]
     assert "11-19 21:15에 돌아야 했는데" in mail.sent[0][1]
     assert "https://folio.test/jobs" in mail.sent[0][1]
 
@@ -124,7 +125,7 @@ async def test_a_later_good_run_brings_the_job_back_and_says_so(world, store, ma
     await world.ran(BACKUP, DEADLINE + 20 * MIN)  # by hand, outside the schedule
     await world.until(DEADLINE + 21 * MIN)
     assert state(store) == "ok"
-    assert mail.subjects() == ["[folio] mem0 백업 놓침", "[folio] mem0 백업 복구"]
+    assert mail.subjects() == ["[folio] DB 백업 놓침", "[folio] DB 백업 복구"]
     assert "놓침 상태가 20분 동안 이어졌습니다" in mail.sent[1][1]
     assert missed_slots(store) == [SLOT.isoformat()]  # the record of the miss stays
 
@@ -134,13 +135,13 @@ async def test_a_failed_run_in_its_slot_is_failed_not_also_missed(world, store, 
     await world.ran(BACKUP, SLOT + timedelta(seconds=2), "failed", error="pg_dumpall: connection refused", exit_code=1)
     await world.until(DEADLINE + HOUR)
     assert state(store) == "failed" and missed_slots(store) == []
-    assert mail.subjects() == ["[folio] mem0 백업 실패"]
+    assert mail.subjects() == ["[folio] DB 백업 실패"]
     assert "pg_dumpall: connection refused" in mail.sent[0][1]
 
 
 async def test_slots_before_folio_began_to_watch_are_not_judged(app, store, mail):
     late = World(app, start=SLOT + 2 * HOUR)  # the first look comes two hours after the slot
-    late.online.add("oracle")
+    late.online.add("server1")
     await late.until(SLOT + 3 * HOUR)
     assert state(store) == "ok" and missed_slots(store) == [] and mail.sent == []
 
@@ -151,7 +152,7 @@ async def test_slots_before_folio_began_to_watch_are_not_judged(app, store, mail
 async def test_a_machine_that_never_connected_is_promised_nothing(world, store, mail):
     world.online.clear()
     await world.until(START + 26 * HOUR)
-    assert store.job_hosts["oracle"]["state"] == "ok" and state(store) == "ok"
+    assert store.job_hosts["server1"]["state"] == "ok" and state(store) == "ok"
     assert missed_slots(store) == [] and missed_slots(store, OFFSITE.key) == []
     # The job inside folio was due in that time and is judged; the machines' jobs are not.
     assert mail.subjects() == ["[folio] 하루 정리 놓침"]
@@ -160,22 +161,22 @@ async def test_a_machine_that_never_connected_is_promised_nothing(world, store, 
 async def test_the_first_connection_does_not_make_every_earlier_slot_missed(world, store, mail):
     world.online.clear()
     await world.until(START + 26 * HOUR)  # deployed a day ago, the timers not installed yet
-    world.online.update({"oracle", "macmini"})  # installed now: first heartbeats at 13:50
+    world.online.update({"server1", "mac1"})  # installed now: first heartbeats at 13:50
     await world.until(START + 26 * HOUR + 40 * MIN)  # 14:25, before any promised slot is due
     assert missed_slots(store) == [] and missed_slots(store, OFFSITE.key) == []
-    assert about(mail, "mem0") == [] and about(mail, "연락") == []
+    assert about(mail, "백업") == [] and about(mail, "연락") == []
 
     # From now on the slots are promised: the next hourly slot with no run is a miss.
     await world.until(START + 28 * HOUR + 30 * MIN)
     assert len(missed_slots(store, OFFSITE.key)) >= 1
-    first_seen = datetime.fromisoformat(store.job_hosts["macmini"]["first_seen_at"])
+    first_seen = datetime.fromisoformat(store.job_hosts["mac1"]["first_seen_at"])
     assert all(datetime.fromisoformat(slot) > first_seen for slot in missed_slots(store, OFFSITE.key))
 
 
 async def test_a_slot_just_before_the_first_connection_was_never_promised(world, store):
     world.online.clear()
     await world.until(DEADLINE - 2 * MIN)  # 12:28, never connected; the 12:15 slot is in its grace
-    world.online.add("oracle")
+    world.online.add("server1")
     await world.until(DEADLINE + HOUR)  # first heartbeat at 12:30, on the deadline itself
     assert missed_slots(store) == []  # the machine was not there at 12:15
 
@@ -184,15 +185,15 @@ async def test_a_first_heartbeat_that_was_only_half_written_promises_nothing_yet
     world.online.clear()
     await world.until(DEADLINE - MIN)  # 12:29, never connected
     # The first heartbeat is two requests. "Last seen" was written, "first seen" was not.
-    await store.heartbeat("oracle", DEADLINE, 2, "abc", [])
-    store._sql.execute("update app.job_hosts set first_seen_at = null where host = 'oracle'")
+    await store.heartbeat("server1", DEADLINE, 2, "abc", [])
+    store._sql.execute("update app.job_hosts set first_seen_at = null where host = 'server1'")
     await world.until(DEADLINE + 4 * MIN)
     assert missed_slots(store) == []  # not judged as if the machine had been there all along
 
-    world.online.add("oracle")  # the next heartbeat, at 12:35, writes it
+    world.online.add("server1")  # the next heartbeat, at 12:35, writes it
     await world.until(DEADLINE + HOUR)
-    assert store.job_hosts["oracle"]["first_seen_at"] == (DEADLINE + 5 * MIN).isoformat()
-    assert missed_slots(store) == [] and about(mail, "mem0") == []
+    assert store.job_hosts["server1"]["first_seen_at"] == (DEADLINE + 5 * MIN).isoformat()
+    assert missed_slots(store) == [] and about(mail, "백업") == []
 
 
 # ---------- a machine that is silent ----------
@@ -204,12 +205,21 @@ async def test_a_silent_machine_is_lost_and_its_jobs_wait(world, store, mail):
     await world.until(DEADLINE + MIN)
     # Past the deadline, but the machine has not been heard from since: no verdict yet.
     assert state(store) == "ok" and missed_slots(store) == []
-    assert store.job_hosts["oracle"]["state"] == "lost"
-    assert mail.subjects() == ["[folio] 오라클 연락 끊김"]
+    assert store.job_hosts["server1"]["state"] == "lost"
+    assert mail.subjects() == ["[folio] 서버 1 연락 끊김"]
     assert "11-19 21:10 이후로 연락이 없습니다" in mail.sent[0][1]
 
     await world.until(DEADLINE + 3 * HOUR)  # hours on: still one mail, still no verdict
     assert len(mail.sent) == 1 and missed_slots(store) == []
+
+
+async def test_the_mails_say_times_on_the_servers_clock(app, world, store, mail):
+    app.state.catalog = load_catalog(EXAMPLE_JOBS, "America/New_York")
+    await world.until(DEADLINE)
+    assert "11-19 07:15에 돌아야 했는데" in mail.sent[0][1]
+    world.online.clear()
+    await world.until(DEADLINE + HOUR)
+    assert "11-19 07:30 이후로 연락이 없습니다" in mail.sent[1][1]
 
 
 async def test_heard_within_the_grace_and_then_silent_is_not_yet_a_miss(world, store):
@@ -224,39 +234,39 @@ async def test_a_machine_that_comes_back_with_its_news_has_missed_nothing(world,
     await world.until(SLOT - 5 * MIN)
     world.online.clear()
     await world.until(SLOT + HOUR)
-    assert store.job_hosts["oracle"]["state"] == "lost"
+    assert store.job_hosts["server1"]["state"] == "lost"
 
     # Back online: the wrapper first sends the run it could not report, then the heartbeat.
     await world.ran(BACKUP, SLOT + timedelta(seconds=2), summary="12MB")
-    world.online.add("oracle")
+    world.online.add("server1")
     await world.until(SLOT + 2 * HOUR)
     assert state(store) == "ok" and missed_slots(store) == []
-    assert mail.subjects() == ["[folio] 오라클 연락 끊김", "[folio] 오라클 연락 복구"]
+    assert mail.subjects() == ["[folio] 서버 1 연락 끊김", "[folio] 서버 1 연락 복구"]
 
 
 async def test_a_machine_that_comes_back_empty_handed_did_miss(world, store, mail):
     await world.until(SLOT - 5 * MIN)
     world.online.clear()
     await world.until(SLOT + HOUR)
-    world.online.add("oracle")  # back, with nothing to report
+    world.online.add("server1")  # back, with nothing to report
     await world.until(SLOT + 2 * HOUR)
     assert state(store) == "missed" and missed_slots(store) == [SLOT.isoformat()]
-    assert mail.subjects() == ["[folio] 오라클 연락 끊김", "[folio] 오라클 연락 복구", "[folio] mem0 백업 놓침"]
+    assert mail.subjects() == ["[folio] 서버 1 연락 끊김", "[folio] 서버 1 연락 복구", "[folio] DB 백업 놓침"]
 
 
 async def test_two_heartbeats_may_fail_before_a_machine_is_lost(world, store):
     await world.until(START)  # one heartbeat, at 11:45
     world.online.clear()
     await world.until(START + HOST_SILENCE)
-    assert store.job_hosts["oracle"]["state"] == "ok"
+    assert store.job_hosts["server1"]["state"] == "ok"
     await world.until(START + HOST_SILENCE + MIN)
-    assert store.job_hosts["oracle"]["state"] == "lost"
+    assert store.job_hosts["server1"]["state"] == "lost"
 
 
 async def test_a_job_the_machine_says_is_still_running_waits_for_its_news(world, store, mail):
     """The start could not be reported, the heartbeats go on: not a miss while it runs."""
     await world.until(SLOT)
-    world.busy["oracle"] = ["mem0-backup"]  # started at 12:15, the start report failed
+    world.busy["server1"] = ["folio-backup"]  # started at 12:15, the start report failed
     await world.until(DEADLINE + 20 * MIN)
     assert missed_slots(store) == [] and state(store) == "ok" and mail.sent == []
 
@@ -264,7 +274,7 @@ async def test_a_job_the_machine_says_is_still_running_waits_for_its_news(world,
     await world.store.open_run(
         BACKUP,
         SLOT + timedelta(seconds=1),
-        "oracle",
+        "server1",
         status="ok",
         finished_at=(DEADLINE + 21 * MIN).isoformat(),
         summary="12MB",
@@ -276,11 +286,11 @@ async def test_a_job_the_machine_says_is_still_running_waits_for_its_news(world,
 
 async def test_a_job_that_stops_being_busy_without_any_news_did_miss(world, store, mail):
     await world.until(SLOT)
-    world.busy["oracle"] = ["mem0-backup"]
+    world.busy["server1"] = ["folio-backup"]
     await world.until(DEADLINE + 10 * MIN)
     world.busy.clear()  # the wrapper died: nothing is running, nothing was told
     await world.until(DEADLINE + 20 * MIN)
-    assert missed_slots(store) == [SLOT.isoformat()] and mail.subjects() == ["[folio] mem0 백업 놓침"]
+    assert missed_slots(store) == [SLOT.isoformat()] and mail.subjects() == ["[folio] DB 백업 놓침"]
 
 
 # ---------- folio itself was away ----------
@@ -292,7 +302,7 @@ async def test_silence_while_folio_was_down_is_not_held_against_a_machine(world,
     await world.until(SLOT + 10 * MIN)
     world.folio_up = True  # back at 12:26, twenty-five minutes later
     await world.until(SLOT + 14 * MIN)
-    assert store.job_hosts["oracle"]["state"] == "ok" and about(mail, "연락") == []
+    assert store.job_hosts["server1"]["state"] == "ok" and about(mail, "연락") == []
     await world.until(SLOT + 2 * HOUR)  # the heartbeats resume: never lost
     assert about(mail, "연락") == []
 
@@ -301,20 +311,20 @@ async def test_a_restart_of_folio_does_not_call_a_lost_machine_back(app, world, 
     await world.until(SLOT - 5 * MIN)  # last heartbeat at 12:10
     world.online.clear()
     await world.until(SLOT + HOUR)
-    assert store.job_hosts["oracle"]["state"] == "lost"
-    assert about(mail, "연락") == ["[folio] 오라클 연락 끊김"]
+    assert store.job_hosts["server1"]["state"] == "lost"
+    assert about(mail, "연락") == ["[folio] 서버 1 연락 끊김"]
 
     # folio is deployed: a new process that has not listened to anything yet.
     app.state.judged_at, app.state.listening_since, app.state.alerted = None, None, {}
     await world.until(SLOT + HOUR + MIN)
-    assert store.job_hosts["oracle"]["state"] == "lost"  # what was known stays
+    assert store.job_hosts["server1"]["state"] == "lost"  # what was known stays
     await world.until(SLOT + 2 * HOUR)  # and listening long enough changes nothing
-    assert store.job_hosts["oracle"]["state"] == "lost"
-    assert about(mail, "연락") == ["[folio] 오라클 연락 끊김"]  # no "back", no second "lost"
+    assert store.job_hosts["server1"]["state"] == "lost"
+    assert about(mail, "연락") == ["[folio] 서버 1 연락 끊김"]  # no "back", no second "lost"
 
-    world.online.add("oracle")  # really back
+    world.online.add("server1")  # really back
     await world.until(SLOT + 2 * HOUR + 10 * MIN)
-    assert about(mail, "연락") == ["[folio] 오라클 연락 끊김", "[folio] 오라클 연락 복구"]
+    assert about(mail, "연락") == ["[folio] 서버 1 연락 끊김", "[folio] 서버 1 연락 복구"]
 
 
 async def test_a_machine_still_silent_after_folio_is_back_is_lost_in_due_time(world, store, mail):
@@ -325,10 +335,10 @@ async def test_a_machine_still_silent_after_folio_is_back_is_lost_in_due_time(wo
     world.folio_up = True
     back = world.now  # 12:26
     await world.until(back + HOST_SILENCE)
-    assert store.job_hosts["oracle"]["state"] == "ok"  # folio has listened for only twelve minutes
+    assert store.job_hosts["server1"]["state"] == "ok"  # folio has listened for only twelve minutes
     await world.until(back + HOST_SILENCE + MIN)
-    assert store.job_hosts["oracle"]["state"] == "lost"
-    assert about(mail, "연락") == ["[folio] 오라클 연락 끊김"]
+    assert store.job_hosts["server1"]["state"] == "lost"
+    assert about(mail, "연락") == ["[folio] 서버 1 연락 끊김"]
 
 
 # ---------- failed and stuck ----------
@@ -350,7 +360,7 @@ async def test_a_run_that_never_ends_is_stuck(world, store, mail):
     await world.until(SLOT + BACKUP.budget() + STUCK_MARGIN)
     assert state(store) == "ok"  # within what three attempts may take
     await world.until(SLOT + BACKUP.budget() + STUCK_MARGIN + MIN)
-    assert state(store) == "stuck" and mail.subjects() == ["[folio] mem0 백업 멈춤"]
+    assert state(store) == "stuck" and mail.subjects() == ["[folio] DB 백업 멈춤"]
 
 
 async def test_late_news_of_a_failure_replaces_the_missed_mark(world, store, mail):
@@ -360,7 +370,7 @@ async def test_late_news_of_a_failure_replaces_the_missed_mark(world, store, mai
     await world.store.open_run(
         BACKUP,
         SLOT - MIN,
-        "oracle",
+        "server1",
         status="failed",
         finished_at=(SLOT + MIN).isoformat(),
         error="disk full",
@@ -369,7 +379,7 @@ async def test_late_news_of_a_failure_replaces_the_missed_mark(world, store, mai
     await world.until(DEADLINE + 2 * MIN)
     assert missed_slots(store) == []  # one row for the slot, and it says failed
     assert [r["status"] for r in store.runs if r["job"] == BACKUP.key] == ["failed"]
-    assert state(store) == "failed" and mail.subjects()[-1] == "[folio] mem0 백업 실패"
+    assert state(store) == "failed" and mail.subjects()[-1] == "[folio] DB 백업 실패"
 
 
 def test_health_reads_the_newest_run_that_has_an_outcome():
@@ -379,12 +389,16 @@ def test_health_reads_the_newest_run_that_has_an_outcome():
         started = now - minutes_ago * MIN
         return {"status": status, "started_at": started.isoformat(), "scheduled_for": started.isoformat(), **extra}
 
-    assert health_of(BACKUP, [], now) == ("ok", None)
-    assert health_of(BACKUP, [row("ok", 5), row("failed", 400)], now)[0] == "ok"
-    assert health_of(BACKUP, [row("running", 5), row("missed", 400)], now)[0] == "missed"
-    assert health_of(BACKUP, [row("failed", 5, exit_code=7)], now) == (
+    assert health_of(BACKUP, [], now, "Asia/Seoul") == ("ok", None)
+    assert health_of(BACKUP, [row("ok", 5), row("failed", 400)], now, "Asia/Seoul")[0] == "ok"
+    assert health_of(BACKUP, [row("running", 5), row("missed", 400)], now, "Asia/Seoul")[0] == "missed"
+    assert health_of(BACKUP, [row("failed", 5, exit_code=7)], now, "Asia/Seoul") == (
         "failed",
         "11-19 22:10에 시작한 실행이 실패했습니다.\n종료 코드 7",
+    )
+    # The same run on another server's clock.
+    assert health_of(BACKUP, [row("failed", 5, exit_code=7)], now, "America/New_York")[1] == (
+        "11-19 08:10에 시작한 실행이 실패했습니다.\n종료 코드 7"
     )
 
 
@@ -395,12 +409,12 @@ async def test_a_mail_that_did_not_go_out_is_tried_again(world, store, mail):
     mail.failing = True
     await world.until(DEADLINE + 2 * MIN)
     assert state(store) == "missed" and mail.sent == []
-    assert store.job_states["mem0-backup"]["notified_state"] == "ok"  # still owed
+    assert store.job_states["folio-backup"]["notified_state"] == "ok"  # still owed
 
     mail.failing = False
     await world.until(DEADLINE + 3 * MIN)
-    assert mail.subjects() == ["[folio] mem0 백업 놓침"]
-    assert store.job_states["mem0-backup"]["notified_state"] == "missed"
+    assert mail.subjects() == ["[folio] DB 백업 놓침"]
+    assert store.job_states["folio-backup"]["notified_state"] == "missed"
 
 
 async def test_a_mail_that_went_out_is_not_sent_again_when_noting_it_failed(app, world, store, mail):
@@ -411,17 +425,17 @@ async def test_a_mail_that_went_out_is_not_sent_again_when_noting_it_failed(app,
         raise StoreUnavailable("down")
 
     store.mark_notified = unreachable  # the mail goes out, writing that down does not
-    await store.heartbeat("oracle", DEADLINE, 2, "abc", [])
+    await store.heartbeat("server1", DEADLINE, 2, "abc", [])
     with pytest.raises(StoreUnavailable):
         await evaluate(app, DEADLINE)
     with pytest.raises(StoreUnavailable):
         await evaluate(app, DEADLINE + MIN)
-    assert mail.subjects() == ["[folio] mem0 백업 놓침"]  # once, not once a minute
+    assert mail.subjects() == ["[folio] DB 백업 놓침"]  # once, not once a minute
 
     store.mark_notified = noted
     await evaluate(app, DEADLINE + 2 * MIN)
-    assert mail.subjects() == ["[folio] mem0 백업 놓침"]
-    assert store.job_states["mem0-backup"]["notified_state"] == "missed"
+    assert mail.subjects() == ["[folio] DB 백업 놓침"]
+    assert store.job_states["folio-backup"]["notified_state"] == "missed"
 
 
 async def test_a_time_the_database_writes_its_own_way_does_not_send_the_mail_again(app, world, store, mail):
@@ -433,26 +447,26 @@ async def test_a_time_the_database_writes_its_own_way_does_not_send_the_mail_aga
 
     store.mark_notified = unreachable  # the mail goes out, writing that down does not
     moment = DEADLINE + timedelta(microseconds=123450)
-    await store.heartbeat("oracle", moment, 2, "abc", [])
+    await store.heartbeat("server1", moment, 2, "abc", [])
     with pytest.raises(StoreUnavailable):
         await evaluate(app, moment)
-    row = store.job_states["mem0-backup"]
+    row = store.job_states["folio-backup"]
     assert row["state_since"] == "2026-11-19T12:30:00.123450+00:00"
     row["state_since"] = "2026-11-19T12:30:00.12345+00:00"  # the same moment, as PostgreSQL returns it
     with pytest.raises(StoreUnavailable):
         await evaluate(app, moment + MIN)
-    assert mail.subjects() == ["[folio] mem0 백업 놓침"]
+    assert mail.subjects() == ["[folio] DB 백업 놓침"]
 
     store.mark_notified = noted
     await evaluate(app, moment + 2 * MIN)
-    assert mail.subjects() == ["[folio] mem0 백업 놓침"]
+    assert mail.subjects() == ["[folio] DB 백업 놓침"]
 
 
 async def test_without_a_mail_account_the_state_is_kept_and_nothing_breaks(app, world, store):
     app.state.mailer = None
     await world.until(DEADLINE + MIN)
     assert state(store) == "missed"
-    assert store.job_states["mem0-backup"]["notified_state"] == "ok"
+    assert store.job_states["folio-backup"]["notified_state"] == "ok"
 
 
 async def test_a_state_another_process_already_changed_is_not_mailed_twice(world, store, mail):
@@ -526,20 +540,20 @@ async def test_a_quiet_minute_writes_nothing(app, world, store):
 async def test_a_long_backlog_is_worked_off_a_bounded_piece_at_a_time(app, store, mail, monkeypatch):
     monkeypatch.setattr(watch, "MAX_SLOTS", 3)
     world = World(app)
-    world.online.add("macmini")
+    world.online.add("mac1")
     await world.until(START)  # connected and watched from 11:45
     # The looks stop for ten hours (the loop was stuck); heartbeats still arrive.
     moment = START + MIN
     while moment <= START + 10 * HOUR:
         if moment.minute % 5 == 0:
-            await store.heartbeat("macmini", moment, 2, "abc", [])
+            await store.heartbeat("mac1", moment, 2, "abc", [])
         moment += MIN
     world.now = START + 10 * HOUR
     await world.until(world.now)
     assert len(missed_slots(store, OFFSITE.key)) == 3
     await world.until(world.now)
     assert len(missed_slots(store, OFFSITE.key)) == 6
-    assert about(mail, "원격 백업") == ["[folio] mem0 원격 백업 놓침"]
+    assert about(mail, "원격 백업") == ["[folio] 원격 백업 놓침"]
 
 
 @pytest.mark.parametrize(

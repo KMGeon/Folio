@@ -119,6 +119,14 @@ def _notes(
     return out.notes
 
 
+def _origin(note: ExtractedNote, fresh: list[dict]) -> str:
+    """노트가 누구 말에서 나왔나. 직접 말했다는 모델의 답은 새 근거에 사용자 줄이 있을 때만 믿는다."""
+    roles = {x["role"] for x in fresh}
+    if "user" in roles:
+        return "user" if note.said_by_user else "inferred"
+    return "automation" if "automation" in roles else "inferred"
+
+
 def _new_notes(
     notes: list[ExtractedNote], group: list[dict], context: list[dict], session_id: str, profile: str, repo: str | None
 ) -> tuple[list[episodes.NewEpisode], int]:
@@ -126,7 +134,7 @@ def _new_notes(
 
     근거에는 앞선 대화의 줄(제안)도 남기지만, 새 줄이 하나도 없으면 이미 지나간 이야기라 버린다.
     키는 note:{세션}:{새 줄 가운데 첫 줄}이고, 같은 첫 줄의 둘째 노트부터 :{순번}을 붙인다 (모델이 낸 순서, 1부터).
-    순번이 없으면 한 줄에서 나온 사실 여럿이 같은 키가 되어 하나만 남는다. 첫째의 키는 예전과 같아서, 예전에 저장된 노트를 다시 만들지 않는다.
+    순번이 없으면 한 줄에서 나온 사실 여럿이 같은 키가 되어 하나만 남는다. 첫째의 키에는 순번을 붙이지 않는다: 이미 저장된 노트를 다시 만들지 않으려고.
     글이 완전히 같은 노트는 모델이 되풀이한 것이라 하나만 남기고 순번도 쓰지 않는다.
     """
     new = {x["line_uuid"]: x for x in group}
@@ -148,6 +156,9 @@ def _new_notes(
         first = new[fresh[0]]
         n = nth.get(fresh[0], 0)
         nth[fresh[0]] = n + 1
+        origin = _origin(note, [new[u] for u in fresh])
+        # 직접 한 말의 때는 마지막 사용자 줄의 때다. 첫 줄(먼저 나온 제안)의 때면 그사이 고친 말에 진다
+        spoken = [new[u] for u in fresh if new[u]["role"] == "user"] if origin == "user" else [first]
         out.append(
             episodes.NewEpisode(
                 profile=profile,
@@ -156,10 +167,12 @@ def _new_notes(
                 idempotency_key=f"note:{session_id}:{fresh[0]}" + (f":{n}" if n else ""),
                 key_id=first["key_id"] and str(first["key_id"]),
                 agent=first["agent"],
+                tool=first["tool"],
                 repo=first["repo"] or repo,
                 session_id=session_id,
                 line_uuids=uuids,
-                occurred_at=first["ts"],
+                occurred_at=spoken[-1]["ts"],
+                origin=origin,
             )
         )
     return out, dropped
@@ -197,7 +210,7 @@ def run(app, account: str, session_id: str, job_id: int | None = None) -> dict:
             lines = [
                 dict(r)
                 for r in s.execute(
-                    select(L.id, L.profile, L.repo, L.agent, L.key_id, L.line_uuid, L.role, L.text, L.ts)
+                    select(L.id, L.profile, L.repo, L.agent, L.tool, L.key_id, L.line_uuid, L.role, L.text, L.ts)
                     .where(L.account == account, L.session_id == session_id, L.id > through, L.redacted_at.is_(None))
                     .order_by(L.id)
                     .limit(BATCH)
