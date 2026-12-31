@@ -33,7 +33,7 @@ MEMORY_WORK_REPO_PATTERNS=["acme-*","billing"]
 folio-memory --profile personal search "집 서버 주소"
 ```
 
-웹의 **기억** 화면은 모든 칸을 함께 보여 주고, 칸으로 좁힐 수 있습니다.
+웹의 **기억** 화면은 한 번에 한 칸에서만 답합니다. 화면 위에서 칸을 고르고, 고르지 않으면 `personal`에서 답합니다.
 
 ## 한 칸만 보는 토큰
 
