@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from concurrent.futures import ThreadPoolExecutor
 from typing import Any
 
 import httpx
@@ -9,9 +10,10 @@ from sqlalchemy import delete, exists, func, select, update
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.orm import Session, aliased
 
-from folio_memory_server.ai import config, crypto, reindex
+from folio_memory_server.ai import config, crypto, reindex, status
 from folio_memory_server.db.models import AiKey, AiSettings, Chunk, Job
 from folio_memory_server.providers.base import DIM, Usage
+from folio_memory_server.providers.http import ProviderError
 from folio_memory_server.providers.registry import PROVIDERS, LlmChoice, ProviderId, build_llm
 from folio_memory_server.shared import metering
 
@@ -25,6 +27,7 @@ def view(app) -> dict[str, Any]:
         cfg = config.load(s, app.settings)
         chunks, chars = s.execute(select(func.count(), func.coalesce(func.sum(func.char_length(Chunk.text)), 0)).select_from(Chunk)).one()
         switching = _switching(s, cfg.next_embed, chunks) if cfg.next_embed else None
+        answers = status.load(s)
     return {
         "fake": app.settings.fake_models,
         "can_save_keys": app.settings.secret_key is not None,
@@ -37,6 +40,7 @@ def view(app) -> dict[str, Any]:
                 "rerank": p.reranker is not None,
                 "preset": vars(p.preset) if p.preset else None,
                 "key": vars(cfg.info[pid]) if pid in cfg.info else None,
+                "status": vars(answers[pid]) if pid in cfg.keys and pid in answers else None,
             }
             for pid, p in PROVIDERS.items()
         ],
@@ -82,15 +86,49 @@ def _checked_key(app, provider: ProviderId, key: str) -> str:
 def _store_key(s: Session, app, provider: ProviderId, key: str) -> None:
     values = {"sealed": crypto.seal(app.settings.secret_key, provider, key), "hint": key[-4:], "updated_at": func.now()}
     s.execute(insert(AiKey).values(provider=provider, **values).on_conflict_do_update(index_elements=[AiKey.provider], set_=values))
+    status.forget(s, provider)
 
 
-def save_key(app, provider: ProviderId, key: str) -> None:
+def save_key(app, provider: ProviderId, key: str, account: str) -> None:
+    """맞는 키면 저장한다. 잔액이 없는 키도 맞는 키다: 저장하고, 잔액이 없다는 것은 상태로 알린다."""
     key = _checked_key(app, provider, key)
+    answer = _ping(provider, key)
     with app.db.tx() as s:
         r = config.row(s, lock=True)
         _store_key(s, app, provider, key)
+        _record(s, provider, answer, account)
         r.version += 1
         _wake(s)
+
+
+def check(app, account: str) -> None:
+    """키가 있는 회사마다 가장 싼 요청을 한 번씩 보내 지금 답하는지 본다. 거절하던 회사가 답하면 쉬던 작업을 깨운다."""
+    if app.settings.fake_models:
+        return
+    with app.db.tx() as s:
+        keys = config.load(s, app.settings).keys
+    with ThreadPoolExecutor(max_workers=len(PROVIDERS)) as pool:
+        answers = dict(zip(keys, pool.map(_ping, keys, keys.values()), strict=True))
+    with app.db.tx() as s:
+        before = status.load(s)
+        for provider, answer in answers.items():
+            _record(s, provider, answer, account)
+        if any(isinstance(a, Usage) and p in before and before[p].state != "ok" for p, a in answers.items()):
+            _wake(s)
+
+
+def _ping(provider: ProviderId, key: str) -> Usage | ProviderError:
+    try:
+        return PROVIDERS[provider].ping(key)
+    except ProviderError as e:
+        return e
+
+
+def _record(s: Session, provider: ProviderId, answer: Usage | ProviderError, account: str) -> None:
+    if isinstance(answer, Usage):
+        metering.record_usage(s, answer, account, None)
+    else:
+        status.refused(s, provider, answer.reason or "other")
 
 
 def setup(app, provider: ProviderId, new_keys: dict[ProviderId, str], account: str) -> None:
@@ -144,6 +182,7 @@ def delete_key(app, provider: ProviderId) -> None:
         if provider in used and not getattr(app.settings, PROVIDERS[provider].key_setting):
             raise Refused("지금 쓰는 회사의 키입니다. 다른 회사로 바꾼 뒤 지워 주세요")
         s.execute(delete(AiKey).where(AiKey.provider == provider))
+        status.forget(s, provider)
         r.version += 1
 
 

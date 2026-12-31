@@ -13,6 +13,7 @@ from folio_memory_server.providers.http import ProviderError
 from folio_memory_server.providers.llm.anthropic import AnthropicLLM
 from folio_memory_server.providers.llm.prompting import PromptLLM, strict_schema
 from folio_memory_server.providers.llm.schemas import DreamOutput, Extraction, ProfileSeed, StandupOutput
+from folio_memory_server.providers.registry import PROVIDERS
 from folio_memory_server.providers.voyage import VoyageEmbedder
 
 LINES = [{"line_uuid": "u1", "role": "user", "text": "배포는 도커로"}]
@@ -270,8 +271,12 @@ def test_busy_server_is_tried_again_and_a_bad_key_is_not():
         # Gemini는 틀린 키를 401이 아니라 400으로 거절하고, 까닭은 details에 적는다
         (httpx.Response(400, json={"error": {"code": 400, "message": "x", "details": [{"reason": "API_KEY_INVALID"}]}}), "key_refused"),
         (httpx.Response(400, json={"error": {"code": 400, "message": "x"}}), None),
-        (httpx.Response(402, json={"error": {"message": "x"}}), "rate_limited"),
-        (httpx.Response(429, json={"error": {"message": "x", "code": "insufficient_quota"}}), "rate_limited"),
+        (httpx.Response(402, json={"error": {"message": "x"}}), "no_credit"),
+        (httpx.Response(429, json={"error": {"message": "x", "code": "credit_balance_exhausted"}}), "no_credit"),
+        (httpx.Response(429, json={"error": {"message": "x", "code": "insufficient_quota"}}), "no_credit"),
+        # Gemini는 잔액이 없다는 것을 글로만 알린다
+        (httpx.Response(429, json={"error": {"code": 429, "message": "Your prepayment credits are depleted. Please go"}}), "no_credit"),
+        (httpx.Response(429, json={"error": {"message": "x", "code": "rate_limit_exceeded"}}), "rate_limited"),
         (httpx.Response(503, json={}), "unreachable"),
         (httpx.ConnectError("x"), "unreachable"),
         (httpx.ReadTimeout("x"), "unreachable"),
@@ -284,6 +289,65 @@ def test_a_refusal_says_what_kind_it_is(answer, reason):
     with pytest.raises(ProviderError) as e:
         openai.OpenAIEmbedder("k", "m", client).embed(["a"], "query")
     assert e.value.reason == reason
+
+
+def _claude_says(message, **error):
+    return {"type": "error", "error": {"type": "invalid_request_error", "message": message, **error}}
+
+
+@pytest.mark.parametrize(
+    ("status", "body", "reason"),
+    [
+        (400, _claude_says("Your credit balance is too low to access the Anthropic API. Please go to Plans & Billing"), "no_credit"),
+        (400, _claude_says("You have reached your specified API usage limits. You will regain access on"), "no_credit"),
+        (400, _claude_says("You have reached your specified workspace API usage limits. You will regain access on"), "no_credit"),
+        (429, _claude_says("x", details={"error_code": "enforced_spend_limit_reached"}), "no_credit"),
+        (402, _claude_says("x"), "no_credit"),
+        (429, _claude_says("x"), "rate_limited"),
+        (401, _claude_says("invalid x-api-key"), "key_refused"),
+        (400, _claude_says("max_tokens: Field required"), None),
+    ],
+)
+def test_claude_without_credit_is_told_apart_from_a_wrong_request(status, body, reason):
+    error, _ = refused("anthropic", status, body)
+    assert error.reason == reason
+
+
+def test_no_credit_is_not_asked_again():
+    client, seen = server(httpx.Response(429, json={"error": {"message": "x", "code": "credit_balance_exhausted"}}))
+    with pytest.raises(ProviderError):
+        VoyageEmbedder("k", "voyage-4-lite", client).embed(["a"], "query")
+    assert len(seen) == 1
+
+
+@pytest.mark.parametrize("pid", list(PROVIDERS))
+def test_every_company_has_a_cheap_request_that_names_it(pid, monkeypatch):
+    """점검은 회사 이름으로 상태를 적는다. 거절한 오류와 답한 사용량이 같은 이름을 대야 한다."""
+    real, claude = httpx.Client, anthropic.Anthropic
+
+    def answering(status, body):
+        def made(library, client):
+            return client(transport=library.MockTransport(lambda _: library.Response(status, json=body)))
+
+        monkeypatch.setattr(httpx, "Client", lambda **_: made(httpx, real))
+        monkeypatch.setattr(anthropic, "Anthropic", lambda **kw: claude(**kw, http_client=made(httpx2, httpx2.Client)))
+
+    vec = [1.0] * DIM
+    answering(
+        200,
+        {
+            "data": [{"index": 0, "embedding": vec}],
+            "embeddings": [{"values": vec}],
+            **{"id": "m", "type": "message", "role": "assistant", "model": "m", "content": [], "stop_reason": "max_tokens"},
+            "usage": {"input_tokens": 1, "output_tokens": 1, "total_tokens": 1},
+        },
+    )
+    usage = PROVIDERS[pid].ping("k")
+    assert (usage.provider, usage.purpose) == (pid, "check")
+    answering(401, {"error": {"message": "x"}})
+    with pytest.raises(ProviderError) as e:
+        PROVIDERS[pid].ping("k")
+    assert (e.value.provider, e.value.reason) == (pid, "key_refused")
 
 
 def test_a_slow_answer_is_not_asked_twice():

@@ -26,6 +26,7 @@ GOOD = "good-key-" + "1234"
 class Calls:
     embedded: list[tuple[str, int]] = []
     checked: list[str] = []
+    refusing: dict[str, ProviderError] = {}  # 회사 → 짧은 요청에 돌려줄 거절
 
 
 def _provider(pid, embeds=True):
@@ -54,14 +55,19 @@ def _provider(pid, embeds=True):
             raise ProviderError(pid, 401, "bad key")
         return {"llm": ["m1"], "embed": ["e1"] if embeds else []}
 
+    def ping(key):
+        if pid in Calls.refusing:
+            raise Calls.refusing[pid]
+        return Usage(pid, "tiny", "check", 1)
+
     preset = Preset("small", "big", pid if embeds else "voyage", "e1") if pid != "voyage" else None
-    return Provider(pid, f"{pid}_api_key", models, LLM, Embedder if embeds else None, preset=preset)  # pyright: ignore[reportArgumentType]
+    return Provider(pid, f"{pid}_api_key", models, ping, LLM, Embedder if embeds else None, preset=preset)  # pyright: ignore[reportArgumentType]
 
 
 @pytest.fixture
 def real(app, monkeypatch):
     """가짜 모델 설정이 꺼진 설치: AI가 아무것도 없는 상태로 시작한다."""
-    Calls.embedded, Calls.checked = [], []
+    Calls.embedded, Calls.checked, Calls.refusing = [], [], {}
     for pid in ("openai", "gemini", "voyage"):
         monkeypatch.setitem(PROVIDERS, pid, _provider(pid))
     monkeypatch.setitem(PROVIDERS, "anthropic", _provider("anthropic", embeds=False))
@@ -238,12 +244,12 @@ def test_settings_saved_before_the_split_use_one_company(api, real, admin_h):
 
 def test_reranking_follows_the_key_of_a_company_that_can_do_it(app, real, monkeypatch):
     monkeypatch.setitem(PROVIDERS, "voyage", dataclasses.replace(_provider("voyage"), reranker=VoyageReranker))
-    service.save_key(real.current(), "openai", GOOD)
+    service.save_key(real.current(), "openai", GOOD, "acct")
     before = service.view(real.current())
     assert [p["id"] for p in before["providers"] if p["rerank"]] == ["voyage"]
     assert before["rerank"] is None and isinstance(real.current().reranker, NoopReranker)
 
-    service.save_key(real.current(), "voyage", GOOD)
+    service.save_key(real.current(), "voyage", GOOD, "acct")
     now = real.current()
     assert service.view(now)["rerank"] == {"provider": "voyage", "model": now.settings.rerank_model}
     assert isinstance(now.reranker, VoyageReranker) and now.reranker.model == now.settings.rerank_model
@@ -254,7 +260,7 @@ def test_reranking_follows_the_key_of_a_company_that_can_do_it(app, real, monkey
 
 def test_without_a_secret_keys_cannot_be_saved(app):
     with pytest.raises(service.Refused, match="MEMORY_SECRET_KEY"):
-        service.save_key(app, "openai", GOOD)
+        service.save_key(app, "openai", GOOD, "acct")
 
 
 def test_environment_keys_work_as_before(app, real):
@@ -272,7 +278,7 @@ def test_environment_keys_work_as_before(app, real):
 def indexed(real):
     """one 모델로 색인된 기억 5개."""
     for pid in ("openai", "gemini"):
-        service.save_key(real.current(), pid, GOOD)
+        service.save_key(real.current(), pid, GOOD, "acct")
     service.save_embed(real.current(), "openai", "e1", "acct")
     a = real.current()
     for i in range(5):
@@ -345,10 +351,113 @@ def test_fixing_the_settings_wakes_jobs_that_were_resting(indexed):
         c.execute("insert into memory_jobs (account, kind, dedupe_key, status) values ('acct','dream','d','failed')")
         c.execute("insert into memory_jobs (account, kind, dedupe_key, run_after) values ('acct','dream','d', now() + interval '1 day')")
         c.execute("insert into memory_jobs (account, kind, dedupe_key, run_after) values ('acct','extract','e', now() + interval '1 day')")
-    service.save_key(a, "openai", GOOD)
+    service.save_key(a, "openai", GOOD, "acct")
     with a.db.raw_tx() as c:
         rows = c.execute("select kind, run_after <= now() as due from memory_jobs where status='queued' order by id").fetchall()
     assert [(r["kind"], r["due"]) for r in rows] == [("dream", True), ("extract", False)]  # 조용해지길 기다리던 것은 그대로
+
+
+def _states(app):
+    return {p["id"]: p["status"] and p["status"]["state"] for p in service.view(app)["providers"]}
+
+
+def _no_credit(pid):
+    return ProviderError(pid, 429, "x", "credit_balance_exhausted")
+
+
+def test_a_right_key_without_credit_is_saved_and_says_so(api, admin_h):
+    Calls.refusing = {"openai": _no_credit("openai")}
+    r = _save(api, admin_h, "keys/openai", key=GOOD)
+    status = {p["id"]: p["status"] for p in r.json()["providers"]}
+    assert r.status_code == 200 and status["openai"]["state"] == "no_credit" and status["openai"]["at"]
+    assert status["gemini"] is None  # 키가 없는 회사에는 상태도 없다
+
+
+def test_a_check_asks_every_company_with_a_key_and_says_what_each_answered(api, real, admin_h, make_key):
+    for pid in PROVIDERS:
+        _save(api, admin_h, f"keys/{pid}", key=GOOD)
+    a = real.current()
+    assert set(_states(a).values()) == {"ok"}
+    Calls.refusing = {
+        "openai": _no_credit("openai"),
+        "anthropic": ProviderError("anthropic", 401, "x"),
+        "gemini": ProviderError("gemini", 404, "model not found"),  # 회사는 답했다. 까닭만 모른다
+    }
+    assert api.post("/api/memory/ai/check", headers=make_key()).status_code == 403
+    r = api.post("/api/memory/ai/check", headers=admin_h)
+    assert r.status_code == 200 and "model not found" not in r.text
+    assert _states(a) == {"openai": "no_credit", "anthropic": "key_refused", "gemini": "other", "voyage": "ok"}
+    Calls.refusing = {}
+    service.check(a, "acct")
+    assert set(_states(a).values()) == {"ok"}
+
+
+def test_a_new_key_does_not_inherit_what_the_old_one_was_told(api, real, admin_h):
+    _save(api, admin_h, "keys/openai", key=GOOD)
+    a = real.current()
+    with a.db.raw_tx() as c:  # 앞 키로 받은 답
+        c.execute("update memory_usage set created_at = now() - interval '1 hour'")
+    assert _states(a)["openai"] is None
+    Calls.refusing = {"openai": _no_credit("openai")}
+    service.check(a, "acct")
+    assert _states(a)["openai"] == "no_credit"
+    Calls.refusing = {}
+    _save(api, admin_h, "keys/openai", key=GOOD)
+    assert _states(a)["openai"] == "ok"
+
+
+def test_answers_that_are_old_or_were_refusals_do_not_count_as_ok(api, real, admin_h):
+    _save(api, admin_h, "keys/voyage", key=GOOD)
+    a = real.current()
+    with a.db.raw_tx() as c:
+        c.execute("update memory_ai_keys set updated_at = now() - interval '30 days'")
+        c.execute("update memory_usage set created_at = now() - interval '8 days'")
+        c.execute("insert into memory_usage (provider, model, purpose) values ('voyage', 'rank', 'rerank')")  # 거절당한 재정렬: 토큰 0
+    assert _states(a)["voyage"] is None
+
+
+def test_everyday_work_is_the_check(indexed):
+    """단추를 누르지 않아도 일하다 거절당하면 적히고, 다시 답하면 저절로 풀린다."""
+    a = indexed.current()
+    assert _states(a)["gemini"] == "ok"
+    service.save_embed(a, "gemini", "e1", "acct")
+    broken = dataclasses.replace(PROVIDERS["gemini"], embedder=lambda k, m: _Broken())
+    with pytest.MonkeyPatch.context() as m:
+        m.setitem(PROVIDERS, "gemini", broken)
+        assert "error" in runner.drain(a)[0]
+    assert _states(a) == {"openai": "ok", "gemini": "no_credit", "anthropic": None, "voyage": None}
+    with a.db.raw_tx() as c:
+        c.execute("update memory_jobs set run_after = now() where status = 'queued'")
+    runner.drain(a)
+    assert _states(a)["gemini"] == "ok"
+    _find(dataclasses.replace(a, embedder=_Broken()))  # 찾다가 거절당해도 적는다
+    assert _states(a)["gemini"] == "no_credit"
+
+
+def test_a_company_that_answers_again_wakes_the_work_it_had_stopped(indexed):
+    a = indexed.current()
+
+    def rest():
+        with a.db.raw_tx() as c:
+            c.execute("delete from memory_jobs")
+            c.execute("insert into memory_jobs (account, kind, dedupe_key, status) values ('acct','dream','d','failed')")
+            c.execute(
+                "insert into memory_jobs (account, kind, dedupe_key, run_after) values ('acct','dream','d', now() + interval '1 day')"
+            )
+
+    def awake():
+        with a.db.raw_tx() as c:
+            return c.execute("select run_after <= now() as due from memory_jobs where status = 'queued'").fetchone()["due"]
+
+    rest()
+    service.check(a, "acct")
+    assert not awake()  # 답하던 회사가 또 답했다. 쉬는 까닭은 따로 있다
+    Calls.refusing = {"openai": _no_credit("openai")}
+    service.check(a, "acct")
+    assert not awake()
+    Calls.refusing = {}
+    service.check(a, "acct")
+    assert awake()
 
 
 def test_search_falls_back_to_words_when_the_provider_is_down(indexed, monkeypatch):

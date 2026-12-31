@@ -4,13 +4,13 @@
 예약 실행인지는 대화의 첫 사용자 줄로 가린다. 몇 달 이어진 대화는 사용자 줄이 수만 개라, 차례대로 놓은 색인에서 첫 줄 하나만 읽는다.
 색인을 더하기만 하고 줄은 건드리지 않는다. memory_raw_lines 하나만 잠근다 (0017의 설명).
 
-Revision ID: 0026
+Revision ID: 0027
 """
 
 from alembic import op
 
-revision = "0026"
-down_revision = "0025"
+revision = "0027"
+down_revision = "0026"
 branch_labels = None
 depends_on = None
 

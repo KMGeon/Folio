@@ -2,13 +2,13 @@
 
 사용량이 받는 쓰임에 값을 하나 더한다. 이미 있는 기록은 그대로다. memory_usage 하나만 잠근다 (0017의 설명).
 
-Revision ID: 0025
+Revision ID: 0026
 """
 
 from alembic import op
 
-revision = "0025"
-down_revision = "0024"
+revision = "0026"
+down_revision = "0025"
 branch_labels = None
 depends_on = None
 

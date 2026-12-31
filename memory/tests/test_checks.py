@@ -106,7 +106,7 @@ def test_without_an_ai_key_work_waits_instead_of_failing(app, checks, missing):
     assert work["extract"]["waiting"] == 1
 
 
-@pytest.mark.parametrize("why", ["key_refused", "rate_limited", "unreachable"])
+@pytest.mark.parametrize("why", ["no_credit", "key_refused", "rate_limited", "unreachable"])
 def test_a_refusing_ai_is_the_cause_of_the_work_it_stopped(app, checks, why):
     _worker(app)
     _job(app, "dream", "done", ago="1 hour")

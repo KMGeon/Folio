@@ -13,6 +13,7 @@ from pgvector.sqlalchemy import VECTOR
 from sqlalchemy import BigInteger, ColumnElement, RowMapping, and_, any_, exists, func, literal, or_, select, text
 from sqlalchemy.dialects.postgresql import ARRAY, distinct_on
 
+from folio_memory_server.ai import status as ai_status
 from folio_memory_server.db.models import EMBED_DIM, Chunk, Episode, EpisodeMark, Page
 from folio_memory_server.providers.base import NotConfigured
 from folio_memory_server.providers.http import ProviderError
@@ -266,6 +267,7 @@ def search(
         qvec = metering.embed(app, [query], "query", account, profiles[0] if profiles else None)[0]
     except (NotConfigured, ProviderError) as e:  # 검색용 AI가 없거나 아프면 낱말로만 찾는다
         log.warning("vector search skipped: %s", e)
+        ai_status.note(app, e)
     t_embed = time.perf_counter()
     # 페이지에 들어간 노트도 찾되 결과에는 그 페이지를 올린다: 페이지는 요약이라 노트의 세부 낱말을 잃을 수 있다.
     lift_used = not include_evidence

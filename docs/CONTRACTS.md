@@ -92,7 +92,7 @@
 | `ok` · `never` | 끝낸 적이 있다 · 한 번도 없다 | |
 
 - `cause`가 있으면 원인은 그쪽이다. 화면은 원인만 문제로 센다.
-- `reason`: `key_refused`(키를 거절) | `rate_limited`(한도를 넘음) | `unreachable`(닿지 않음) | `other`. `ai.reason`에는 앞의 셋만 온다.
+- `reason`: `no_credit`(잔액이 없거나 정해 둔 지출 한도에 닿음) | `key_refused`(키를 거절) | `rate_limited`(짧은 동안 너무 많이 부름) | `unreachable`(닿지 않음) | `other`. `ai.reason`에는 앞의 넷만 온다.
 - `waiting`: 때가 됐거나 실패해서 쉬고 있는 작업의 수.
 - `when`: 언제 도는지의 설정값. `extract`는 `{turns, quiet_seconds}`(`turns`가 0이면 대화 중에는 뽑지 않는다), `dream`은 `{after_seconds}`, `review`는 `{daily_runs}`, 시킬 때만 도는 일은 null.
 
@@ -247,11 +247,14 @@ server는 `memory` 권한이 있는 토큰으로 온 요청마다 에이전트�
 
 | 경로 | 하는 일 |
 |---|---|
-| `GET /api/memory/ai` | 회사별 키 상태(끝 4자리만)와 기본 모델, 정리용·검색용·재정렬 모델, 색인 바꾸는 진행. 재정렬(`rerank`)은 고르는 값이 아니라, 할 수 있는 회사의 키가 있으면 저절로 정해진다 |
+| `GET /api/memory/ai` | 회사별 키(끝 4자리만)와 그 키로 마지막에 받은 답(`providers[].status`, 아래), 기본 모델, 정리용·검색용·재정렬 모델, 색인 바꾸는 진행. 재정렬(`rerank`)은 고르는 값이 아니라, 할 수 있는 회사의 키가 있으면 저절로 정해진다 |
 | `GET /api/memory/ai/models/{provider}` | 저장된 키로 쓸 수 있는 모델 |
-| `PUT` · `DELETE /api/memory/ai/keys/{provider}` | 키 저장(회사에 확인 → 암호화) · 지우기 |
+| `POST /api/memory/ai/check` | 키가 있는 회사마다 가장 싼 요청을 한 번씩 보내 `status`를 새로 적고, `GET`과 같은 답을 준다. 거절하던 회사가 답하면 실패해서 쉬던 작업을 바로 깨운다 |
+| `PUT` · `DELETE /api/memory/ai/keys/{provider}` | 키 저장(회사에 확인 → 암호화) · 지우기. 잔액이 없는 키도 맞는 키면 저장하고 `status`로 알린다 |
 | `PUT /api/memory/ai/setup` | 처음 설정 한 번에: `{provider, key?, voyage_key?}`. 회사의 기본 모델(`providers[].preset`)로 정리와 검색을 켠다. 키와 모델이 모두 맞을 때만 한꺼번에 저장한다. 이미 있는 키는 비워 둔다. 검색용 모델이 이미 있으면 바꾸지 않고, 지금 쓰는 회사를 다시 보내면 고른 정리 모델도 그대로 둔다 |
 | `PUT /api/memory/ai/llm` · `/embed` | 모델 바꾸기. 저장 전에 실제로 한 번 부른다. `/llm`의 `provider`는 노트 뽑기·하루 요약, `dream_provider`는 페이지 정리의 회사 (비우면 `provider`와 같다) |
+
+`providers[].status`는 `{state, at}`이다. `state`는 `ok` | 점검의 `reason` 가운데 하나(`other`는 회사가 답했지만 까닭을 알 수 없는 거절). 추출·드림·찾기가 회사를 부를 때마다 새로 정해지고, 최근 답과 최근 거절 가운데 나중 것이다. 키가 없거나, 그 키로 최근 7일 안에 받은 답도 거절도 없으면 `null`이다. 남은 금액은 주지 않는다: 네 회사 모두 알려 주는 API가 없다.
 
 server는 이 경로를 **관리자가 로그인한 브라우저**에게만 넘긴다. 관리자 계정의 에이전트 토큰도 403.
 

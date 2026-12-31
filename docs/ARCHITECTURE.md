@@ -107,7 +107,7 @@ flowchart TB
 
 1. `memory/src/folio_memory_server/providers/`에 구현 파일 추가 (`providers/base.py` 또는 `providers/llm/base.py` 인터페이스 구현).
 2. `memory/src/folio_memory_server/providers/registry.py`에 회사 항목과 기본 모델 묶음(`Preset`) 등록.
-3. DB 제약(`memory_ai_keys`, `memory_ai_settings`의 허용 회사 목록)을 추가하는 마이그레이션 작성.
+3. DB 제약(`memory_ai_keys`, `memory_ai_refusals`, `memory_ai_settings`의 허용 회사 목록)을 추가하는 마이그레이션 작성.
 4. 사용자 안내 [`docs/guide/ai-models.md`](guide/ai-models.md) 갱신 뒤 `make site-docs`.
 
 ### 새 `web/` 화면·기능 추가

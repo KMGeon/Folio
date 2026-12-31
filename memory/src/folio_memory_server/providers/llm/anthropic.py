@@ -27,12 +27,8 @@ class AnthropicLLM(PromptLLM):
                 messages=[{"role": "user", "content": user}],
                 output_config={"format": {"type": "json_schema", "schema": anthropic.transform_schema(schema)}},
             )
-        except anthropic.APIStatusError as e:
-            reason = _reason(e)
-            kind = InputTooLong if _too_long(e.status_code, reason) else ProviderError
-            raise kind("Anthropic", e.status_code, reason) from None
-        except anthropic.APIConnectionError:
-            raise ProviderError("Anthropic", None, "연결할 수 없습니다") from None
+        except (anthropic.APIStatusError, anthropic.APIConnectionError) as e:
+            raise failed(e) from None
         usage = Usage(
             "anthropic",
             model,
@@ -50,6 +46,27 @@ class AnthropicLLM(PromptLLM):
         return schema.model_validate_json(answer), usage
 
 
+def ping(api_key: str, model: str) -> Usage:
+    """몇 글자만 받는 가장 싼 요청. 답이 잘려도 회사가 답했다는 것은 안다."""
+    started = time.perf_counter()
+    try:
+        with anthropic.Anthropic(api_key=api_key, timeout=20, max_retries=1) as client:
+            resp = client.messages.create(model=model, max_tokens=16, messages=[{"role": "user", "content": "ok"}])
+    except (anthropic.APIStatusError, anthropic.APIConnectionError) as e:
+        raise failed(e) from None
+    latency_ms = int((time.perf_counter() - started) * 1000)
+    return Usage("anthropic", model, "check", resp.usage.input_tokens, resp.usage.output_tokens, latency_ms=latency_ms)
+
+
+def failed(e: anthropic.APIStatusError | anthropic.APIConnectionError) -> ProviderError:
+    """SDK의 오류를 우리 오류로."""
+    if isinstance(e, anthropic.APIConnectionError):
+        return ProviderError("Anthropic", None, "연결할 수 없습니다")
+    message, code = _refusal(e)
+    kind = InputTooLong if _too_long(e.status_code, message) else ProviderError
+    return kind("Anthropic", e.status_code, message, code)
+
+
 def _too_long(status: int, reason: str) -> bool:
     """입력이 한도를 넘어 거절됐는가. 413은 요청 바이트 한도, 400의 "prompt is too long"은 입력만으로 문맥 창을 넘은 것이다.
 
@@ -58,7 +75,11 @@ def _too_long(status: int, reason: str) -> bool:
     return status == 413 or (status == 400 and "prompt is too long" in reason.lower())
 
 
-def _reason(e: anthropic.APIStatusError) -> str:
+def _refusal(e: anthropic.APIStatusError) -> tuple[str, str | None]:
+    """(보여 줄 글, 오류 코드). 코드는 지출 한도처럼 몇 가지 거절에만 온다."""
     body = e.body if isinstance(e.body, dict) else {}
     err = body.get("error")
-    return str((err.get("message") if isinstance(err, dict) else None) or "요청이 거절되었습니다")[:500]
+    err = err if isinstance(err, dict) else {}
+    details = err.get("details")
+    code = details.get("error_code") if isinstance(details, dict) else None
+    return str(err.get("message") or "요청이 거절되었습니다")[:500], code if isinstance(code, str) else None

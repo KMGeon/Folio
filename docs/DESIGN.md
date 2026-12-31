@@ -176,7 +176,7 @@ database "folio"
     memory_pages · memory_page_history · memory_briefs · memory_brief_agents ·
     memory_profile_lines · memory_profile_evidence · memory_cards ·
     memory_runs · memory_jobs · memory_workers · memory_usage · memory_standups ·
-    memory_worklogs · memory_worklog_since · memory_ai_settings · memory_ai_keys · alembic_version
+    memory_worklogs · memory_worklog_since · memory_ai_settings · memory_ai_keys · memory_ai_refusals · alembic_version
 ```
 
 ## 7. 비밀값 · 실행 환경

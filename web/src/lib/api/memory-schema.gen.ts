@@ -38,6 +38,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/memory/ai/check": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Post Check */
+        post: operations["post_check_api_memory_ai_check_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/memory/ai/embed": {
         parameters: {
             query?: never;
@@ -933,6 +950,7 @@ export interface components {
             preset: components["schemas"]["PresetOut"] | null;
             /** Rerank */
             rerank: boolean;
+            status: components["schemas"]["StatusOut"] | null;
         };
         /** RecallIn */
         RecallIn: {
@@ -1068,6 +1086,19 @@ export interface components {
              * @description 한 문장 (한국어, ~했다/~한다로 끝남)
              */
             text: string;
+        };
+        /**
+         * StatusOut
+         * @description 이 키로 마지막에 받은 답. other는 회사가 답했지만 까닭을 알 수 없는 거절.
+         */
+        StatusOut: {
+            /**
+             * At
+             * Format: date-time
+             */
+            at: string;
+            /** State */
+            state: "ok" | ("no_credit" | "key_refused" | "rate_limited" | "unreachable") | "other";
         };
         /**
          * SwitchOut
@@ -1403,6 +1434,39 @@ export interface operations {
         };
     };
     get_ai_api_memory_ai_get: {
+        parameters: {
+            query?: never;
+            header?: {
+                "x-api-key"?: string | null;
+                authorization?: string | null;
+                "x-folio-service-key"?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AiOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    post_check_api_memory_ai_check_post: {
         parameters: {
             query?: never;
             header?: {

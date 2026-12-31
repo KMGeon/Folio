@@ -2,13 +2,13 @@
 
 작업 큐가 받는 종류에 값을 하나 더한다. 이미 있는 작업은 그대로다. memory_jobs 하나만 잠근다 (0017의 설명).
 
-Revision ID: 0024
+Revision ID: 0025
 """
 
 from alembic import op
 
-revision = "0024"
-down_revision = "0023"
+revision = "0025"
+down_revision = "0024"
 branch_labels = None
 depends_on = None
 

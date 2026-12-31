@@ -3,16 +3,16 @@
 from __future__ import annotations
 
 from collections.abc import Callable, Mapping
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from typing import Literal
 
 import anthropic
 import httpx
 
 from . import gemini, openai
-from .base import Embedder, Reranker
+from .base import Embedder, Reranker, Usage
 from .http import ProviderError
-from .llm.anthropic import AnthropicLLM
+from .llm.anthropic import AnthropicLLM, ping
 from .llm.prompting import PromptLLM
 from .llm.split import SplitLLM
 from .voyage import VoyageEmbedder, VoyageReranker
@@ -44,6 +44,7 @@ class Provider:
     label: str
     key_setting: str  # config.Settings의 칸 이름
     models: Callable[[str, httpx.Client], Models]
+    ping: Callable[[str], Usage]  # 가장 싼 진짜 요청 한 번. 모델 목록은 잔액이 없어도 답하므로 점검에 쓸 수 없다
     llm: Callable[[str, str, str], PromptLLM] | None = None  # (key, extract_model, dream_model)
     embedder: Callable[[str, str], Embedder] | None = None  # (key, model)
     reranker: Callable[[str, str, float], Reranker] | None = None  # (key, model, timeout)
@@ -62,6 +63,10 @@ def _anthropic_models(key: str, client: httpx.Client) -> Models:
         raise ProviderError("Anthropic", None, "연결할 수 없습니다") from None
 
 
+def _embed_ping(make: Callable[[str, str], Embedder], model: str) -> Callable[[str], Usage]:
+    return lambda key: replace(make(key, model).embed(["ok"], "query")[1], purpose="check")
+
+
 def _voyage_models(key: str, client: httpx.Client) -> Models:
     # 모델 목록 API가 없다. 짧은 글 하나로 키를 확인하고, 1,024차원을 내는 모델을 적어 둔다.
     VoyageEmbedder(key, "voyage-4-lite", client).embed(["ok"], "query")
@@ -73,6 +78,7 @@ PROVIDERS: dict[ProviderId, Provider] = {
         "OpenAI",
         "openai_api_key",
         openai.models,
+        _embed_ping(openai.OpenAIEmbedder, "text-embedding-3-small"),
         openai.OpenAILLM,
         openai.OpenAIEmbedder,
         preset=Preset("gpt-6-luna", "gpt-6.2-sol", "openai", "text-embedding-3-small"),
@@ -81,6 +87,7 @@ PROVIDERS: dict[ProviderId, Provider] = {
         "Anthropic",
         "anthropic_api_key",
         _anthropic_models,
+        lambda key: ping(key, "claude-haiku-5-5"),
         AnthropicLLM,
         preset=Preset("claude-haiku-5-5", "claude-sonnet-5-5", "voyage", "voyage-4-lite"),
     ),
@@ -88,11 +95,20 @@ PROVIDERS: dict[ProviderId, Provider] = {
         "Google Gemini",
         "gemini_api_key",
         gemini.models,
+        _embed_ping(gemini.GeminiEmbedder, "gemini-embedding-2"),
         gemini.GeminiLLM,
         gemini.GeminiEmbedder,
         preset=Preset("gemini-3.5-flash-lite", "gemini-3.8-flash", "gemini", "gemini-embedding-2"),
     ),
-    "voyage": Provider("Voyage AI", "voyage_api_key", _voyage_models, None, VoyageEmbedder, VoyageReranker),
+    "voyage": Provider(
+        "Voyage AI",
+        "voyage_api_key",
+        _voyage_models,
+        _embed_ping(VoyageEmbedder, "voyage-4-lite"),
+        None,
+        VoyageEmbedder,
+        VoyageReranker,
+    ),
 }
 
 
