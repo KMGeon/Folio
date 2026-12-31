@@ -320,10 +320,10 @@ export class FakeServer {
     fake: false,
     can_save_keys: true,
     providers: [
-      { id: "openai", label: "OpenAI", llm: true, embed: true, rerank: false, preset: { extract_model: "openai-model-1", dream_model: "openai-model-2", embed_provider: "openai", embed_model: "openai-embed-1" }, key: { source: "saved", hint: "1234", broken: false } },
-      { id: "anthropic", label: "Anthropic", llm: true, embed: false, rerank: false, preset: { extract_model: "claude-haiku-5-5", dream_model: "claude-sonnet-5-5", embed_provider: "voyage", embed_model: "voyage-4-lite" }, key: { source: "env", hint: "", broken: false } },
-      { id: "gemini", label: "Google Gemini", llm: true, embed: true, rerank: false, preset: { extract_model: "gemini-model-1", dream_model: "gemini-model-2", embed_provider: "gemini", embed_model: "gemini-embed-1" }, key: null },
-      { id: "voyage", label: "Voyage AI", llm: false, embed: true, rerank: true, preset: null, key: { source: "env", hint: "", broken: false } },
+      { id: "openai", label: "OpenAI", llm: true, embed: true, rerank: false, preset: { extract_model: "openai-model-1", dream_model: "openai-model-2", embed_provider: "openai", embed_model: "openai-embed-1" }, key: { source: "saved", hint: "1234", broken: false }, status: { state: "ok", at: ago(MINUTE) } },
+      { id: "anthropic", label: "Anthropic", llm: true, embed: false, rerank: false, preset: { extract_model: "claude-haiku-5-5", dream_model: "claude-sonnet-5-5", embed_provider: "voyage", embed_model: "voyage-4-lite" }, key: { source: "env", hint: "", broken: false }, status: { state: "ok", at: ago(MINUTE) } },
+      { id: "gemini", label: "Google Gemini", llm: true, embed: true, rerank: false, preset: { extract_model: "gemini-model-1", dream_model: "gemini-model-2", embed_provider: "gemini", embed_model: "gemini-embed-1" }, key: null, status: null },
+      { id: "voyage", label: "Voyage AI", llm: false, embed: true, rerank: true, preset: null, key: { source: "env", hint: "", broken: false }, status: { state: "ok", at: ago(MINUTE) } },
     ],
     llm: { provider: "anthropic", extract_model: "claude-haiku-5-5", dream_provider: "anthropic", dream_model: "claude-sonnet-5-5" },
     embed: { provider: "voyage", model: "voyage-4-lite" },
@@ -455,6 +455,8 @@ export class FakeServer {
           embed: this.ai.embed ?? { provider: embed_provider, model: embed_model },
         });
       }
+      case "POST mem:ai/check":
+        return (this.ai = { ...this.ai, providers: this.ai.providers.map((p) => ({ ...p, status: p.key && { state: "ok" as const, at: ago(0) } })) });
       case "PUT mem:ai/llm": return (this.ai = { ...this.ai, llm: body as AiSettings["llm"] });
     }
     if (method === "PUT" && (m = path.match(/^mem:ai\/keys\/(\w+)$/))) {

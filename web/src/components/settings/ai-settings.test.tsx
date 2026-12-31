@@ -3,7 +3,7 @@ import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, expect, test, vi } from "vitest";
 
-import type { AiSettings as Ai, ProviderId } from "@/lib/api/ai";
+import type { AiAnswer, AiSettings as Ai, ProviderId } from "@/lib/api/ai";
 import { ApiError } from "@/lib/api/client";
 
 const calls = vi.hoisted(() => ({ fetch: vi.fn() }));
@@ -11,6 +11,8 @@ vi.mock("@/lib/api/client", async (orig) => ({
   ...(await orig<typeof import("@/lib/api/client")>()),
   apiFetch: (...args: unknown[]) => calls.fetch(...args),
 }));
+const notices = vi.hoisted(() => ({ success: vi.fn(), error: vi.fn() }));
+vi.mock("@/components/app/notify", () => ({ notify: notices }));
 import { AiMissingNotice } from "./ai-missing-notice";
 import { AiSettings } from "./ai-settings";
 import { pickOption } from "@/test/pick-option";
@@ -22,9 +24,9 @@ const FRESH: Ai = {
   fake: false,
   can_save_keys: true,
   providers: [
-    { id: "openai", label: "OpenAI", llm: true, embed: true, rerank: false, key: null, preset: preset("openai", "openai") },
-    { id: "anthropic", label: "Anthropic", llm: true, embed: false, rerank: false, key: null, preset: preset("anthropic", "voyage") },
-    { id: "voyage", label: "Voyage AI", llm: false, embed: true, rerank: true, key: null, preset: null },
+    { id: "openai", label: "OpenAI", llm: true, embed: true, rerank: false, key: null, status: null, preset: preset("openai", "openai") },
+    { id: "anthropic", label: "Anthropic", llm: true, embed: false, rerank: false, key: null, status: null, preset: preset("anthropic", "voyage") },
+    { id: "voyage", label: "Voyage AI", llm: false, embed: true, rerank: true, key: null, status: null, preset: null },
   ],
   llm: null,
   embed: null,
@@ -281,6 +283,43 @@ test("a key that no longer opens names the work that stopped and leads to that k
   expect((await row("AI 모델", "페이지 정리")).getByText("멈춤")).toBeInTheDocument();
   expect((await row("API 키", "Claude")).getByText("열 수 없음")).toBeInTheDocument();
   expect((await openWith(user, "Claude 키 다시 넣기")).getByLabelText("Claude API 키")).toBeInTheDocument();
+});
+
+/** Claude, which does the notes and the pages, last answered this. */
+const claudeSaid = (state: AiAnswer): Ai => ({
+  ...READY,
+  providers: READY.providers.map((p) => ({ ...p, status: { state: p.id === "anthropic" ? state : "ok", at: new Date().toISOString() } })),
+});
+
+test("a company out of credit is named with the work it stopped; once it is paid, one press puts it right", async () => {
+  const user = show(claudeSaid("no_credit"));
+  const alert = within(await screen.findByRole("alert"));
+  expect(alert.getByText("Claude 잔액이 없거나 지출 한도에 닿았습니다")).toBeInTheDocument();
+  expect(alert.getByText(/멈춘 일: 노트 뽑기, 페이지 정리/)).toBeInTheDocument();
+  expect((await row("AI 모델", "노트 뽑기")).getByText("멈춤")).toBeInTheDocument();
+  expect((await row("API 키", "Claude")).getByText("잔액 없음")).toBeInTheDocument();
+  expect((await row("API 키", "OpenAI")).getByText("정상")).toBeInTheDocument();
+  answers["POST /check"] = () => claudeSaid("ok");
+  await user.click(alert.getByRole("button", { name: "지금 확인" }));
+  expect(await (await row("API 키", "Claude")).findByText("정상")).toBeInTheDocument();
+  expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+  expect(notices.success).toHaveBeenCalledWith(expect.any(String), "OpenAI 정상, Claude 정상, Voyage AI 정상");
+});
+
+test("a refused key leads to a new one, and a check that fails says why", async () => {
+  const user = show(claudeSaid("key_refused"));
+  answers["POST /check"] = () => {
+    throw new ApiError(502, "기억 서버에 연결할 수 없습니다");
+  };
+  await user.click(await screen.findByRole("button", { name: "지금 확인" }));
+  await waitFor(() => expect(notices.error).toHaveBeenCalledWith("확인하지 못했습니다", "기억 서버에 연결할 수 없습니다"));
+  expect((await openWith(user, "Claude 새 키 넣기")).getByLabelText("Claude API 키")).toBeInTheDocument();
+});
+
+test("with no key there is nothing to check", async () => {
+  show(FRESH);
+  await row("API 키", "OpenAI");
+  expect(screen.queryByRole("button", { name: "지금 확인" })).not.toBeInTheDocument();
 });
 
 test("without a server secret the card says how to turn keys on, and offers no button that cannot work", async () => {

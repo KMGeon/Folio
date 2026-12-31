@@ -30,6 +30,9 @@ export const isKey = (value: string) => value.trim().length >= 8;
 /** Whether this company has a key that works. */
 export const hasKey = (ai: AiSettings, id: string) => ai.providers.some((p) => p.id === id && p.key && !p.key.broken);
 
+/** The company answers, but does no work until a person puts something right: the balance, or the key. */
+export const refuses = (p: AiProvider) => p.status?.state === "no_credit" || p.status?.state === "key_refused";
+
 export function CompanyName({ provider, className }: { provider: AiProvider; className?: string }) {
   return (
     <span className="inline-flex items-center gap-2 align-middle">

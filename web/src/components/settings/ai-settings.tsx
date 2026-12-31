@@ -3,18 +3,20 @@
 import { useState } from "react";
 
 import { CodeBlock } from "@/components/app/code-block";
+import { notify } from "@/components/app/notify";
 import { Section } from "@/components/app/section";
-import { ErrorState, LoadingState } from "@/components/app/states";
+import { ErrorState, errorMessage, LoadingState } from "@/components/app/states";
 import { Button } from "@/components/ui/button";
-import { useAiSettings, type AiSettings as Ai, type ProviderId } from "@/lib/api/ai";
+import { checkKeys, useAiSettings, useSaveAi, type AiSettings as Ai, type ProviderId } from "@/lib/api/ai";
 import { useUsage } from "@/lib/api/memory";
 
 import { EditKey, RemoveKey } from "./ai-key-dialogs";
 import { ModelDialog } from "./ai-model-dialog";
 import { AiNotices } from "./ai-notices";
-import type { PickedWork } from "./ai-rows";
+import { hasKey, nameOf } from "./ai-parts";
+import { keyRows, type PickedWork } from "./ai-rows";
 import { SetupDialog } from "./ai-setup-dialog";
-import { CALL_DAYS, KeyTable, WorkTable } from "./ai-tables";
+import { CALL_DAYS, KEY_STATE, KeyTable, WorkTable } from "./ai-tables";
 
 /** The AI behind the memory: which model does which work, and every company's key. */
 export function AiSettings() {
@@ -43,10 +45,26 @@ function Loaded({ ai }: { ai: Ai }) {
   const close = () => setOpen(null);
   const setup = () => setOpen({ kind: "setup" });
   const editKey = (id: ProviderId) => setOpen({ kind: "edit", id });
+  const checking = useSaveAi<void>(checkKeys);
+  const check = (
+    <Button
+      variant="outline"
+      size="sm"
+      disabled={checking.isPending}
+      onClick={() =>
+        checking.mutate(undefined, {
+          onSuccess: (now) => notify.success("회사마다 짧은 요청을 보내 확인했습니다", said(now)),
+          onError: (error) => notify.error("확인하지 못했습니다", errorMessage(error)),
+        })
+      }
+    >
+      {checking.isPending ? "확인하는 중" : "지금 확인"}
+    </Button>
+  );
   const provider = open && "id" in open ? ai.providers.find((p) => p.id === open.id) : undefined;
   return (
     <>
-      <AiNotices ai={ai} onSetup={setup} onEditKey={editKey} />
+      <AiNotices ai={ai} onSetup={setup} onEditKey={editKey} check={check} />
       <Section
         title="AI 모델"
         note="대화와 기억의 글이 고른 회사로 전송됩니다"
@@ -60,7 +78,11 @@ function Loaded({ ai }: { ai: Ai }) {
       >
         <WorkTable ai={ai} usage={usage} onPick={(work) => setOpen({ kind: "model", work })} onSetup={setup} />
       </Section>
-      <Section title="API 키" note={ai.can_save_keys ? "암호화해 저장하고 끝 네 글자만 보입니다" : undefined}>
+      <Section
+        title="API 키"
+        note={ai.can_save_keys ? "암호화해 저장하고 끝 네 글자만 보입니다" : undefined}
+        action={ai.providers.some((p) => hasKey(ai, p.id)) ? check : null}
+      >
         {ai.can_save_keys ? null : <NoSecret />}
         <KeyTable ai={ai} usage={usage} onEdit={editKey} onRemove={(id) => setOpen({ kind: "remove", id })} />
       </Section>
@@ -71,6 +93,13 @@ function Loaded({ ai }: { ai: Ai }) {
     </>
   );
 }
+
+/** "Claude 정상, Voyage AI 잔액 없음" */
+const said = (ai: Ai) =>
+  keyRows(ai)
+    .filter((row) => hasKey(ai, row.provider.id))
+    .map((row) => `${nameOf(row.provider)} ${KEY_STATE[row.state].label}`)
+    .join(", ");
 
 /** Keys are locked with a secret only the server knows. Without it nothing can be saved here. */
 function NoSecret() {
