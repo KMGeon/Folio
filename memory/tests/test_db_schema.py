@@ -2,7 +2,9 @@
 
 from __future__ import annotations
 
+import time
 import uuid
+from concurrent.futures import Future, ThreadPoolExecutor
 
 import psycopg
 import pytest
@@ -185,6 +187,51 @@ def _at(url: str, revision: str) -> None:
 def _notes(url: str, schema: str = "memory") -> list[str]:
     with psycopg.connect(url) as c:
         return [r[0] for r in c.execute(sql.SQL("select body from {}.memory_episodes").format(sql.Identifier(schema)))]
+
+
+def _wait_until_blocked(c: psycopg.Connection, migration: Future) -> None:
+    """마이그레이션이 다른 트랜잭션의 표 잠금을 기다리기 시작할 때까지 기다린다."""
+    for _ in range(600):
+        waiting = c.execute(
+            "select 1 from pg_locks where not granted and locktype = 'relation' and database = "
+            "(select oid from pg_database where datname = current_database())"
+        ).fetchone()
+        if waiting:
+            return
+        assert not migration.done(), migration.result()  # 기다리지 않고 끝났으면 겹친 것이 아니다
+        time.sleep(0.05)
+    raise AssertionError("마이그레이션이 잠금을 기다리지 않는다")
+
+
+@pytest.mark.parametrize("start", ["0013", "0014"])
+@pytest.mark.parametrize("work", ["dream", "read"])
+def test_migration_does_not_deadlock_with_a_running_worker(fresh_db, start, work):
+    """옛 작업자가 페이지를 쥔 채(드림은 고치고, 요청은 읽고) 이어서 표시를 만져도 둘 다 끝난다.
+
+    마이그레이션이 정말 기다리기 시작한 것을 보고 나서 다음 문장을 보내므로, 빠르기에 기대지 않는다."""
+    url = fresh_db()
+    _at(url, start)
+    with psycopg.connect(url) as c:
+        c.execute(
+            "insert into memory.memory_pages (account, profile, type, slug, title, summary, current) values ('a','personal','work','p','t','s','c')"
+        )
+    first, then = {
+        "dream": (
+            "update memory_pages set version = version + 1",
+            "insert into memory_episode_marks (episode_id, outcome, page_id, page_version) select e.id, 'used', p.id, 2 from memory_episodes e, memory_pages p",
+        ),
+        "read": ("select id from memory_pages", "select episode_id from memory_episode_marks"),
+    }[work]
+    with ThreadPoolExecutor(1) as pool, psycopg.connect(url, autocommit=True) as watch:
+        with psycopg.connect(url, options="-c search_path=memory,public") as worker:
+            worker.execute(first)
+            migration = pool.submit(migrate, url, "memory")
+            _wait_until_blocked(watch, migration)
+            worker.execute(then)
+        assert migration.result(timeout=60) == [ScriptDirectory.from_config(alembic_config(url, "memory")).get_current_head()]
+    with psycopg.connect(url) as c:
+        marks = c.execute("select count(*) from memory.memory_episode_marks").fetchone()[0]
+    assert marks == (1 if work == "dream" else 0)
 
 
 @pytest.mark.parametrize("released", ["0011", "0013"])  # 0.14.0과 0.15.0이 머문 자리
