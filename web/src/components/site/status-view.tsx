@@ -1,15 +1,13 @@
 "use client";
 
 import { Button } from "@astryxdesign/core/Button";
-import { useQuery } from "@tanstack/react-query";
 import { RefreshCw } from "lucide-react";
 import type { ReactNode } from "react";
 
-import { apiFetch, isSignedOut } from "@/lib/api/client";
+import { isSignedOut } from "@/lib/api/client";
+import { useMemoryHealth, useServerHealth } from "@/lib/api/health";
 import { CARD } from "@/components/landing/parts";
 import { cn } from "@/lib/utils";
-
-const EVERY_MS = 30_000;
 
 type Light = "ok" | "bad" | "unknown";
 const DOT: Record<Light, string> = { ok: "bg-olive", bad: "bg-danger", unknown: "bg-fg-faint" };
@@ -22,19 +20,8 @@ const clock = new Intl.DateTimeFormat("ko-KR", { hour: "numeric", minute: "2-dig
  * answers signed-in visitors, so for others its state is not known.
  */
 export function StatusView() {
-  const server = useQuery({
-    queryKey: ["status", "server"],
-    queryFn: () => apiFetch<{ version: string }>("/api/health"),
-    refetchInterval: EVERY_MS,
-    retry: false,
-  });
-  const memory = useQuery({
-    queryKey: ["status", "memory"],
-    queryFn: () => apiFetch<{ ok: boolean }>("/memory/health"),
-    // Signed out stays signed out: no need to keep asking.
-    refetchInterval: (query) => (isSignedOut(query.state.error) ? false : EVERY_MS),
-    retry: false,
-  });
+  const server = useServerHealth();
+  const memory = useMemoryHealth();
 
   const serverLight: Light = server.isPending ? "unknown" : server.isError ? "bad" : "ok";
   const signedOut = isSignedOut(memory.error);
