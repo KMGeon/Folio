@@ -1,6 +1,11 @@
+import { readFileSync } from "node:fs";
+import { resolve } from "node:path";
+
 import { describe, expect, test } from "vitest";
 
-import { HANDOFF_STYLES, HANDOFF_VERSION, handoffDoc, ownGuide, pullHookScript, styleAvailable, suggestHandoffStyle } from "./handoff";
+import { DOC_PAGES } from "@/content/docs.gen";
+
+import { HANDOFF_STYLES, HANDOFF_VERSION, LETTER_RULES, handoffDoc, ownGuide, pullHookScript, styleAvailable, suggestHandoffStyle } from "./handoff";
 
 // Test addresses only (documentation ranges): the real ones are deployment settings.
 const BASE = "https://folio.example.com";
@@ -31,6 +36,8 @@ describe("pullHookScript", () => {
     expect(script).toContain('printf \'%s\' "$LATEST" > "$STATE"');
     expect(script).toContain("wake ");
     expect(script).toContain("silent ");
+    // The words of the program that runs the hook are explained where they are used.
+    expect(script).toMatch(/# 훅을 돌리는 프로그램이 주는 파일이다[\s\S]*#   silent [\s\S]*#   wake [\s\S]*source "\$HATCH_HOOK_RUNTIME"/);
   });
 });
 
@@ -57,7 +64,7 @@ describe("handoffDoc", () => {
     expect(doc).toContain(`${BASE}/mcp`);
     expect(doc).toContain("`inbox_list()` | `GET /mcp/inbox`");
     expect(doc).toContain("`inbox_mark_read(up_to)` | `POST /mcp/inbox/read`");
-    expect(doc).toContain("poll_interval_secs: 5");
+    expect(doc).toContain("| `poll_interval_secs` | `5` | 스크립트를 몇 초마다 돌릴지 |");
     expect(doc).toContain(pullHookScript(SIGNAL));
     expect(doc).toContain("5초쯤 안에");
     // The `me` desk is gone: nothing tells the agent to write to it.
@@ -77,6 +84,7 @@ describe("handoffDoc", () => {
     expect(doc).toContain("`inbox_reply`");
     // Only Claude Code wakes a resting session and updates itself.
     expect(doc).not.toMatch(/30초|claude plugin/);
+    expect(doc).toContain("쉬는 대화를 깨우지 않고, 새 편지는 **다음 질문 때** 알립니다");
   });
 
   test("the plugin document fits a computer running the folio Claude Code plugin", () => {
@@ -105,10 +113,65 @@ describe("handoffDoc", () => {
     expect(doc).toContain("platforms.webhook");
     expect(doc).toContain("`folio-inbox`");
     expect(doc).toContain("`signature: generic`으로 고정합니다");
-    expect(doc).toContain("{message.from_agent}에게서 편지가 왔습니다: {message.body}");
     expect(doc).toContain("시험 보내기");
     expect(doc).toContain(`FOLIO_BASE_URL=${BASE}\nFOLIO_INBOX_TOKEN=<토큰>\nFOLIO_AGENT=hermes\n`);
     expect(doc).toContain("POST /mcp/inbox");
+  });
+
+  /** The plugins' own source: what they do with a letter is decided there. */
+  const sdk = readFileSync(resolve(process.cwd(), "../memory/sdk/src/folio_memory/inbox.py"), "utf8");
+  /** A Python constant or return made of string pieces in brackets, put together. */
+  const pieces = (from: string) => {
+    const start = sdk.indexOf(from);
+    return [...sdk.slice(start, sdk.indexOf("\n)", start)).matchAll(/^ {4}"(.*)"$/gm)].map((m) => m[1]).join("");
+  };
+
+  test("the rules for an opened letter are the plugin's own, word for word", () => {
+    const caution = pieces("CAUTION = (");
+    expect(caution).toContain("돈, 운영 서버, 삭제, 비밀값");
+    expect(LETTER_RULES.join(" ")).toBe(caution);
+    for (const style of ["plugin", "codex"] as const) {
+      for (const rule of LETTER_RULES) expect(handoffDoc(style, "laptop", TARGETS)).toContain(`> ${rule}`);
+    }
+  });
+
+  test("a letter opens when the owner says so, and when it wakes a resting Claude Code; nothing says otherwise", () => {
+    // What the plugins tell: the screen line names the words, the wake-up line has the letter opened and done.
+    expect(sdk).toContain('"편지 처리해"라고 하면 엽니다');
+    expect(sdk).toContain("inbox_read로 열어 맡은 일을 처리하고, 끝나면 무엇을 했는지 사용자에게 한 줄로 알리세요");
+    const claude = handoffDoc("plugin", "laptop", TARGETS);
+    const codex = handoffDoc("codex", "laptop", TARGETS);
+    for (const doc of [claude, codex]) {
+      expect(doc).toContain('"편지 처리해"라고 할 때');
+      expect(doc).not.toMatch(/편지 읽어줘|저절로 열지 않습니다|시킬 때만 합니다/);
+    }
+    expect(claude).toContain("시키지 않아도 `inbox_read`로 열어 맡은 일을 처리하고");
+    expect(codex).not.toMatch(/시키지 않아도|깨웠을 때/);
+  });
+
+  test("every document keeps the work that needs a person from being done", () => {
+    for (const { style } of HANDOFF_STYLES) {
+      const doc = handoffDoc(style, "laptop", TARGETS);
+      expect(doc).toContain("돈, 운영 서버, 삭제, 비밀값, 바깥으로 보내는 일처럼 사람 확인이 필요한 일");
+      expect(doc).toMatch(/까닭을 (inbox_reply로 알립니다|답장합니다)/);
+      expect(doc).toMatch(/답장하지 않/);
+    }
+  });
+
+  test("the Hermes route is the one of its own guide", () => {
+    const doc = handoffDoc("webhook", "hermes", TARGETS);
+    const route = /```yaml\n([\s\S]*?)\n```/.exec(doc)![1];
+    expect(route).toContain("사람의 확인이 필요한 일은 실행하지 않는다.");
+    expect(DOC_PAGES.hermes.body).toContain(route);
+  });
+
+  test("a changed token or name needs no reopening, unless the environment gave it", () => {
+    for (const style of ["plugin", "codex"] as const) {
+      const doc = handoffDoc(style, "laptop", TARGETS);
+      expect(doc).toContain("**다음 요청부터** 새 설정을 씁니다");
+      expect(doc).toMatch(/환경 변수\(`FOLIO_MEMORY_AGENT`\)로 준 이름만/);
+      expect(doc).not.toContain("모두 다시 시작");
+    }
   });
 
   test("no document points at the removed memory search route or its inbox badge", () => {
@@ -192,8 +255,8 @@ describe("handoffDoc", () => {
   test("no handoff document holds a real address (the repository is public)", () => {
     for (const style of HANDOFF_STYLES) {
       const ips = handoffDoc(style.style, "hermes", TARGETS).match(/\b(\d{1,3}\.){3}\d{1,3}\b/g) ?? [];
-      // Only the documentation ranges (the Tailscale block itself, 100.64.0.0/10).
-      expect(ips.filter((ip) => !ip.startsWith("100.64.0.") && !ip.startsWith("192.0.2."))).toEqual([]);
+      // Only this machine itself and the documentation ranges (the Tailscale block itself, 100.64.0.0/10).
+      expect(ips.filter((ip) => ip !== "127.0.0.1" && !ip.startsWith("100.64.0.") && !ip.startsWith("192.0.2."))).toEqual([]);
     }
   });
 
@@ -209,7 +272,7 @@ describe("handoffDoc", () => {
       const doc = handoffDoc(style, "home-server", TARGETS);
       expect(doc).toContain("홍길동님");
       expect(doc).toContain("`research-bot`에게 보냅니다");
-      expect(doc).not.toMatch(/\{\{|oracle/);
+      expect(doc).not.toContain("{{");
       const alone = handoffDoc(style, "home-server", { ...TARGETS, desk: null });
       expect(alone).toContain("편지로 보내지 않고 홍길동님께 직접 여쭙니다");
       expect(alone).not.toContain("`research-bot`에게");
