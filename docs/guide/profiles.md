@@ -27,7 +27,7 @@ MEMORY_WORK_REPO_PATTERNS=["acme-*","billing"]
 
 ## 찾을 때
 
-한 번에 한 칸에서 찾습니다. 회사 저장소에서 물으면 `work` 칸만 봅니다. 다른 칸을 보려면 칸을 적습니다.
+한 번에 한 칸에서 찾습니다. 회사 저장소에서 물으면 `work` 칸만 봅니다. 다른 칸을 보려면 칸을 적습니다. 플러그인만 설치했다면 `folio-memory` 자리에 [이것](cli.md#플러그인만-설치했다면)을 씁니다.
 
 ```bash
 folio-memory --profile personal search "집 서버 주소"

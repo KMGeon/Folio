@@ -54,7 +54,7 @@
 
 - 에이전트에게: "근거까지 찾아 줘"
 - 도구: `memory_search`에 `include_evidence=true`
-- 명령줄: `folio-memory search "결제 타임아웃" --evidence`
+- 명령줄: `folio-memory search "결제 타임아웃" --evidence`. 플러그인만 설치했다면 `folio-memory` 자리에 [이것](cli.md#플러그인만-설치했다면)을 씁니다.
 
 페이지 글만 볼 때와 원문 근거까지 볼 때의 차이는 [벤치마크](benchmark.md)에 있습니다.
 

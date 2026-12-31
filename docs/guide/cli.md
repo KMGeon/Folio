@@ -47,6 +47,20 @@ folio-memory inbox agents
 
 다른 서버로 옮길 때는 `login --server`로 두 주소와 토큰을 함께 바꿉니다. 에이전트 이름은 `--agent`로 새로 적지 않으면 그대로 남습니다.
 
+## 플러그인만 설치했다면
+
+플러그인은 터미널에 `folio-memory` 명령을 만들지 않습니다. `folio-memory` 자리에 플러그인에 든 명령을 씁니다. 위의 설치는 하지 않아도 됩니다.
+
+- Claude Code: `python3 "$(ls -d "${CLAUDE_CONFIG_DIR:-$HOME/.claude}"/plugins/cache/folio-memory/folio-memory/*/bin/folio-memory | sort -V | tail -1)"`
+- Codex: `python3 "$(ls -d "${CODEX_HOME:-$HOME/.codex}"/plugins/cache/folio-memory/folio-memory/*/bin/folio-memory | sort -V | tail -1)"`
+- Antigravity: 받아 둔 저장소의 `integrations/antigravity` 폴더에서 `python3 bin/folio-memory`
+
+예를 들어 Claude Code 플러그인만 있는 컴퓨터에서 상태를 보려면 이렇게 돌립니다.
+
+```bash
+python3 "$(ls -d "${CLAUDE_CONFIG_DIR:-$HOME/.claude}"/plugins/cache/folio-memory/folio-memory/*/bin/folio-memory | sort -V | tail -1)" status
+```
+
 ## 넣고 찾기
 
 ```bash

@@ -13,6 +13,8 @@
 
 ## 명령줄로 넣기
 
+플러그인만 설치했다면 `folio-memory` 자리에 [이것](cli.md#플러그인만-설치했다면)을 씁니다.
+
 ```bash
 folio-memory remember "배포는 금요일에 하지 않는다" --repo shop
 ```

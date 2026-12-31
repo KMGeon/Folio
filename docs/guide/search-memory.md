@@ -10,6 +10,13 @@
 
 ## 명령줄로 찾기
 
+> [!NOTE]
+> 플러그인만 설치했다면 `folio-memory` 자리에 이것을 씁니다. 플러그인은 터미널에 `folio-memory` 명령을 만들지 않습니다.
+>
+> - Claude Code: `python3 "$(ls -d "${CLAUDE_CONFIG_DIR:-$HOME/.claude}"/plugins/cache/folio-memory/folio-memory/*/bin/folio-memory | sort -V | tail -1)"`
+> - Codex: `python3 "$(ls -d "${CODEX_HOME:-$HOME/.codex}"/plugins/cache/folio-memory/folio-memory/*/bin/folio-memory | sort -V | tail -1)"`
+> - Antigravity: 받아 둔 저장소의 `integrations/antigravity` 폴더에서 `python3 bin/folio-memory`
+
 ```bash
 folio-memory search "배포 언제 하면 안 돼?" -k 3
 ```
