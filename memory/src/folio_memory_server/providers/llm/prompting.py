@@ -37,7 +37,8 @@ from .schemas import (
 EXTRACT_TOKENS = 8000
 DREAM_TOKENS = 32000
 STANDUP_TOKENS = 4000
-WORK_TOKENS = 8000
+# 추출보다 크다: 생각에 쓴 토큰도 한도에 들고, 하루로 합치는 답이 잘려 반씩 물으면 앞뒤 절반이 서로를 못 봐 같은 일이 두 줄로 갈라진다.
+WORK_TOKENS = 32000
 # 추출에 주는 줄 하나의 글자 상한. SDK가 저장하는 줄 상한(folio_memory.transcripts.MAX_TEXT)과 같은 값이라 SDK가 올린 줄은 끝까지 간다.
 # 다른 클라이언트는 더 긴 줄을 보낼 수 있어 상한은 남긴다.
 EXTRACT_LINE_CHARS = 8000
@@ -214,7 +215,11 @@ class PromptLLM(ABC):
         user = "연결 확인이다. 처리할 기록이 없다. 배열은 모두 빈 배열로, 글은 '없음'으로 답한다."
         asks: list[tuple[str, type[BaseModel], int]] = []
         if "extract" in uses:
-            asks += [(self.extract_model, Extraction, EXTRACT_TOKENS), (self.extract_model, StandupOutput, STANDUP_TOKENS)]
+            asks += [
+                (self.extract_model, Extraction, EXTRACT_TOKENS),
+                (self.extract_model, StandupOutput, STANDUP_TOKENS),
+                (self.extract_model, WorkDay, WORK_TOKENS),
+            ]
         if "dream" in uses:
             asks.append((self.dream_model, DreamOutput, DREAM_TOKENS))
         return [self._parse(model, "너는 기억 정리 도구다.", user, schema, "check", limit)[1] for model, schema, limit in asks]

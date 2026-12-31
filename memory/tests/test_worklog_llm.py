@@ -4,7 +4,8 @@ import time
 
 import pytest
 
-from folio_memory_server.providers.base import NotConfigured
+from folio_memory_server.providers.base import NotConfigured, Usage
+from folio_memory_server.providers.http import ProviderError
 from folio_memory_server.providers.llm.fake import FakeLLM
 from folio_memory_server.providers.llm.prompting import WORK_TOKENS, PromptLLM, strict_schema, work_line
 from folio_memory_server.providers.llm.schemas import WorkDay, WorkPieces, WorkWeek
@@ -152,6 +153,19 @@ def test_a_split_setup_asks_the_extractor():
         ask()
         assert extractor.model == "small"
     assert extractor.schema is WorkWeek and not hasattr(dreamer, "model")
+
+
+def test_a_model_that_cannot_answer_that_long_fails_the_settings_check():
+    """설정 확인에서 걸러지지 않으면 저장은 되고 한 일에서만 늘 실패한다."""
+
+    class Short(PromptLLM):
+        def _parse(self, model, system, user, schema, purpose, max_tokens):
+            if max_tokens >= WORK_TOKENS:
+                raise ProviderError("회사", 400, "이 모델은 그렇게 길게 답하지 못합니다")
+            return None, Usage("회사", model, purpose)
+
+    with pytest.raises(ProviderError):
+        Short("small", "big").check(("extract",))
 
 
 def test_no_model_means_not_configured():
