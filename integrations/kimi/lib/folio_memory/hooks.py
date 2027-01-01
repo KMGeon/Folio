@@ -7,7 +7,8 @@
                   파일로 들어가면 대화에는 넣지 않는다. 그런 파일이 없는 Codex에는 대화에 넣는다.
                   서버가 답하지 않으면 마지막으로 받은 글이 남는다. Kimi는 이 이벤트만 쓴다.
                   우편함의 원하는 판과 맞추고 내 판 보고 (release.py)
-- user-prompt   : 프롬프트로 검색해 관련 기억 주입 (짧은 말·슬래시 명령은 건너뜀, 세션 안에서 이미 넣은 같은 판의 기억은 다시 안 넣음)
+- user-prompt   : 사람이 친 말로 검색해 관련 기억 주입. 기준 점수(0.7) 이상인 기억을 3개까지, 기억 하나는 800자까지 넣는다
+                  (짧은 말·슬래시 명령·작업 알림·다른 세션의 메시지는 건너뜀, 세션 안에서 이미 넣은 같은 판의 기억은 다시 안 넣음)
 - stop          : 대화 기록 파일에서 새 줄만 서버로 올림 (노트는 서버가 5번 주고받을 때마다, 또는 5분 조용해진 뒤 뽑는다).
                   세션이 끝나거나 대화를 압축할 때 불리면 남은 것을 바로 뽑으라고 알린다
 - unstick       : (Claude Code·Codex, Stop) 막혀서 사람에게 물으며 멈추려 하면 전에 어떻게 풀었는지 찾아 이어 가게 한다 — unstick.py
@@ -26,6 +27,7 @@ import contextlib
 import hashlib
 import json
 import os
+import re
 import subprocess
 import sys
 from collections.abc import Callable
@@ -45,8 +47,12 @@ __all__ = ["AGENTS", "log", "main", "run", "state_dir"]
 AGENTS = ("claude-code", "codex", "antigravity", "kimi")
 UNSTICK_AGENTS = ("claude-code", "codex")  # Stop 훅이 decision: block 을 받는 에이전트
 MIN_PROMPT_CHARS = 10
-MIN_SCORE = float(os.environ.get("FOLIO_MEMORY_MIN_SCORE", "0.5"))
-TOP_K = int(os.environ.get("FOLIO_MEMORY_TOP_K", "5"))
+# 대화에 넣는 양. 사람이 판정한 대화 240건에 다시 흘려 보고 정했다: 0.5·5개일 때는 기억이 필요 없는 말의 91%에도 기억이 들어갔다.
+# 0.7·3개로는 그 비율이 41%로 줄고, 기억이 꼭 필요한 말의 91%에는 그대로 들어간다.
+MIN_SCORE = float(os.environ.get("FOLIO_MEMORY_MIN_SCORE", "0.7"))  # 서버가 이 점수 아래인 기억을 뺀다
+TOP_K = int(os.environ.get("FOLIO_MEMORY_TOP_K", "3"))  # 말 하나에 넣는 기억 수
+MAX_CHARS = int(os.environ.get("FOLIO_MEMORY_MAX_CHARS", "800"))  # 기억 하나의 글자 수 (근거 노트 포함)
+CUT_MARK = "… (길어서 여기서 자름)"
 MAX_INJECTED = 500
 RECALL_TIMEOUT = float(os.environ.get("FOLIO_MEMORY_HOOK_TIMEOUT", "4"))
 BRIEF_TIMEOUT = 4.0  # 세션 시작 훅 한도(5초)보다 먼저 포기해야 마지막 글이라도 넣는다
@@ -177,10 +183,19 @@ def format_hits(hits: list[Hit]) -> str | None:
     lines = ["<folio-memory>", "관련 기억 (folio-memory 검색, 바뀌었을 수 있으니 날짜를 보고 판단):"]
     for h in hits:
         meta = " · ".join(x for x in (h.source, _age(h), h.repo) if x)
-        lines.append(f"- [{meta}] {h.text.strip()}")
-        lines += h.evidence_lines()
+        lines.append(_clip("\n".join([f"- [{meta}] {h.text.strip()}", *h.evidence_lines()])))
     lines.append("</folio-memory>")
     return "\n".join(lines)
+
+
+def _clip(block: str) -> str:
+    """기억 하나를 MAX_CHARS 글자 안으로 줄인다. 앞에서부터 남기고 줄 끝에서 끊는다 (줄 하나가 아주 길면 글자에서 끊는다)."""
+    if len(block) <= MAX_CHARS:
+        return block
+    room = max(MAX_CHARS - len(CUT_MARK) - 1, 0)
+    cut = block.rfind("\n", 0, room + 1)
+    head = block[:cut] if cut >= room // 2 else block[:room]
+    return f"{head.rstrip()}\n{CUT_MARK}"
 
 
 FLUSH_EVENTS = ("SessionEnd", "PreCompact")  # stop을 부른 훅이 이것이면 이 세션의 나머지를 바로 뽑게 한다
@@ -265,9 +280,25 @@ def _injected_history(st: dict) -> list[str]:
     return list(dict.fromkeys(x for x in raw if isinstance(x, str)))
 
 
+# 하네스가 사용자 말 자리에 넣는 글: 작업이 끝났다는 알림, 다른 세션이 보낸 메시지.
+# 훅 입력에는 사람이 친 말인지 알려 주는 칸이 없어, 글이 이 꼬리표로 시작하는지로 알아본다.
+MACHINE_TAGS = ("task-notification", "cross-session-message", "teammate-message", "agent-message", "relay")
+PEER_LEAD = "Another Claude session sent a message:"  # 다른 세션의 메시지 앞에 하네스가 붙이는 줄
+_OPENING_TAG = re.compile(r"<([A-Za-z][\w-]*)[\s>]")
+
+
+def machine_made(prompt: str) -> bool:
+    """사람이 친 말이 아니라 작업 알림이나 다른 세션의 메시지인가. 이런 글로는 기억을 찾지 않는다."""
+    text = prompt.strip().removeprefix(PEER_LEAD).lstrip()
+    tag = _OPENING_TAG.match(text)
+    return bool(tag and tag.group(1) in MACHINE_TAGS)
+
+
 def on_user_prompt(client: MemoryClient, agent: str, inp: dict) -> str | None:
     prompt = (inp["prompt"] or "").strip()
     if inp["subagent"] or not inp["first_invocation"] or len(prompt) < MIN_PROMPT_CHARS or prompt.startswith("/"):
+        return None
+    if machine_made(prompt):
         return None
     if private(inp["cwd"]):  # 질문도 검색하러 나가지 않는다
         return None
@@ -282,7 +313,7 @@ def on_user_prompt(client: MemoryClient, agent: str, inp: dict) -> str | None:
         min_score=MIN_SCORE,
         session_id=inp["session_id"] or None,
         timeout=RECALL_TIMEOUT,
-    )
+    )[:TOP_K]
     fresh: list[Hit] = []
     added: list[str] = []
     for h in hits:

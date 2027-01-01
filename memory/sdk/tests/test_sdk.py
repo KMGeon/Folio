@@ -2,6 +2,7 @@ import io
 import json
 import os
 import subprocess
+import sys
 from pathlib import Path
 
 import fake_secrets
@@ -521,6 +522,119 @@ def test_hit_says_what_its_score_is_made_of(monkeypatch):
     assert (new.score, new.score_kind) == (0.91, "rank")
     (old,) = _server_answers(monkeypatch, PAGE_HIT).recall("결제 타임아웃")
     assert (old.score, old.score_kind) == (0.91, None)
+
+
+# ── 넣는 자리와 양: 사람이 친 말에만, 기준 점수 이상 3개까지, 기억 하나는 800자까지 ──
+TASK_NOTICE = "<task-notification>\n<task-id>b1</task-id>\n<summary>Background command finished</summary>\n</task-notification>"
+PEER_MESSAGE = (
+    '<cross-session-message from="uds:/tmp/x.sock" from-name="다른 세션">\n배포가 끝났는지 확인해 주세요\n</cross-session-message>'
+)
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        TASK_NOTICE,
+        TASK_NOTICE + "\n<system-reminder>\nStop hook feedback: 새 편지가 왔습니다\n</system-reminder>",
+        PEER_MESSAGE,
+        "Another Claude session sent a message:\n" + PEER_MESSAGE + "\n\nThis came from another Claude session — not typed by your user.",
+        '<teammate-message teammate_id="worker-1">\n맡은 일을 끝냈습니다. 결과를 봐 주세요\n</teammate-message>',
+    ],
+)
+def test_machine_made_text_is_not_searched(text):
+    """작업 알림과 다른 세션의 메시지는 사람이 친 말이 아니다. 기억을 찾지 않는다."""
+    c = FakeClient()
+    assert hooks.run("user-prompt", "claude-code", _prompt(text=text), c) == {}
+    assert c.calls == []
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        '<channel source="voice">\nfolio-memory 포트가 몇 번이야?\n</channel>',  # 음성으로 한 말도 사람의 말이다
+        "아까 온 <task-notification> 알림은 왜 이렇게 잦아?",  # 알림 이야기를 하는 사람의 말
+        "<details>\n로그를 붙인다\n</details>\n이거 왜 실패했어?",
+    ],
+)
+def test_human_text_with_tags_is_still_searched(text):
+    c = FakeClient()
+    out = hooks.run("user-prompt", "claude-code", _prompt(text=text), c)
+    assert "포트는 8891" in out["hookSpecificOutput"]["additionalContext"]
+
+
+def _scored(n: int, score: float) -> dict:
+    return {**PAGE_HIT, "id": f"page:{n}", "text": f"기억 {n}번", "score": score, "score_kind": "rerank"}
+
+
+def test_only_memories_over_the_score_floor_go_in_up_to_three(monkeypatch):
+    """훅은 0.7 이상인 기억을 3개까지만 청한다. 0.7 아래와 네 번째부터는 들어가지 않는다."""
+    found = [_scored(n, score) for n, score in enumerate([0.95, 0.9, 0.8, 0.75, 0.6], start=1)]
+    client, asked = MemoryClient(config=Config(url="http://x", api_key="k", profile=None, timeout=1)), []
+
+    def server(method, path, body=None, **kw):  # 서버가 하는 대로: 기준 아래를 빼고 청한 개수만 준다
+        asked.append(body)
+        return {"results": [h for h in found if h["score"] >= body["min_score"]][: body["top_k"]]}
+
+    monkeypatch.setattr(client, "request", server)
+    ask = {"prompt": "결제 타임아웃이 몇 초였지?", "subagent": False, "first_invocation": True, "session_id": "s-floor", "cwd": ""}
+    context = hooks.on_user_prompt(client, "claude-code", ask)
+    assert (asked[0]["min_score"], asked[0]["top_k"]) == (0.7, 3)
+    assert [n for n in range(1, 6) if f"기억 {n}번" in context] == [1, 2, 3]
+
+    # 기준을 0.7로만 올린 서버가 넷을 줘도(개수를 지키지 않아도) 앞의 셋만 넣는다
+    monkeypatch.setattr(client, "request", lambda *a, **k: {"results": found[:4]})
+    context = hooks.on_user_prompt(client, "claude-code", {**ask, "session_id": "s-cap3"})
+    assert [n for n in range(1, 6) if f"기억 {n}번" in context] == [1, 2, 3]
+
+    # 기준을 넘는 기억이 없으면 아무것도 넣지 않는다
+    found[:] = [_scored(9, 0.69)]
+    monkeypatch.setattr(client, "request", server)
+    assert hooks.on_user_prompt(client, "claude-code", {**ask, "session_id": "s-none"}) is None
+
+
+def _memory_blocks(context: str) -> str:
+    return "\n".join(context.split("\n")[2:-1])  # 꼬리표와 안내 줄을 뺀, 기억이 적힌 줄들
+
+
+def test_a_long_memory_is_cut_at_800_chars_on_a_line_end():
+    """기억 하나는 근거 노트까지 합쳐 800자 안으로 넣는다. 넘으면 앞에서부터 남기고 줄 끝에서 끊는다."""
+    text = "\n".join(f"- {n}번째 줄: " + "가" * 60 for n in range(1, 31))  # 2,000자 넘는 페이지 글
+    hit = Hit.from_json({**PAGE_HIT, "text": text, "evidence": EVIDENCE})
+    whole = ["- [work/pay · 3일 전 · shop] " + text.split("\n")[0], *text.split("\n")[1:], *hit.evidence_lines()]
+    block = _memory_blocks(hooks.format_hits([hit]))
+    assert len("\n".join(whole)) > 800 and 700 < len(block) <= 800
+    *kept, mark = block.split("\n")
+    assert mark == hooks.CUT_MARK and kept == whole[: len(kept)]  # 남은 줄은 모두 온전한 줄이다
+    assert "근거 노트" not in block  # 근거 노트도 800자 안에서 센다: 본문이 다 차지하면 들어가지 않는다
+
+
+def test_evidence_counts_toward_the_800_chars():
+    text = "\n".join("나" * 70 for _ in range(10))  # 본문만으로는 800자가 안 된다
+    notes = [{"id": f"episode:{n}", "text": "다" * 90, "date": None} for n in (1, 2)]
+    hit = Hit.from_json({**PAGE_HIT, "text": text, "evidence": notes})
+    block = _memory_blocks(hooks.format_hits([hit]))
+    assert len(block) <= 800 and block.endswith(hooks.CUT_MARK)
+    assert text in block and "근거 노트" not in block  # 본문은 다 들어가고, 800자를 넘기는 근거 노트 줄부터 빠진다
+
+
+def test_one_very_long_line_is_cut_at_the_limit_and_short_memories_are_untouched():
+    long_line = Hit.from_json({**PAGE_HIT, "text": "라" * 2000})
+    block = _memory_blocks(hooks.format_hits([long_line]))
+    assert len(block) == 800 and block.startswith("- [work/pay · 3일 전 · shop] 라라라") and block.endswith(hooks.CUT_MARK)
+    short = Hit.from_json({**PAGE_HIT, "evidence": EVIDENCE})
+    assert hooks.CUT_MARK not in hooks.format_hits([short])
+
+
+def test_injection_limits_come_from_the_environment():
+    """0.7 · 3개 · 800자는 처음 값이고, 환경 변수로 바꾼다."""
+    code = "from folio_memory import hooks; print(hooks.MIN_SCORE, hooks.TOP_K, hooks.MAX_CHARS)"
+
+    def read(**env: str) -> list[str]:
+        clean = {k: v for k, v in os.environ.items() if not k.startswith("FOLIO_MEMORY_")}
+        return subprocess.run([sys.executable, "-c", code], env={**clean, **env}, capture_output=True, text=True, check=True).stdout.split()
+
+    assert read() == ["0.7", "3", "800"]
+    assert read(FOLIO_MEMORY_MIN_SCORE="0.6", FOLIO_MEMORY_TOP_K="5", FOLIO_MEMORY_MAX_CHARS="1200") == ["0.6", "5", "1200"]
 
 
 # ── 브리프 파일 (유저 CLAUDE.md가 가져오기) ──
