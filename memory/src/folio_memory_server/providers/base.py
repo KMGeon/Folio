@@ -19,6 +19,9 @@ class Usage:
     output_tokens: int = 0
     rate_limited: bool = False
     latency_ms: int = 0
+    # input_tokens 가운데 회사의 캐시에서 읽은 몫과 캐시에 쓴 몫 (input_tokens는 그 호출이 읽은 전체다)
+    cache_read_tokens: int = 0
+    cache_write_tokens: int = 0
 
 
 class NotConfigured(RuntimeError):

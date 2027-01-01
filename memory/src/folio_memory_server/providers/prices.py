@@ -4,7 +4,9 @@
 - 여기 없는 모델은 비용을 비워 둔다. 짐작한 값을 넣지 않는다.
 - 단가가 바뀌면 지난 사용량의 비용도 새 단가로 다시 어림된다.
 
-2026-12-31에 확인한 곳:
+- 캐시 단가는 우리가 캐시를 거는 회사(Anthropic)에만 적는다. 없는 모델은 캐시에서 읽은 토큰도 보통 입력 단가로 센다.
+
+2026-12-31에 확인한 곳 (Anthropic의 캐시 단가는 2027-01-02):
 https://platform.claude.com/docs/en/about-claude/pricing · https://docs.voyageai.com/docs/pricing
 https://developers.openai.com/api/docs/pricing · https://ai.google.dev/gemini-api/docs/pricing
 """
@@ -21,6 +23,8 @@ class Long:
     over: int
     input: float
     output: float
+    cache_read: float | None = None
+    cache_write: float | None = None
 
 
 @dataclass(frozen=True)
@@ -28,6 +32,14 @@ class Price:
     input: float
     output: float = 0.0
     long: Long | None = None
+    # 입력 가운데 캐시에서 읽은 토큰과 캐시에 쓴 토큰의 단가. 비어 있으면 보통 입력 단가로 센다
+    cache_read: float | None = None
+    cache_write: float | None = None
+
+
+def _claude(input: float, output: float, cache_read: float, long: Long | None = None) -> Price:
+    """캐시에 쓰는 값은 1시간 두는 값(입력의 두 배)이다. 우리는 1시간짜리만 쓴다 (providers/llm/anthropic.py)."""
+    return Price(input, output, long, cache_read, input * 2)
 
 
 def _openai(input: float, output: float) -> Price:
@@ -37,23 +49,23 @@ def _openai(input: float, output: float) -> Price:
 
 PRICES: dict[str, Price] = {
     # Anthropic
-    "claude-fable-5-2": Price(8, 40),
-    "claude-fable-5-1": Price(10, 50),
-    "claude-fable-5": Price(10, 50),
-    "claude-opus-5-6": Price(4, 20),
-    "claude-opus-5-5": Price(4, 20),
-    "claude-opus-5": Price(5, 25),
-    "claude-opus-4-8": Price(5, 25),
-    "claude-opus-4-7": Price(5, 25),
-    "claude-opus-4-6": Price(5, 25),
-    "claude-opus-4-5": Price(5, 25),
-    "claude-sonnet-5-6": Price(2, 10),
-    "claude-sonnet-5-5": Price(2, 10),
-    "claude-sonnet-5": Price(2, 10),
-    "claude-sonnet-4-6": Price(3, 15),
-    "claude-sonnet-4-5": Price(3, 15),
-    "claude-haiku-5-5": Price(0.10, 0.50, Long(100_000, 0.50, 2.50)),
-    "claude-haiku-4-5": Price(1, 5),
+    "claude-fable-5-2": _claude(8, 40, 0.20),
+    "claude-fable-5-1": _claude(10, 50, 0.25),
+    "claude-fable-5": _claude(10, 50, 1),
+    "claude-opus-5-6": _claude(4, 20, 0.20),
+    "claude-opus-5-5": _claude(4, 20, 0.20),
+    "claude-opus-5": _claude(5, 25, 0.50),
+    "claude-opus-4-8": _claude(5, 25, 0.50),
+    "claude-opus-4-7": _claude(5, 25, 0.50),
+    "claude-opus-4-6": _claude(5, 25, 0.50),
+    "claude-opus-4-5": _claude(5, 25, 0.50),
+    "claude-sonnet-5-6": _claude(2, 10, 0.10),
+    "claude-sonnet-5-5": _claude(2, 10, 0.10),
+    "claude-sonnet-5": _claude(2, 10, 0.20),
+    "claude-sonnet-4-6": _claude(3, 15, 0.30),
+    "claude-sonnet-4-5": _claude(3, 15, 0.30),
+    "claude-haiku-5-5": _claude(0.10, 0.50, 0.01, Long(100_000, 0.50, 2.50, 0.05, 1.0)),
+    "claude-haiku-4-5": _claude(1, 5, 0.10),
     # Voyage
     "voyage-4-large": Price(0.12),
     "voyage-4": Price(0.06),

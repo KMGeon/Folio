@@ -414,6 +414,9 @@ class UsageRow(Base):
     purpose: Mapped[str]
     input_tokens: Mapped[int] = mapped_column(BigInteger, server_default=text("0"))
     output_tokens: Mapped[int] = mapped_column(BigInteger, server_default=text("0"))
+    # input_tokens 가운데 회사의 캐시에서 읽은 몫과 캐시에 쓴 몫. 값이 달라 따로 센다 (providers/prices.py)
+    cache_read_tokens: Mapped[int] = mapped_column(BigInteger, server_default=text("0"))
+    cache_write_tokens: Mapped[int] = mapped_column(BigInteger, server_default=text("0"))
     rate_limited: Mapped[bool] = mapped_column(server_default=text("false"))
     latency_ms: Mapped[int | None]
     job_id: Mapped[int | None] = mapped_column(BigInteger, ForeignKey("memory_jobs.id", ondelete="SET NULL"))

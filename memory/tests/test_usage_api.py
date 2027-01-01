@@ -63,6 +63,19 @@ def test_cost_is_the_price_of_each_call(client, app):
     assert rows["check"] == (None, None)
 
 
+def test_cached_input_is_priced_apart(client, app):
+    """입력 100만 가운데 60만은 캐시에서 읽고 10만은 캐시에 썼다: 세 몫에 각자의 단가가 붙는다."""
+    _call(app, "claude-sonnet-5-5", "dream", 1_000_000, 0, cache_read_tokens=600_000, cache_write_tokens=100_000)
+    # 10만을 넘는지는 캐시 몫까지 더한 전체로 본다
+    _call(app, "claude-haiku-5-5", "extract", 200_000, 0, cache_read_tokens=150_000, cache_write_tokens=10_000)
+    _call(app, "gpt-6-luna", "standup", 200_000, 0, cache_read_tokens=80_000)  # 캐시 단가를 모르는 모델은 보통 단가
+    rows = {r["purpose"]: r for r in client.get("/api/memory/usage", headers=_as()).json()["usage"]}
+    assert rows["dream"]["input_usd"] == pytest.approx(0.3 * 2 + 0.6 * 0.10 + 0.1 * 4)
+    assert [rows["dream"][k] for k in ("input_tokens", "cache_read_tokens", "cache_write_tokens")] == [1_000_000, 600_000, 100_000]
+    assert rows["extract"]["input_usd"] == pytest.approx(0.04 * 0.50 + 0.15 * 0.05 + 0.01 * 1.0)
+    assert rows["standup"]["input_usd"] == pytest.approx(0.02)
+
+
 def test_first_day_is_older_than_the_window(client, app):
     assert client.get("/api/memory/usage", headers=_as()).json()["first_day"] is None
     _call(app, "claude-sonnet-5-5", "dream", 10, days_ago=12)
