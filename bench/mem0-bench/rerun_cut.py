@@ -2,6 +2,7 @@
 
 run.sh 가 부른다: bench/mem0-bench/run.sh <시험> <이름> --rerun-cut
 처음 결과는 그대로 두고 results/<시험>/predicted_<이름>-long/ 에 전체 문항을 따로 남긴다.
+새 이름을 넷째로 주면, 저장된 검색 결과로 모든 문항을 다시 답하고 채점해 그 이름으로 남긴다.
 """
 
 from __future__ import annotations
@@ -38,10 +39,10 @@ def was_cut(result: dict, prompts: list[str]) -> bool:
     return any(result["question"] in p and first in p for p in prompts)
 
 
-async def main(bench: str, name: str, model: str) -> None:
+async def main(bench: str, name: str, model: str, new_name: str = "") -> None:
     run = importlib.import_module(f"benchmarks.{bench}.run")
     src = Path(f"results/{bench}/predicted_{name}")
-    dst = src.with_name(f"{src.name}-long")
+    dst = src.with_name(f"predicted_{new_name}" if new_name else f"{src.name}-long")
     dst.mkdir(exist_ok=True)
     prompts = [r["prompt"] for r in map(json.loads, open(f"logs/{name}-usage.jsonl")) if r.get("prompt")]
     llm = LLMClient(model=model, provider="openai")
@@ -78,7 +79,7 @@ async def main(bench: str, name: str, model: str) -> None:
         if path.name.startswith("_") or (dst / path.name).exists():
             continue
         result = json.loads(path.read_text())
-        if was_cut(result, prompts):
+        if new_name or was_cut(result, prompts):
             jobs.append(solve(path, result))
         else:
             shutil.copy(path, dst / path.name)
@@ -87,4 +88,4 @@ async def main(bench: str, name: str, model: str) -> None:
 
 
 if __name__ == "__main__":
-    asyncio.run(main(*sys.argv[1:4]))
+    asyncio.run(main(*sys.argv[1:5]))

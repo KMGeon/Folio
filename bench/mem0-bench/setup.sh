@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# mem0 가 공개한 측정 도구를 받고, Folio 연결부(folio_client.py)와 작은 수정(memory-benchmarks.patch)을 넣는다.
+# mem0 가 공개한 측정 도구를 받고, 연결부와 작은 수정(memory-benchmarks.patch)을 넣는다.
 #   bench/mem0-bench/setup.sh            # ~/memory-benchmarks 에 받는다. 다른 곳은 MEM0_BENCH_DIR 로 정한다
 # 다시 돌리면 연결부만 새로 넣는다. 결과와 시험지는 건드리지 않는다.
 set -euo pipefail
@@ -15,7 +15,7 @@ if git -C "$DIR" apply --check "$HERE/memory-benchmarks.patch" 2>/dev/null; then
 elif ! git -C "$DIR" apply --check -R "$HERE/memory-benchmarks.patch" 2>/dev/null; then
   echo "수정본을 넣을 수 없습니다: $DIR 이 $COMMIT 인지 확인해 주세요"; exit 1
 fi
-cp "$HERE/folio_client.py" "$DIR/benchmarks/common/folio_client.py"
+cp "$HERE"/{folio_client,mem0_oss_client,clients,latency}.py "$DIR/benchmarks/common/"
 [[ -d "$DIR/.venv" ]] || uv venv -q -p 3.12 "$DIR/.venv"
 uv pip install -q -p "$DIR/.venv" -r "$DIR/requirements.txt" python-dateutil datasets
 echo "준비됨: $DIR"

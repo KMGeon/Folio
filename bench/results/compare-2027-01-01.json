@@ -1,0 +1,329 @@
+{
+  "all": {
+    "locomo": {
+      "questions": 1540,
+      "score": 95.0,
+      "empty_answers": 19,
+      "mem0_published": 92.5,
+      "search_ms": {
+        "p50": 689,
+        "p90": 936,
+        "p95": 1077
+      },
+      "mem0_published_p50_s": 0.88
+    },
+    "longmemeval": {
+      "questions": 500,
+      "score": 92.2,
+      "empty_answers": 2,
+      "mem0_published": 94.4,
+      "search_ms": {
+        "p50": 685,
+        "p90": 979,
+        "p95": 1081
+      },
+      "mem0_published_p50_s": 1.09
+    },
+    "beam-1m": {
+      "questions": 700,
+      "score": 63.46,
+      "empty_answers": 56,
+      "mem0_published": 64.1,
+      "search_ms": {
+        "p50": 950,
+        "p90": 1504,
+        "p95": 1714
+      },
+      "mem0_published_p50_s": 1.0
+    },
+    "beam-10m": {
+      "questions": 200,
+      "score": 49.75,
+      "empty_answers": 25,
+      "mem0_published": 48.6,
+      "search_ms": {
+        "p50": 3523,
+        "p90": 8015,
+        "p95": 8828
+      },
+      "mem0_published_p50_s": 1.05
+    }
+  },
+  "same_questions": {
+    "locomo": {
+      "questions": 1540,
+      "of": 1540,
+      "both_answered": 1501,
+      "higher": {
+        "folio": 52,
+        "mem0-oss": 17
+      },
+      "products": {
+        "folio": {
+          "score": 95.0,
+          "empty_answers": 19,
+          "score_both_answered": 96.4,
+          "score_rerun_cut": 95.97,
+          "answer_input_tokens": 6396,
+          "search_ms": {
+            "p50": 689,
+            "p90": 936,
+            "p95": 1077
+          },
+          "search_samples": 200,
+          "by_type": {
+            "multi-hop": {
+              "questions": 282,
+              "score": 90.43
+            },
+            "open-domain": {
+              "questions": 96,
+              "score": 83.33
+            },
+            "single-hop": {
+              "questions": 841,
+              "score": 97.5
+            },
+            "temporal": {
+              "questions": 321,
+              "score": 95.95
+            }
+          }
+        },
+        "mem0-oss": {
+          "score": 92.73,
+          "empty_answers": 32,
+          "score_both_answered": 94.8,
+          "score_rerun_cut": 94.22,
+          "answer_input_tokens": 10324,
+          "search_ms": {
+            "p50": 467,
+            "p90": 575,
+            "p95": 663
+          },
+          "search_samples": 200,
+          "by_type": {
+            "multi-hop": {
+              "questions": 282,
+              "score": 88.65
+            },
+            "open-domain": {
+              "questions": 96,
+              "score": 78.12
+            },
+            "single-hop": {
+              "questions": 841,
+              "score": 94.77
+            },
+            "temporal": {
+              "questions": 321,
+              "score": 95.33
+            }
+          }
+        }
+      }
+    },
+    "longmemeval": {
+      "questions": 367,
+      "of": 500,
+      "both_answered": 364,
+      "higher": {
+        "folio": 13,
+        "mem0-oss": 19
+      },
+      "products": {
+        "folio": {
+          "score": 89.92,
+          "empty_answers": 2,
+          "score_both_answered": 90.38,
+          "score_rerun_cut": null,
+          "answer_input_tokens": 4391,
+          "search_ms": {
+            "p50": 685,
+            "p90": 979,
+            "p95": 1081
+          },
+          "search_samples": 200,
+          "by_type": {
+            "knowledge-update": {
+              "questions": 2,
+              "score": 100.0
+            },
+            "multi-session": {
+              "questions": 133,
+              "score": 86.47
+            },
+            "single-session-preference": {
+              "questions": 30,
+              "score": 90.0
+            },
+            "single-session-user": {
+              "questions": 70,
+              "score": 92.86
+            },
+            "temporal-reasoning": {
+              "questions": 132,
+              "score": 91.67
+            }
+          }
+        },
+        "mem0-oss": {
+          "score": 91.55,
+          "empty_answers": 1,
+          "score_both_answered": 92.31,
+          "score_rerun_cut": null,
+          "answer_input_tokens": 7183,
+          "search_ms": {
+            "p50": 1003,
+            "p90": 1301,
+            "p95": 1391
+          },
+          "search_samples": 200,
+          "by_type": {
+            "knowledge-update": {
+              "questions": 2,
+              "score": 100.0
+            },
+            "multi-session": {
+              "questions": 133,
+              "score": 86.47
+            },
+            "single-session-preference": {
+              "questions": 30,
+              "score": 96.67
+            },
+            "single-session-user": {
+              "questions": 70,
+              "score": 95.71
+            },
+            "temporal-reasoning": {
+              "questions": 132,
+              "score": 93.18
+            }
+          }
+        }
+      }
+    },
+    "beam-1m": {
+      "questions": 489,
+      "of": 700,
+      "both_answered": 399,
+      "higher": {
+        "folio": 108,
+        "mem0-oss": 118
+      },
+      "products": {
+        "folio": {
+          "score": 64.2,
+          "empty_answers": 38,
+          "score_both_answered": 70.91,
+          "score_rerun_cut": null,
+          "answer_input_tokens": 5235,
+          "search_ms": {
+            "p50": 950,
+            "p90": 1504,
+            "p95": 1714
+          },
+          "search_samples": 200,
+          "by_type": {
+            "abstention": {
+              "questions": 50,
+              "score": 59.0
+            },
+            "contradiction_resolution": {
+              "questions": 48,
+              "score": 71.88
+            },
+            "event_ordering": {
+              "questions": 48,
+              "score": 41.95
+            },
+            "information_extraction": {
+              "questions": 50,
+              "score": 85.29
+            },
+            "instruction_following": {
+              "questions": 48,
+              "score": 75.87
+            },
+            "knowledge_update": {
+              "questions": 50,
+              "score": 75.0
+            },
+            "multi_session_reasoning": {
+              "questions": 49,
+              "score": 60.6
+            },
+            "preference_following": {
+              "questions": 48,
+              "score": 80.47
+            },
+            "summarization": {
+              "questions": 48,
+              "score": 41.46
+            },
+            "temporal_reasoning": {
+              "questions": 50,
+              "score": 50.0
+            }
+          }
+        },
+        "mem0-oss": {
+          "score": 62.5,
+          "empty_answers": 76,
+          "score_both_answered": 74.72,
+          "score_rerun_cut": null,
+          "answer_input_tokens": 14214,
+          "search_ms": {
+            "p50": 688,
+            "p90": 1147,
+            "p95": 1508
+          },
+          "search_samples": 200,
+          "by_type": {
+            "abstention": {
+              "questions": 50,
+              "score": 66.5
+            },
+            "contradiction_resolution": {
+              "questions": 48,
+              "score": 75.0
+            },
+            "event_ordering": {
+              "questions": 48,
+              "score": 53.89
+            },
+            "information_extraction": {
+              "questions": 50,
+              "score": 77.98
+            },
+            "instruction_following": {
+              "questions": 48,
+              "score": 69.27
+            },
+            "knowledge_update": {
+              "questions": 50,
+              "score": 69.5
+            },
+            "multi_session_reasoning": {
+              "questions": 49,
+              "score": 52.41
+            },
+            "preference_following": {
+              "questions": 48,
+              "score": 72.4
+            },
+            "summarization": {
+              "questions": 48,
+              "score": 26.18
+            },
+            "temporal_reasoning": {
+              "questions": 50,
+              "score": 61.0
+            }
+          }
+        }
+      }
+    }
+  }
+}

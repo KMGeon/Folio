@@ -35,6 +35,7 @@ logger = logging.getLogger(__name__)
 
 PART_CHARS = 18000  # room for the header under Folio's 20,000 limit
 MAX_TOP_K = 20
+RERANK_TRIES = int(os.getenv("FOLIO_RERANK_TRIES", "4"))  # 검색 시간을 잴 때는 1: 다시 물은 시간이 섞이지 않게
 
 
 def profile_for(user_id: str) -> str:
@@ -138,13 +139,15 @@ class FolioClient:
         await asyncio.gather(*self._sent[user_id])  # a note that could not be stored stops the run
         async with self._reads:
             # Folio skips reranking when the provider is slow; ask again rather than score that search
-            for attempt in range(4):
+            for attempt in range(RERANK_TRIES):
                 res = await self._post(
                     "/api/memory/recall",
                     {"query": query[:4000], "top_k": min(top_k, MAX_TOP_K), "profile": profile_for(user_id), "rerank": True},
                 )
                 rows = res["results"]
                 if not rows or rows[0].get("score_kind") == "rerank":
+                    break
+                if attempt + 1 == RERANK_TRIES:
                     break
                 logger.warning("RERANK_RETRY user=%s attempt=%d", user_id, attempt + 1)
                 await asyncio.sleep(2 * (attempt + 1))
