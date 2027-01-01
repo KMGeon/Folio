@@ -1,6 +1,6 @@
 {
   "name": "folio-memory",
-  "version": "0.13.1",
+  "version": "0.14.0",
   "description": "Folio 나 프로필: 세션을 열 때 전역 AGENTS.md 안의 Folio 구역을 새로 쓴다",
   "homepage": "https://github.com/KMGeon/Folio",
   "license": "Apache-2.0",
