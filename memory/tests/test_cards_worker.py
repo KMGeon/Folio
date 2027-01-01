@@ -674,8 +674,10 @@ def test_page_keeps_its_place_in_the_dream_list_until_its_line_changes(app, monk
     assert _bodies(app)["b"].endswith("- 새 줄")
 
 
-def test_dream_request_tells_which_pages_have_no_body_and_how_long_the_others_are():
-    """모델은 페이지 제목 옆에서 본문 글자 수를 본다(6,000자 한도를 셈한다). 본문을 주지 않은 페이지는 안 보인다고 적는다."""
+def test_dream_request_lists_every_page_and_shows_bodies_apart():
+    """요청 글은 모든 페이지의 제목과 요약으로 시작한다. 본문은 그 뒤 '본문을 보여 주는 페이지'에만 글자 수와 함께 붙는다.
+
+    모델은 6,000자 한도를 그 글자 수로 셈하고, 그 칸에 없는 페이지는 본문을 못 본 것으로 안다."""
     from folio_memory_server.providers.llm.prompting import PromptLLM
 
     asked = {}
@@ -691,8 +693,66 @@ def test_dream_request_tells_which_pages_have_no_body_and_how_long_the_others_ar
     ]
     with pytest.raises(RuntimeError):
         llm.dream("personal", [], pages, "2026-12-31")
-    assert "### work/a v3 — 가 (본문 12자)\n요약: 요약 가\n- 줄 하나\n- 줄 둘" in asked["user"]
-    assert "### work/b v1 — 나 (본문 안 보임)\n요약: 요약 나" in asked["user"] and "안 보일 줄" not in asked["user"]
+    listed, _, rest = asked["user"].partition("오늘: 2026-12-31")
+    assert listed == "## 지금 페이지 (제목과 요약)\n### work/a — 가\n요약: 요약 가\n\n### work/b — 나\n요약: 요약 나\n\n"
+    assert "## 본문을 보여 주는 페이지\n### work/a v3 — 가 (본문 12자)\n요약: 요약 가\n- 줄 하나\n- 줄 둘\n\n## 새 노트" in rest
+    assert "work/b" not in rest and "안 보일 줄" not in asked["user"]
+
+
+def test_front_of_the_dream_request_stays_the_same_until_a_listed_line_changes():
+    """요청 글의 앞부분(지시문 + 페이지 목록)은 본문 · 판 번호 · 본문을 붙일 페이지 · 노트 · 날짜가 달라져도 글자까지 같다.
+
+    회사의 캐시는 글자까지 같은 앞부분만 다시 읽는다. 목록의 줄이 바뀐 페이지는 맨 뒤로 가므로 그 앞에서 끊은 덩어리는 그대로다."""
+    from datetime import UTC, datetime
+
+    from folio_memory_server.providers.llm.prompting import PromptLLM
+
+    class Fronts(PromptLLM):
+        def _parse(self, model, system, user, schema, purpose, max_tokens):
+            raise AssertionError("드림은 앞부분을 따로 넘긴다")
+
+        def _parse_after(self, model, system, front, user, schema, purpose, max_tokens):
+            self.system, self.front, self.user = system, list(front), user
+            return None, None
+
+    def note(i, body):
+        return {
+            "id": i,
+            "occurred_at": datetime(2026, 12, 30 + i, tzinfo=UTC),
+            "received_at": None,
+            "kind": "note",
+            "repo": None,
+            "body": body,
+        }
+
+    pages = [
+        {
+            "type": "work",
+            "slug": f"p{i}",
+            "version": 1,
+            "title": f"제목 {i}",
+            "summary": f"요약 {i}",
+            "current": f"- 사실 {i}",
+            "full": i < 2,
+        }
+        for i in range(120)
+    ]
+    llm = Fronts("m", "m")
+    llm.dream("personal", [note(0, "처음 들은 사실")], pages, "2026-12-30")
+    system, front = llm.system, llm.front
+    assert len(front) == 3 and "".join(front).count("### work/") == 120
+    assert "처음 들은 사실" in llm.user and "- 사실 1" in llm.user and "- 사실 1" not in "".join(front)
+
+    # 다음 호출: p0은 본문이 늘어 판이 올랐고, 본문으로 보여 주는 페이지와 노트와 날짜와 브리프가 다르다
+    later = [{**p, "full": 5 <= i < 9} for i, p in enumerate(pages)]
+    later[0] = {**later[0], "version": 2, "current": "- 사실 0\n- 새 줄"}
+    llm.dream("personal", [note(1, "다음 날 들은 사실")], later, "2026-12-31", briefs={"shared": "브리프"})
+    assert (llm.system, llm.front) == (system, front) and "다음 날 들은 사실" in llm.user
+
+    # 요약이 바뀐 p110은 목록의 맨 뒤로 간다 (pages/dream.py의 순서). 그 앞에서 끊은 두 덩어리는 그대로고 마지막 덩어리만 다르다
+    moved = [*later[:110], *later[111:], {**later[110], "summary": "바뀐 요약"}]
+    llm.dream("personal", [note(1, "다음 날 들은 사실")], moved, "2026-12-31")
+    assert llm.front[:2] == front[:2] and llm.front[2] != front[2] and llm.front[2].endswith("요약: 바뀐 요약\n\n")
 
 
 def test_already_known_on_a_summary_only_page_does_not_hide_the_note(app, monkeypatch):

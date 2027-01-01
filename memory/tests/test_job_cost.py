@@ -2,6 +2,7 @@
 
 from types import SimpleNamespace
 
+import anthropic
 import pytest
 
 from folio_memory_server.extract import service as extract
@@ -142,9 +143,8 @@ def test_truncated_dream_reads_fewer_notes_and_leaves_the_rest(app, monkeypatch)
 )
 def test_anthropic_reports_a_cut_answer(stop, text):
     llm = AnthropicLLM("k", "m1", "m2")
-    resp = SimpleNamespace(
-        stop_reason=stop, content=[SimpleNamespace(type="text", text=text)], usage=SimpleNamespace(input_tokens=5, output_tokens=7)
-    )
+    used = anthropic.types.Usage(input_tokens=5, output_tokens=7)  # SDK의 모양 그대로: 캐시 칸은 있고 비어 있다
+    resp = SimpleNamespace(stop_reason=stop, content=[SimpleNamespace(type="text", text=text)], usage=used)
     llm.client = SimpleNamespace(messages=SimpleNamespace(create=lambda **kw: resp))  # pyright: ignore[reportAttributeAccessIssue]
     with pytest.raises(OutputTruncated) as e:
         llm.extract([{"line_uuid": "u", "role": "user", "text": "t"}], None, "2026-01-01")

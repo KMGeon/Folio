@@ -3,13 +3,20 @@
 from __future__ import annotations
 
 import time
+from collections.abc import Sequence
 
 import anthropic
+from anthropic.types import CacheControlEphemeralParam, TextBlockParam
 from pydantic import BaseModel
 
 from ..base import InputTooLong, OutputTruncated, Usage
 from ..http import ProviderError
 from .prompting import PromptLLM
+
+# 캐시 자리. 그 자리까지의 글이 지난 요청과 글자까지 같으면 회사가 그 부분을 캐시에서 읽는다 (값은 prices.py).
+# 1시간 둔다: 드림은 절반이 1분 안에 이어 돌지만 나머지는 5분을 넘겨 온다 (30분 안 73%, 1시간 안 90%. docs/PERFORMANCE.md)
+CACHED: CacheControlEphemeralParam = {"type": "ephemeral", "ttl": "1h"}
+CACHE_MARKS = 4  # 한 요청에 둘 수 있는 캐시 자리
 
 
 class AnthropicLLM(PromptLLM):
@@ -18,6 +25,29 @@ class AnthropicLLM(PromptLLM):
         self.client = anthropic.Anthropic(api_key=api_key, max_retries=3, timeout=300)
 
     def _parse[T: BaseModel](self, model: str, system: str, user: str, schema: type[T], purpose: str, max_tokens: int):
+        return self._send(model, system, user, schema, purpose, max_tokens)
+
+    def _parse_after[T: BaseModel](
+        self, model: str, system: str, front: Sequence[str], user: str, schema: type[T], purpose: str, max_tokens: int
+    ):
+        """지시문 끝과 앞부분 덩어리의 끝마다 캐시 자리를 둔다. 덩어리가 자리보다 많으면 뒤쪽 덩어리에 둔다 (바뀌는 곳이 뒤쪽이다)."""
+        plain = max(0, len(front) - (CACHE_MARKS - 1))
+        blocks: list[TextBlockParam] = [
+            {"type": "text", "text": text} if i < plain else {"type": "text", "text": text, "cache_control": CACHED}
+            for i, text in enumerate(front)
+        ]
+        marked: list[TextBlockParam] = [{"type": "text", "text": system, "cache_control": CACHED}]
+        return self._send(model, marked, [*blocks, {"type": "text", "text": user}], schema, purpose, max_tokens)
+
+    def _send[T: BaseModel](
+        self,
+        model: str,
+        system: str | list[TextBlockParam],
+        user: str | list[TextBlockParam],
+        schema: type[T],
+        purpose: str,
+        max_tokens: int,
+    ) -> tuple[T, Usage]:
         started = time.perf_counter()
         # messages.parse는 잘린 답을 stop_reason을 보기 전에 형식 오류로 던진다 → 직접 부르고 끝난 까닭부터 본다
         try:
@@ -30,13 +60,17 @@ class AnthropicLLM(PromptLLM):
             )
         except (anthropic.APIStatusError, anthropic.APIConnectionError) as e:
             raise failed(e) from None
+        # 회사는 캐시에서 읽은 것과 캐시에 쓴 것을 input_tokens에서 빼고 따로 준다. 우리는 읽은 전체를 input_tokens로 적는다
+        read, wrote = resp.usage.cache_read_input_tokens or 0, resp.usage.cache_creation_input_tokens or 0
         usage = Usage(
             "anthropic",
             model,
             purpose,
-            resp.usage.input_tokens,
+            resp.usage.input_tokens + read + wrote,
             resp.usage.output_tokens,
             latency_ms=int((time.perf_counter() - started) * 1000),
+            cache_read_tokens=read,
+            cache_write_tokens=wrote,
         )
         # model_context_window_exceeded: 입력과 답을 더한 것이 문맥 창을 채워 답이 끊겼다. 문서대로 잘린 답으로 다룬다
         if resp.stop_reason in ("max_tokens", "model_context_window_exceeded"):

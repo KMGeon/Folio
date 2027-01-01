@@ -193,6 +193,49 @@ def test_other_bad_requests_stay_plain_errors(company, body):
     assert type(error) is ProviderError and error.status == 400
 
 
+def _claude(answer: str, usage: dict):
+    """답 하나를 주는 Anthropic. 받은 요청의 본문은 seen에 남는다."""
+    seen = []
+
+    def handle(request):
+        seen.append(json.loads(request.content))
+        message = {"id": "msg_1", "type": "message", "role": "assistant", "model": "m", "stop_reason": "end_turn", "stop_sequence": None}
+        return httpx2.Response(200, json={**message, "content": [{"type": "text", "text": answer}], "usage": usage})
+
+    llm = AnthropicLLM("k", "m", "m")
+    # 제한 시간은 진짜와 같이 준다: 없으면 SDK가 출력 한도가 큰 요청(드림)을 보내기 전에 막는다
+    llm.client = anthropic.Anthropic(api_key="k", timeout=300, http_client=httpx2.Client(transport=httpx2.MockTransport(handle)))
+    return llm, seen
+
+
+def test_claude_dream_marks_the_front_for_the_cache_and_counts_what_was_cached():
+    """드림 요청은 지시문 끝과 페이지 목록을 끊은 자리마다 1시간 캐시 자리를 둔다. 호출마다 달라지는 뒷부분에는 두지 않는다.
+
+    회사는 캐시에서 읽은 것과 캐시에 쓴 것을 input_tokens에서 빼고 주므로, 더해서 읽은 전체를 적는다."""
+    answer = DreamOutput(writes=[], already_known=[], kept=[], held=[], cards=[], summary="").model_dump_json()
+    used = {"input_tokens": 700, "cache_read_input_tokens": 40_000, "cache_creation_input_tokens": 2_000, "output_tokens": 30}
+    llm, seen = _claude(answer, used)
+    pages = [
+        {"type": "work", "slug": f"p{i}", "version": 1, "title": "t", "summary": "s", "current": "c", "full": i == 0} for i in range(120)
+    ]
+    _, usage = llm.dream("personal", [], pages, "2027-01-01")
+    (body,) = seen
+    hour = {"type": "ephemeral", "ttl": "1h"}
+    assert [b.get("cache_control") for b in body["system"]] == [hour]
+    *front, rest = body["messages"][0]["content"]
+    assert [b.get("cache_control") for b in front] == [hour] * 3 and "cache_control" not in rest
+    assert "".join(b["text"] for b in front).count("### work/") == 120 and rest["text"].startswith("오늘: 2027-01-01")
+    assert (usage.input_tokens, usage.cache_read_tokens, usage.cache_write_tokens) == (42_700, 40_000, 2_000)
+
+
+def test_claude_requests_without_a_front_stay_one_plain_text():
+    llm, seen = _claude('{"notes": []}', {"input_tokens": 900, "output_tokens": 5})
+    _, usage = llm.extract(LINES, None, "2026-01-01")
+    (body,) = seen
+    assert isinstance(body["system"], str) and isinstance(body["messages"][0]["content"], str)
+    assert (usage.input_tokens, usage.cache_read_tokens, usage.cache_write_tokens) == (900, 0, 0)
+
+
 class Seen(PromptLLM):
     """모델을 부르지 않고, 보낼 글만 잡아 둔다."""
 
