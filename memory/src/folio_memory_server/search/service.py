@@ -159,6 +159,8 @@ def _fused(lists: Iterable[tuple[float, list[Placed]]]) -> tuple[dict[int, float
 def _worded(app: App, vis: Sequence[ColumnElement[bool]], terms: list[str], query: str) -> list[RowMapping]:
     with app.db.tx() as s:
         s.execute(text("set local plan_cache_mode = force_custom_plan"))  # 낱말마다 LIKE 선택도가 달라 일반 계획이 맞지 않는다
+        # 조각이 수십만 개면 기본값(4MB)에 맞은 줄의 자리를 다 적지 못해, 쪽만 적어 두고 그 쪽의 글을 모두 다시 견준다. 다 적을 만큼 준다
+        s.execute(text("set local work_mem = '16MB'"))
         return candidates.worded(s, vis, terms, query)
 
 

@@ -37,6 +37,17 @@ def test_word_candidates_cut_by_hits_then_by_likeness(app, monkeypatch):
     assert not {r["source_id"] for r in rows} & set(far)
 
 
+def test_word_lookup_has_room_to_note_every_matching_row(app, monkeypatch):
+    """낱말 찾기는 넉넉한 작업 메모리로 돌고, 그 설정은 같은 연결의 다음 일에 남지 않는다."""
+    seen = []
+    monkeypatch.setattr(candidates, "worded", lambda s, *_: seen.append(s.scalar(text("show work_mem"))) or [])
+    with app.db.tx() as s:
+        before = s.scalar(text("show work_mem"))
+    search.search(app, account="acct", profiles=["personal"], include_shared=False, query="재고")
+    with app.db.tx() as s:
+        assert (seen, s.scalar(text("show work_mem"))) == (["16MB"], before)
+
+
 def test_words_are_looked_up_while_the_question_is_embedded(app, monkeypatch):
     """질문의 벡터를 기다리는 동안 낱말 찾기가 끝나 있다. 차례로 하면 여기서 기다리다 실패한다."""
     target = ep(app, "주문 오류 코드 XQ-9931 은 재고 동기화 실패", "t")
