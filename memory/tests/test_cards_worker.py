@@ -642,6 +642,38 @@ def test_model_can_ask_for_the_body_of_a_page_it_cannot_see(app, monkeypatch):
     assert _held_rows(app)[lost][:2] == (1, "missed")
 
 
+def test_page_keeps_its_place_in_the_dream_list_until_its_line_changes(app, monkeypatch):
+    """드림이 받는 페이지 목록은 줄(제목·요약)이 바뀐 지 오래된 것부터다.
+
+    본문만 고친 페이지는 제자리고, 줄이 바뀐 페이지와 새 페이지만 맨 뒤로 간다. 그래야 요청 글의 앞부분이 호출마다 같다."""
+    for slug in ("a", "b", "c", "d"):
+        page(app, slug, f"- {slug}의 사실")
+
+    def write(slug, ids, **kw):
+        return _answer(
+            writes=[PageWrite(**{"type": "work", "slug": slug, "title": slug, "summary": "s", "change": "고침", "episode_ids": ids, **kw})]
+        )
+
+    steps = [
+        lambda ids: write("b", ids, edits=[LineEdit(op="add", new="- 새 줄")]),  # 본문만 (드림은 title과 summary를 늘 다시 적는다)
+        lambda ids: write("a", ids, summary="바뀐 요약", edits=[LineEdit(op="add", new="- 새 줄")]),
+        lambda ids: write("e", ids, current="- 새 페이지의 사실", edits=[]),
+        lambda ids: _answer(kept=ids),
+    ]
+    listed = []
+
+    def model(profile, eps, pages, today, briefs=None, profile_lines=None):
+        listed.append([p["slug"] for p in pages])
+        return steps[len(listed) - 1]([e["id"] for e in eps]), None
+
+    monkeypatch.setattr(app.llm, "dream", model)
+    for i in range(len(steps)):
+        _note(app, f"새로 들은 사실 {i}", f"listed{i}")
+        dream.run(app, "acct", "personal")
+    assert listed == [list("abcd"), list("abcd"), list("bcda"), list("bcdae")]
+    assert _bodies(app)["b"].endswith("- 새 줄")
+
+
 def test_dream_request_tells_which_pages_have_no_body_and_how_long_the_others_are():
     """모델은 페이지 제목 옆에서 본문 글자 수를 본다(6,000자 한도를 셈한다). 본문을 주지 않은 페이지는 안 보인다고 적는다."""
     from folio_memory_server.providers.llm.prompting import PromptLLM

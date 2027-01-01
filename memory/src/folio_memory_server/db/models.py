@@ -201,6 +201,9 @@ class Page(Base):
     reviewed_at: Mapped[datetime | None]  # 마지막으로 돌아본 때 (pages/review.py). 비었거나 updated_at보다 앞이면 돌아볼 페이지다
     created_at: Mapped[datetime] = _now()
     updated_at: Mapped[datetime] = _now()
+    # 드림 요청 글의 목록에 보이는 이 페이지의 줄(종류·slug·제목·요약)이 마지막으로 바뀐 때. 본문만 고치면 그대로다.
+    # DB 트리거가 적는다 (0033). 드림은 이 순서로 목록을 놓아 호출마다 앞부분이 같게 한다 (pages/dream.py)
+    listed_at: Mapped[datetime] = _now()
 
 
 class PageHistory(Base):

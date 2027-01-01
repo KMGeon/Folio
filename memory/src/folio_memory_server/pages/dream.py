@@ -210,7 +210,8 @@ def _run(app: App, account: str, profile: str, run_id: uuid.UUID, job_id: int | 
                     Page.id, Page.type, Page.slug, Page.title, Page.summary, Page.current, Page.version, Page.repo, Page.status, Page.pinned
                 )
                 .where(Page.account == account, Page.profile == profile, Page.status != "merged")
-                .order_by(Page.updated_at.desc())
+                # 목록의 줄이 바뀐 지 오래된 것부터: 본문만 고친 페이지는 제자리라 요청 글의 앞부분이 호출마다 같다 (캐시가 읽는다)
+                .order_by(Page.listed_at, Page.id)
             ).mappings()
         ]
         candidates = [e["id"] for e in episodes]
