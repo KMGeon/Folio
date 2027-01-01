@@ -175,6 +175,24 @@ def test_parse_claude_tells_automation_from_the_person(tmp_path):
     assert [ln["role"] for ln in lines] == ["automation", "user", "automation", "user"]
 
 
+def test_parse_claude_skips_the_summary_written_when_a_conversation_is_compacted(tmp_path):
+    """대화를 줄일 때 Claude Code가 쓰는 요약문은 이미 올라간 대화를 다시 적은 글이다. 사람 말로도 자동 글로도 올리지 않는다."""
+    rows = [
+        {"type": "user", "uuid": "u1", "message": {"content": "배포 순서를 정하자"}},
+        {
+            "type": "user",
+            "uuid": "u2",
+            "isCompactSummary": True,
+            "message": {"content": "This session is being continued…\n배포 순서는 A였다가 B로 바뀌었다"},
+        },
+        {"type": "assistant", "uuid": "a1", "message": {"content": [{"type": "text", "text": "B 순서로 이어 갑니다."}]}},
+    ]
+    f = tmp_path / "t.jsonl"
+    f.write_text("".join(json.dumps(r, ensure_ascii=False) + "\n" for r in rows))
+    lines, _ = transcripts.parse_claude(str(f))
+    assert [ln["uuid"] for ln in lines] == ["u1", "a1"]
+
+
 def test_parse_antigravity_ignores_partial_line():
     lines, end = transcripts.parse_antigravity(str(FX / "antigravity.jsonl"))
     assert [(ln["role"], ln["text"]) for ln in lines] == [
