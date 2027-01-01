@@ -66,8 +66,8 @@ bench/scripts/folio_up.sh                                         # Folio
 bench/mem0-bench/compare.sh up                                    # 중계기 · Qdrant · mem0
 bench/mem0-bench/compare.sh mem0-oss locomo md-mem0-oss-locomo    # 저장하고 풀고 채점한다
 bench/mem0-bench/compare.sh recut mem0-oss locomo md-mem0-oss-locomo
-bench/mem0-bench/compare.sh latency mem0-oss locomo md-mem0-oss-locomo   # 다른 작업이 모두 끝난 뒤
-# folio 와 longmemeval · beam-1m 도 같은 방법으로 돌린 다음
+bench/mem0-bench/compare.sh latency mem0-oss locomo md-mem0-oss-locomo md-folio-locomo   # 다른 작업이 모두 끝난 뒤
+# folio 와 다른 시험도 같은 방법으로 돌린 다음
 MEM0_BENCH_DIR=~/memory-benchmarks python3 bench/mem0-bench/compare.py \
   --out bench/results/compare-<날짜> --latency bench/.state/mem0-oss/latency md
 bench/mem0-bench/compare.sh down
@@ -84,4 +84,5 @@ bench/mem0-bench/compare.sh down
 
 - mem0 오픈소스판의 `add()` 는 대화한 날짜를 받지 않는다. 그대로 두면 날짜를 묻는 문항을 거의 못 푼다. 그래서 추출 지시문에 대화한 날짜를 알려 주고 기억마다 날짜를 붙였다 (`mem0_server.py`). mem0 에 유리하게 맞춘 것이다.
 - 검색 시간은 다른 작업을 모두 멈추고 한 번에 하나씩, 시험마다 같은 200문항으로 잰다. Folio 도 재정렬이 늦었을 때 다시 묻지 않고 한 번만 묻는다.
+- `compare.py` 는 표를 두 가지 만든다. 하나는 Folio 의 네 시험 점수와 mem0 발표 점수, 다른 하나는 두 제품이 모두 푼 같은 문항끼리의 비교다. 한쪽이 덜 풀었으면 몇 문항인지 표에 나온다.
 - DeepSeek 문서에는 medium 을 high 로 처리한다고 적혀 있다.

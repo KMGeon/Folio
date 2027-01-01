@@ -3,7 +3,7 @@
 #   bench/mem0-bench/compare.sh up                                   # 중계기 · Qdrant · mem0 서버를 띄운다
 #   bench/mem0-bench/compare.sh <folio|mem0-oss> <locomo|longmemeval|beam-1m|beam-10m> <이름> [도구 옵션...]
 #   bench/mem0-bench/compare.sh recut <folio|mem0-oss> <시험> <이름>    # 답이 잘린 문항만 제한 16,000 으로 다시 푼다 (<이름>-long)
-#   bench/mem0-bench/compare.sh latency <folio|mem0-oss> <시험> <이름>  # 다른 작업이 없을 때 검색 시간을 잰다
+#   bench/mem0-bench/compare.sh latency <folio|mem0-oss> <시험> <이름> [견줄 이름]  # 다른 작업이 없을 때, 견줄 쪽도 푼 문항으로 검색 시간을 잰다
 #   bench/mem0-bench/compare.sh down                                 # 끈다. 자료는 bench/.state/mem0-oss 에 남는다
 # 같은 이름으로 다시 부르면 이어서 한다.
 #   OPENGATEWAY_API_KEY, VOYAGE_API_KEY   up 할 때 꼭 필요. 중계기만 갖는다
@@ -56,7 +56,7 @@ if [[ "$PRODUCT" == folio ]]; then set -a; source "${FOLIO_BENCH_ENV:-$ROOT/benc
 cd "$DIR"; mkdir -p logs
 export TZ=UTC OPENAI_API_KEY=proxy OPENAI_BASE_URL="http://127.0.0.1:$PROXY/answer-$NAME/v1"
 export BENCH_JOURNAL_DIR="$STATE/journal/$NAME" BENCH_USAGE_LOG="$PWD/logs/$NAME-usage.jsonl"
-if [[ "$MODE" == latency ]]; then FOLIO_RERANK_TRIES=1 exec .venv/bin/python -m benchmarks.common.latency "$PRODUCT" "$MOD" "$NAME" "$STATE/latency/$NAME.json"; fi
+if [[ "$MODE" == latency ]]; then FOLIO_RERANK_TRIES=1 exec .venv/bin/python -m benchmarks.common.latency "$PRODUCT" "$MOD" "$NAME" "$STATE/latency/$NAME.json" "$@"; fi
 if [[ "$MODE" == recut ]]; then
   BENCH_MAX_TOKENS=16000 BENCH_USAGE_LOG="$PWD/logs/$NAME-long-usage.jsonl" PYTHONPATH="$DIR" \
     exec .venv/bin/python "$HERE/rerun_cut.py" "$MOD" "$NAME" deepseek/deepseek-v4.1-flash-eco
