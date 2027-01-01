@@ -55,7 +55,7 @@ Claude Code、Codex、Antigravity 和 Hermes 通过插件接入，其他代理�
 | BEAM (1M) | 63.5 | 64.1 | 0.95 秒 | 1.71 秒 |
 | BEAM (10M) | 49.7 | 48.6 | 3.52 秒 | 8.83 秒 |
 
-满分为 100 分。mem0 一列是 [mem0 公布的](https://github.com/mem0ai/mem0#new-memory-algorithm-april-2026)付费云端版成绩，并非由我们测量。回答和评分所用的模型不同（Folio 使用 DeepSeek），因此不能用这张表排名。Folio 在一台笔记本电脑上各运行了一次，使用的是 0.25.0 之后的版本才会包含的搜索。记忆量达到 10M 时搜索会变慢，原因尚未找到。
+满分为 100 分。mem0 一列是 [mem0 公布的](https://github.com/mem0ai/mem0#new-memory-algorithm-april-2026)付费云端版成绩，并非由我们测量。回答和评分所用的模型不同（Folio 使用 DeepSeek），因此不能用这张表排名。Folio 在一台笔记本电脑上各运行了一次，使用的是 0.25.0 之后的版本才会包含的搜索。记忆量达到 10M 时搜索会变慢，主要耗时在查找词语上。
 详细条件，以及用同一模型运行开源版 mem0 的结果，见[基准测试说明](bench/README.md)。
 
 ## 种下它
