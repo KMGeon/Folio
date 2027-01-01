@@ -4,7 +4,7 @@
 
 ![LoCoMo 벤치마크 측정 흐름](../docs/assets/benchmark-locomo-flow.png)
 
-그림 원본은 [`docs/assets/benchmark-locomo-flow.drawio`](../docs/assets/benchmark-locomo-flow.drawio) (draw.io)이다. 저장소 README의 막대그림은 저장소 뿌리에서 이렇게 다시 만든다:
+그림 원본은 [`docs/assets/benchmark-locomo-flow.drawio`](../docs/assets/benchmark-locomo-flow.drawio) (draw.io)이다. 벤치마크 문서의 막대그림은 저장소 뿌리에서 이렇게 다시 만든다:
 
 ```bash
 uv run --with matplotlib python bench/scripts/chart.py bench/results/locomo-2026-12-28.json docs/assets/benchmark-locomo.png

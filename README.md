@@ -55,7 +55,7 @@ Four public memory benchmarks, run with the questions, prompts and grading rules
 | BEAM (1M) | 63.5 | 64.1 | 0.95 s | 1.71 s |
 | BEAM (10M) | 49.7 | 48.6 | 3.52 s | 8.83 s |
 
-Scores are out of 100. The mem0 column is what [mem0 published](https://github.com/mem0ai/mem0#new-memory-algorithm-april-2026) for its paid cloud version; we did not measure it. The answering and grading models differ (DeepSeek for Folio), so this table does not rank the two. Folio ran once on a laptop, with the search that ships in the release after 0.25.0. Search slows down at 10M tokens, and we have not found the cause yet. The LoCoMo comparison further down used another tool and model, so its scores are not comparable with these.
+Scores are out of 100. The mem0 column is what [mem0 published](https://github.com/mem0ai/mem0#new-memory-algorithm-april-2026) for its paid cloud version; we did not measure it. The answering and grading models differ (DeepSeek for Folio), so this table does not rank the two. Folio ran once on a laptop, with the search that ships in the release after 0.25.0. Search slows down at 10M tokens, and we have not found the cause yet.
 The conditions, and a run of open-source mem0 on the same model, are in the [benchmark notes](bench/README.md).
 
 ## Plant it
@@ -115,24 +115,6 @@ Stop copying messages from one window to another. Send them through the [inbox](
 | **When is it recalled?** | When the app searches. Its Claude Code plugin also searches on the first prompt of a new session | A summary at the start of a session, then related memories with each prompt |
 
 If you want to give each user of your app a memory, mem0 is the better fit. If you want the agents you use to remember you together, that is what Folio is for.
-
-## Reads less, recalls well
-
-We asked three systems the 1,540 questions of the public LoCoMo benchmark (Folio 0.13.0 on 2026-12-28, the other two on 2026-12-21). The questions, the answering model and the grading were the same. The models that build and search the memory differ from system to system.
-Hindsight was the most accurate. **Folio got 83.6% right while reading a fifth as much.**
-
-<p align="center">
-  <img src="docs/assets/benchmark-locomo.en.png" width="100%" alt="LoCoMo accuracy, tokens per question and search time">
-</p>
-
-| | Accuracy | Tokens per question | Median search time |
-|---|---:|---:|---:|
-| Hindsight (open source) | **88.4%** | 45,312 | 7.9 s |
-| **Folio** | 83.6% | 8,930 | 0.5 s |
-| mem0 (open source) | 61.0% | **2,885** | **0.2 s** |
-
-The 83.6% comes from searching the organized pages together with their source notes. The automatic search that runs with each prompt returns pages, and that way scored 55.0%. In this test each conversation went in whole as a note, so the step that extracts one-line facts was not measured. Each system was run once, and the conditions differ from those behind the scores mem0 publishes for its cloud version.
-Steps to reproduce the results are in the [benchmark docs](docs/guide/benchmark.md).
 
 ## Documentation
 
