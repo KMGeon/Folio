@@ -755,6 +755,20 @@ def test_front_of_the_dream_request_stays_the_same_until_a_listed_line_changes()
     assert llm.front[:2] == front[:2] and llm.front[2] != front[2] and llm.front[2].endswith("요약: 바뀐 요약\n\n")
 
 
+def test_dream_page_list_keeps_its_earlier_pieces_when_pages_are_added():
+    """목록은 50장마다 끊는다. 페이지가 늘어 50의 배수를 넘어도 앞의 덩어리는 글도 경계도 그대로다.
+
+    캐시는 덩어리의 끝에서 그 앞을 통째로 맞춰 본다. 앞의 덩어리를 합쳐 보내면 글이 같아도 경계가 달라진다."""
+    from folio_memory_server.providers.llm.prompting import page_list
+
+    pages = [{"type": "work", "slug": f"p{i}", "title": f"제목 {i}", "summary": f"요약 {i}"} for i in range(151)]
+    before, after = page_list(pages[:150]), page_list(pages)
+    assert [piece.count("### work/") for piece in before] == [50, 50, 50]
+    assert after[:3] == before and after[3].count("### work/") == 1
+    assert [piece.count("### work/") for piece in page_list(pages[:30])] == [30]
+    assert page_list([]) == ["## 지금 페이지 (제목과 요약)\n(페이지 없음)\n\n"]
+
+
 def test_already_known_on_a_summary_only_page_does_not_hide_the_note(app, monkeypatch):
     """요약만 보고 "이미 있는 사실"이라고 한 노트는 used로 표시하지 않는다. 표시하면 어느 페이지에도 없는 사실이 기본 검색에서 숨는다."""
     _twenty_pages(app)

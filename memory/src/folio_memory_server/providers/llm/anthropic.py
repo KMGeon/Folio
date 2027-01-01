@@ -30,7 +30,7 @@ class AnthropicLLM(PromptLLM):
     def _parse_after[T: BaseModel](
         self, model: str, system: str, front: Sequence[str], user: str, schema: type[T], purpose: str, max_tokens: int
     ):
-        """지시문 끝과 앞부분 덩어리의 끝마다 캐시 자리를 둔다. 덩어리가 자리보다 많으면 뒤쪽 덩어리에 둔다 (바뀌는 곳이 뒤쪽이다)."""
+        """지시문 끝과 앞부분의 마지막 세 덩어리 끝에 캐시 자리를 둔다 (바뀌는 곳이 뒤쪽이다). 그 앞의 덩어리는 자리 없이 그대로 보낸다."""
         plain = max(0, len(front) - (CACHE_MARKS - 1))
         blocks: list[TextBlockParam] = [
             {"type": "text", "text": text} if i < plain else {"type": "text", "text": text, "cache_control": CACHED}

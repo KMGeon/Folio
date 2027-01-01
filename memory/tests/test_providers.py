@@ -209,22 +209,24 @@ def _claude(answer: str, usage: dict):
 
 
 def test_claude_dream_marks_the_front_for_the_cache_and_counts_what_was_cached():
-    """드림 요청은 지시문 끝과 페이지 목록을 끊은 자리마다 1시간 캐시 자리를 둔다. 호출마다 달라지는 뒷부분에는 두지 않는다.
+    """드림 요청은 지시문 끝과 페이지 목록의 마지막 세 덩어리 끝에 1시간 캐시 자리를 둔다 (한 요청에 넷까지).
+
+    그 앞의 덩어리와 호출마다 달라지는 뒷부분에는 두지 않는다.
 
     회사는 캐시에서 읽은 것과 캐시에 쓴 것을 input_tokens에서 빼고 주므로, 더해서 읽은 전체를 적는다."""
     answer = DreamOutput(writes=[], already_known=[], kept=[], held=[], cards=[], summary="").model_dump_json()
     used = {"input_tokens": 700, "cache_read_input_tokens": 40_000, "cache_creation_input_tokens": 2_000, "output_tokens": 30}
     llm, seen = _claude(answer, used)
     pages = [
-        {"type": "work", "slug": f"p{i}", "version": 1, "title": "t", "summary": "s", "current": "c", "full": i == 0} for i in range(120)
+        {"type": "work", "slug": f"p{i}", "version": 1, "title": "t", "summary": "s", "current": "c", "full": i == 0} for i in range(220)
     ]
     _, usage = llm.dream("personal", [], pages, "2027-01-01")
     (body,) = seen
     hour = {"type": "ephemeral", "ttl": "1h"}
     assert [b.get("cache_control") for b in body["system"]] == [hour]
     *front, rest = body["messages"][0]["content"]
-    assert [b.get("cache_control") for b in front] == [hour] * 3 and "cache_control" not in rest
-    assert "".join(b["text"] for b in front).count("### work/") == 120 and rest["text"].startswith("오늘: 2027-01-01")
+    assert [b.get("cache_control") for b in front] == [None, None, hour, hour, hour] and "cache_control" not in rest
+    assert "".join(b["text"] for b in front).count("### work/") == 220 and rest["text"].startswith("오늘: 2027-01-01")
     assert (usage.input_tokens, usage.cache_read_tokens, usage.cache_write_tokens) == (42_700, 40_000, 2_000)
 
 

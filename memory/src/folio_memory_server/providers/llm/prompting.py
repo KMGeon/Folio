@@ -51,11 +51,10 @@ EXTRACT_LINE_CHARS = 8000
 CONTEXT_LINE_CHARS = 1000
 # 한 일 정리에 주는 줄 하나: 무엇을 하려 했는지는 앞에, 무엇이 되었는지는 뒤에 있다. 하루치를 읽으므로 가운데는 줄인다.
 WORK_HEAD_CHARS, WORK_TAIL_CHARS = 400, 200
-# 드림 요청 글의 페이지 목록을 끊는 자리: 끝과, 그 앞의 LIST_STEP 배수 둘. 캐시는 끊은 자리까지만 다시 읽는다.
+# 드림 요청 글의 페이지 목록을 끊는 장수. 캐시는 끊은 자리까지만 다시 읽는다.
 # 목록은 줄이 바뀐 지 오래된 것부터라(pages/dream.py) 바뀌는 곳은 대개 끝이고, 그 앞 자리까지는 지난 호출과 같은 글이다.
 # 운영 기록을 다시 돌려 25 · 50 · 100장과 섞은 자리를 견줬고 차이가 작아 가장 단순한 것을 골랐다 (docs/PERFORMANCE.md)
 LIST_STEP = 50
-LIST_CUTS = 3
 _SPEAKER = {"user": "사용자", "assistant": "에이전트"}  # 나머지(automation 등)는 사람도 답도 아니라 '자동'이다
 
 
@@ -105,12 +104,12 @@ def _held_before(e: dict) -> str:
 
 
 def page_list(pages: Sequence[dict]) -> list[str]:
-    """드림 요청 글의 맨 앞에 놓는 페이지 목록(모든 페이지의 제목과 요약)을 끊는 자리에서 나눈 덩어리. 이어 붙이면 목록 전체다.
+    """드림 요청 글의 맨 앞에 놓는 페이지 목록(모든 페이지의 제목과 요약)을 LIST_STEP장마다 끊은 덩어리. 이어 붙이면 목록 전체다.
 
-    호출마다 달라지는 것(판 번호, 본문, 본문을 붙였는지)은 넣지 않는다. 페이지의 줄이 그대로면 그 줄까지의 글도 그대로여야 캐시가 읽는다."""
+    호출마다 달라지는 것(판 번호, 본문, 본문을 붙였는지)은 넣지 않는다. 페이지의 줄이 그대로면 그 줄까지의 글도 그대로여야 캐시가 읽는다.
+    앞의 덩어리를 합치지 않는다: 페이지가 늘어도 이미 보낸 덩어리는 글도 경계도 그대로다."""
     rows = [f"### {p['type']}/{p['slug']} — {p['title']}\n요약: {p['summary']}\n\n" for p in pages] or ["(페이지 없음)\n\n"]
-    cuts = [*range(LIST_STEP, len(rows), LIST_STEP)][-(LIST_CUTS - 1) :] + [len(rows)]
-    blocks = ["".join(rows[a:b]) for a, b in zip([0, *cuts], cuts, strict=False)]
+    blocks = ["".join(rows[i : i + LIST_STEP]) for i in range(0, len(rows), LIST_STEP)]
     return ["## 지금 페이지 (제목과 요약)\n" + blocks[0], *blocks[1:]]
 
 
