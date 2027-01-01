@@ -44,6 +44,20 @@ Folio picks up the facts they drop like acorns, keeps them in a library inside a
 
 Claude Code, Codex, Antigravity and Hermes connect through a plugin; other agents connect over MCP.
 
+## Benchmarks
+
+Four public memory benchmarks, run with the questions, prompts and grading rules of [mem0's open evaluation tool](https://github.com/mem0ai/memory-benchmarks) (2027-01-01).
+
+| Benchmark | Folio | mem0 (published) | Folio search P50 | Folio search P95 |
+|---|---:|---:|---:|---:|
+| LoCoMo | 95.0 | 92.5 | 0.69 s | 1.08 s |
+| LongMemEval | 92.2 | 94.4 | 0.69 s | 1.08 s |
+| BEAM (1M) | 63.5 | 64.1 | 0.95 s | 1.71 s |
+| BEAM (10M) | 49.7 | 48.6 | 3.52 s | 8.83 s |
+
+Scores are out of 100. The mem0 column is what [mem0 published](https://github.com/mem0ai/mem0#new-memory-algorithm-april-2026) for its paid cloud version; we did not measure it. The answering and grading models differ (DeepSeek for Folio), so this table does not rank the two. Folio ran once on a laptop, with the search that ships in the release after 0.25.0. Search slows down at 10M tokens, and we have not found the cause yet. The LoCoMo comparison further down used another tool and model, so its scores are not comparable with these.
+The conditions, and a run of open-source mem0 on the same model, are in the [benchmark notes](bench/README.md).
+
 ## Plant it
 
 Paste this into Claude Code or Codex.
