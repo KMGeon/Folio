@@ -1,6 +1,6 @@
 {
   "name": "folio-memory",
-  "version": "0.14.0",
+  "version": "0.15.0",
   "description": "내 Folio 서버에서 프로젝트의 지난 결정과 작업 방법을 찾고, 새 기억을 남기고, 다른 에이전트와 편지를 주고받습니다.",
   "author": {
     "name": "KMGeon"
