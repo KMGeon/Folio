@@ -22,6 +22,8 @@ def record_usage(s: Session, u: Usage | None, account: str | None, profile: str 
             purpose=u.purpose,
             input_tokens=u.input_tokens,
             output_tokens=u.output_tokens,
+            cache_read_tokens=u.cache_read_tokens,
+            cache_write_tokens=u.cache_write_tokens,
             rate_limited=u.rate_limited,
             latency_ms=u.latency_ms,
             job_id=job_id,

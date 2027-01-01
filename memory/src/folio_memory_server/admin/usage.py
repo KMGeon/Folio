@@ -12,7 +12,7 @@ from sqlalchemy import ColumnElement, Float, Integer, and_, case, cast, func, nu
 from sqlalchemy.orm import Session
 
 from folio_memory_server.db.models import Episode, EpisodeMark, Job, RawLine, Recall, UsageRow
-from folio_memory_server.providers.prices import PRICES, Price
+from folio_memory_server.providers.prices import PRICES, Long, Price
 from folio_memory_server.shared.app import App
 
 TOP_REPOS = 8
@@ -26,17 +26,36 @@ def _priced(s: Session, where: list[Any]) -> dict[str, Price]:
     return {n: price for n in names if (price := PRICES.get(re.sub(r"-[0-9]{8}$", "", n)))}
 
 
-def _usd(side: str, prices: dict[str, Price]) -> ColumnElement[Any]:
-    """호출마다의 비용을 더한 것. 단가를 모르는 모델은 null이다."""
+def _rate(prices: dict[str, Price], kind: str) -> ColumnElement[Any]:
+    """그 줄의 모델에 맞는 단가. kind: input · output · cache_read · cache_write. 단가를 모르는 모델은 null이다."""
     U = UsageRow
-    tokens = getattr(U, f"{side}_tokens")
+
+    def pick(price: Price | Long) -> float:
+        rate = getattr(price, kind)
+        return price.input if rate is None else rate  # 캐시 단가가 없는 모델은 보통 입력 단가로 센다
+
     rates = []
     for name, price in prices.items():
         if price.long:
-            rates.append((and_(U.model == name, U.input_tokens > price.long.over), getattr(price.long, side)))
-        rates.append((U.model == name, getattr(price, side)))
-    rate = case(*rates, else_=None) if rates else null()
-    return func.sum(tokens * cast(rate, Float)) / PER
+            rates.append((and_(U.model == name, U.input_tokens > price.long.over), pick(price.long)))
+        rates.append((U.model == name, pick(price)))
+    return cast(case(*rates, else_=None) if rates else null(), Float)
+
+
+def _usd(side: str, prices: dict[str, Price]) -> ColumnElement[Any]:
+    """호출마다의 비용을 더한 것. 단가를 모르는 모델은 null이다.
+
+    입력은 셋으로 나눠 센다: 캐시에서 읽은 토큰, 캐시에 쓴 토큰, 나머지. input_tokens는 셋을 더한 전체다."""
+    U = UsageRow
+    if side == "output":
+        return func.sum(U.output_tokens * _rate(prices, "output")) / PER
+    plain = U.input_tokens - U.cache_read_tokens - U.cache_write_tokens
+    cost = (
+        plain * _rate(prices, "input")
+        + U.cache_read_tokens * _rate(prices, "cache_read")
+        + U.cache_write_tokens * _rate(prices, "cache_write")
+    )
+    return func.sum(cost) / PER
 
 
 def _start(zone: ZoneInfo, days: int) -> datetime:
@@ -69,6 +88,8 @@ def usage(app: App, account: str, days: int, lock: str | None = None) -> dict:
                     calls,
                     func.sum(U.input_tokens).label("input_tokens"),
                     func.sum(U.output_tokens).label("output_tokens"),
+                    func.sum(U.cache_read_tokens).label("cache_read_tokens"),
+                    func.sum(U.cache_write_tokens).label("cache_write_tokens"),
                     func.sum(cast(U.rate_limited, Integer)).label("rate_limited"),
                     func.round(func.avg(U.latency_ms)).label("avg_latency_ms"),
                     _usd("input", prices).label("input_usd"),

@@ -170,6 +170,8 @@ async def test_usage_reads_memory_usage_for_admins(client, make, owner, mock):
                 "calls": 3,
                 "input_tokens": 120,
                 "output_tokens": None,
+                "cache_read_tokens": 80,
+                "cache_write_tokens": 0,
                 "rate_limited": 0,
                 "avg_latency_ms": 81.0,
                 "input_usd": 0.0000024,

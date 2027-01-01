@@ -54,7 +54,7 @@
 | `POST /ask` | 본문 `{question, profile?}` (물음 1~500자). 기억을 한 번 찾고 AI에 한 번 물어 한 문장으로 답한다 (아래 "물어보기") |
 | `GET /ask/suggestions?profile=` | `{"profile", "questions":[...]}` 지금 기억이 답할 수 있는 질문 네 개까지. AI가 없거나 실패하면 빈 배열 |
 | `GET /trend?span=today\|7d\|30d\|all&profile=` | `{"span", "unit": "hour"\|"day"\|"month", "timezone", "buckets":[...], "agents":[{agent, counts, total}], "total", "searches":[...], "searches_total"}` 막대마다 쌓인 기억(옛 기억 포함, 가린 것 제외)과 검색 횟수. 빈 막대도 준다. `all`은 첫 기억부터, 62일보다 길면 달로 묶는다. 검색용 AI 없이 낱말로만 찾은 것은 세지 않는다 |
-| `GET /usage?days=30` | `{"usage":[{day, provider, model, purpose, calls, input_tokens, output_tokens, rate_limited, avg_latency_ms, input_usd, output_usd}], "jobs":[{kind, status, n}], "first_day": day|null, "dream_by_profile":[{profile, calls, usd}]}` 하루는 설정한 시간대로 자르고 오늘을 포함해 `days`일. `*_usd`는 어림한 비용 (아래 "사용량") |
+| `GET /usage?days=30` | `{"usage":[{day, provider, model, purpose, calls, input_tokens, output_tokens, cache_read_tokens, cache_write_tokens, rate_limited, avg_latency_ms, input_usd, output_usd}], "jobs":[{kind, status, n}], "first_day": day|null, "dream_by_profile":[{profile, calls, usd}]}` 하루는 설정한 시간대로 자르고 오늘을 포함해 `days`일. `*_usd`는 어림한 비용 (아래 "사용량") |
 | `GET /usage/agents?days=30` | 에이전트마다 기억을 어떻게 쓰는지 (아래 "사용량"). `days` 1~366. 잠긴 토큰에는 그 profile 것만 센다 |
 | `GET /activity?day=` | `{"day", "timezone": "<설정한 시간대>", "agents":[{agent, hours:[24], total}], "total"}` 그날 시간마다 에이전트별 기억 수 (옛 기억 제외) |
 
@@ -168,6 +168,8 @@ WorkProject { repo|null, text, minutes, entries: [{day, key, title}] }
 ### 사용량 (`GET /usage`, `GET /usage/agents`)
 
 **비용**은 모델의 공개 단가(`providers/prices.py`)에 쓴 토큰을 곱한 어림이다. 회사가 주는 무료 토큰과 할인은 빼지 않는다. 단가를 모르는 모델은 `input_usd`와 `output_usd`가 null이다.
+
+- `input_tokens`: 그 호출들이 읽은 토큰 전체. `cache_read_tokens`와 `cache_write_tokens`는 그 가운데 회사의 캐시에서 읽은 몫과 캐시에 쓴 몫이다 (캐시를 걸지 않는 호출은 0). `input_usd`는 세 몫에 각자의 단가를 곱해 더한다: 캐시에서 읽은 것은 싸고, 캐시에 쓴 것은 비싸다.
 
 - `first_day`: 이 계정의 첫 AI 호출이 있던 날. 화면은 그 전의 날을 0으로 그리지 않는다.
 - `dream_by_profile`: 기간 안의 드림 비용을 칸별로 묶은 것. 비용이 큰 순서이고, 단가를 모르면 `usd`가 null이다. 잠긴 토큰에는 그 칸만 준다.

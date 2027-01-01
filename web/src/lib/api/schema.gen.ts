@@ -1544,11 +1544,24 @@ export interface components {
         UsageRow: {
             /** Avg Latency Ms */
             avg_latency_ms: number | null;
+            /**
+             * Cache Read Tokens
+             * @description The part of input_tokens read from the provider's cache
+             */
+            cache_read_tokens?: number | null;
+            /**
+             * Cache Write Tokens
+             * @description The part of input_tokens written to the provider's cache
+             */
+            cache_write_tokens?: number | null;
             /** Calls */
             calls: number;
             /** Day */
             day: string;
-            /** Input Tokens */
+            /**
+             * Input Tokens
+             * @description All the tokens the calls read, cached or not
+             */
             input_tokens: number | null;
             /**
              * Input Usd

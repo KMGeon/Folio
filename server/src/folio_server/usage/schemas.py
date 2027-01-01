@@ -12,8 +12,10 @@ class UsageRow(BaseModel):
     model: str
     purpose: str
     calls: int
-    input_tokens: int | None
+    input_tokens: int | None = Field(description="All the tokens the calls read, cached or not")
     output_tokens: int | None
+    cache_read_tokens: int | None = Field(default=None, description="The part of input_tokens read from the provider's cache")
+    cache_write_tokens: int | None = Field(default=None, description="The part of input_tokens written to the provider's cache")
     rate_limited: int | None
     avg_latency_ms: float | None
     input_usd: float | None = Field(description="Estimated from the public price. Null when the price is not known")

@@ -167,6 +167,38 @@ def test_tool_column_leaves_old_rows_alone(fresh_db):
     assert rows() == {t: [{**r, "tool": None} for r in old] for t, old in before.items()}
 
 
+def test_list_order_column_leaves_old_pages_alone(fresh_db):
+    """0033은 있던 페이지를 그대로 두고 listed_at만 더한다 (지난 페이지는 고친 때). 그 뒤로는 목록의 줄이 바뀔 때만 DB가 고친다."""
+    url = fresh_db()
+    with psycopg.connect(url) as c:
+        ensure_schema(c, "memory")
+    cfg = alembic_config(url, "memory")
+    command.upgrade(cfg, "0032")
+    with psycopg.connect(url) as c:
+        c.execute(
+            "insert into memory.memory_pages (account, profile, type, slug, title, summary, current, updated_at) "
+            "values ('a','personal','work','old','t','s','c', now() - interval '3 days')"
+        )
+
+    def moved() -> bool:
+        with psycopg.connect(url) as c:  # search_path 기본값: 트리거 함수는 여기서도 돈다
+            return c.execute("select listed_at > updated_at from memory.memory_pages").fetchone()[0]
+
+    def change(column: str) -> None:
+        with psycopg.connect(url) as c:
+            c.execute(sql.SQL("update memory.memory_pages set {} = {} || '2'").format(sql.Identifier(column), sql.Identifier(column)))
+
+    assert "0033" in migrate(url, "memory") and not moved()
+    change("current")  # 본문만 고치면 제자리
+    assert not moved()
+    change("summary")
+    assert moved()
+    command.downgrade(cfg, "0032")
+    assert "0033" in migrate(url, "memory")
+    with psycopg.connect(url) as c:
+        assert c.execute("select slug, summary, current from memory.memory_pages").fetchall() == [("old", "s2", "c2")]
+
+
 def _version(url: str) -> str:
     with psycopg.connect(url) as c:
         return c.execute("select version_num from memory.alembic_version").fetchone()[0]
