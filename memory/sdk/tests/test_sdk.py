@@ -3,6 +3,7 @@ import json
 import os
 import subprocess
 import sys
+from datetime import date
 from pathlib import Path
 
 import fake_secrets
@@ -173,6 +174,24 @@ def test_parse_claude_tells_automation_from_the_person(tmp_path):
     f.write_text("".join(json.dumps(r, ensure_ascii=False) + "\n" for r in rows))
     lines, _ = transcripts.parse_claude(str(f))
     assert [ln["role"] for ln in lines] == ["automation", "user", "automation", "user"]
+
+
+def test_parse_claude_skips_the_summary_written_when_a_conversation_is_compacted(tmp_path):
+    """대화를 줄일 때 Claude Code가 쓰는 요약문은 이미 올라간 대화를 다시 적은 글이다. 사람 말로도 자동 글로도 올리지 않는다."""
+    rows = [
+        {"type": "user", "uuid": "u1", "message": {"content": "배포 순서를 정하자"}},
+        {
+            "type": "user",
+            "uuid": "u2",
+            "isCompactSummary": True,
+            "message": {"content": "This session is being continued…\n배포 순서는 A였다가 B로 바뀌었다"},
+        },
+        {"type": "assistant", "uuid": "a1", "message": {"content": [{"type": "text", "text": "B 순서로 이어 갑니다."}]}},
+    ]
+    f = tmp_path / "t.jsonl"
+    f.write_text("".join(json.dumps(r, ensure_ascii=False) + "\n" for r in rows))
+    lines, _ = transcripts.parse_claude(str(f))
+    assert [ln["uuid"] for ln in lines] == ["u1", "a1"]
 
 
 def test_parse_antigravity_ignores_partial_line():
@@ -596,25 +615,61 @@ def _memory_blocks(context: str) -> str:
     return "\n".join(context.split("\n")[2:-1])  # 꼬리표와 안내 줄을 뺀, 기억이 적힌 줄들
 
 
-def test_a_long_memory_is_cut_at_800_chars_on_a_line_end():
-    """기억 하나는 근거 노트까지 합쳐 800자 안으로 넣는다. 넘으면 앞에서부터 남기고 줄 끝에서 끊는다."""
-    text = "\n".join(f"- {n}번째 줄: " + "가" * 60 for n in range(1, 31))  # 2,000자 넘는 페이지 글
-    hit = Hit.from_json({**PAGE_HIT, "text": text, "evidence": EVIDENCE})
-    whole = ["- [work/pay · 3일 전 · shop] " + text.split("\n")[0], *text.split("\n")[1:], *hit.evidence_lines()]
-    block = _memory_blocks(hooks.format_hits([hit]))
-    assert len("\n".join(whole)) > 800 and 700 < len(block) <= 800
-    *kept, mark = block.split("\n")
-    assert mark == hooks.CUT_MARK and kept == whole[: len(kept)]  # 남은 줄은 모두 온전한 줄이다
-    assert "근거 노트" not in block  # 근거 노트도 800자 안에서 센다: 본문이 다 차지하면 들어가지 않는다
+def _page_rows(days: range) -> list[str]:
+    """페이지 본문처럼 오래된 줄이 위에 있는 줄들. 줄마다 12월의 그 날짜가 적혀 있다."""
+    return [f"- {d}일에 정한 것: " + "가" * 50 + f" (2026-12-{d:02d} 기준)" for d in days]
+
+
+@pytest.fixture
+def on_dec_30(monkeypatch):
+    monkeypatch.setattr(hooks, "_today", lambda: date(2026, 12, 30))
+
+
+def test_a_long_page_memory_keeps_its_summary_evidence_and_newest_lines(on_dec_30):
+    """800자를 넘는 페이지 기억은 제목·요약과 가장 잘 맞은 근거 노트를 남기고, 본문은 날짜가 새 줄부터 담는다. 남은 줄은 페이지에 적힌 순서 그대로다."""
+    rows = _page_rows(range(1, 21))  # 1,600자쯤
+    hit = Hit.from_json({**PAGE_HIT, "text": "[work/pay] 결제\n결제 설정을 다룬다\n\n" + "\n".join(rows), "evidence": EVIDENCE[:1]})
+    head, summary, blank, *shown, note, mark = _memory_blocks(hooks.format_hits([hit])).split("\n")
+    assert (head, summary, blank) == ("- [work/pay · 10일 전 · shop] [work/pay] 결제", "결제 설정을 다룬다", "")
+    assert [note] == hit.evidence_lines()
+    assert 3 <= len(shown) < 20 and shown == rows[-len(shown) :]  # 가장 새 줄들이, 페이지 순서대로
+    assert mark == hooks.ROWS_CUT_MARK.format(n=20 - len(shown))
+    assert 700 < len("\n".join([head, summary, blank, *shown, note, mark])) <= 800
+
+
+def test_the_newest_lines_are_kept_wherever_they_sit_in_the_page(on_dec_30):
+    rows = _page_rows(range(1, 21))
+    mixed = rows[10:] + rows[:10]  # 새 줄이 위쪽에 있는 페이지
+    block = _memory_blocks(hooks.format_hits([Hit.from_json({**PAGE_HIT, "text": "결제\n\n" + "\n".join(mixed)})]))
+    shown = [r for r in block.split("\n") if r in rows]
+    assert rows[-1] in shown and rows[0] not in shown and shown == [r for r in mixed if r in shown]
+
+
+def test_a_page_memory_is_dated_by_its_newest_line_not_by_the_last_edit(on_dec_30):
+    """머리의 날짜는 보이는 줄의 날짜다. 페이지를 어제 고쳤어도 꺼낸 줄이 한 달 전 것이면 한 달 전이라고 적는다."""
+    old = {**PAGE_HIT, "age_days": 1, "text": "결제\n\n- 타임아웃은 30초 (2026-11-30 기준)\n- 재시도는 3번 (2026-11-20 기준)"}
+    assert _memory_blocks(hooks.format_hits([Hit.from_json(old)])).startswith("- [work/pay · 30일 전 · shop] 결제")
+    today = {**old, "text": "결제\n\n- 타임아웃은 47초 (2026-12-30 기준)\n- 2027-03-01에 다시 본다"}  # 앞날은 세지 않는다
+    assert _memory_blocks(hooks.format_hits([Hit.from_json(today)])).startswith("- [work/pay · 오늘 · shop] 결제")
+    undated = {**old, "text": "결제\n\n- 결제는 카드만 받는다"}  # 날짜가 없는 줄뿐이면 전처럼 페이지를 고친 날
+    assert _memory_blocks(hooks.format_hits([Hit.from_json(undated)])).startswith("- [work/pay · 1일 전 · shop] 결제")
+    note = {**old, "source_type": "episode", "page": None, "age_days": 4}  # 노트의 날짜는 그 노트를 적은 날 그대로
+    assert _memory_blocks(hooks.format_hits([Hit.from_json(note)])).startswith("- [기록 · 4일 전 · shop] 결제")
 
 
 def test_evidence_counts_toward_the_800_chars():
-    text = "\n".join("나" * 70 for _ in range(10))  # 본문만으로는 800자가 안 된다
-    notes = [{"id": f"episode:{n}", "text": "다" * 90, "date": None} for n in (1, 2)]
-    hit = Hit.from_json({**PAGE_HIT, "text": text, "evidence": notes})
-    block = _memory_blocks(hooks.format_hits([hit]))
-    assert len(block) <= 800 and block.endswith(hooks.CUT_MARK)
-    assert text in block and "근거 노트" not in block  # 본문은 다 들어가고, 800자를 넘기는 근거 노트 줄부터 빠진다
+    """근거 노트도 800자 안에서 센다. 가장 잘 맞은 노트를 먼저 담고, 둘째 노트는 본문 줄을 담고도 자리가 남을 때 담는다."""
+    notes = [{"id": f"episode:{n}", "text": f"{n}번 노트 " + "다" * 84, "date": None} for n in (1, 2)]
+
+    def block_of(rows: list[str]) -> str:
+        return _memory_blocks(hooks.format_hits([Hit.from_json({**PAGE_HIT, "text": "결제\n\n" + "\n".join(rows), "evidence": notes})]))
+
+    many = block_of(["- " + "나" * 68 for _ in range(10)])  # 본문만으로는 800자가 안 되지만 노트까지는 넘친다
+    assert len(many) <= 800 and "1번 노트" in many and "2번 노트" not in many
+    assert many.count("- " + "나" * 68) == 9 and many.endswith(hooks.ROWS_CUT_MARK.format(n=2))  # 줄 하나와 둘째 노트가 빠졌다
+    few = block_of(["- " + "라" * 248 for _ in range(3)])  # 긴 줄 둘을 담고 남은 자리에 셋째 줄은 안 들어가지만 둘째 노트는 들어간다
+    assert len(few) <= 800 and "1번 노트" in few and "2번 노트" in few
+    assert few.count("- " + "라" * 248) == 2 and few.endswith(hooks.ROWS_CUT_MARK.format(n=1))
 
 
 def test_one_very_long_line_is_cut_at_the_limit_and_short_memories_are_untouched():
@@ -622,7 +677,16 @@ def test_one_very_long_line_is_cut_at_the_limit_and_short_memories_are_untouched
     block = _memory_blocks(hooks.format_hits([long_line]))
     assert len(block) == 800 and block.startswith("- [work/pay · 3일 전 · shop] 라라라") and block.endswith(hooks.CUT_MARK)
     short = Hit.from_json({**PAGE_HIT, "evidence": EVIDENCE})
-    assert hooks.CUT_MARK not in hooks.format_hits([short])
+    assert "… (길어서" not in hooks.format_hits([short])
+
+
+def test_a_long_note_is_cut_from_the_front_on_a_line_end():
+    """노트는 줄마다 날짜가 있는 글이 아니다. 앞에서부터 남기고 줄 끝에서 끊는다."""
+    text = "\n".join(f"{n}번째 줄: " + "마" * 60 for n in range(1, 31))
+    note = Hit.from_json({**PAGE_HIT, "source_type": "episode", "page": None, "text": text})
+    *kept, mark = _memory_blocks(hooks.format_hits([note])).split("\n")
+    whole = ["- [기록 · 3일 전 · shop] " + text.split("\n")[0], *text.split("\n")[1:]]
+    assert mark == hooks.CUT_MARK and kept == whole[: len(kept)] and 700 < len("\n".join([*kept, mark])) <= 800
 
 
 def test_injection_limits_come_from_the_environment():

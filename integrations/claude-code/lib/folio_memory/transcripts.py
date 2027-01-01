@@ -74,6 +74,10 @@ def parse_claude(path: str, offset: int = 0) -> tuple[list[Line], int]:
     for _, r in rows:
         if r.get("type") not in ("user", "assistant") or r.get("isMeta") or r.get("isSidechain") or not r.get("uuid"):
             continue
+        if r.get(
+            "isCompactSummary"
+        ):  # 대화를 줄일 때 쓰는 요약문: 이미 올린 대화를 다시 적은 글이라, 도중에 바뀐 결정이 사실처럼 또 올라간다
+            continue
         content = (r.get("message") or {}).get("content")
         if isinstance(content, str):
             text = content
