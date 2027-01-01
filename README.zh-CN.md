@@ -44,6 +44,20 @@ Folio 像捡橡果一样拾起对话中掉落的事实，收进树中的图书�
 
 Claude Code、Codex、Antigravity 和 Hermes 通过插件接入，其他代理通过 MCP 接入。
 
+## 基准测试
+
+我们使用 [mem0 公开的评测工具](https://github.com/mem0ai/memory-benchmarks)，按其原有的问题、提示词和评分标准测量了四项公开的记忆基准（2027-01-01）。
+
+| 基准 | Folio | mem0（公布值） | Folio 搜索 P50 | Folio 搜索 P95 |
+|---|---:|---:|---:|---:|
+| LoCoMo | 95.0 | 92.5 | 0.69 秒 | 1.08 秒 |
+| LongMemEval | 92.2 | 94.4 | 0.69 秒 | 1.08 秒 |
+| BEAM (1M) | 63.5 | 64.1 | 0.95 秒 | 1.71 秒 |
+| BEAM (10M) | 49.7 | 48.6 | 3.52 秒 | 8.83 秒 |
+
+满分为 100 分。mem0 一列是 [mem0 公布的](https://github.com/mem0ai/mem0#new-memory-algorithm-april-2026)付费云端版成绩，并非由我们测量。回答和评分所用的模型不同（Folio 使用 DeepSeek），因此不能用这张表排名。Folio 在一台笔记本电脑上各运行了一次，使用的是 0.25.0 之后的版本才会包含的搜索。记忆量达到 10M 时搜索会变慢，原因尚未找到。下文的 LoCoMo 对比使用了不同的工具和模型，不能与这里的成绩直接比较。
+详细条件，以及用同一模型运行开源版 mem0 的结果，见[基准测试说明](bench/README.md)。
+
 ## 种下它
 
 把下面这段文字粘贴到 Claude Code 或 Codex。
