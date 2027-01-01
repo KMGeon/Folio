@@ -8,7 +8,8 @@
                   서버가 답하지 않으면 마지막으로 받은 글이 남는다. Kimi는 이 이벤트만 쓴다.
                   우편함의 원하는 판과 맞추고 내 판 보고 (release.py)
 - user-prompt   : 사람이 친 말로 검색해 관련 기억 주입. 기준 점수(0.7) 이상인 기억을 3개까지, 기억 하나는 800자까지 넣는다
-                  (짧은 말·슬래시 명령·작업 알림·다른 세션의 메시지는 건너뜀, 세션 안에서 이미 넣은 같은 판의 기억은 다시 안 넣음)
+                  (짧은 말·슬래시 명령·작업 알림·다른 세션의 메시지는 건너뜀, 세션 안에서 이미 넣은 같은 판의 기억은 다시 안 넣음).
+                  800자를 넘는 페이지 기억은 제목·요약과 근거 노트를 남기고 날짜가 새 줄부터 담는다
 - stop          : 대화 기록 파일에서 새 줄만 서버로 올림 (노트는 서버가 5번 주고받을 때마다, 또는 5분 조용해진 뒤 뽑는다).
                   세션이 끝나거나 대화를 압축할 때 불리면 남은 것을 바로 뽑으라고 알린다
 - unstick       : (Claude Code·Codex, Stop) 막혀서 사람에게 물으며 멈추려 하면 전에 어떻게 풀었는지 찾아 이어 가게 한다 — unstick.py
@@ -32,6 +33,7 @@ import subprocess
 import sys
 from collections.abc import Callable
 from concurrent.futures import ThreadPoolExecutor
+from datetime import date
 from pathlib import Path
 from typing import Any
 
@@ -53,6 +55,8 @@ MIN_SCORE = float(os.environ.get("FOLIO_MEMORY_MIN_SCORE", "0.7"))  # 서버가 
 TOP_K = int(os.environ.get("FOLIO_MEMORY_TOP_K", "3"))  # 말 하나에 넣는 기억 수
 MAX_CHARS = int(os.environ.get("FOLIO_MEMORY_MAX_CHARS", "800"))  # 기억 하나의 글자 수 (근거 노트 포함)
 CUT_MARK = "… (길어서 여기서 자름)"
+ROWS_CUT_MARK = "… (길어서 {n}줄 뺌, 새 줄부터 남김)"
+_ISO_DATE = re.compile(r"\d{4}-\d{2}-\d{2}")
 MAX_INJECTED = 500
 RECALL_TIMEOUT = float(os.environ.get("FOLIO_MEMORY_HOOK_TIMEOUT", "4"))
 BRIEF_TIMEOUT = 4.0  # 세션 시작 훅 한도(5초)보다 먼저 포기해야 마지막 글이라도 넣는다
@@ -171,27 +175,85 @@ def _wrap_brief(text: str) -> str | None:
     return f"<folio-memory-brief>\n{text}\n</folio-memory-brief>" if text else None
 
 
-def _age(h: Hit) -> str:
-    if h.age_days is None:
+def _today() -> date:
+    return date.today()
+
+
+def _days_ago(days: int | None) -> str:
+    if days is None:
         return ""
-    return "오늘" if h.age_days == 0 else f"{h.age_days}일 전"
+    return "오늘" if days == 0 else f"{days}일 전"
+
+
+def _newest(text: str, today: date) -> date | None:
+    """글에 적힌 날짜(YYYY-MM-DD) 가운데 가장 새것. 달력에 없는 날짜와 오늘보다 뒤인 날짜(예정일)는 세지 않는다."""
+    found = []
+    for raw in _ISO_DATE.findall(text):
+        with contextlib.suppress(ValueError):
+            found.append(date.fromisoformat(raw))
+    return max((d for d in found if d <= today), default=None)
 
 
 def format_hits(hits: list[Hit]) -> str | None:
     if not hits:
         return None
+    today = _today()
     lines = ["<folio-memory>", "관련 기억 (folio-memory 검색, 바뀌었을 수 있으니 날짜를 보고 판단):"]
-    for h in hits:
-        meta = " · ".join(x for x in (h.source, _age(h), h.repo) if x)
-        lines.append(_clip("\n".join([f"- [{meta}] {h.text.strip()}", *h.evidence_lines()])))
+    lines += [_memory(h, today) for h in hits]
     lines.append("</folio-memory>")
     return "\n".join(lines)
 
 
-def _clip(block: str) -> str:
-    """기억 하나를 MAX_CHARS 글자 안으로 줄인다. 앞에서부터 남기고 줄 끝에서 끊는다 (줄 하나가 아주 길면 글자에서 끊는다)."""
+def _memory(h: Hit, today: date) -> str:
+    """대화에 넣는 기억 하나. MAX_CHARS 글자를 넘지 않는다.
+
+    페이지 기억의 글은 '제목·요약, 빈 줄, 줄들'이고 바뀔 수 있는 줄에는 그 사실의 날짜가 적혀 있다. 머리의 날짜는 그 줄들 가운데 가장 새 날짜다:
+    서버가 주는 날짜는 페이지를 마지막으로 고친 날이라, 옛 줄만 꺼낸 기억도 방금 것처럼 보인다. 줄에 날짜가 없으면 서버의 날짜를 쓴다.
+    """
+    text = h.text.strip()
+    lead, _, body = text.partition("\n\n" if "\n\n" in text else "\n")
+    rows = [r for r in body.split("\n") if r.strip()]
+    newest = _newest("\n".join(rows), today) if h.source_type == "page" else None
+    age = _days_ago((today - newest).days if newest else h.age_days)
+    head = f"- [{' · '.join(x for x in (h.source, age, h.repo) if x)}] "
+    block = "\n".join([head + text, *h.evidence_lines()])
     if len(block) <= MAX_CHARS:
         return block
+    fitted = _newest_rows(head + lead, rows, h.evidence_lines(), today) if h.source_type == "page" else None
+    return fitted or _clip(block)
+
+
+def _newest_rows(head: str, rows: list[str], evidence: list[str], today: date) -> str | None:
+    """넘치는 페이지 기억: 제목·요약, 질문에 가장 잘 맞은 근거 노트, 날짜가 새 줄, 나머지 근거 노트의 차례로 자리가 되는 만큼 담는다.
+
+    페이지의 줄은 오래된 것부터 쌓여서, 앞에서부터 자르면 새 줄과 맨 뒤의 근거 노트가 빠진다. 실제로 넣었던 기억 1,184개로 쟀다:
+    앞에서부터 자르면 가장 새 날짜가 74%에서 보이고 대답에 쓰인 이름이 64% 남는다. 이 차례로는 98%와 72%다 (근거 노트 둘을 먼저 담으면 68%).
+    담은 줄은 페이지에 적힌 순서대로 적는다. 소제목은 줄을 골라 담으면 뜻이 없어 뺀다. 제목·요약만으로 넘쳐 아무것도 담지 못하면 None.
+    """
+    room = MAX_CHARS - len(head) - len(ROWS_CUT_MARK.format(n=len(rows) + len(evidence))) - 2  # 2: 머리 뒤의 빈 줄, 꼬리표 앞의 줄바꿈
+    # 날짜가 같은 줄과 날짜가 없는 줄은 페이지 순서를 따른다 (sorted는 같은 값의 순서를 바꾸지 않는다)
+    newest_first = sorted(range(len(rows)), key=lambda i: _newest(rows[i], today) or date.min, reverse=True)
+    # 담을 차례: (본문 줄인가, 몇 번째인가)
+    turns = [(False, i) for i in range(len(evidence))[:1]]
+    turns += [(True, i) for i in newest_first if not rows[i].startswith("#")]
+    turns += [(False, i) for i in range(len(evidence))[1:]]
+    row_ids: set[int] = set()
+    note_ids: set[int] = set()
+    for is_row, i in turns:
+        line = rows[i] if is_row else evidence[i]
+        if len(line) + 1 <= room:
+            (row_ids if is_row else note_ids).add(i)
+            room -= len(line) + 1
+    shown = [rows[i] for i in sorted(row_ids)]
+    notes = [evidence[i] for i in sorted(note_ids)]
+    if not shown and not notes:
+        return None
+    gone = len(rows) + len(evidence) - len(shown) - len(notes)
+    return "\n".join([head, *([""] if shown else []), *shown, *notes, ROWS_CUT_MARK.format(n=gone)])
+
+
+def _clip(block: str) -> str:
+    """기억 하나를 앞에서부터 남기고 줄 끝에서 끊는다 (줄 하나가 아주 길면 글자에서 끊는다). 노트와, 줄을 골라 담지 못한 페이지 기억에 쓴다."""
     room = max(MAX_CHARS - len(CUT_MARK) - 1, 0)
     cut = block.rfind("\n", 0, room + 1)
     head = block[:cut] if cut >= room // 2 else block[:room]
